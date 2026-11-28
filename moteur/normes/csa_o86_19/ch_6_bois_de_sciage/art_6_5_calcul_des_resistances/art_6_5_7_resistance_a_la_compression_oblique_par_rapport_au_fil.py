@@ -9,10 +9,10 @@ où
     Q_r = résistance pondérée à la compression perpendiculaire au fil, N (voir l'article 6.5.6.2)
     θ   = angle entre la direction du fil et la direction de la charge, degrés
 
-Texte anglais (p. 73 et 74) : « The factored compressive resistance at an angle to grain, N_r, shall be
-taken as [...] where P_r = factored compressive resistance parallel to grain, N (see Clause 6.5.5.2.4,
-assuming K_C = 1.00); Q_r = factored compressive resistance perpendicular to grain, N (see Clause
-6.5.6.2); θ = angle between grain direction and direction of load, degrees ».
+Texte anglais (version anglaise, p. 69) : « The factored compressive resistance at an angle to grain,
+N_r, shall be calculated as follows [...] where P_r = factored compressive resistance parallel to grain,
+N (see Clause 6.5.5.2.4, assuming K_C = 1.00); Q_r = factored compressive resistance perpendicular to
+grain, N (see Clause 6.5.6.2); θ = angle between direction of grain and direction of load, degrees ».
 
 Pour l'instant, seule la fonction simple N_r() est écrite. La vérification complète (calcul de P_r et
 de Q_r à partir de l'élément) attend la réponse de l'utilisateur sur l'aire A à utiliser dans P_r
