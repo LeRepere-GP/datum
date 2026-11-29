@@ -46,6 +46,7 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances
 )
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.art_A_6_bois_de_sciage import (  # noqa: E501
     art_A_6_5_5_1_coefficient_de_longueur_effective as art_A_6_5_5_1,
+    art_A_6_5_5_3_elements_en_compression_assembles_avec_cales_d_espacement as art_A_6_5_5_3,
     art_A_6_5_6_compression_perpendiculaire_au_fil as art_A_6_5_6,
 )
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux import (  # noqa: E501
@@ -844,12 +845,41 @@ if "cisaillement" in ONGLETS:
                 "Cisaillement (6.5.4.3)", "Cisaillement par fissuration à l'entaille (6.5.4.4)"
             )
 
-# Nom de la vérification de compression parallèle dans la note : élément simple (6.5.5) ou élément composé
-# de plusieurs plis (6.5.5.4, issue #32). L'article entre parenthèses choisit la figure.
+# Type d'élément en compression parallèle, pour une pièce de 2 pièces ou plus (issue #115) : plis côte à
+# côte (élément composé, 6.5.5.4, issue #32) ou pièces séparées par des cales d'espacement (6.5.5.3),
+# calculées par l'annexe A.6.5.5.3 ou seules par 6.5.5.2, sans gain des cales (réponse de l'utilisateur,
+# question 3 de l'issue #115). Identifiant -> (texte du bouton, nom de la vérification, titre de la trace).
+# Le nom finit par l'article entre parenthèses, qui choisit la figure.
+COMPOSE, CALES_ANNEXE, CALES_PIECES_SEULES = "compose", "cales_annexe", "cales_pieces_seules"
+TYPES_D_ELEMENT_EN_COMPRESSION = {
+    COMPOSE: (
+        "Plis côte à côte (6.5.5.4)",
+        "Compression parallèle au fil, élément composé (6.5.5.4)",
+        "Résistance à la compression parallèle au fil, élément composé",
+    ),
+    CALES_ANNEXE: (
+        "Cales d'espacement, annexe A.6.5.5.3",
+        "Compression parallèle au fil, cales d'espacement (A.6.5.5.3)",
+        "Résistance à la compression parallèle au fil, élément avec cales d'espacement",
+    ),
+    CALES_PIECES_SEULES: (
+        "Cales d'espacement, pièces seules (6.5.5.3)",
+        "Compression parallèle au fil, cales d'espacement, pièces seules (6.5.5.3)",
+        "Résistance à la compression parallèle au fil, élément avec cales d'espacement (pièces seules)",
+    ),
+}
+# Le bouton du type est dans l'onglet Compression, plus bas ; sa valeur est déjà dans st.session_state au
+# début de chaque exécution, ce qui donne le nom de la vérification au résumé et à la note dès maintenant.
+# Par défaut (et si l'onglet n'est pas offert au compte) : plis côte à côte.
+TYPE_EN_COMPRESSION = (
+    None if built_up == 1 else st.session_state.get("cpa_type_d_element", COMPOSE)
+)
+# Nom de la vérification de compression parallèle dans la note : élément simple (6.5.5) ou le nom du
+# type d'élément choisi. L'article entre parenthèses choisit la figure.
 NOM_COMPRESSION_PARALLELE = (
     "Compression parallèle au fil (6.5.5)"
-    if built_up == 1
-    else "Compression parallèle au fil, élément composé (6.5.5.4)"
+    if TYPE_EN_COMPRESSION is None
+    else TYPES_D_ELEMENT_EN_COMPRESSION[TYPE_EN_COMPRESSION][1]
 )
 
 if "compression_parallele" in ONGLETS:
@@ -891,18 +921,35 @@ if "compression_parallele" in ONGLETS:
             e05 = compute_resistance[6]
             axes = None
 
+            # Pièce de 2 pièces ou plus : plis côte à côte (6.5.5.4) ou cales d'espacement (6.5.5.3),
+            # issue #115. Les pièces sont celles de la boîte « Pièce » (ex. 2-2x6 : 2 pièces de 2x6).
+            if built_up > 1:
+                st.radio(
+                    "Type d'élément",
+                    options=list(TYPES_D_ELEMENT_EN_COMPRESSION),
+                    format_func=lambda choix: TYPES_D_ELEMENT_EN_COMPRESSION[choix][0],
+                    key="cpa_type_d_element",
+                    width=550,
+                    help="""Plis côte à côte, cloués, boulonnés ou à anneaux fendus (6.5.5.4) ; ou pièces
+                    séparées par des cales d'espacement (6.5.5.3), calculées par l'annexe A.6.5.5.3 (gain
+                    des cales, conditions A ou B) ou chacune seule par 6.5.5.2 (sans gain des cales).""",
+                )
+            cales_annexe = TYPE_EN_COMPRESSION == CALES_ANNEXE
+
             # Degré de retenue aux extrémités pour chaque axe (tableau A.4, annexe A informative ;
             # issue #90, retour #16) : une rangée d'icônes, avec un bouton (K_e) sous chacune, et
             # « Autre » pour entrer K_e. Par défaut : translation fixe et rotation libre aux deux
             # extrémités (K_e = 1.00). Aucun avertissement avec « Autre » : choix de l'ingénieur.
-            degres = choisir_les_degres_de_retenue()
+            # L'annexe A.6.5.5.3 n'utilise pas K_e : C_C se calcule avec la « distance réelle » entre
+            # les points de support latéral (A.6.5.5.3.5.3), la retenue est dans K_E (A.6.5.5.3.3).
+            degres = None if cales_annexe else choisir_les_degres_de_retenue()
 
             # Élément composé de plusieurs plis (6.5.5.4, issue #32) : l'ingénieur choisit le type
             # d'assemblage (6.5.5.4.2 à 6.5.5.4.4), qui donne le coefficient de réduction (0.60, 0.75 ou
             # 0.80). Décision de l'utilisateur : Datum ne vérifie pas l'assemblage (espacements,
             # pénétration, rangées) ; les exigences de la norme sont affichées en notes sous le calcul.
             assemblage = None
-            if built_up > 1:
+            if TYPE_EN_COMPRESSION == COMPOSE:
                 assemblage = st.radio(
                     "Assemblage des plis (6.5.5.4)",
                     options=list(art_6_5_5.ASSEMBLAGES),
@@ -936,6 +983,27 @@ if "compression_parallele" in ONGLETS:
                     ("b", "largeur", ":material/fit_page_width:"),
                     ("d", "hauteur", ":material/fit_page_height:"),
                 ):
+                    if cales_annexe:
+                        # Annexe A.6.5.5.3 : « distance réelle entre les points de support latéral »
+                        # (A.6.5.5.3.5.3 selon b, A.6.5.5.3.5.5 selon d), sans K_e
+                        L_selon_axe = iu.champ(
+                            f"Distance réelle entre les supports latéraux, flambage selon ${axe}$, "
+                            f"$L_{{({axe})}}$ ({{unite}})",
+                            "longueur",
+                            key=f"cpa_L_selon_{axe}",
+                            min_value=1.0,
+                            placeholder="Requis",
+                            help=(
+                                "Distance réelle entre les points de support latéral (A.6.5.5.3.5.3 : "
+                                "élément assemblé, entre les cales) ; L de la figure A.2"
+                                if axe == "b"
+                                else "Distance réelle entre les points de support latéral, pièces "
+                                "seules (A.6.5.5.3.5.5)"
+                            ),
+                            icon=icone,
+                        )
+                        entraxes[axe] = (L_selon_axe, None)
+                        continue
                     colonne_l, colonne_k = st.columns([2, 1])
                     L_selon_axe = iu.champ(
                         f"Entraxe des appuis latéraux, flambage selon ${axe}$, "
@@ -971,8 +1039,39 @@ if "compression_parallele" in ONGLETS:
                     entraxes[axe] = (L_selon_axe, K_e_selon_axe)
                 # Pas de L_b ni de L_d : L_b est la longueur d'appui dans la norme (6.5.6)
                 (L_selon_b, K_e_selon_b), (L_selon_d, K_e_selon_d) = entraxes["b"], entraxes["d"]
-                le_b = art_6_5_5.L_e(K_e_selon_b, L_selon_b) if L_selon_b is not None else None
-                le_d = art_6_5_5.L_e(K_e_selon_d, L_selon_d) if L_selon_d is not None else None
+                if cales_annexe:
+                    # Pas de longueur effective dans l'annexe : la distance réelle sert telle quelle
+                    le_b, le_d = L_selon_b, L_selon_d
+                else:
+                    le_b = art_6_5_5.L_e(K_e_selon_b, L_selon_b) if L_selon_b is not None else None
+                    le_d = art_6_5_5.L_e(K_e_selon_d, L_selon_d) if L_selon_d is not None else None
+
+                # Annexe A.6.5.5.3 : épaisseur des cales (d de K_Zc hors tout, réponse de l'utilisateur,
+                # question 4) et position des connecteurs des cales d'extrémité, qui donne la condition
+                # A ou B (A.6.5.5.3.3, question 2). Pas de symbole dans la norme.
+                epaisseur_des_cales = distance_des_connecteurs = None
+                if cales_annexe:
+                    epaisseur_des_cales = iu.champ(
+                        "Épaisseur des cales ({unite})",
+                        "dimension",
+                        key="cpa_epaisseur_des_cales",
+                        min_value=1.0,
+                        placeholder="Requis",
+                        help="""Vide entre deux pièces. A.6.5.5.3.2 c) : au moins l'épaisseur des pièces
+                        (ou entre la moitié et l'épaisseur, avec une cale plus longue).""",
+                        icon=":material/view_column:",
+                    )
+                    distance_des_connecteurs = iu.champ(
+                        "Centre des connecteurs des cales d'extrémité, depuis l'extrémité ({unite})",
+                        "longueur",
+                        key="cpa_distance_des_connecteurs",
+                        min_value=1.0,
+                        placeholder="Requis",
+                        help="""A.6.5.5.3.3 : condition A si au plus L / 20 ($K_E$ = 2.50), condition B
+                        entre L / 20 et L / 10 ($K_E$ = 3.00) ; au-delà de L / 10, calcul refusé. L est la
+                        distance entre les supports latéraux, $L_{(b)}$ (figure A.2).""",
+                        icon=":material/radio_button_checked:",
+                    )
 
             with col2:
                 pf = iu.champ(
@@ -990,6 +1089,57 @@ if "compression_parallele" in ONGLETS:
                         width=650,
                         icon=":material/info:",
                     )
+                elif cales_annexe and (epaisseur_des_cales is None or distance_des_connecteurs is None):
+                    st.info(
+                        "Spécifiez l'épaisseur des cales et la position des connecteurs pour calculer $P_r$",
+                        width=650,
+                        icon=":material/info:",
+                    )
+                elif TYPE_EN_COMPRESSION in (CALES_ANNEXE, CALES_PIECES_SEULES):
+                    # Cales d'espacement (6.5.5.3, issue #115) : nouveau moteur seulement. Les pièces
+                    # sont calculées seules (A.6.5.5.3.5.5 ou 6.5.5.3) avec le K_H du tableau 6.12 d'une
+                    # pièce seule (réponse de l'utilisateur, question 5) : la colonne « Poutres
+                    # composées » ne s'applique pas à des pièces séparées par des cales.
+                    _, _, _, kh_piece_seule, _ = sawn_lumber.modification_factors(
+                        width=width, depth=depth, prop="comp_para", duration=duration[DURATION],
+                        loads=CHARGES, category=CATEGORY, wet_service=wet, treated=treated,
+                        incised=incised, _2ft_spacing=group, connected_subfloor=subfloor,
+                        built_up_beam=False,
+                    )
+                    try:
+                        if cales_annexe:
+                            compose = art_A_6_5_5_3.verifier_compression_element_avec_cales_d_espacement(
+                                largeur_d_une_piece=width, nombre_de_pieces=built_up, d=depth,
+                                epaisseur_des_cales=epaisseur_des_cales, L=length,
+                                L_selon_b=L_selon_b, L_selon_d=L_selon_d,
+                                f_c=compute_resistance[2], E_05=e05,
+                                distance_des_connecteurs=distance_des_connecteurs,
+                                K_D=kd, K_H=kh_piece_seule, K_Sc=ksc, K_T=kt, K_SE=kse,
+                                # Constante du tableau A.5 (information) : groupes D.Fir-L, Hem-Fir,
+                                # S-P-F et Northern seulement ; autres (MSR, MEL) : non calculée
+                                groupe_d_essences=(
+                                    specie[SPECIE] if specie[SPECIE] in art_A_6_5_5_3.TABLEAU_A_5 else None
+                                ),
+                                P_f=pf, source_resistances=SOURCE, source_K_D=SOURCE_KD,
+                            )
+                        else:
+                            compose = art_6_5_5.verifier_compression_pieces_seules_avec_cales_d_espacement(
+                                largeur_d_une_piece=width, nombre_de_pieces=built_up, d=depth, L=length,
+                                L_selon_b=L_selon_b, L_selon_d=L_selon_d,
+                                K_e_selon_b=K_e_selon_b, K_e_selon_d=K_e_selon_d,
+                                source_K_e_selon_b=source_du_K_e(degres["b"]),
+                                source_K_e_selon_d=source_du_K_e(degres["d"]),
+                                f_c=compute_resistance[2], E_05=e05,
+                                K_D=kd, K_H=kh_piece_seule, K_Sc=ksc, K_T=kt, K_SE=kse, P_f=pf,
+                                source_resistances=SOURCE, source_K_D=SOURCE_KD,
+                            )
+                    except ValueError as error:
+                        # Ex. C_C > 80 (A.6.5.5.3.5.3), C_C d'une pièce > 50 (6.5.5.2.2) ou connecteurs
+                        # à plus de L / 10 (A.6.5.5.3.3) : calcul refusé
+                        st.error(str(error), width=650, icon=":material/error:")
+                    else:
+                        NOTE[NOM_COMPRESSION_PARALLELE] = compose
+                        afficher_resistance_et_verification(compose, "P_r")
                 elif built_up == 1:
                     try:
                         axis_b = sawn_lumber.compression_parallel_axis(
@@ -1061,7 +1211,7 @@ if "compression_parallele" in ONGLETS:
                 # Notes de la trace : exigences d'assemblage que l'ingénieur doit faire respecter
                 # (décision de l'utilisateur, issue #32). Toujours visibles, pas dans « Voir plus ».
                 st.warning(
-                    "**Notes (6.5.5.4)**\n\n" + "\n".join(f"- {note}" for note in compose.notes),
+                    f"**Notes ({compose.article})**\n\n" + "\n".join(f"- {note}" for note in compose.notes),
                     width=650,
                     icon=":material/assignment:",
                 )
@@ -1476,11 +1626,14 @@ VERIFICATIONS_DE_LA_PAGE = [
     # Compression parallèle : une seule ligne, celle de la pièce choisie (PR #114) : élément simple (6.5.5)
     # ou élément composé de plusieurs plis (6.5.5.4). Même nom que la trace (NOM_COMPRESSION_PARALLELE),
     # pour que NOTE.get(nom) la trouve ; titres et articles de la trace (verifier_compression_parallele_...).
+    # Pour 2 pièces ou plus : titre et article du type d'élément choisi (6.5.5.4, A.6.5.5.3 ou 6.5.5.3,
+    # issue #115), tirés de TYPES_D_ELEMENT_EN_COMPRESSION.
     (NOM_COMPRESSION_PARALLELE, "compression_parallele",
      VerificationPrevue("Résistance à la compression parallèle au fil", "6.5.5", "P_f", "P_r", "kN", "force")
-     if built_up == 1
+     if TYPE_EN_COMPRESSION is None
      else VerificationPrevue(
-         "Résistance à la compression parallèle au fil, élément composé", "6.5.5.4", "P_f", "P_r", "kN", "force"
+         TYPES_D_ELEMENT_EN_COMPRESSION[TYPE_EN_COMPRESSION][2],
+         NOM_COMPRESSION_PARALLELE.rsplit("(", 1)[-1].rstrip(")"), "P_f", "P_r", "kN", "force",
      )),
     ("Compression perpendiculaire au fil (6.5.6.2)", "compression_perpendiculaire",
      VerificationPrevue(
