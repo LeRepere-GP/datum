@@ -1,0 +1,131 @@
+"""
+Tests de la page « Calculatrice d'unités » (issue #100), en partant d'Accueil.py avec la connexion.
+
+Valeurs attendues calculées à la main (1 po = 25.4 mm ; 1 pi = 304.8 mm ; 1 lb = 4.448 221 6 N),
+affichées avec 5 chiffres significatifs.
+"""
+
+from unittest import mock
+
+import acces
+from tests.test_acces import MOTS_DE_PASSE, _accueil, _connecte
+
+PAGE = "pages/2_Calculatrice d unites.py"
+
+
+def _calculatrice(compte="admin", mot="mot-admin"):
+    at = _connecte(compte, mot)
+    at.switch_page(PAGE).run()
+    assert not at.exception
+    return at
+
+
+def _calculer(at, texte):
+    [t for t in at.text_input if t.label == "Expression"][0].input(texte)
+    [b for b in at.button if b.label == "Calculer"][0].click().run()
+    assert not at.exception
+    return at
+
+
+def test_page_au_menu_seulement_pour_un_compte_qui_y_a_acces():
+    # Avant la connexion : une seule page (Bois de sciage), menu caché ; la calculatrice n'y est pas.
+    at = _accueil(MOTS_DE_PASSE)
+    assert not at.exception
+    # Admin : la page s'ouvre
+    at = _calculatrice()
+    assert [h.value for h in at.header] == ["Calculatrice d'unités"]
+    # Case non cochée dans ACCES_GROUPE_LANTIER.md : Groupe Lantier n'y a pas accès
+    assert not acces.permis("calculatrice_unites", acces.LANTIER)
+
+
+def test_acces_refuse_au_compte_sans_la_case():
+    with mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"flexion"})}):
+        at = _connecte("lantier", "mot-lantier")
+        at.switch_page(PAGE).run()
+    assert not at.exception
+    assert any("n'est pas offerte" in i.value for i in at.info)
+    assert not [t for t in at.text_input if t.label == "Expression"]
+
+
+def test_exemple_de_l_utilisateur_aire():
+    """« 8" x 600 mm en m² » = 203.2 mm x 600 mm = 121 920 mm² = 0.12192 m²."""
+    at = _calculer(_calculatrice(), '8" x 600 mm en m²')
+    assert at.success[0].value == '`8" x 600 mm en m²` = **0.12192 m²**'
+    # Autres unités : 121 920 mm² ; 121 920 / 645.16 mm²/po² = 188.98 po² ;
+    # 121 920 / 92 903.04 mm²/pi² = 1.3123 pi² (m², déjà affiché, n'est pas répété)
+    assert "121920 mm² = 188.98 po² = 1.3123 pi²" in [m.value for m in at.markdown]
+
+
+def test_exemple_de_l_utilisateur_pression():
+    """
+    « 400 lb sur 3 po x 3 1/4" en kPa » : 400 lb x 4.448 2 N/lb = 1779.29 N ;
+    76.2 mm x 82.55 mm = 6290.31 mm² ; 1779.29 N / 6290.31 mm² = 0.28286 MPa = 282.86 kPa.
+    En psi : 400 lb / 9.75 po² = 41.026 psi.
+    """
+    at = _calculer(_calculatrice(), '400 lb sur 3 po x 3 1/4" en kPa')
+    assert at.success[0].value.endswith("= **282.86 kPa**")
+    conversions = [m.value for m in at.markdown if "MPa" in m.value][0]
+    assert "0.28286 MPa" in conversions
+    assert "41.026 psi" in conversions
+
+
+def test_sans_unite_demandee_premiere_unite_metrique():
+    """« 5 kN * 2 m » = 10 kN·m = 10 000 000 N·mm ; 10 000 000 N·mm / 1 355.8 N·mm/(lb·pi) = 7375.6 lb·pi."""
+    at = _calculer(_calculatrice(), "5 kN * 2 m")
+    assert at.success[0].value == "`5 kN * 2 m` = **10.000 kN·m**"
+    conversions = [m.value for m in at.markdown if "N·mm" in m.value][0]
+    assert conversions.startswith("10000000 N·mm")
+    assert "7375.6 lb·pi" in conversions
+
+
+def test_nombre_sans_unite():
+    at = _calculer(_calculatrice(), "3*4")  # 3 x 4 = 12
+    assert at.success[0].value == "`3*4` = **12.000**"
+
+
+def test_dimension_sans_unite_proposee():
+    at = _calculer(_calculatrice(), "5 N / 2 mm^4")  # 5 N / 2 mm⁴ = 2.5 N/mm⁴ (unité de base)
+    assert at.success[0].value.endswith("= **2.5000 N/mm⁴**")
+
+
+def test_unite_demandee_ecrite_autrement():
+    """« en m2 » : le résultat est en m2, et m² (même valeur) n'est pas répété dans les conversions."""
+    at = _calculer(_calculatrice(), '8" x 600 mm en m2')
+    assert at.success[0].value.endswith("= **0.12192 m2**")
+    assert "121920 mm² = 188.98 po² = 1.3123 pi²" in [m.value for m in at.markdown]
+
+
+def test_erreurs():
+    at = _calculer(_calculatrice(), "3 po + 2 kN")  # longueur + force : refusé
+    assert at.error and at.error[0].value.startswith("Calcul impossible :")
+    assert not at.success
+    at = _calculer(at, "3 po en kPa")  # longueur affichée en pression : refusé
+    assert at.error[0].value.startswith("Calcul impossible :")
+    assert not at.session_state["historique_de_la_calculatrice"]  # une erreur n'entre pas dans l'historique
+
+
+def test_champ_vide():
+    at = _calculer(_calculatrice(), "   ")
+    assert not at.error and not at.success
+
+
+def test_historique():
+    at = _calculer(_calculatrice(), "2 pi en mm")  # 2 x 304.8 mm = 609.6 mm
+    assert not [s for s in at.subheader if s.value == "Historique de la séance"]  # calcul déjà au-dessus
+    at = _calculer(at, "1 kip en kN")  # 4448.2 N = 4.4482 kN
+    assert at.success[0].value.endswith("= **4.4482 kN**")
+    assert [s for s in at.subheader if s.value == "Historique de la séance"]
+    assert "`2 pi en mm` = **609.60 mm**" in [m.value for m in at.markdown]
+    assert [h[0] for h in at.session_state["historique_de_la_calculatrice"]] == ["1 kip en kN", "2 pi en mm"]
+    [b for b in at.button if b.label == "Effacer l'historique"][0].click().run()
+    assert not at.exception
+    assert not at.session_state["historique_de_la_calculatrice"]
+
+
+def test_historique_limite():
+    at = _calculatrice()
+    for i in range(22):
+        at = _calculer(at, f"{i + 1} mm")
+    historique = at.session_state["historique_de_la_calculatrice"]
+    assert len(historique) == 20
+    assert historique[0][0] == "22 mm" and historique[-1][0] == "3 mm"  # les plus récents gardés

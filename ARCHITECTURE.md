@@ -400,7 +400,9 @@ la charge P_f, la longueur L et la section b × d.
   moments, charges réparties, pressions et contraintes, poids volumiques. Les produits sont permis
   (« 3 pi * 4 pi » = 12 pi²), « sur » divise par tout le produit qui suit (« 400 lb sur 3 po x 3 1/4 po »),
   l'unité de sortie s'écrit à la fin (« en kPa », « -> m² ») et sa dimension est vérifiée. Les champs des
-  calculs gardent `lire_grandeur()` et ses vérifications.
+  calculs gardent `lire_grandeur()` et ses vérifications. Page Streamlit : `pages/2_Calculatrice d unites.py`
+  (résultat avec 5 chiffres significatifs dans les unités proposées pour la dimension, historique de la
+  séance), au menu seulement pour un compte qui y a accès (`calculatrice_unites`, ACCES_GROUPE_LANTIER.md).
 - **Interface Streamlit** : `interface_unites.py` (à la racine, couche d'interface). Chaque champ est un
   texte libre (`champ()`), qui garde le texte entré et affiche dessous la valeur retenue dans les deux
   unités. Deux bascules dans la barre latérale (« Unité par défaut » : dimensions, en impérial au départ ;

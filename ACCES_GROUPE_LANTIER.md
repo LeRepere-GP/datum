@@ -18,6 +18,7 @@ nouvelle fonction intégrée, **non cochée** ; c'est toi qui décides de la coc
 - [x] `compression_perpendiculaire` : Compression perpendiculaire au fil (6.5.6), y compris f_cp à partir de la densité G (A.6.5.6).
 - [ ] `traction` : Traction parallèle au fil (6.5.8), avec réduction de la section en option (section résiduelle, 5.3.8). Limites : MSR, f_t de la colonne « 64 à 184 mm » du tableau 6.8 au-delà de 184 mm (#31) ; MSR de moins de 64 mm de hauteur refusé (tableau 6.8).
 - [x] `note_pdf` : Note de calcul PDF (vérifications offertes seulement). Limite : figures schématiques à venir.
+- [ ] `calculatrice_unites` : Calculatrice d'unités (issue #100), page à part, indépendante des calculs de la norme : longueurs, aires, volumes, moments d'inertie, forces, moments, charges réparties, pressions et contraintes, poids volumiques.
 
 ## Fonctions testées convenablement
 
@@ -31,6 +32,7 @@ Coche-la quand elle est testée convenablement.
 - [ ] `compression_perpendiculaire`
 - [ ] `traction`
 - [x] `note_pdf`
+- [ ] `calculatrice_unites`
 
 ## Pas encore intégrées au nouveau moteur (non offertes)
 
