@@ -103,6 +103,10 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
 - **Docstrings complètes** : article de la norme (style actuel), ce que fait la fonction, chaque
   paramètre avec son unité, la valeur retournée avec son unité.
 - **Description de PR qui explique** : ce qui change, pourquoi, et où regarder pour réviser.
+- **Reboot de l'app** : chaque description de PR indique clairement, dans une section « Reboot de l'app
+  Streamlit après le merge », si un reboot manuel sera nécessaire (« Oui » ou « Non », avec la raison).
+  Le code est rechargé automatiquement après un merge (`rechargement.py`), sauf dans ces cas, qui exigent
+  un reboot : `requirements.txt` modifié, `rechargement.py` modifié, `.streamlit/config.toml` modifié.
 - La règle vaut pour tout code écrit ou modifié, y compris une résolution de conflit ou un petit ajout.
 
 ## Interprétations de la norme validées avec l'utilisateur
@@ -241,5 +245,6 @@ l'interface :
 - `general_design.py` : chapitre 5, conception générale
 - `sawn_lumber.py` : chapitre 6, bois de sciage
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée (pas de page d'accueil pour l'instant)
+- `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
   `base_de_donnees.lire()` (lecture seule) ; les anciens modules y accèdent encore avec SQLAlchemy
