@@ -36,6 +36,7 @@ def test_entrees_a_garder():
         "coef_bois_traite": True,
         "kd_s": 2.5,
         "bouton_cpa_degre_selon_b_0": False,  # bouton : jamais gardé
+        "FormSubmitter:commentaire-Envoyer": False,  # bouton de formulaire : jamais gardé
         "compte": "admin",  # connexion : jamais gardée
         "jeton": "admin.1.abc",
         "deconnecte": True,
@@ -51,6 +52,7 @@ def test_entrees_simples():
         "piece": "2-2x10",
         "kd_s": 2.5,
         "bouton_cpa_degre_selon_b_0": True,  # bouton : jamais remis
+        "FormSubmitter:commentaire-Envoyer": False,  # bouton de formulaire : jamais remis
         "compte": "lantier",  # la connexion ne vient jamais du navigateur
         "mauvais": {"a": 1},  # pas une valeur simple
     }
@@ -111,6 +113,11 @@ def _petite_app():
         if st.checkbox("K_D par les charges", key="kd_charges"):
             st.number_input("P_L", value=None, key="kd_p_l")
     st.button("Effacer", key="bouton_effacer")
+    # Formulaire comme celui des commentaires (retours.py) : Streamlit donne la clé
+    # « FormSubmitter:commentaire-Envoyer » à son bouton
+    with st.form("commentaire"):
+        st.text_area("Commentaire", key="commentaire_texte")
+        st.form_submit_button("Envoyer")
     memoire_des_entrees.garder()
 
 
@@ -150,6 +157,20 @@ def test_restaurer_remet_les_entrees_et_les_champs_conditionnels():
     assert at.session_state[memoire.CLE_EN_ATTENTE] == {}
 
 
+def test_bouton_de_formulaire_garde_par_l_ancienne_version_ignore():
+    # Bogue en production après la PR #133 : la clé du bouton « Envoyer » du formulaire de commentaire
+    # avait été gardée dans le navigateur, puis remise, et Streamlit refusait de lui donner une valeur
+    # (StreamlitValueAssignmentNotAllowedError). Une entrée déjà gardée ainsi est maintenant ignorée.
+    at = _rafraichir({"FormSubmitter:commentaire-Envoyer": False, "piece": "2-2x10"})
+    assert not at.exception
+    assert _valeur(at.text_input, "piece") == ["2-2x10"]
+    # Après un envoi du formulaire, la clé du bouton est dans la séance, mais elle n'est jamais gardée
+    at.button[1].click().run()
+    assert not at.exception
+    assert "FormSubmitter:commentaire-Envoyer" in at.session_state
+    assert not memoire.est_une_cle_gardee("FormSubmitter:commentaire-Envoyer")
+
+
 def test_valeur_du_mauvais_genre_ou_option_disparue_sans_erreur():
     at = _rafraichir({"coef_bois_traite": "oui", "coef_duree": "Option disparue", "kd_p_l": "texte"})
     assert not at.exception
@@ -177,6 +198,9 @@ def test_restaurer_ignore_les_entrees_d_un_autre_compte():
 # --- Garde-fous sur le code des pages ---
 
 PAGES = sorted((RACINE / "pages").glob("*.py"))
+# Tous les fichiers de l'app qui affichent des champs ou des boutons (pages et modules à la racine,
+# ex. retours.py et acces.py)
+FICHIERS_DE_L_APP = PAGES + sorted(RACINE.glob("*.py"))
 CHAMPS = {
     "number_input", "text_input", "text_area", "selectbox", "radio", "checkbox", "toggle",
     "segmented_control", "pills", "multiselect", "slider", "select_slider",
@@ -204,7 +228,7 @@ def test_chaque_champ_d_entree_a_une_cle(fichier):
     assert not sans_cle, f"Champs sans key=… aux lignes {sans_cle}"
 
 
-@pytest.mark.parametrize("fichier", PAGES, ids=lambda f: f.name)
+@pytest.mark.parametrize("fichier", FICHIERS_DE_L_APP, ids=lambda f: f.name)
 def test_cle_des_boutons_commence_par_bouton(fichier):
     # Streamlit refuse qu'on donne une valeur à un bouton : leur clé doit être exclue par son préfixe
     for nom, cle, _, ligne in _appels(fichier):
