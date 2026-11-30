@@ -643,6 +643,57 @@ def compression_cales_d_espacement(
     )
 
 
+def flexion_et_charge_axiale(
+    resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT,
+    avec_section: bool = True,
+) -> str:
+    """
+    Figure de 6.5.9 et de A.6.5.9 (flexion et charge axiale combinées) : poutre sur deux appuis
+    (hachurés) sous une charge répartie (moment pondéré M_f), avec la charge axiale pondérée à ses deux
+    bouts : P_f vers l'élément (compression) ou T_f vers l'extérieur (traction). À droite, la section.
+
+    La traction est reconnue à la donnée T_f de la trace (verifier_flexion_et_traction()) ; sinon,
+    c'est la compression (aussi avant le calcul).
+
+    Args:
+        resultat (Resultat): Trace de verifier_flexion_et_compression(),
+            verifier_flexion_et_traction() ou verifier_flexion_et_compression_detaillee().
+        principale, accent (str, optional): Couleurs de l'élément et des charges. Default to celles
+            de la marque.
+        avec_section (bool, optional): Dessiner la section à droite. Default to True (note PDF) ;
+            l'interface la montre une seule fois, dans « Matériaux » (retour #12).
+
+    Returns:
+        str: SVG de la figure.
+    """
+    plis = int(_sans_symbole(resultat, "Nombre de plis") or 1)
+    traction = _donnee(resultat, "T_f") is not None
+    trait = f"stroke='{accent}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'"
+    if traction:
+        # Flèches vers l'extérieur, comme la figure de 6.5.8
+        fleches = "M38 50 H6 M14 42 L6 50 L14 58 M222 50 H254 M246 42 L254 50 L246 58"
+    else:
+        # Flèches vers l'élément (compression)
+        fleches = "M6 50 H38 M30 42 L38 50 L30 58 M254 50 H222 M230 42 L222 50 L230 58"
+    symbole_axial = "T_f" if traction else "P_f"
+    elevation = (
+        _fleches_reparties(48, 212, 8, 30, accent)
+        + f"<rect x='42' y='32' width='176' height='36' stroke='{principale}' stroke-width='2.5'/>"
+        + _hachures(42, 68, 26, 16, principale)
+        + _hachures(192, 68, 26, 16, principale)
+        + f"<path d='M68 76 Q130 104 192 76' stroke='{principale}' stroke-width='1.2' "
+          f"stroke-dasharray='4 4'/>"
+        + f"<path d='{fleches}' {trait}/>"
+        + _etiquette(20, 30, symbole_axial)
+        + _etiquette(240, 30, symbole_axial)
+        + _etiquette(130, 114, "M_f")
+    )
+    return (
+        _svg("0 0 400 124", "0 0 260 124", avec_section)
+        + f"{elevation}{_section_seule(280, 26, plis, principale, accent) if avec_section else ''}</svg>"
+    )
+
+
 # Figure de chaque vérification, selon l'article de la trace
 _FIGURES = {
     "6.5.3": flexion,
@@ -654,6 +705,8 @@ _FIGURES = {
     "6.5.6.2": compression_perpendiculaire,
     "6.5.6.3": compression_pres_d_un_appui,
     "6.5.8": traction,
+    "6.5.9": flexion_et_charge_axiale,  # flexion et compression ou traction (issue #124)
+    "A.6.5.9": flexion_et_charge_axiale,  # équation détaillée de l'annexe (issue #124)
     "A.6.5.5.3": compression_cales_d_espacement,  # cales d'espacement (issue #115)
 }
 
@@ -661,7 +714,8 @@ _FIGURES = {
 # Figures qui dessinent la section de l'élément (b, d) à droite de l'élévation. Celles de 6.5.6 dessinent
 # plutôt la section sur son appui, avec la largeur d'appui b : elles la gardent toujours (retour #12).
 _FIGURES_AVEC_LA_SECTION_DE_L_ELEMENT = {
-    "6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5", "6.5.5.3", "6.5.5.4", "6.5.8", "A.6.5.5.3",
+    "6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5", "6.5.5.3", "6.5.5.4", "6.5.8", "6.5.9", "A.6.5.5.3",
+    "A.6.5.9",
 }
 
 
@@ -778,6 +832,7 @@ _ICONES = {
     "6.5.5.3": "compression_parallele",  # cales d'espacement, pièces seules (issue #115)
     "A.6.5.5.3": "compression_parallele",  # éléments assemblés avec cales d'espacement (issue #115)
     "6.5.9": "flexion_et_charge_axiale",
+    "A.6.5.9": "flexion_et_charge_axiale",  # équation détaillée de l'annexe (issue #124)
 }
 
 
