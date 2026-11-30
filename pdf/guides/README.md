@@ -23,6 +23,28 @@ Les guides ne remplacent pas la norme : **CSA O86:19 (dans `pdf/`) reste la réf
 - **Pages** : citer la page **imprimée** du guide. Dans chaque fichier, page imprimée = page du PDF - décalage
   (colonne « Décalage » ci-dessous).
 
+## Éditions des normes utilisées par chaque document
+
+Relevé le 30 nov. 2026 dans le texte de chaque document. **Ancienne** = antérieure à CSA O86:19 ou au CNB 2020.
+
+| Document | CSA O86 | CNB | Ancienne ? |
+|---|---|---|---|
+| Cecobois, fermes de toit légères (2012) | O86-01 (réimpr. 2007), TPIC 2007 | CNBC 2005 (et 1995) | **Oui** |
+| Cecobois, poutres et colonnes en gros bois (2015) | O86-09 | CNBC 2005 | **Oui** |
+| Cecobois, bonnes pratiques en gros bois (2012) | O86 (2001) en référence ; pas de calcul | — | **Oui** (sans effet : aucun calcul) |
+| Cecobois, poutrelles de bois en I (2022) | O86-19 | CNB 2015 | **Oui** pour le CNB |
+| Cecobois, poutrelles ajourées (2023) | O86-19 | CNB 2015 | **Oui** pour le CNB |
+| Cecobois, assemblages (2e éd., 2020) | O86 (2019) | non précisé | Non |
+| Boise Cascade, Versa-Lam (2019) | O86-14 | CNBC 2015 | **Oui** |
+| Simpson, supplément des attaches C-F-2017CANADD | O86-14 | — | **Oui** |
+| Simpson, connecteurs Canada C-C-CAN2025CF | O86:19 (quelques renvois à O86-14) | CNB 2020 et 2015 | Non (vérifier les renvois à O86-14) |
+| Nordic Joist NS-GT3 (2022) | O86:19 (un renvoi à O86-14) | non précisé | Non |
+| Weyerhaeuser TJ-9000 (2023) | — (américain : NDS) | — | Hors Canada |
+| Simpson, connecteurs C-C-2026 | — (américain : NDS 2018 et 2024) | — | Hors Canada |
+| MyTiCon, livre blanc vis à filetage complet | — (européen : DIN EN 1995-1-1 2010) | — | Hors Canada |
+| CNB 2020 et ses guides de l'utilisateur (partie 4, partie 9) | — | CNB 2020 | Non |
+| Manuel CWC 2021 (dépôt privé) | Reproduit **O86:19** (vol. 2), mais la préface dit que les informations sont basées sur **O86-14 (mise à jour n° 2) et le CNB 2015** | 2015 selon la préface | **À vérifier** exemple par exemple |
+
 ## Cecobois (`cecobois/`)
 
 Guides du Centre d'expertise sur la construction commerciale en bois (cecobois), en français.
