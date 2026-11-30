@@ -675,82 +675,76 @@ if "flexion" in ONGLETS:
             connected_subfloor=subfloor,
             built_up_beam=PLIS,
         )
-        beam_flex = sawn_lumber.Resistances(
-            b=width,
-            d=depth,
-            kd=kd,
-            kh=kh,
-            kt=kt,
-            ply=built_up,
-        )
+
+        # Flexion à plat (axe faible, issue #124) : charges sur la grande face, S = d b² / 6 et K_L = 1
+        # (6.5.3.2.1) ; élément composé : somme des M_r des plis seuls (décision de l'utilisateur)
+        with st.container(horizontal_alignment="center"):
+            A_PLAT = st.toggle(
+                "Flexion à plat (axe faible)",
+                key="flex_a_plat",
+                help="""Charges appliquées sur la grande face : le moment agit selon l'axe faible
+                ($S = d \\cdot b^2 / 6$). Aucun support latéral n'est requis ($K_L = 1$, 6.5.3.2.1).
+                Élément composé : somme des résistances des plis calculés seuls.""",
+                width=550,
+            )
+        # À plat, un élément composé garde le K_H « Poutres composées » du tableau 6.12, comme selon
+        # l'axe fort (décision de l'utilisateur, 30 novembre 2026)
+        # Poutres et longerons à plat : f_b du tableau 6.6 corrigé pour les charges sur la grande face
+        # (note * du tableau 6.6, p. 53) ; sans ce choix, f_b serait trop élevé (non conservateur)
+        GRANDE_FACE_MANQUANTE = A_PLAT and CATEGORY == "Beam" and not SIDE
 
         with st.container(horizontal_alignment="center"):
             col1, col2 = st.columns(2, width=550)
             with col1:
-                LATERAL = st.toggle(
-                    "Support latéral aux appuis",
-                    help="""Support latéral assuré aux points d'appui afin d'empêcher le déplacement
-                    latéral et la rotation""",
-                    value=True,
-                    key="flex_support_lateral_aux_appuis",
-                )
-                TIE_ROD = st.toggle(
-                    "Pannes ou tirants",
-                    help="Alignement maintenu à l'aide de pannes ou de tirants",
-                    key="flex_pannes_ou_tirants",
-                )
-                COMP_EDGE = st.toggle(
-                    "Rive supérieure maintenue",
-                    help="""Rive comprimée maintenu par fixation directe du platelage ou par des solives
-                    dont l'espacement ne dépasse pas """ + iu.texte(610, "dimension"),
-                    value=subfloor,
-                    # La valeur par défaut suit « Revêtement ou sous-plancher » : une clé par valeur de
-                    # cette case, pour reprendre la nouvelle valeur par défaut quand elle change (comme
-                    # avant l'ajout de la clé).
-                    key=f"flex_rive_superieure_maintenue_{subfloor}",
-                )
-                BLOCK = st.toggle(
-                    "Entremises",
-                    help=f"""Présence d'entretoises ou d'entremises dont l'espacement ne dépasse pas
-                    huit fois la hauteur de la section de l'élément -> $8 \\cdot d =$
-                    {iu.texte(8 * depth, "dimension")} c/c""",
-                    key="flex_entremises",
-                )
-                TEN_EDGE = st.toggle(
-                    "Rive inférieure maintenue",
-                    help="Rive en tension maintenue",
-                    key="flex_rive_inferieure_maintenue",
-                )
-                PLIES_FASTENED = False
-                if built_up > 1:
-                    PLIES_FASTENED = st.toggle(
-                        f"Plis fixés à au plus 4d = "
-                        f"{iu.texte(4 * depth, 'dimension')} c/c",
-                        help="""6.5.3.2.4 : poutre composée dont les plis sont solidement attachés les
-                        uns aux autres à intervalles ne dépassant pas quatre fois la hauteur. Les
-                        supports latéraux ci-dessus (6.5.3.2.3) ne s'appliquent pas aux poutres
-                        composées.""",
-                        key="flex_plis_fixes",
+                # Supports latéraux (6.5.3.2) : seulement selon l'axe fort ; à plat, K_L = 1
+                LATERAL = TIE_ROD = COMP_EDGE = BLOCK = TEN_EDGE = PLIES_FASTENED = False
+                if A_PLAT:
+                    st.caption("À plat : $K_L = 1$ sans support latéral (6.5.3.2.1).", width=550)
+                else:
+                    LATERAL = st.toggle(
+                        "Support latéral aux appuis",
+                        help="""Support latéral assuré aux points d'appui afin d'empêcher le déplacement
+                        latéral et la rotation""",
+                        value=True,
+                        key="flex_support_lateral_aux_appuis",
                     )
+                    TIE_ROD = st.toggle(
+                        "Pannes ou tirants",
+                        help="Alignement maintenu à l'aide de pannes ou de tirants",
+                        key="flex_pannes_ou_tirants",
+                    )
+                    COMP_EDGE = st.toggle(
+                        "Rive supérieure maintenue",
+                        help="""Rive comprimée maintenu par fixation directe du platelage ou par des
+                        solives dont l'espacement ne dépasse pas """ + iu.texte(610, "dimension"),
+                        value=subfloor,
+                        # La valeur par défaut suit « Revêtement ou sous-plancher » : une clé par valeur
+                        # de cette case, pour reprendre la nouvelle valeur par défaut quand elle change.
+                        key=f"flex_rive_superieure_maintenue_{subfloor}",
+                    )
+                    BLOCK = st.toggle(
+                        "Entremises",
+                        help=f"""Présence d'entretoises ou d'entremises dont l'espacement ne dépasse pas
+                        huit fois la hauteur de la section de l'élément -> $8 \\cdot d =$
+                        {iu.texte(8 * depth, "dimension")} c/c""",
+                        key="flex_entremises",
+                    )
+                    TEN_EDGE = st.toggle(
+                        "Rive inférieure maintenue",
+                        help="Rive en tension maintenue",
+                        key="flex_rive_inferieure_maintenue",
+                    )
+                    if built_up > 1:
+                        PLIES_FASTENED = st.toggle(
+                            f"Plis fixés à au plus 4d = "
+                            f"{iu.texte(4 * depth, 'dimension')} c/c",
+                            help="""6.5.3.2.4 : poutre composée dont les plis sont solidement attachés
+                            les uns aux autres à intervalles ne dépassant pas quatre fois la hauteur.
+                            Les supports latéraux ci-dessus (6.5.3.2.3) ne s'appliquent pas aux poutres
+                            composées.""",
+                            key="flex_plis_fixes",
+                        )
 
-            try:
-                mr = (
-                    beam_flex.bending_moment(
-                        fb=compute_resistance[0],
-                        ksb=ksb,
-                        kzb=kzb,
-                        lateral_support=LATERAL,
-                        compressive_edge_support=COMP_EDGE,
-                        tensile_edge_support=TEN_EDGE,
-                        blocking_support=BLOCK,
-                        tie_rods_support=TIE_ROD,
-                        plies_fastened=PLIES_FASTENED,
-                    )
-                    / 1000000
-                )
-            except ValueError as error:
-                mr = None
-                kl_message = str(error)
             with col2:
                 mf = iu.champ(
                     "$M_f: ({unite})$",
@@ -761,20 +755,31 @@ if "flexion" in ONGLETS:
                     placeholder="Moment pondéré",
                     icon=":material/input:",
                 )
-                if mr is None:
-                    st.error(kl_message, width=650, icon=":material/error:")
-                else:
-                    VERIF = general_design.limit_states_design(mf, mr)
-                    st.write(f"$M_r = {iu.latex_significatif(mr, 'moment')}$")
-                    show_verification(VERIF)
-                    NOTE["Flexion (6.5.3)"] = art_6_5_3.verifier_flexion(
-                        b=width * built_up, d=depth, f_b=compute_resistance[0], plis=built_up,
-                        K_D=kd, K_H=kh, K_Sb=ksb, K_T=kt, K_Zb=kzb,
-                        support_lateral_aux_appuis=LATERAL, pannes_ou_tirants=TIE_ROD,
-                        rive_comprimee_maintenue=COMP_EDGE, entretoises_ou_entremises=BLOCK,
-                        rive_tendue_maintenue=TEN_EDGE, plis_fixes_a_au_plus_4d=PLIES_FASTENED,
-                        M_f=mf, source_resistances=SOURCE, source_K_D=SOURCE_KD,
+                if GRANDE_FACE_MANQUANTE:
+                    st.error(
+                        "Poutres et longerons à plat : activez « Charges appliquées sur la grande face » "
+                        "(tableau 6.6, p. 53).",
+                        width=650, icon=":material/error:",
                     )
+                else:
+                    # M_r et la trace du nouveau moteur (6.5.3) ; K_L selon 7.5.6.4 (à venir) : erreur
+                    try:
+                        NOTE["Flexion (6.5.3)"] = art_6_5_3.verifier_flexion(
+                            b=width * built_up, d=depth, f_b=compute_resistance[0], plis=built_up,
+                            K_D=kd, K_H=kh, K_Sb=ksb, K_T=kt, K_Zb=kzb,
+                            support_lateral_aux_appuis=LATERAL, pannes_ou_tirants=TIE_ROD,
+                            rive_comprimee_maintenue=COMP_EDGE, entretoises_ou_entremises=BLOCK,
+                            rive_tendue_maintenue=TEN_EDGE, plis_fixes_a_au_plus_4d=PLIES_FASTENED,
+                            M_f=mf, source_resistances=SOURCE, source_K_D=SOURCE_KD,
+                            axe=art_6_5_3.AXE_FAIBLE if A_PLAT else art_6_5_3.AXE_FORT,
+                        )
+                    except ValueError as error:
+                        st.error(str(error), width=650, icon=":material/error:")
+                    else:
+                        # M_r en N·mm dans la trace, affiché en kN·m (1 kN·m = 1 000 000 N·mm)
+                        mr = NOTE["Flexion (6.5.3)"].etape("M_r").valeur / 1e6
+                        st.write(f"$M_r = {iu.latex_significatif(mr, 'moment')}$")
+                        show_verification(general_design.limit_states_design(mf, mr))
         with st.container(horizontal_alignment="center"):
             afficher_figures("Flexion (6.5.3)")
 

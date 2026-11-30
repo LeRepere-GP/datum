@@ -16,6 +16,12 @@ Poutres composées (6.5.3.2.2 et 6.5.3.2.4, lecture stricte validée avec l'util
 K_L = 1 seulement si les plis sont fixés ensemble à intervalles d'au plus 4 d ET si d / b <= 2,5
 (6.5.3.2.1 sur la largeur totale). Les rapports de 6.5.3.2.3 ne s'appliquent pas aux poutres composées
 (6.5.3.2.2 : « autres que les poutres composées »). Dans les autres cas, K_L selon 7.5.6.4 (à venir).
+
+Flexion selon l'axe faible (à plat, issue #124) : le moment agit dans le plan de la largeur b, donc
+S = d b² / 6. La dimension dans le plan du moment est b <= d : le rapport hauteur/largeur de 6.5.3.2.1
+vaut b / d <= 1 <= 2,5, donc K_L = 1 sans support latéral. Élément composé fléchi à plat (décision de
+l'utilisateur, 30 novembre 2026) : M_r = somme des M_r des plis calculés seuls, avec le K_H « Poutres
+composées » du tableau 6.12 (même règle que selon l'axe fort ; K_H est reçu en entrée). K_Zb (tableau 6.13) dépend des faces, pas du sens de la charge.
 """
 
 from moteur.commun.nombres import cs
@@ -37,6 +43,11 @@ RAPPORT_RIVE_COMPRIMEE = 6.5  # 6.5.3.2.3 c)
 RAPPORT_RIVE_COMPRIMEE_ET_ENTRETOISES = 7.5  # 6.5.3.2.3 d)
 RAPPORT_DEUX_RIVES = 9.0  # 6.5.3.2.3 e)
 ESPACEMENT_FIXATIONS_EN_HAUTEURS = 4  # 6.5.3.2.4 : fixations à intervalles d'au plus 4 d
+
+# Axe de flexion : fort (charges sur la face étroite, cas habituel) ou faible (à plat, charges sur la
+# grande face)
+AXE_FORT = "fort"
+AXE_FAIBLE = "faible"
 
 
 # FONCTIONS SIMPLES (dans l'ordre de la norme)
@@ -73,6 +84,22 @@ def S(b: float, d: float) -> float:
         float: S, mm³.
     """
     return b * d**2 / 6
+
+
+def S_axe_faible(b: float, d: float) -> float:
+    """
+    6.5.3.1 Module de section, S, d'une section rectangulaire fléchie selon l'axe faible (à plat).
+
+    S = d b² / 6 (la dimension dans le plan du moment est b)
+
+    Args:
+        b (float): Largeur de l'élément (ou d'un pli seul), mm.
+        d (float): Hauteur de l'élément, mm.
+
+    Returns:
+        float: S, mm³.
+    """
+    return d * b**2 / 6
 
 
 def rapport_hauteur_largeur_maximal(
@@ -234,6 +261,7 @@ def verifier_flexion(
     M_f: float | None = None,
     source_resistances: str = "Tableaux 6.4 à 6.9",
     source_K_D: str = "Tableau 5.1",
+    axe: str = AXE_FORT,
 ) -> Resultat:
     """
     6.5.3 Résistance pondérée au moment de flexion d'un élément en bois de sciage.
@@ -255,13 +283,19 @@ def verifier_flexion(
             calcul (voir art_6_3.tableau_des_resistances()). Default to "Tableaux 6.4 à 6.9".
         source_K_D (str, optional): Source de K_D pour la note de calcul : « Tableau 5.1 », ou
             « 5.3.2.2 » si K_D est calculé à partir des charges. Default to "Tableau 5.1".
+        axe (str, optional): AXE_FORT (charges sur la face étroite) ou AXE_FAIBLE (à plat, charges sur
+            la grande face ; voir _etapes_axe_faible()). Les supports latéraux ne servent pas à plat.
+            Default to AXE_FORT.
 
     Returns:
         Resultat: Trace du calcul. M_r en N·mm ; vérification en kN·m.
 
     Raises:
-        ValueError: Si d/b dépasse le rapport maximal (K_L selon 7.5.6.4, à venir).
+        ValueError: Si d/b dépasse le rapport maximal (K_L selon 7.5.6.4, à venir) ou si l'axe est
+            inconnu.
     """
+    if axe not in (AXE_FORT, AXE_FAIBLE):
+        raise ValueError(f"Axe de flexion inconnu : {axe!r} (« {AXE_FORT} » ou « {AXE_FAIBLE} »).")
     r = Resultat(NORME, "6.5.3", "Résistance au moment de flexion", "poutre")
     for donnee in (
         Donnee("b", "Largeur de l'élément", b, "mm", "dimension"),
@@ -284,6 +318,12 @@ def verifier_flexion(
         rf"{cs(f_b)} \times ({cs(K_D)} \times {cs(K_H)} \times {cs(K_Sb)} \times {cs(K_T)})",
         F_b(f_b, K_D, K_H, K_Sb, K_T), "MPa", "contrainte",
     ))
+    if axe == AXE_FAIBLE:
+        m_r = _etapes_axe_faible(r, b, d, plis, f_b_corrige, K_Zb)
+        if M_f is not None:
+            r.verification = verifier_etat_limite_ultime(M_f, m_r / 1e6, "M_f", "M_r", "kN·m", "moment")
+        return r
+
     module = r.ajouter_etape(Etape(
         "6.5.3.1", "Module de section", "S",
         r"S = \frac{b \, d^2}{6}", rf"\frac{{{cs(b)} \times {cs(d)}^2}}{{6}}",
@@ -319,3 +359,68 @@ def verifier_flexion(
         r.verification = verifier_etat_limite_ultime(M_f, m_r / 1e6, "M_f", "M_r", "kN·m", "moment")
 
     return r
+
+
+def _etapes_axe_faible(r: Resultat, b: float, d: float, plis: int, f_b_corrige: float, K_Zb: float) -> float:
+    """
+    6.5.3.1 et 6.5.3.2.1 Étapes de M_r selon l'axe faible (à plat), ajoutées à la trace r.
+
+    Élément simple : S = d b² / 6, K_L = 1 (b / d <= 2,5) et M_r = phi F_b S K_Zb K_L.
+    Élément composé (décision de l'utilisateur, 30 novembre 2026) : chaque pli est calculé seul (S d'un
+    pli, K_L d'un pli), puis M_r = nombre de plis x M_r d'un pli.
+
+    Args:
+        r (Resultat): Trace du calcul.
+        b (float): Largeur de l'élément, tous les plis compris, mm.
+        d (float): Hauteur de l'élément, mm.
+        plis (int): Nombre de plis (1 pour un élément simple).
+        f_b_corrige (float): F_b, MPa.
+        K_Zb (float): Coefficient de dimensions en flexion (tableau 6.13).
+
+    Returns:
+        float: M_r de l'élément, N·mm.
+    """
+    # Un pli seul (plis > 1) ou l'élément entier (plis = 1) : largeur dans le plan du moment
+    largeur = b / plis
+    # Texte de la trace : « d'un pli » seulement pour un élément composé
+    d_un_pli = " d'un pli" if plis > 1 else ""
+    if plis > 1:
+        r.ajouter_note(
+            "Élément composé fléchi à plat : chaque pli est calculé seul et M_r est la somme des M_r des "
+            "plis (décision de l'utilisateur, issue #124)."
+        )
+    module = r.ajouter_etape(Etape(
+        "6.5.3.1", f"Module de section{d_un_pli} (axe faible, à plat)", "S",
+        r"S = \frac{d \, b^2}{6}", rf"\frac{{{cs(d)} \times {cs(largeur)}^2}}{{6}}",
+        S_axe_faible(largeur, d), "mm³",
+    ))
+    # 6.5.3.2.1 : à plat, la hauteur dans le plan du moment est la largeur (b ou celle d'un pli) et la
+    # largeur est d ; le rapport largeur / d ne dépasse jamais 2,5 puisque largeur <= d (sinon K_L()
+    # lève une erreur, comme pour l'axe fort)
+    k_l = r.ajouter_etape(Etape(
+        "6.5.3.2.1", f"Coefficient de stabilité latérale{d_un_pli} (axe faible, à plat)", "K_L",
+        r"K_L = 1 \text{ si le rapport hauteur/largeur} \leq 2.5",
+        rf"\frac{{{cs(largeur)}}}{{{cs(d)}}} = {cs(largeur / d)} \leq 2.5",
+        K_L(d, largeur, RAPPORT_SANS_SUPPORT),
+    ))
+    m_r_du_pli = M_r(f_b_corrige, module, K_Zb, k_l)
+    if plis == 1:
+        return r.ajouter_etape(Etape(
+            "6.5.3.1", "Résistance pondérée au moment de flexion (axe faible, à plat)", "M_r",
+            r"M_r = \phi \, F_b \, S \, K_{Zb} \, K_L",
+            rf"0.9 \times {cs(f_b_corrige)} \times {cs(module)} \times {cs(K_Zb)} \times {cs(k_l)}",
+            m_r_du_pli, "N·mm",
+        ))
+    # Élément composé : résistance d'un pli (sans symbole dans la norme, PR #87), puis la somme
+    r.ajouter_etape(Etape(
+        "6.5.3.1", "Résistance pondérée au moment de flexion d'un pli (axe faible, à plat)", "",
+        r"\phi \, F_b \, S \, K_{Zb} \, K_L",
+        rf"0.9 \times {cs(f_b_corrige)} \times {cs(module)} \times {cs(K_Zb)} \times {cs(k_l)}",
+        m_r_du_pli, "N·mm",
+    ))
+    return r.ajouter_etape(Etape(
+        "6.5.3.1", "Résistance pondérée au moment de flexion (somme des plis seuls)", "M_r",
+        r"M_r = \text{nombre de plis} \times \phi \, F_b \, S \, K_{Zb} \, K_L \text{ (un pli)}",
+        rf"{plis} \times {cs(m_r_du_pli)}",
+        plis * m_r_du_pli, "N·mm",
+    ))
