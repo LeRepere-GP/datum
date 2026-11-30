@@ -9,7 +9,9 @@ T_r = 0.9 x F_t x A_n x K_Zt, avec A_n = A_g = b d par défaut (aucune réductio
 """
 
 import re
+from unittest import mock
 
+import acces
 from tests.test_acces import _connecte
 
 
@@ -145,9 +147,24 @@ def test_cas_2_K_H_1_00():
 
 
 def test_lantier_sans_l_onglet_tant_que_non_coche():
-    """La case `traction` n'est pas cochée dans ACCES_GROUPE_LANTIER.md : pas d'onglet Traction."""
-    at = _connecte("lantier", "mot-lantier")
+    """
+    Case `traction` non cochée dans ACCES_GROUPE_LANTIER.md : pas d'onglet Traction.
+
+    L'état de la case est simulé (mock) : le test ne dépend pas de la case réelle, que Gabriel coche
+    ou décoche lui-même (elle est cochée depuis la PR #131).
+    """
+    sans_traction = acces.ACCES[acces.LANTIER] - {"traction"}
+    with mock.patch.dict(acces.ACCES, {acces.LANTIER: sans_traction}):
+        at = _connecte("lantier", "mot-lantier")
     assert "Traction parallèle au fil" not in [t.label for t in at.tabs]
+
+
+def test_lantier_avec_l_onglet_quand_coche():
+    """Case `traction` cochée (simulée) : Groupe Lantier voit l'onglet Traction."""
+    avec_traction = acces.ACCES[acces.LANTIER] | {"traction"}
+    with mock.patch.dict(acces.ACCES, {acces.LANTIER: avec_traction}):
+        at = _connecte("lantier", "mot-lantier")
+    assert "Traction parallèle au fil" in [t.label for t in at.tabs]
 
 
 def test_msr_sous_64_mm_refuse():

@@ -10,7 +10,6 @@ from streamlit.testing.v1 import AppTest
 import memoire_des_entrees as memoire
 
 RACINE = Path(__file__).resolve().parent.parent
-MOTS_DE_PASSE = {"admin": "mot-admin", "lantier": "mot-lantier"}
 
 
 def test_cle_du_stockage_par_compte():
@@ -89,90 +88,90 @@ def test_meme_genre(gardee, actuelle, attendu):
     assert memoire._meme_genre(gardee, actuelle) is attendu
 
 
-# --- Page : entrées remises après un rafraîchissement (réponse du navigateur simulée) ---
+# --- Mécanisme dans une petite app (réponse du navigateur simulée) ---
+#
+# AppTest n'exécute le point d'entrée (Accueil.py) qu'au premier passage, et pas du tout après
+# switch_page() : on ne peut pas y simuler un rafraîchissement sur la page Bois de sciage. Le mécanisme
+# est donc testé dans une petite app qui fait comme Accueil.py (restaurer() au début, garder() à la fin),
+# avec des champs du même genre que ceux de la page, dont deux niveaux de champs conditionnels. Les clés
+# des champs de la page sont vérifiées plus bas (garde-fous), et le tout a été testé dans un vrai
+# navigateur (description de la PR #133).
 
-def _connecte():
-    """
-    Séance déjà connectée au compte admin, pas encore lancée.
 
-    AppTest ne réexécute Accueil.py qu'au premier passage (les suivants n'exécutent que la page) : la
-    réponse du navigateur est donc simulée dès le premier passage, comme le passage d'une nouvelle
-    séance (rafraîchissement) qui reçoit cette réponse.
-    """
-    at = AppTest.from_file("../Accueil.py", default_timeout=60)
-    at.secrets["mots_de_passe"] = MOTS_DE_PASSE
-    at.session_state["compte"] = "admin"
+def _petite_app():
+    import streamlit as st
+
+    import memoire_des_entrees
+
+    memoire_des_entrees.restaurer()
+    st.text_input("Pièce", value="2x6", key="piece")
+    st.checkbox("Bois traité", key="coef_bois_traite")
+    duree = st.radio("Durée", ["Courte", "Normale", "Continue"], index=1, key="coef_duree")
+    if duree == "Continue":
+        if st.checkbox("K_D par les charges", key="kd_charges"):
+            st.number_input("P_L", value=None, key="kd_p_l")
+    st.button("Effacer", key="bouton_effacer")
+    memoire_des_entrees.garder()
+
+
+def _rafraichir(entrees, compte="admin"):
+    """Nouvelle séance connectée qui reçoit du navigateur les entrées gardées pour le compte."""
+    at = AppTest.from_function(_petite_app, default_timeout=60)
+    at.session_state["compte"] = compte
+    reponse = {"cle": "datum_entrees_admin", "entrees": entrees, "heure": 1}
+    with mock.patch.object(memoire, "_reponse_du_navigateur", return_value=reponse):
+        at.run()
     return at
 
 
-def test_restaurer_remet_les_entrees_dans_les_champs():
-    at = _connecte()
-    # Le navigateur répond (état « lu » du composant) avec le travail gardé avant le rafraîchissement
-    reponse = (
-        {
-            "cle": "datum_entrees_admin",
-            "entrees": {
-                "piece": "2-2x10",
-                "coef_bois_traite": True,
-                "coef_duree_de_la_charge": "Continue (permanente)",
-                "note_client": "Client test",
-                "compte": "lantier",  # ignoré : la connexion ne vient jamais du navigateur
-                "coef_cas_1": "pas un booléen",  # ignoré : mauvais genre pour une case à cocher
-            },
-            "heure": 1,
-        }
-    )
-    with mock.patch.object(memoire, "_reponse_du_navigateur", return_value=reponse):
-        at.run()
+def _valeur(liste, cle):
+    return [element.value for element in liste if element.key == cle]
+
+
+def test_restaurer_remet_les_entrees_et_les_champs_conditionnels():
+    # Deux niveaux : la case « K_D par les charges » n'apparaît qu'en durée continue, et « P_L » qu'une
+    # fois la case cochée. Chaque entrée attend le passage qui suit l'affichage de son champ.
+    at = _rafraichir({
+        "piece": "2-2x10",
+        "coef_bois_traite": True,
+        "coef_duree": "Continue",
+        "kd_charges": True,
+        "kd_p_l": 1.5,
+        "compte": "lantier",  # ignoré : la connexion ne vient jamais du navigateur
+        "bouton_effacer": True,  # ignoré : bouton
+    })
     assert not at.exception
-    assert at.session_state[memoire.CLE_DEJA_RESTAUREES] == "admin"
     assert at.session_state["compte"] == "admin"
-    assert [t.value for t in at.text_input if t.key == "piece"] == ["2-2x10"]
-    assert [c.value for c in at.checkbox if c.key == "coef_bois_traite"] == [True]
-    assert [c.value for c in at.checkbox if c.key == "coef_cas_1"] == [False]
-    assert [r.value for r in at.radio if r.key == "coef_duree_de_la_charge"] == ["Continue (permanente)"]
-    assert [t.value for t in at.text_input if t.key == "note_client"] == ["Client test"]
-    # 2 plis lus dans la boîte « Pièce » : l'onglet Compression montre le type d'élément composé
-    assert [r for r in at.radio if r.key == "cpa_type_d_element"]
+    assert _valeur(at.text_input, "piece") == ["2-2x10"]
+    assert _valeur(at.checkbox, "coef_bois_traite") == [True]
+    assert _valeur(at.radio, "coef_duree") == ["Continue"]
+    assert _valeur(at.checkbox, "kd_charges") == [True]
+    assert _valeur(at.number_input, "kd_p_l") == [1.5]
+    assert at.session_state[memoire.CLE_EN_ATTENTE] == {}
+
+
+def test_valeur_du_mauvais_genre_ou_option_disparue_sans_erreur():
+    at = _rafraichir({"coef_bois_traite": "oui", "coef_duree": "Option disparue", "kd_p_l": "texte"})
+    assert not at.exception
+    assert _valeur(at.checkbox, "coef_bois_traite") == [False]  # valeur par défaut
 
 
 def test_restaurer_une_seule_fois_par_seance():
-    at = _connecte()
-    reponse = (
-        {"cle": "datum_entrees_admin", "entrees": {"note_client": "A"}, "heure": 1}
-    )
-    with mock.patch.object(memoire, "_reponse_du_navigateur", return_value=reponse):
-        at.run()
-        [t for t in at.text_input if t.key == "note_client"][0].input("B").run()
+    at = _rafraichir({"piece": "A"})
+    with mock.patch.object(
+        memoire, "_reponse_du_navigateur",
+        return_value={"cle": "datum_entrees_admin", "entrees": {"piece": "A"}, "heure": 1},
+    ):
+        [t for t in at.text_input if t.key == "piece"][0].input("B").run()
         at.run()  # un autre passage : la valeur entrée depuis reste (pas de retour à « A »)
-    assert [t.value for t in at.text_input if t.key == "note_client"] == ["B"]
+    assert _valeur(at.text_input, "piece") == ["B"]
 
 
 def test_restaurer_ignore_les_entrees_d_un_autre_compte():
-    at = _connecte()
-    reponse = (
-        {"cle": "datum_entrees_lantier", "entrees": {"note_client": "Autre"}, "heure": 1}
-    )
-    with mock.patch.object(memoire, "_reponse_du_navigateur", return_value=reponse):
-        at.run()
+    at = _rafraichir({"piece": "Autre"}, compte="lantier")  # réponse lue pour datum_entrees_admin
     assert not at.exception
-    assert [t.value for t in at.text_input if t.key == "note_client"] == [""]
+    assert _valeur(at.text_input, "piece") == ["2x6"]
     assert memoire.CLE_DEJA_RESTAUREES not in at.session_state
-
-
-def test_option_disparue_ne_plante_pas():
-    # Ex. une mise à jour renomme une option : le champ revient à sa valeur par défaut, sans erreur
-    at = _connecte()
-    reponse = (
-        {
-            "cle": "datum_entrees_admin",
-            "entrees": {"coef_duree_de_la_charge": "Option disparue", "materiau_msr_mel": "XYZ"},
-            "heure": 1,
-        }
-    )
-    with mock.patch.object(memoire, "_reponse_du_navigateur", return_value=reponse):
-        at.run()
-    assert not at.exception
 
 
 # --- Garde-fous sur le code des pages ---
@@ -213,26 +212,3 @@ def test_cle_des_boutons_commence_par_bouton(fichier):
             texte = ast.unparse(cle)
             assert texte.lstrip("f").strip("\"'").startswith(memoire.PREFIXE_DES_BOUTONS), (ligne, texte)
 
-
-def test_champ_conditionnel_remis_apres_sa_case():
-    # Deux niveaux : la case « Calculer K_D à partir des charges » n'apparaît qu'en durée continue, et
-    # « P_L » qu'une fois la case cochée. Chaque entrée attend le passage qui suit l'affichage de son
-    # champ, puis elle est remise.
-    at = _connecte()
-    reponse = {
-        "cle": "datum_entrees_admin",
-        "entrees": {
-            "coef_duree_de_la_charge": "Continue (permanente)",
-            "kd_charges": True,
-            "kd_p_l": 1.5,
-            "kd_s": 2.0,
-        },
-        "heure": 1,
-    }
-    with mock.patch.object(memoire, "_reponse_du_navigateur", return_value=reponse):
-        at.run()
-    assert not at.exception
-    assert [c.value for c in at.checkbox if c.key == "kd_charges"] == [True]
-    assert [n.value for n in at.number_input if n.key == "kd_p_l"] == [1.5]
-    assert [n.value for n in at.number_input if n.key == "kd_s"] == [2.0]
-    assert at.session_state[memoire.CLE_EN_ATTENTE] == {}

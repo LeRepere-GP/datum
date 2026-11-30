@@ -211,7 +211,7 @@ Chaque changement de calcul doit être vérifié dans **plusieurs scénarios** a
 - toutes les branches de la logique (chaque `if` de la norme : catégories, coefficients, conditions) ;
 - les valeurs attendues sont calculées à la main à partir de la norme, pas recopiées de la sortie du code ;
 - la page Streamlit est testée (pas d'exception, bon affichage) avec `streamlit.testing.v1.AppTest`
-  en partant d'`Accueil.py` (point d'entrée, ouvre directement la page Bois de sciage). La connexion est exigée (`acces.py`) : dans les
+  en partant d'`Accueil.py` (point d'entrée, ouvre la page d'accueil, issue #128 ; `_connecte()` de `tests/test_acces.py` ouvre ensuite Bois de sciage). La connexion est exigée (`acces.py`) : dans les
   tests, définir `at.secrets["mots_de_passe"]` et se connecter (voir `tests/test_acces.py`).
 - **Rendu sur cellulaire** : tout changement d'interface est vérifié aussi sur un écran de cellulaire
   (ex. Playwright avec `devices['iPhone 13']`), en plus de l'ordinateur : rien de coupé, pas de
@@ -254,7 +254,7 @@ l'interface :
 
 - `general_design.py` : chapitre 5, conception générale
 - `sawn_lumber.py` : chapitre 6, bois de sciage
-- `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée (pas de page d'accueil pour l'instant)
+- `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
   `base_de_donnees.lire()` (lecture seule) ; les anciens modules y accèdent encore avec SQLAlchemy

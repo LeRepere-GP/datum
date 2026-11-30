@@ -315,6 +315,23 @@ def _mots_de_passe() -> dict[str, str]:
         return {}
 
 
+def connecter_par_le_cookie() -> None:
+    """
+    Nouvelle séance (ex. page rafraîchie) : connexion par le jeton du cookie, s'il est valide.
+
+    Appelée au début d'Accueil.py, avant de construire le menu : les pages offertes (ex. la
+    calculatrice d'unités) dépendent du compte connecté. Appelée aussi par exiger_connexion() (sans
+    effet si le compte est déjà connu). Pas après le bouton « Se déconnecter » : st.context.cookies garde
+    le cookie lu à l'ouverture de la séance, même une fois effacé dans le navigateur.
+    """
+    if st.session_state.get("compte") in NOMS_DES_COMPTES or st.session_state.get("deconnecte"):
+        return
+    jeton = _jeton_du_cookie()
+    compte = compte_du_jeton(jeton, _mots_de_passe(), time.time())
+    if compte is not None:
+        st.session_state["compte"], st.session_state["jeton"] = compte, jeton
+
+
 def exiger_connexion() -> str:
     """
     Affiche l'écran de connexion et arrête la page tant que l'utilisateur n'est pas connecté.
@@ -323,15 +340,7 @@ def exiger_connexion() -> str:
         str: Compte connecté (ADMIN ou LANTIER).
     """
     mots_de_passe = _mots_de_passe()
-
-    # Nouvelle séance (ex. page rafraîchie) : connexion par le jeton du cookie, s'il est valide. Pas
-    # après le bouton « Se déconnecter » : st.context.cookies garde le cookie lu à l'ouverture de la
-    # séance, même une fois effacé dans le navigateur.
-    if st.session_state.get("compte") not in NOMS_DES_COMPTES and not st.session_state.get("deconnecte"):
-        jeton = _jeton_du_cookie()
-        compte = compte_du_jeton(jeton, mots_de_passe, time.time())
-        if compte is not None:
-            st.session_state["compte"], st.session_state["jeton"] = compte, jeton
+    connecter_par_le_cookie()
 
     if st.session_state.get("compte") in NOMS_DES_COMPTES:
         compte = st.session_state["compte"]
