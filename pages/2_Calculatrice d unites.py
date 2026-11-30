@@ -16,10 +16,10 @@ import config
 from moteur.commun.calculatrice import Calcul, calculer
 from moteur.commun.nombres import cs
 
-# Chiffres significatifs affichés : 5 par défaut, comme dans les exemples de l'issue #100
-# (ex. 121 920 mm² = 0.12192 m² ; 0.28286 MPa = 282.86 kPa). L'utilisateur peut les changer (PR #127),
-# de 1 à 10.
-CHIFFRES_PAR_DEFAUT = 5
+# Chiffres significatifs affichés : 3 par défaut (retour de l'utilisateur, datum-retours #24), comme le
+# reste de Datum (moteur.commun.nombres.CHIFFRES_SIGNIFICATIFS ; ex. 121 920 mm² = 0.122 m²).
+# L'utilisateur peut les changer (PR #127), de 1 à 10.
+CHIFFRES_PAR_DEFAUT = 3
 CHIFFRES_MINIMUM = 1
 CHIFFRES_MAXIMUM = 10
 # Nombre de calculs gardés dans l'historique de la séance (les plus récents d'abord)
@@ -36,12 +36,12 @@ EXEMPLES = (
 
 def texte_de_la_valeur(calcul: Calcul, unite: str, chiffres: int = CHIFFRES_PAR_DEFAUT) -> str:
     """
-    Valeur du résultat dans une unité, formatée pour l'affichage (ex. « 0.12192 m² »).
+    Valeur du résultat dans une unité, formatée pour l'affichage (ex. « 0.122 m² »).
 
     Args:
         calcul (Calcul): Résultat de la calculatrice.
         unite (str): Unité d'affichage, de la même dimension que le résultat (ex. « m² »).
-        chiffres (int, optional): Chiffres significatifs. Default to CHIFFRES_PAR_DEFAUT (5).
+        chiffres (int, optional): Chiffres significatifs. Default to CHIFFRES_PAR_DEFAUT (3).
 
     Returns:
         str: Valeur avec le nombre de chiffres significatifs demandé et un point décimal, suivie de
@@ -62,7 +62,7 @@ def textes_du_resultat(calcul: Calcul, chiffres: int = CHIFFRES_PAR_DEFAUT) -> t
 
     Args:
         calcul (Calcul): Résultat de la calculatrice.
-        chiffres (int, optional): Chiffres significatifs. Default to CHIFFRES_PAR_DEFAUT (5).
+        chiffres (int, optional): Chiffres significatifs. Default to CHIFFRES_PAR_DEFAUT (3).
 
     Returns:
         tuple[str, list[str]]: Résultat principal, puis les conversions dans les autres unités proposées.
