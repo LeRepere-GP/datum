@@ -271,8 +271,12 @@ export default function(component) {
     const securise = window.location.protocol === "https:" ? "; Secure" : "";
     if (data.jeton) {
         document.cookie = `${data.nom}=${data.jeton}; Max-Age=${data.duree}; Path=/; SameSite=Strict${securise}`;
+        // Copie dans le stockage du navigateur : relue par _JS_DE_LECTURE si le cookie n'arrive pas au
+        // serveur (cas de Streamlit Community Cloud)
+        try { window.localStorage.setItem(data.nom, data.jeton); } catch (erreur) {}
     } else {
         document.cookie = `${data.nom}=; Max-Age=0; Path=/; SameSite=Strict${securise}`;
+        try { window.localStorage.removeItem(data.nom); } catch (erreur) {}
         try {
             Object.keys(window.localStorage)
                 .filter((cle) => cle.startsWith(data.prefixe_des_entrees))
@@ -303,6 +307,49 @@ def _ecrire_le_cookie(jeton: str | None) -> None:
     )
 
 
+# Composant (st.components.v2) sans affichage, monté sur l'écran de connexion : il lit le jeton gardé
+# dans le navigateur (stockage localStorage, sinon cookie) et le renvoie à Python (état « lu »), ce qui
+# relance un passage ; connecter_par_le_cookie() le vérifie alors.
+#
+# Pourquoi : sur Streamlit Community Cloud, le cookie écrit par l'app n'arrive pas au serveur
+# (st.context.cookies ne le voit pas ; constaté par l'utilisateur le 30 nov. 2026 : retour à la
+# connexion au rafraîchissement, alors que tout fonctionnait en local). Le jeton est donc relu dans le
+# navigateur par JavaScript, comme les entrées (memoire_des_entrees.py), sans dépendre des cookies.
+# L'heure de lecture rend chaque réponse différente, pour que Streamlit relance toujours un passage.
+_JS_DE_LECTURE = """
+export default function(component) {
+    const { data, setStateValue, parentElement } = component;
+    // Une seule lecture par affichage du composant
+    if (parentElement.datumJetonLu) return;
+    parentElement.datumJetonLu = true;
+    let jeton = null;
+    try {
+        jeton = window.localStorage.getItem(data.nom);
+    } catch (erreur) {
+        jeton = null;  // stockage bloqué : essayer le cookie
+    }
+    if (!jeton) {
+        const morceau = document.cookie.split("; ").find((c) => c.startsWith(data.nom + "="));
+        jeton = morceau ? morceau.slice(data.nom.length + 1) : null;
+    }
+    setStateValue("lu", { jeton: jeton, heure: Date.now() });
+}
+"""
+_composant_de_lecture = st.components.v2.component("datum_lecture_du_jeton", js=_JS_DE_LECTURE)
+CLE_DE_LA_LECTURE = "lecture_du_jeton"
+
+
+def _lire_le_jeton_dans_le_navigateur() -> None:
+    """Monte le composant qui lit le jeton gardé dans le navigateur (écran de connexion seulement)."""
+    _composant_de_lecture(key=CLE_DE_LA_LECTURE, data={"nom": NOM_DU_COOKIE}, on_lu_change=lambda: None)
+
+
+def _jeton_du_navigateur() -> str | None:
+    """Jeton renvoyé par le composant de lecture (None s'il n'a pas encore répondu ou s'il n'y en a pas)."""
+    lu = (st.session_state.get(CLE_DE_LA_LECTURE) or {}).get("lu")
+    return lu.get("jeton") if isinstance(lu, dict) else None
+
+
 def _jeton_du_cookie() -> str | None:
     """Jeton du cookie, tel que lu par Streamlit à l'ouverture de la séance (None s'il n'y en a pas)."""
     return st.context.cookies.get(NOM_DU_COOKIE)
@@ -317,7 +364,8 @@ def _mots_de_passe() -> dict[str, str]:
 
 def connecter_par_le_cookie() -> None:
     """
-    Nouvelle séance (ex. page rafraîchie) : connexion par le jeton du cookie, s'il est valide.
+    Nouvelle séance (ex. page rafraîchie) : connexion par le jeton gardé dans le navigateur, s'il est
+    valide (cookie lu par Streamlit, sinon jeton lu par le composant de l'écran de connexion).
 
     Appelée au début d'Accueil.py, avant de construire le menu : les pages offertes (ex. la
     calculatrice d'unités) dépendent du compte connecté. Appelée aussi par exiger_connexion() (sans
@@ -326,10 +374,14 @@ def connecter_par_le_cookie() -> None:
     """
     if st.session_state.get("compte") in NOMS_DES_COMPTES or st.session_state.get("deconnecte"):
         return
-    jeton = _jeton_du_cookie()
-    compte = compte_du_jeton(jeton, _mots_de_passe(), time.time())
-    if compte is not None:
-        st.session_state["compte"], st.session_state["jeton"] = compte, jeton
+    mots_de_passe = _mots_de_passe()
+    # Deux sources, dans l'ordre : le cookie lu par Streamlit (immédiat, en local), puis le jeton lu
+    # dans le navigateur par le composant de l'écran de connexion (Streamlit Community Cloud)
+    for jeton in (_jeton_du_cookie(), _jeton_du_navigateur()):
+        compte = compte_du_jeton(jeton, mots_de_passe, time.time())
+        if compte is not None:
+            st.session_state["compte"], st.session_state["jeton"] = compte, jeton
+            return
 
 
 def exiger_connexion() -> str:
@@ -364,7 +416,11 @@ def exiger_connexion() -> str:
             st.title("Datum", anchor=False)
             st.caption("Calculatrice Structurale")
     if st.session_state.get("deconnecte"):
-        _ecrire_le_cookie(None)  # efface le cookie et les entrées gardées dans le navigateur
+        _ecrire_le_cookie(None)  # efface le cookie, le jeton et les entrées gardés dans le navigateur
+    else:
+        # Page rafraîchie : lire le jeton gardé dans le navigateur. S'il est valide, le passage relancé
+        # par la réponse connecte le compte (connecter_par_le_cookie(), au début d'Accueil.py).
+        _lire_le_jeton_dans_le_navigateur()
     if not mots_de_passe:
         st.error(
             "Connexion non configurée : ajoutez la section [mots_de_passe] aux secrets de "

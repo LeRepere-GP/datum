@@ -123,3 +123,42 @@ def test_connexion_cree_un_jeton_puis_deconnexion_l_oublie():
         assert [b for b in at.button if b.label == "Se connecter"]
         at.run()  # un autre passage : toujours déconnecté
         assert "compte" not in at.session_state
+
+
+# --- Jeton relu dans le navigateur (Streamlit Community Cloud : le cookie n'arrive pas au serveur) ---
+
+def _accueil_avec_jeton_du_navigateur(jeton):
+    """Nouvelle séance : pas de cookie côté serveur, mais le composant renvoie le jeton du navigateur."""
+    at = AppTest.from_file("../Accueil.py", default_timeout=60)
+    at.secrets["mots_de_passe"] = MOTS_DE_PASSE
+    with mock.patch.object(acces, "_jeton_du_cookie", return_value=None), \
+            mock.patch.object(acces, "_jeton_du_navigateur", return_value=jeton):
+        at.run()
+    return at
+
+
+def test_jeton_du_navigateur_valide_connecte():
+    jeton = acces.creer_jeton(acces.LANTIER, MOTS_DE_PASSE, time.time())
+    at = _accueil_avec_jeton_du_navigateur(jeton)
+    assert not at.exception
+    assert at.session_state["compte"] == acces.LANTIER
+    assert at.session_state["jeton"] == jeton
+
+
+@pytest.mark.parametrize("jeton", [None, "", "admin.1.abc", "faux"])
+def test_jeton_du_navigateur_absent_ou_invalide(jeton):
+    at = _accueil_avec_jeton_du_navigateur(jeton)
+    assert not at.exception
+    assert "compte" not in at.session_state
+    assert [b for b in at.button if b.label == "Se connecter"]
+
+
+def test_jeton_du_navigateur_ignore_apres_deconnexion():
+    jeton = acces.creer_jeton(acces.ADMIN, MOTS_DE_PASSE, time.time())
+    at = AppTest.from_file("../Accueil.py", default_timeout=60)
+    at.secrets["mots_de_passe"] = MOTS_DE_PASSE
+    at.session_state["deconnecte"] = True
+    with mock.patch.object(acces, "_jeton_du_cookie", return_value=None), \
+            mock.patch.object(acces, "_jeton_du_navigateur", return_value=jeton):
+        at.run()
+    assert "compte" not in at.session_state
