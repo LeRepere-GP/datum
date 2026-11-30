@@ -20,8 +20,9 @@ elles sont relues et remises dans les champs.
 
 Quelles valeurs sont gardées (entrees_a_garder()) : toutes les valeurs de st.session_state qui ont une
 clé (key=…) et une valeur simple (texte, nombre, vrai/faux, vide, ou liste de ces valeurs), sauf :
-- les boutons (clés qui commencent par « bouton_ ») : Streamlit refuse qu'on donne une valeur à un
-  bouton et un clic ne doit jamais être rejoué ;
+- les boutons (clés qui commencent par « bouton_ ») et les boutons « Envoyer » des formulaires (clés
+  « FormSubmitter:… » données par Streamlit) : Streamlit refuse qu'on donne une valeur à un bouton et
+  un clic ne doit jamais être rejoué ;
 - les clés internes de la connexion et de ce module (CLES_JAMAIS_GARDEES) ;
 - les valeurs qui ne sont pas du JSON simple (ex. une date, un fichier téléversé) : la date de la note
   reprend la date du jour.
@@ -58,6 +59,14 @@ CLE_EN_ATTENTE = "memoire_des_entrees_en_attente"
 
 # Préfixe des clés de boutons : jamais gardées (Streamlit refuse qu'on donne une valeur à un bouton)
 PREFIXE_DES_BOUTONS = "bouton_"
+
+# Préfixe des clés que Streamlit donne lui-même aux boutons « Envoyer » des formulaires (st.form_submit_button),
+# ex. « FormSubmitter:commentaire-Envoyer ». Elles apparaissent dans st.session_state une fois le
+# formulaire envoyé. Comme pour les autres boutons, Streamlit refuse qu'on leur donne une valeur : les
+# remettre faisait planter la page (bogue en production après la PR #133). Jamais gardées ni remises ;
+# une entrée déjà gardée avec ce préfixe est ignorée à la lecture, puis disparaît du navigateur à la
+# prochaine écriture.
+PREFIXE_DES_FORMULAIRES = "FormSubmitter:"
 
 # Clés de st.session_state qui ne sont jamais gardées : la connexion (acces.py ; le compte et le jeton
 # ne doivent jamais être remis par le navigateur, seul le cookie signé connecte), le composant
@@ -138,11 +147,13 @@ def est_une_valeur_simple(valeur) -> bool:
 
 
 def est_une_cle_gardee(cle) -> bool:
-    """True si la clé de st.session_state peut être gardée (pas un bouton ni une clé interne)."""
+    """True si la clé de st.session_state peut être gardée (pas un bouton, un bouton de formulaire ou une
+    clé interne)."""
     return (
         isinstance(cle, str)
         and cle not in CLES_JAMAIS_GARDEES
         and not cle.startswith(PREFIXE_DES_BOUTONS)
+        and not cle.startswith(PREFIXE_DES_FORMULAIRES)
     )
 
 
