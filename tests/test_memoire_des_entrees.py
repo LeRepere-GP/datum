@@ -90,11 +90,11 @@ def test_meme_genre(gardee, actuelle, attendu):
 
 # --- Mécanisme dans une petite app (réponse du navigateur simulée) ---
 #
-# AppTest n'exécute le point d'entrée (Accueil.py) qu'au premier passage, et pas du tout après
+# AppTest n'exécute le point d'entrée (Accueil.py) qu'au premier passage et pas du tout après
 # switch_page() : on ne peut pas y simuler un rafraîchissement sur la page Bois de sciage. Le mécanisme
 # est donc testé dans une petite app qui fait comme Accueil.py (restaurer() au début, garder() à la fin),
 # avec des champs du même genre que ceux de la page, dont deux niveaux de champs conditionnels. Les clés
-# des champs de la page sont vérifiées plus bas (garde-fous), et le tout a été testé dans un vrai
+# des champs de la page sont vérifiées plus bas (garde-fous) et le tout a été testé dans un vrai
 # navigateur (description de la PR #133).
 
 
@@ -129,7 +129,7 @@ def _valeur(liste, cle):
 
 
 def test_restaurer_remet_les_entrees_et_les_champs_conditionnels():
-    # Deux niveaux : la case « K_D par les charges » n'apparaît qu'en durée continue, et « P_L » qu'une
+    # Deux niveaux : la case « K_D par les charges » n'apparaît qu'en durée continue et « P_L » qu'une
     # fois la case cochée. Chaque entrée attend le passage qui suit l'affichage de son champ.
     at = _rafraichir({
         "piece": "2-2x10",

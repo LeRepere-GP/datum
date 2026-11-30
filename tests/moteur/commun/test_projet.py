@@ -148,7 +148,7 @@ def test_resume_ratios_egaux_et_resistance_nulle():
 
 
 def test_resume_dans_un_element_ratio_exactement_1():
-    """Ratio = 1.00 exactement (10 kN / 10 kN) : respecté (5.1.2), et il gouverne l'élément."""
+    """Ratio = 1.00 exactement (10 kN / 10 kN) : respecté (5.1.2) et il gouverne l'élément."""
     (ligne,) = resume_du_projet([("P-1", [trace("A", "6.5.3", 9.99, 10.0), trace("B", "6.5.5", 10.0, 10.0)])])
     assert ligne.titre == "B" and ligne.ratio == 1.0 and ligne.respecte and ligne.gouverne
 

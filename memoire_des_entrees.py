@@ -21,7 +21,7 @@ elles sont relues et remises dans les champs.
 Quelles valeurs sont gardées (entrees_a_garder()) : toutes les valeurs de st.session_state qui ont une
 clé (key=…) et une valeur simple (texte, nombre, vrai/faux, vide, ou liste de ces valeurs), sauf :
 - les boutons (clés qui commencent par « bouton_ ») : Streamlit refuse qu'on donne une valeur à un
-  bouton, et un clic ne doit jamais être rejoué ;
+  bouton et un clic ne doit jamais être rejoué ;
 - les clés internes de la connexion et de ce module (CLES_JAMAIS_GARDEES) ;
 - les valeurs qui ne sont pas du JSON simple (ex. une date, un fichier téléversé) : la date de la note
   reprend la date du jour.
@@ -216,7 +216,7 @@ def separer(en_attente: dict, etat) -> tuple[dict, dict]:
     défaut).
 
     Une valeur d'option qui n'existe plus (ex. option renommée par une mise à jour) ne cause pas
-    d'erreur : Streamlit remet alors le champ vide, et la page prend sa valeur par défaut.
+    d'erreur : Streamlit remet alors le champ vide et la page prend sa valeur par défaut.
 
     Args:
         en_attente (dict): Entrées pas encore remises (clé -> valeur simple).

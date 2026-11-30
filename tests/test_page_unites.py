@@ -3,7 +3,7 @@ Page Bois de sciage : saisie libre des unités et résultats dans les deux unit�
 LeRepere-GP/datum-retours#10, PR #99, interface_unites.py).
 
 Chaque champ accepte n'importe quelle unité (même mélangées) ; un nombre sans unité prend l'unité par
-défaut (deux bascules : dimensions, en impérial au départ, et charges, en métrique au départ). Les calculs
+défaut (deux bascules : dimensions (en impérial au départ) et charges (en métrique au départ)). Les calculs
 restent en métrique. Les espaces insécables (milliers) sont remplacés par des espaces dans les tests.
 1 po = 25.4 mm ; 1 pi = 304.8 mm ; 1 lb = 4.4482216 N (moteur/commun/unites.py).
 2x6 S-P-F n° 1/n° 2 : f_cp = 5.3 MPa, K_D = K_Scp = K_T = K_B = K_Zcp = 1.00 (voir test_page_k_d.py).

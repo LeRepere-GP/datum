@@ -157,7 +157,7 @@ def test_aide_de_la_profondeur_de_l_entaille():
 
 def test_largeur_d_appui_preremplie():
     """
-    Retour #15 : la largeur d'appui b est préremplie avec la largeur de l'élément, et suit un
+    Retour #15 : la largeur d'appui b est préremplie avec la largeur de l'élément et suit un
     changement du nombre de plis.
     """
     at = _connecte("admin", "mot-admin")

@@ -7,7 +7,7 @@ Décisions de l'utilisateur (issue #85) :
 - **option A** : le fichier garde seulement les **données d'entrée** de chaque élément, jamais les
   résultats. À l'ouverture, l'application refait tous les calculs avec la version actuelle du moteur et
   l'édition de la norme notée dans le fichier (ARCHITECTURE.md, section 9). Un correctif de calcul
-  profite donc aux projets rouverts, et un fichier modifié à la main ne peut pas contenir un faux
+  profite donc aux projets rouverts et un fichier modifié à la main ne peut pas contenir un faux
   résultat ;
 - le résumé d'un projet a **une ligne par élément**, avec son ratio qui gouverne.
 

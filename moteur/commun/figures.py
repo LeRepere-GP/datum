@@ -243,7 +243,7 @@ def compression_pres_d_un_appui(
     l'appui inférieure ou égale à la hauteur d de l'élément (figure 6.2 de la norme : P_f ≤ Q'_r).
 
     À gauche, l'élévation : l'élément appuyé sur le dessus (hachuré) avec la charge P_f et sa longueur
-    d'appui, l'appui (hachuré) avec la sienne, et la distance ≤ d entre les deux. Les longueurs d'appui
+    d'appui, l'appui (hachuré) avec la sienne et la distance ≤ d entre les deux. Les longueurs d'appui
     portent les symboles de 6.5.6.3.2 : L_b1 pour la plus petite, L_b2 pour la plus grande.
     À droite, la section (chaque pli avec son X) : la hauteur d et la largeur d'appui b.
 

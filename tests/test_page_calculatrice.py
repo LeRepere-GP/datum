@@ -94,7 +94,7 @@ def test_dimension_sans_unite_proposee():
 
 
 def test_unite_demandee_ecrite_autrement():
-    """« en m2 » : le résultat est en m2, et m² (même valeur) n'est pas répété dans les conversions."""
+    """« en m2 » : le résultat est en m2 et m² (même valeur) n'est pas répété dans les conversions."""
     at = _calculer(_calculatrice(), '8" x 600 mm en m2')
     assert at.success[0].value.endswith("= **0.12192 m2**")
     assert "121920 mm² = 188.98 po² = 1.3123 pi²" in [m.value for m in at.markdown]

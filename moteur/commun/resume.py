@@ -1,7 +1,7 @@
 """
 Résumé des vérifications (issue #85 ; simplifié par datum-retours #22).
 
-Une ligne par vérification : article, charge pondérée, résistance pondérée, ratio et statut, et la
+Une ligne par vérification : article, charge pondérée, résistance pondérée, ratio et statut et la
 vérification qui gouverne (ratio le plus élevé). Aucun nouveau calcul : les valeurs viennent telles
 quelles des traces (Resultat). Le résumé sert à la page résumé de la note de calcul PDF et au tableau
 « Résumé » de l'interface (mêmes lignes aux deux endroits).

@@ -80,7 +80,7 @@ def rvb(couleur: str) -> str:
 def remplacements_du_theme(accent: str, fond: str | None) -> list[tuple[str, str]]:
     """
     Couleurs du thème global à remplacer dans le CSS de la page : couleur principale du thème
-    (accents : cases, boutons radio, onglets, liens) par l'accent du compte, et fond par celui du compte.
+    (accents : cases, boutons radio, onglets, liens) par l'accent du compte et fond par celui du compte.
     """
     paires = [(THEME["primaryColor"], accent)]
     if fond:

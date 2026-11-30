@@ -12,7 +12,7 @@ sans revenir à l'accueil.
 import streamlit as st
 
 # Rechargement automatique après un merge (sans reboot de l'app) : si le code sur le disque a changé
-# depuis la dernière exécution, les modules du projet sont retirés de la mémoire, et les « import » qui
+# depuis la dernière exécution, les modules du projet sont retirés de la mémoire et les « import » qui
 # suivent (ici et dans les pages) relisent le nouveau code. À garder AVANT les autres imports du projet.
 # Un changement de requirements.txt exige encore un reboot manuel (voir rechargement.py).
 import rechargement

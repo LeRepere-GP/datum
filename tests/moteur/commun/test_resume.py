@@ -125,7 +125,7 @@ def test_les_quatre_statuts():
       4.085877 kN·m ;
     - 6.5.4.3 : pas de trace -> « Non calculé » ;
     - 6.5.6.2 : 10 kN / 14.34 kN = 0.6974 -> « Conforme » ;
-    - 6.5.5 : 12 kN / 10 kN = 1.20 -> « Non conforme », et gouverne (ratio le plus élevé).
+    - 6.5.5 : 12 kN / 10 kN = 1.20 -> « Non conforme » et gouverne (ratio le plus élevé).
     """
     compression = trace("Compression parallèle au fil", "6.5.5", 12.0, 10.0)
     appui = trace(APPUI.titre, "6.5.6.2", 10.0, 14.34, ("R_f", "Q_r"))

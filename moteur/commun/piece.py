@@ -13,7 +13,7 @@ brutes, largeur, hauteur et nombre de plis). Exemples de texte accepté :
     « 2 38x235 mm »           2 plis de 38 x 235 mm
 
 Ce module lit seulement le texte : il ne connaît pas la norme. Il rend les nombres entrés, l'unité et les
-mots-clés. Le choix entre dimensions nominales, brutes ou réelles, et les dimensions nettes, viennent du
+mots-clés. Le choix entre dimensions nominales, brutes ou réelles et les dimensions nettes viennent du
 tableau A.3 (`tableau_A_3_..._du_bois_d_oeuvre.dimensions_de_la_piece()`).
 
 Règles de lecture :

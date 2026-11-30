@@ -98,7 +98,7 @@ st.header(
     "Calculatrice d'unités",
     anchor=False,
     help="""Outil indépendant des calculs de la norme. Unités : mm, cm, m, po ("), pi ('), N, kN, lb,
-    kip, Pa, kPa, MPa, psi, ksi, psf, ksf, plf, klf, pcf, et les unités composées (kN/m, kN·m, lb/pi²).
+    kip, Pa, kPa, MPa, psi, ksi, psf, ksf, plf, klf, pcf et les unités composées (kN/m, kN·m, lb/pi²).
     Opérations : + - * / x ^ % ( ) ; « sur » divise par tout le produit qui suit. Unité de sortie à la
     fin : « en m² » ou « -> m² ».""",
 )

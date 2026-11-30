@@ -7,11 +7,11 @@ l'affichage : il lit les champs et rend toujours au moteur des valeurs métrique
 fonction générale moteur/commun/unites.lire_grandeur() ; aucune formule de la norme ici.
 
 Décisions de l'utilisateur (PR #99) :
-- chaque champ accepte n'importe quelle unité, même mélangées, et fonctionne comme une calculatrice :
+- chaque champ accepte n'importe quelle unité, même mélangées et fonctionne comme une calculatrice :
   « 8 pi 38 mm » = 2476.4 mm, « 3 1/2 po », « 5 kN », « 1124 lb », « (2+3)/2 po », « 8 pieds + 36 po - 50 mm » ;
   « - » est toujours une soustraction ;
 - un nombre sans unité prend l'unité par défaut, choisie dans la barre latérale (deux bascules
-  indépendantes : dimensions, en impérial au départ, et charges, en métrique au départ) ;
+  indépendantes : dimensions (en impérial au départ) et charges (en métrique au départ)) ;
 - avec « + », un nombre sans unité prend l'unité du terme suivant : « 2 + 3 po » = 5 po ;
 - le champ garde le texte entré ; une ligne dessous donne la valeur retenue dans les deux unités ;
 - les résultats sont affichés dans les deux unités (ex. « 14.34 kN (3224 lb) »).

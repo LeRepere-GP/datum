@@ -63,7 +63,7 @@ def empreinte_du_code(racine: Path = RACINE) -> tuple:
         racine : dossier du projet.
 
     Retourne un tuple trié de (chemin relatif, date de modification en ns, taille en octets), un par
-    fichier surveillé. Un git pull réécrit les fichiers modifiés (nouvelle date de modification), et un
+    fichier surveillé. Un git pull réécrit les fichiers modifiés (nouvelle date de modification) et un
     fichier ajouté ou supprimé change la liste : dans tous ces cas, l'empreinte change. La date et la
     taille suffisent (pas besoin de lire le contenu), ce qui garde la vérification rapide à chaque
     interaction.

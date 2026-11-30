@@ -162,7 +162,7 @@ with st.container(horizontal_alignment="center"):
         try:
             DIMENSIONS = tableau_A_3.dimensions_de_la_piece(lire_piece(texte_de_la_piece))
         except ValueError as error:
-            # Texte refusé : message avec la raison, et rien n'est calculé (jamais de valeur devinée)
+            # Texte refusé : message avec la raison et rien n'est calculé (jamais de valeur devinée)
             st.error(f"« {texte_de_la_piece} » : {error}.", icon=":material/error:")
             st.stop()
         # Ce que Datum a compris, toujours affiché sous la boîte (décision de l'utilisateur, #20)
@@ -590,7 +590,7 @@ def choisir_les_degres_de_retenue() -> dict[str, str | None]:
     """
     Choix du degré de retenue aux extrémités pour le flambage selon b et selon d (tableau A.4, annexe A
     informative, p. 303-304 ; issue #90) : une rangée des 7 icônes du tableau, avec un bouton sous
-    chacune (son K_e), et « Autre » pour entrer K_e. Streamlit n'accepte pas d'image dans une liste.
+    chacune (son K_e) et « Autre » pour entrer K_e. Streamlit n'accepte pas d'image dans une liste.
     Par défaut : translation fixe et rotation libre aux deux extrémités (K_e = 1.00).
 
     Returns:
@@ -962,7 +962,7 @@ if "compression_parallele" in ONGLETS:
             cales_annexe = TYPE_EN_COMPRESSION == CALES_ANNEXE
 
             # Degré de retenue aux extrémités pour chaque axe (tableau A.4, annexe A informative ;
-            # issue #90, retour #16) : une rangée d'icônes, avec un bouton (K_e) sous chacune, et
+            # issue #90, retour #16) : une rangée d'icônes, avec un bouton (K_e) sous chacune et
             # « Autre » pour entrer K_e. Par défaut : translation fixe et rotation libre aux deux
             # extrémités (K_e = 1.00). Aucun avertissement avec « Autre » : choix de l'ingénieur.
             # L'annexe A.6.5.5.3 n'utilise pas K_e : C_C se calcule avec la « distance réelle » entre
@@ -1542,7 +1542,7 @@ if "traction" in ONGLETS:
             with col1:
                 # Section nette A_n (5.3.8, décision de l'utilisateur, PR #107) : par défaut, aucune
                 # réduction (A_n = A_g = b d). Sinon, l'utilisateur indique ce qui est retiré de b, de d
-                # ou des deux, et A_n = (b - réduction de b) (d - réduction de d) : la section résiduelle.
+                # ou des deux et A_n = (b - réduction de b) (d - réduction de d) : la section résiduelle.
                 REDUCTION = st.toggle(
                     "Réduction de la section (5.3.8)",
                     key="trac_reduction",
