@@ -37,3 +37,11 @@ def test_etape_retourne_la_derniere():
 def test_etape_absente():
     with pytest.raises(KeyError):
         _resultat().etape("P_r")
+
+
+def test_message_avec_motif():
+    # Un motif (ex. 6.5.9 : P_f >= P_E) remplace le ratio dans le message
+    from moteur.commun.resultat import Verification
+
+    v = Verification("6.5.9", "P_f", 10, "P_E", 4.5632, float("inf"), False, "kN", "force", motif="raison")
+    assert v.message() == "État limite dépassé: raison"
