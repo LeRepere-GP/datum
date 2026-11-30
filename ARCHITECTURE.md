@@ -403,6 +403,12 @@ la charge P_f, la longueur L et la section b × d.
   calculs gardent `lire_grandeur()` et ses vérifications. Page Streamlit : `pages/2_Calculatrice d unites.py`
   (résultat dans les unités proposées pour la dimension, avec 5 chiffres significatifs par défaut, au choix
   de 1 à 10 ; historique de la séance), au menu seulement pour un compte qui y a accès (`calculatrice_unites`, ACCES_GROUPE_LANTIER.md).
+- **Page d'accueil** (issue #128) : `pages/0_Accueil des outils.py`, page d'ouverture de l'application
+  (`default=True` dans `Accueil.py`). La connexion s'y fait ; une fois connecté, une présentation de Datum,
+  l'avertissement du README et **une tuile par outil offert au compte** (liste `OUTILS` de la page : un
+  nouvel outil s'y ajoute, et dans `PAGES` d'`Accueil.py`). Le menu de la barre latérale est caché avant la
+  connexion, puis affiché pour changer d'outil. Le fichier ne s'appelle pas `0_Accueil.py` : Streamlit
+  réserve déjà l'adresse `/Accueil` au point d'entrée.
 - **Interface Streamlit** : `interface_unites.py` (à la racine, couche d'interface). Chaque champ est un
   texte libre (`champ()`), qui garde le texte entré et affiche dessous la valeur retenue dans les deux
   unités. Deux bascules dans la barre latérale (« Unité par défaut » : dimensions, en impérial au départ ;

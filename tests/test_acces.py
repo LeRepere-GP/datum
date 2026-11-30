@@ -67,11 +67,12 @@ def test_connexion_et_deconnexion(mot, compte):
     at.button[0].click().run()
     assert not at.exception
     assert at.session_state["compte"] == compte
-    assert [h.value for h in at.header][0] == "Bois de Sciage"  # pas de page d'accueil
+    # Après la connexion, l'application reste sur la page d'accueil (issue #128)
+    assert "Choisir un outil" in [s.value for s in at.subheader]
     assert any(acces.NOMS_DES_COMPTES[compte] in c.value for c in at.sidebar.caption)
     [b for b in at.sidebar.button if b.label == "Se déconnecter"][0].click().run()
     assert "compte" not in at.session_state
-    assert not at.header
+    assert not at.subheader  # retour à l'écran de connexion
 
 
 def test_corps_de_l_issue():
@@ -101,7 +102,10 @@ def test_formulaire_de_commentaire():
 
 
 def test_page_bois_de_sciage_protegee():
-    at = _accueil(MOTS_DE_PASSE)  # le point d'entrée ouvre directement Bois de sciage
+    # Accès direct à la page Bois de sciage (ex. par son adresse) avant la connexion : l'écran de
+    # connexion s'y affiche aussi (config.configurer_page() exige la connexion dans chaque page).
+    at = _accueil(MOTS_DE_PASSE)
+    at.switch_page(PAGE_BOIS_DE_SCIAGE).run()
     assert not at.exception
     assert not at.tabs  # rien du calcul avant la connexion
     at.text_input[0].input("mot-admin")
@@ -151,10 +155,22 @@ def test_fichier_d_acces_valide():
     assert acces.ACCES[acces.LANTIER] == cases["offertes"]
 
 
-def _connecte(compte, mot):
+def _connecte_a_l_accueil(mot):
+    """Connexion sur la page d'accueil (issue #128) : l'application reste sur l'accueil."""
     at = _accueil(MOTS_DE_PASSE)
     at.text_input[0].input(mot)
     at.button[0].click().run()
+    assert not at.exception
+    return at
+
+
+PAGE_BOIS_DE_SCIAGE = "pages/1_Bois de sciage.py"
+
+
+def _connecte(compte, mot):
+    """Connexion, puis ouverture de la page Bois de sciage (utilisée par les tests des pages)."""
+    at = _connecte_a_l_accueil(mot)
+    at.switch_page(PAGE_BOIS_DE_SCIAGE).run()
     assert not at.exception
     return at
 
