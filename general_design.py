@@ -511,41 +511,6 @@ class Vibration:
         return lv
 
 
-def moisture(
-    dimension: float,
-    init_mc: float,
-    final_mc: float,
-    direction: str = "perp",
-    coefficient: float = 0.002,
-) -> float:
-    """
-    5.4.6 Mouvements du bâtiment attribuables au changement de la teneur en humidité.
-
-    Args:
-        dimension (float): Dimension réelle (épaisseur, largeur ou longueur), mm.
-        init_mc (float): Teneur en humidité initiale, %.
-        final_mc (float): Teneur en humidité finale, %.
-        direction (str, optional): Direction du fil du bois. "perp", "para" ou "autre".
-        coefficient (float, optional): Coefficient de retrait. Default to 0.002.
-
-    Returns:
-        float: S = Retrait ou gonflement de la dimension considérée, mm.
-
-    """
-    d = dimension
-    mi = min(init_mc, 28)
-    mf = min(final_mc, 28)
-    if direction == "perp":
-        c = 0.002
-    elif direction == "para":
-        c = 0.00005
-    else:
-        c = coefficient
-    s = d * (mi - mf) * c
-
-    return s
-
-
 def lateral_brace(force: float) -> float:
     """
     5.5 Effort de contreventement latéral sur les membrures d'âme en
@@ -833,19 +798,6 @@ def _tests():
     assert (
         test_floor_vibration_clt == expected_result
     ), f"floor_vibration_clt -> FAILED\n {expected_result = }\n {test_floor_vibration_clt = }"
-
-    # Test moisture
-    test_moisture = moisture(
-        dimension=150,
-        init_mc=35,
-        final_mc=12,
-        direction="autre",
-        coefficient=0.002,
-    )
-    expected_result = 4.8
-    assert (
-        test_moisture == expected_result
-    ), f"moisture -> FAILED\n {expected_result = }\n {test_moisture = }"
 
     # Test lateral_brace
     test_lateral_brace = lateral_brace(force=100)
