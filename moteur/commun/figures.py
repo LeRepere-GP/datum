@@ -554,7 +554,10 @@ def compression_cales_d_espacement(
     Returns:
         str: SVG de la figure.
     """
-    pieces = int(_sans_symbole(resultat, "Nombre de pièces") or 2)
+    # Nombre de pièces de la trace ; avant le calcul, le nombre de plis de la boîte « Pièce »
+    pieces = int(
+        _sans_symbole(resultat, "Nombre de pièces") or _sans_symbole(resultat, "Nombre de plis") or 2
+    )
     retenue = _sans_symbole(resultat, "Degré de retenue")
     condition_b = isinstance(retenue, str) and retenue.startswith("Condition B")
     pointille = f"stroke='{principale}' stroke-width='0.8' stroke-dasharray='3 3'"
