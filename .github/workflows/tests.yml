@@ -1,5 +1,6 @@
 # Tests automatiques : roulent tous les tests (pytest) à chaque PR et à chaque merge dans main.
 # Python 3.14 : version de l'application en ligne (Streamlit Cloud). Python 3.15 : version la plus récente.
+# Les deux versions roulent en parallèle, sur deux machines distinctes : la matrice ne double pas le temps.
 name: Tests
 
 on:
@@ -16,9 +17,19 @@ jobs:
         python-version: ["3.14", "3.15"]
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Ne pas télécharger le dossier pdf/ (norme, CNB et guides, environ 260 Mo) :
+          # aucun test ne lit ces fichiers et leur téléchargement prenait environ 10 s.
+          # Motifs « non-cone » : tout le dépôt (/*), sauf pdf/ (!/pdf/).
+          sparse-checkout: |
+            /*
+            !/pdf/
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - run: pip install -r requirements-dev.txt
-      - run: pytest
+      # -n auto (pytest-xdist) : répartit les tests sur tous les processeurs de la machine
+      # (4 sur GitHub), environ 3 fois plus rapide que de les rouler un à la fois.
+      - run: pytest -n auto

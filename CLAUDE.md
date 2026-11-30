@@ -230,13 +230,14 @@ Chaque changement de calcul doit être vérifié dans **plusieurs scénarios** a
 Commandes :
 
 ```bash
-pip install -r requirements-dev.txt   # outils de développement (pytest)
+pip install -r requirements-dev.txt   # outils de développement (pytest et pytest-xdist)
 pytest                                # tous les tests (nouveau moteur et anciens modules)
+pytest -n auto                        # les mêmes tests, en parallèle sur tous les processeurs (plus rapide)
 streamlit run Accueil.py              # lancer l'application
 ```
 
 Les tests roulent aussi automatiquement sur GitHub à chaque PR (`.github/workflows/tests.yml`), sur
-Python 3.14 et 3.15.
+Python 3.14 et 3.15, en parallèle (`pytest -n auto`) et sans télécharger le dossier `pdf/`.
 
 ## Environnement et versions
 
