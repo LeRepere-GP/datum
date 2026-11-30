@@ -129,3 +129,26 @@ def test_historique_limite():
     historique = at.session_state["historique_de_la_calculatrice"]
     assert len(historique) == 20
     assert historique[0][0] == "22 mm" and historique[-1][0] == "3 mm"  # les plus récents gardés
+
+
+def test_chiffres_significatifs_au_choix():
+    """
+    Demande de l'utilisateur (PR #127) : nombre de chiffres significatifs au choix, 5 par défaut.
+    121 920 mm² = 0.12192 m² ; 121 920 / 645.16 mm²/po² = 188.976 38 po² ; 121 920 / 92 903.04 mm²/pi²
+    = 1.312 336 pi².
+    """
+    at = _calculer(_calculatrice(), '8" x 600 mm en m²')
+    champ = [n for n in at.number_input if n.label == "Chiffres significatifs"][0]
+    assert champ.value == 5
+    # 3 chiffres : le résultat (maintenant dans l'historique) est réaffiché sans refaire le calcul
+    champ.set_value(3).run()
+    assert not at.exception
+    assert '`8" x 600 mm en m²` = **0.122 m²**' in [m.value for m in at.markdown]
+    assert "122000 mm² = 189 po² = 1.31 pi²" in [c.value for c in at.caption]
+    # 8 chiffres, avec un nouveau calcul
+    [n for n in at.number_input if n.label == "Chiffres significatifs"][0].set_value(8).run()
+    at = _calculer(at, '8" x 600 mm en po²')
+    assert at.success[0].value.endswith("= **188.97638 po²**")
+    assert "121920.00 mm² = 0.12192000 m² = 1.3123360 pi²" in [m.value for m in at.markdown]
+    # Hors limites : refusé par le champ (1 à 10)
+    assert (champ.proto.min, champ.proto.max) == (1, 10)
