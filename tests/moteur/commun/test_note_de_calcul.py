@@ -304,3 +304,26 @@ def test_verification_avec_motif_sans_ratio():
     assert ligne["ratio"] == "—"
     assert ligne["gouverne"]  # ratio infini : c'est la vérification qui gouverne
     produire_pdf([("Poteau P-1", r)], ENTETE)  # le PDF se produit sans erreur
+
+
+def test_produire_pdf_flexion_et_charge_axiale():
+    """6.5.9 (issue #124) : équation d'interaction sans symbole ni unité, motif P_f >= P_E et A.6.5.9."""
+    from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.art_A_6_bois_de_sciage.art_A_6_5_9_flexion_et_compression_combinees import (  # noqa: E501
+        verifier_flexion_et_compression_detaillee,
+    )
+    from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances.art_6_5_9_resistance_a_la_flexion_et_a_la_charge_axiale_combinees import (  # noqa: E501
+        verifier_flexion_et_compression,
+        verifier_flexion_et_traction,
+    )
+
+    # 2x6 (38 mm x 140 mm), L = 3000 mm, K_e = 1, E_05 = 6500 MPa ; P_f = 5 kN, P_r = 50 000 N,
+    # M_f = 1 kN·m, M_r = 1 845 614 N·mm
+    commun = dict(b=38, d=140, axe="fort", L=3000, K_e=1, E_05=6500, P_r=50_000, M_f=1.0, M_r=1_845_614)
+    traces = [
+        ("Poteau C-1", verifier_flexion_et_compression(P_f=5.0, **commun)),
+        ("Poteau C-1", verifier_flexion_et_compression_detaillee(P_f=5.0, Delta_L=10, **commun)),
+        # P_f = 70 kN >= P_E = 61.9 kN : non conforme avec un motif, sans ratio
+        ("Poteau C-2", verifier_flexion_et_compression(P_f=70.0, **commun)),
+        ("Tirant T-1", verifier_flexion_et_traction(T_f=10.0, T_r=34_234.2, M_f=1.0, M_r=1_845_614)),
+    ]
+    assert produire_pdf(traces, ENTETE).startswith(b"%PDF")

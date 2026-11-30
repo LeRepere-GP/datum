@@ -43,11 +43,13 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances
     art_6_5_5_resistance_a_la_compression_parallele_au_fil as art_6_5_5,
     art_6_5_6_resistance_a_la_compression_perpendiculaire_au_fil as art_6_5_6,
     art_6_5_8_resistance_a_la_traction_parallele_au_fil as art_6_5_8,
+    art_6_5_9_resistance_a_la_flexion_et_a_la_charge_axiale_combinees as art_6_5_9,
 )
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.art_A_6_bois_de_sciage import (  # noqa: E501
     art_A_6_5_5_1_coefficient_de_longueur_effective as art_A_6_5_5_1,
     art_A_6_5_5_3_elements_en_compression_assembles_avec_cales_d_espacement as art_A_6_5_5_3,
     art_A_6_5_6_compression_perpendiculaire_au_fil as art_A_6_5_6,
+    art_A_6_5_9_flexion_et_compression_combinees as art_A_6_5_9,
 )
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux import (  # noqa: E501
     tableau_A_3_dimensions_minimales_apres_rabotage_du_bois_d_oeuvre as tableau_A_3,
@@ -1629,11 +1631,168 @@ if "traction" in ONGLETS:
         with st.container(horizontal_alignment="center"):
             afficher_figures("Traction parallèle au fil (6.5.8)")
 
+# Flexion et charge axiale combinées (6.5.9, issue #124). Même nom dans NOTE, que l'équation soit celle
+# de 6.5.9 ou celle de l'annexe A.6.5.9 (une seule ligne dans le résumé, comme la compression parallèle).
+NOM_FLEXION_ET_CHARGE_AXIALE = "Flexion et charge axiale combinées (6.5.9)"
+NOM_TRACTION = "Traction parallèle au fil (6.5.8)"
+COMPRESSION_ET_FLEXION, TRACTION_ET_FLEXION = "Compression", "Traction"
+
 if "flexion_et_charge_axiale" in ONGLETS:
     with ONGLETS["flexion_et_charge_axiale"]:
         afficher_titre_de_l_onglet("Flexion et charge axiale combinées (6.5.9)", "6.5.9")
+        acces.avertir_si_en_test("flexion_et_charge_axiale")
+        # Décision 5 de l'issue #124 : les charges et les résistances sont reprises des autres onglets
+        # (M_f et M_r : Moment de flexion ; P_f et P_r : Compression parallèle ; T_f et T_r : Traction).
+        # L'axe du moment suit l'onglet Moment de flexion (« Flexion à plat » = axe faible, décision 2).
+        flexion_et_axiale = None  # trace de 6.5.9 ou de A.6.5.9
         with st.container(horizontal_alignment="center"):
-            st.warning("Fonctionnalité à venir.", width=200)
+            CHARGE_AXIALE = st.radio(
+                "Charge axiale",
+                [COMPRESSION_ET_FLEXION, TRACTION_ET_FLEXION],
+                horizontal=True,
+                key="fca_charge_axiale",
+                width=550,
+            )
+            ANNEXE_A_6_5_9 = False
+            delta_L = None
+            if CHARGE_AXIALE == COMPRESSION_ET_FLEXION:
+                # Décision 6 de l'issue #124 : l'équation détaillée de l'annexe A.6.5.9 est offerte en
+                # option, avec la flèche latérale Δ_L entrée par l'ingénieur
+                ANNEXE_A_6_5_9 = st.toggle(
+                    "Équation détaillée de l'annexe (A.6.5.9)",
+                    key="fca_annexe",
+                    width=550,
+                    help="""A.6.5.9 (informative) : seul le moment additionnel $P_f \\Delta_L$ dû à la
+                    flèche latérale est amplifié, pas $M_f$. $\\Delta_L$ = flèche latérale calculée
+                    pour les combinaisons de charges de tenue en service.""",
+                )
+                if ANNEXE_A_6_5_9:
+                    delta_L = iu.champ(
+                        "Flèche latérale, $\\Delta_L$ ({unite})",
+                        "dimension",
+                        key="fca_delta_L",
+                        min_value=0.0,
+                        width=550,
+                        placeholder="Combinaisons de tenue en service",
+                        icon=":material/height:",
+                    )
+
+            # Traces des autres onglets (None si l'onglet n'est pas offert ou si le calcul n'est pas fait)
+            r_flexion = NOTE.get("Flexion (6.5.3)")
+            r_axiale = (
+                NOTE.get(NOM_COMPRESSION_PARALLELE) if CHARGE_AXIALE == COMPRESSION_ET_FLEXION
+                else NOTE.get(NOM_TRACTION)
+            )
+            onglet_axial = (
+                "Compression parallèle au fil" if CHARGE_AXIALE == COMPRESSION_ET_FLEXION
+                else "Traction parallèle au fil"
+            )
+            symboles_axiaux = ("P_f", "P_r") if CHARGE_AXIALE == COMPRESSION_ET_FLEXION else ("T_f", "T_r")
+            # Ce qui manque, dans l'ordre des onglets : on ne devine jamais une charge ni une résistance
+            manquants = []
+            onglets_requis = (
+                {"flexion", "compression_parallele"} if CHARGE_AXIALE == COMPRESSION_ET_FLEXION
+                else {"flexion", "traction"}
+            )
+            if not onglets_requis <= set(ONGLETS):
+                manquants.append("les onglets Moment de flexion et " + onglet_axial + " (non offerts)")
+            else:
+                if r_flexion is None or r_flexion.verification is None:
+                    manquants.append("$M_f$ et $M_r$ (onglet Moment de flexion)")
+                if r_axiale is None or r_axiale.verification is None:
+                    manquants.append(
+                        f"${symboles_axiaux[0]}$ et ${symboles_axiaux[1]}$ (onglet {onglet_axial})"
+                    )
+            if CHARGE_AXIALE == COMPRESSION_ET_FLEXION and TYPE_EN_COMPRESSION in (
+                CALES_ANNEXE, CALES_PIECES_SEULES
+            ):
+                st.error(
+                    "Éléments avec cales d'espacement : la flexion et la compression combinées ne sont pas "
+                    "encore offertes.",
+                    width=650, icon=":material/error:",
+                )
+            elif manquants:
+                st.info("Calculez d'abord : " + " ; ".join(manquants) + ".", width=650, icon=":material/info:")
+            elif ANNEXE_A_6_5_9 and delta_L is None:
+                st.info("Spécifiez $\\Delta_L$ pour l'équation de l'annexe.", width=650, icon=":material/info:")
+            else:
+                # Charges pondérées des vérifications des onglets (kN, kN·m) ; résistances des traces
+                # (N, N·mm), comme les reçoivent les fonctions de 6.5.9 et de A.6.5.9
+                M_f = r_flexion.verification.charge
+                M_r = r_flexion.etape("M_r").valeur
+                charge_axiale = r_axiale.verification.charge
+                resistance_axiale = r_axiale.etape(symboles_axiaux[1]).valeur
+                try:
+                    if CHARGE_AXIALE == TRACTION_ET_FLEXION:
+                        flexion_et_axiale = art_6_5_9.verifier_flexion_et_traction(
+                            T_f=charge_axiale, T_r=resistance_axiale, M_f=M_f, M_r=M_r,
+                        )
+                    else:
+                        # P_E (6.5.9) : flambage dans le plan du moment. Axe fort : le plan de d, donc
+                        # L_(d) et K_e(d) ; axe faible (à plat) : le plan de b, donc L_(b) et K_e(b)
+                        # (onglet Compression parallèle). K_SE et le K_T du module d'élasticité
+                        # (décision 1 de l'issue #124).
+                        axe = art_6_5_9.AXE_FAIBLE if A_PLAT else art_6_5_9.AXE_FORT
+                        dans_le_plan = "b" if A_PLAT else "d"
+                        L_dans_le_plan = L_selon_b if A_PLAT else L_selon_d
+                        K_e_dans_le_plan = K_e_selon_b if A_PLAT else K_e_selon_d
+                        _, kse_moe, kt_moe, _, _ = sawn_lumber.modification_factors(
+                            width=width,
+                            depth=depth,
+                            prop="moe",
+                            duration=duration[DURATION],
+                            loads=CHARGES,
+                            category=CATEGORY,
+                            wet_service=wet,
+                            treated=treated,
+                            incised=incised,
+                            _2ft_spacing=group,
+                            connected_subfloor=subfloor,
+                            built_up_beam=PLIS,
+                        )
+                        donnees_communes = dict(
+                            b=width * built_up, d=depth, axe=axe, L=L_dans_le_plan, K_e=K_e_dans_le_plan,
+                            E_05=compute_resistance[6], P_f=charge_axiale, P_r=resistance_axiale,
+                            M_f=M_f, M_r=M_r, K_SE=kse_moe, K_T=kt_moe, plis=built_up,
+                            source_E_05=SOURCE, source_K_e=source_du_K_e(degres[dans_le_plan]),
+                            assemblage=assemblage if built_up > 1 else None,
+                        )
+                        if ANNEXE_A_6_5_9:
+                            flexion_et_axiale = art_A_6_5_9.verifier_flexion_et_compression_detaillee(
+                                Delta_L=delta_L, **donnees_communes
+                            )
+                        else:
+                            flexion_et_axiale = art_6_5_9.verifier_flexion_et_compression(**donnees_communes)
+                except ValueError as error:
+                    flexion_et_axiale = None
+                    st.error(str(error), width=650, icon=":material/error:")
+                else:
+                    NOTE[NOM_FLEXION_ET_CHARGE_AXIALE] = flexion_et_axiale
+                    v = flexion_et_axiale.verification
+                    if v.motif:
+                        # P_f >= P_E : non conforme, sans ratio (décision 4 de l'issue #124)
+                        st.error(v.message(), width=650, icon=":material/error:")
+                    else:
+                        st.write(f"Équation d'interaction : ${cs(v.ratio)} \\leq 1$")
+                        show_verification(v.message())
+
+            if flexion_et_axiale is not None:
+                if flexion_et_axiale.notes:
+                    # Exigences d'assemblage des éléments composés (6.5.5.4), toujours visibles
+                    st.warning(
+                        f"**Notes ({flexion_et_axiale.article})**\n\n"
+                        + "\n".join(f"- {note}" for note in flexion_et_axiale.notes),
+                        width=650,
+                    )
+                with st.expander("Voir plus:", width=650):
+                    # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
+                    for etape in flexion_et_axiale.etapes:
+                        st.markdown(
+                            f"{etape.article} {etape.description} : "
+                            f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
+                        )
+        with st.container(horizontal_alignment="center"):
+            afficher_figures(NOM_FLEXION_ET_CHARGE_AXIALE)
 
 
 # --- note de calcul PDF (issue #50) ---
@@ -1642,8 +1801,7 @@ if "flexion_et_charge_axiale" in ONGLETS:
 # charge pondérée et de la résistance pondérée : le tableau « Résumé » et la page résumé de la note
 # affichent ainsi une ligne pour chaque vérification, même si elle n'est pas encore faite
 # (datum-retours #22). Les symboles sont ceux des fonctions de vérification du moteur (Verification).
-# Les onglets « à venir » (compression oblique, flexion et charge axiale) n'ont pas encore de calcul :
-# ils ne sont pas dans le résumé.
+# L'onglet « à venir » (compression oblique) n'a pas encore de calcul : il n'est pas dans le résumé.
 VERIFICATIONS_DE_LA_PAGE = [
     ("Flexion (6.5.3)", "flexion",
      VerificationPrevue("Résistance au moment de flexion", "6.5.3", "M_f", "M_r", "kN·m", "moment")),
@@ -1676,6 +1834,10 @@ VERIFICATIONS_DE_LA_PAGE = [
     # Traction : même nom que dans NOTE (onglet Traction) ; symboles de verifier_traction() (T_f, T_r)
     ("Traction parallèle au fil (6.5.8)", "traction",
      VerificationPrevue("Résistance à la traction parallèle au fil", "6.5.8", "T_f", "T_r", "kN", "force")),
+    # Flexion et charge axiale combinées (issue #124) : équation d'interaction, sans unité (membre de
+    # gauche comparé à 1) ; mêmes symboles vides que verification_de_l_equation_d_interaction()
+    (NOM_FLEXION_ET_CHARGE_AXIALE, "flexion_et_charge_axiale",
+     VerificationPrevue("Flexion et charge axiale combinées", "6.5.9", "", "", "")),
 ]
 # Onglet de chaque vérification (accès du compte, avertissement « en test », commentaire de l'onglet)
 FONCTION_DE_LA_VERIFICATION = {nom: onglet for nom, onglet, _ in VERIFICATIONS_DE_LA_PAGE}
@@ -1723,8 +1885,11 @@ if acces.permis("note_pdf") and OFFERTES:
             cellules = [
                 l["article"],
                 # « symbole = valeur », ou « — » seul si la valeur n'est pas connue
-                "—" if l["charge"] == "—" else f"${l['symbole_charge']}$ = {l['charge']}",
-                "—" if l["resistance"] == "—" else f"${l['symbole_resistance']}$ = {l['resistance']}",
+                # Sans symbole (équation d'interaction de 6.5.9, sans unité) : la valeur seule
+                l["charge"] if l["charge"] == "—" or not l["symbole_charge"]
+                else f"${l['symbole_charge']}$ = {l['charge']}",
+                l["resistance"] if l["resistance"] == "—" or not l["symbole_resistance"]
+                else f"${l['symbole_resistance']}$ = {l['resistance']}",
                 l["ratio"],
                 STATUT_AFFICHE[l["statut"]],
             ]
