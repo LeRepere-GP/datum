@@ -218,6 +218,9 @@ Chaque changement de calcul doit être vérifié dans **plusieurs scénarios** a
   défilement horizontal, éléments alignés (ex. une icône centrée au-dessus de son bouton). Éviter
   `st.columns` pour une rangée de plusieurs petits éléments (les colonnes s'empilent sur un cellulaire) :
   préférer `st.container(horizontal=True, wrap=True)`, qui passe à la ligne.
+- **Clés des champs** : chaque champ d'entrée d'une page a une clé (`key=…`), sinon il n'est pas
+  retrouvé après un rafraîchissement de la page ; la clé d'un bouton commence par `bouton_` (jamais
+  gardée). Voir `memoire_des_entrees.py`.
 - **Secrets** (mots de passe, jetons) : dans les secrets de Streamlit Cloud ou dans
   `.streamlit/secrets.toml` en local (ignoré par git). Jamais dans le code, une issue ou un commentaire.
 

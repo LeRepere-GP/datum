@@ -112,6 +112,7 @@ with st.container(width=650):
             "Expression",
             placeholder='ex. 8" x 600 mm en m²',
             help="Écrire l'unité voulue à la fin avec « en » ou « -> » (ex. « en kPa »).",
+            key="calc_expression",
         )
         calculer_maintenant = st.form_submit_button("Calculer", icon=":material/calculate:", type="primary")
     # Chiffres significatifs au choix (PR #127), hors du formulaire : un changement réaffiche tout de
@@ -123,6 +124,7 @@ with st.container(width=650):
         value=CHIFFRES_PAR_DEFAUT,
         step=1,
         width=200,
+        key="calc_chiffres_significatifs",
     )
 
     # Historique : (expression entrée, Calcul), les plus récents d'abord. On garde le Calcul (valeur en

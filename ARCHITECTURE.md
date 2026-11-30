@@ -495,6 +495,16 @@ vrais comptes :
   `ACCES_GROUPE_LANTIER.md`**, lues par l'application ;
 - `retours.py` : formulaire « Commentaire » qui crée une issue dans un dépôt GitHub privé (secrets
   `[retours]` : `jeton` et `depot`).
+- **Connexion gardée au rafraîchissement** (`acces.py`) : après la connexion, le navigateur garde un
+  jeton signé (HMAC, clé tirée du mot de passe du compte par PBKDF2) dans le cookie `datum_connexion`,
+  relu par `st.context.cookies` à l'ouverture d'une séance. Valide **7 jours** (décision de
+  l'utilisateur) ; un changement de mot de passe dans les secrets l'invalide aussitôt ; « Se
+  déconnecter » l'efface. Le serveur ne garde rien : la connexion survit aux mises à jour et aux reboots ;
+- **Entrées gardées dans le navigateur** (`memoire_des_entrees.py`) : à chaque passage, les valeurs des
+  champs (clés `key=…`, valeurs simples) sont écrites dans le `localStorage` du navigateur, une clé par
+  compte, et remises dans les champs après un rafraîchissement. Rien n'est gardé sur le serveur
+  (confidentialité, section 9) ; tout est effacé à la déconnexion. **Chaque champ d'entrée d'une page a
+  une clé** et **la clé d'un bouton commence par `bouton_`** (vérifié par `tests/test_memoire_des_entrees.py`).
 
 **Plus tard** :
 

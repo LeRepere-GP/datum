@@ -201,6 +201,7 @@ with st.container(horizontal_alignment="center"):
             label="Bois classé mécaniquement?",
             options=("MSR", "MEL"),
             width="stretch",
+            key="materiau_msr_mel",
             help="""Bois de charpente classé mécaniquement par résistance (MSR) et
             bois de charpente évalué par machine (MEL)""",
         )
@@ -213,6 +214,7 @@ with st.container(horizontal_alignment="center"):
         if not (MSR or MEL) and art_6_2.admet_charpente_legere(width, depth):
             LIGHT_FRAMING = col2.toggle(
                 "Charpente légère (Const., Std.)",
+                key="materiau_charpente_legere",
                 help="""Tableau 6.3 : une section de 38 à 89 mm x 38 à 89 mm peut prendre les classes
                 du tableau 6.4 (structure choisie, n° 1/n° 2, n° 3/montant), utilisées par défaut, ou
                 celles du tableau 6.5 (Construction, Standard).""",
@@ -256,6 +258,7 @@ with st.container(horizontal_alignment="center"):
             doivent être multipliés par des coefficients de correction (CSA O86 - Tableau 6.6)
             """,
             width=550,
+            key="materiau_charges_sur_la_grande_face",
         )
 
     # --- choix de la classe ou essence de bois ---
@@ -280,6 +283,7 @@ with st.container(horizontal_alignment="center"):
             options=("Courant", "Normal", "Rare"),
             default="Courant",
             width=650,
+            key="materiau_groupe_msr",
             help="Si aucun Groupe n'est sélectionné, 'Courant' est utilisé par défaut",
         )
         if not SPECIE:
@@ -292,6 +296,7 @@ with st.container(horizontal_alignment="center"):
             options=("D Fir-L (N)", "Hem-Fir (N)", "S-P-F", "N. Species"),
             default="S-P-F",
             width=650,
+            key="materiau_groupe_d_essences",
             help="Si aucune essence n'est sélectionnée, le groupe 'S-P-F' est utilisé par défaut",
         )
         if not SPECIE:
@@ -309,6 +314,10 @@ with st.container(horizontal_alignment="center"):
         options=grade_options,
         default=grade_options[1][0],
         width=650,
+        # Clé propre à la catégorie et au groupe d'essences : les classes offertes en dépendent. Un
+        # changement de catégorie ou d'essence donne un nouveau champ, qui reprend la classe par défaut
+        # (comme avant l'ajout de la clé).
+        key=f"materiau_classe_{CATEGORY}_{specie[SPECIE]}",
         help=f"Si aucune classe n'est sélectionnée, '{grade_options[1][0]}' est utilisé par défaut",
     )
     if not grade:
@@ -385,9 +394,11 @@ with st.container(horizontal_alignment="center"):
         options=("Courte (≤ 7 jours)", "Normale", "Continue (permanente)"),
         index=1,
         horizontal=False,
+        key="coef_duree_de_la_charge",
     )
     wet = col1.checkbox(
         "Utilisation en milieu humide",
+        key="coef_milieu_humide",
     )
     treated = col2.checkbox(
         "Bois traité",
@@ -395,12 +406,15 @@ with st.container(horizontal_alignment="center"):
         chimiques qui réduisent la résistance, les résistances et la rigidité doivent être
         basées sur des résultats d'essais documentés qui doivent tenir compte de l'effet du
         temps, de la température et de la teneur en humidité""",
+        key="coef_bois_traite",
     )
     incised = col2.checkbox(
         "Bois incisé",
+        key="coef_bois_incise",
     )
     group = col2.checkbox(
         "3 éléments ou + @ ≤ 2 pi c/c",
+        key="coef_cas_1",
         help="""Cas 1 - Système d'éléments de charpente rapprochés comme les
         fermes à ossature légère, les éléments de charpente composés et les éléments de
         charpente en bois lamellé-collé. Peut aussi s'appliquer à certains systèmes
@@ -409,6 +423,7 @@ with st.container(horizontal_alignment="center"):
     )
     subfloor = col2.checkbox(
         "Revêtement ou sous-plancher",
+        key="coef_cas_2",
         help="""Cas 2 - Système d'éléments revêtus d'un contreplaqué ou d'un panneau OSB d'au
         moins 9,5 mm d'épaisseur, ou de bois d'au moins 17 mm d'épaisseur combiné à un
         recouvrement de panneaux tel qu'une sous-finition ou un parquet de bois. Le revêtement
@@ -487,6 +502,7 @@ with st.container(horizontal_alignment="center"):
             options=prop_options,
             width="stretch",
             default="Flexion",
+            key="coef_propriete_affichee",
             help="Si aucune propriété n'est sélectionné, 'Flexion' est sélectionné par défaut",
         )
         if not PROP_KEY:
@@ -598,7 +614,7 @@ def choisir_les_degres_de_retenue() -> dict[str, str | None]:
                     st.image(svg, width=56)
                     st.button(
                         f"{art_A_6_5_5_1.K_e(degre):.2f}",
-                        key=f"{cle}_{i}",
+                        key=f"bouton_{cle}_{i}",  # « bouton_ » : jamais gardé (memoire_des_entrees.py)
                         help=degre,
                         type="primary" if st.session_state[cle] == i else "secondary",
                         on_click=_choisir,
@@ -608,7 +624,7 @@ def choisir_les_degres_de_retenue() -> dict[str, str | None]:
             with st.container(width=68, height="stretch", vertical_alignment="bottom"):
                 st.button(
                     "Autre",
-                    key=f"{cle}_autre",
+                    key=f"bouton_{cle}_autre",
                     help="Entrer $K_e$",
                     type="primary" if st.session_state[cle] is None else "secondary",
                     on_click=_choisir,
@@ -676,26 +692,34 @@ if "flexion" in ONGLETS:
                     help="""Support latéral assuré aux points d'appui afin d'empêcher le déplacement
                     latéral et la rotation""",
                     value=True,
+                    key="flex_support_lateral_aux_appuis",
                 )
                 TIE_ROD = st.toggle(
                     "Pannes ou tirants",
                     help="Alignement maintenu à l'aide de pannes ou de tirants",
+                    key="flex_pannes_ou_tirants",
                 )
                 COMP_EDGE = st.toggle(
                     "Rive supérieure maintenue",
                     help="""Rive comprimée maintenu par fixation directe du platelage ou par des solives
                     dont l'espacement ne dépasse pas """ + iu.texte(610, "dimension"),
                     value=subfloor,
+                    # La valeur par défaut suit « Revêtement ou sous-plancher » : une clé par valeur de
+                    # cette case, pour reprendre la nouvelle valeur par défaut quand elle change (comme
+                    # avant l'ajout de la clé).
+                    key=f"flex_rive_superieure_maintenue_{subfloor}",
                 )
                 BLOCK = st.toggle(
                     "Entremises",
                     help=f"""Présence d'entretoises ou d'entremises dont l'espacement ne dépasse pas
                     huit fois la hauteur de la section de l'élément -> $8 \\cdot d =$
                     {iu.texte(8 * depth, "dimension")} c/c""",
+                    key="flex_entremises",
                 )
                 TEN_EDGE = st.toggle(
                     "Rive inférieure maintenue",
                     help="Rive en tension maintenue",
+                    key="flex_rive_inferieure_maintenue",
                 )
                 PLIES_FASTENED = False
                 if built_up > 1:
@@ -706,6 +730,7 @@ if "flexion" in ONGLETS:
                         uns aux autres à intervalles ne dépassant pas quatre fois la hauteur. Les
                         supports latéraux ci-dessus (6.5.3.2.3) ne s'appliquent pas aux poutres
                         composées.""",
+                        key="flex_plis_fixes",
                     )
 
             try:
@@ -1726,11 +1751,11 @@ if EN_TETE_DE_LA_NOTE is not None:
     # les champs restent dans l'ordre de lecture (Client, Projet, Adresse, Dossier…).
     with EN_TETE_DE_LA_NOTE:
         col1, col2 = st.columns(2)
-        client = col1.text_input("Client")
-        projet = col2.text_input("Projet")
+        client = col1.text_input("Client", key="note_client")
+        projet = col2.text_input("Projet", key="note_projet")
         col1, col2 = st.columns(2)
-        adresse = col1.text_input("Adresse du projet")
-        dossier = col2.text_input("Numéro de dossier")
+        adresse = col1.text_input("Adresse du projet", key="note_adresse")
+        dossier = col2.text_input("Numéro de dossier", key="note_dossier")
         # Liste des ingénieurs du compte ; un autre nom peut être tapé (datum-retours #6)
         INGENIEURS = config.ingenieurs_du_compte(st.session_state.get("compte", ""))
         OIQ_PAR_NOM = dict(INGENIEURS)
@@ -1741,6 +1766,7 @@ if EN_TETE_DE_LA_NOTE is not None:
             index=None,
             accept_new_options=True,
             placeholder="Choisir ou taper un nom",
+            key="note_ingenieur",
         )
         oiq = col2.text_input(
             "Numéro OIQ",
@@ -1778,6 +1804,7 @@ if acces.permis("note_pdf"):
                 commentaires = st.text_area(
                     "Commentaires généraux",
                     help="En bas à gauche de la première page, à côté de la vérification et du sceau",
+                    key="note_commentaires_generaux",
                 )
             with st.container(width=650):
                 acces.avertir_si_en_test("note_pdf")
