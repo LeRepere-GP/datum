@@ -9,6 +9,7 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances
     espacement_maximal_des_fixations,
     M_r,
     S,
+    S_axe_faible,
     rapport_hauteur_largeur_maximal,
     verifier_flexion,
 )
@@ -135,3 +136,59 @@ def test_element_simple_inchange():
         rive_tendue_maintenue=True,
     )
     assert r.etape("K_L").valeur == 1.0
+
+
+# --- Flexion selon l'axe faible (à plat, issue #124) ---
+
+
+def test_S_axe_faible():
+    # 235 mm x (38 mm)² / 6 = 235 mm x 1444 mm² / 6 = 56 556.67 mm³
+    assert S_axe_faible(38, 235) == pytest.approx(56_556.667)
+
+
+def test_axe_faible_element_simple():
+    # 2x10 (38 x 235 mm) à plat, f_b = 11.8 MPa, K_Zb = 1.1, autres coefficients à 1
+    # S = 56 556.67 mm³ ; K_L = 1 (38 mm / 235 mm = 0.16 <= 2.5)
+    # M_r = 0.9 x 11.8 MPa x 56 556.67 mm³ x 1.1 x 1 = 660 695 N·mm = 0.660695 kN·m
+    r = verifier_flexion(38, 235, 11.8, K_Zb=1.1, axe="faible", M_f=0.3)
+    assert r.etape("S").valeur == pytest.approx(56_556.667)
+    assert r.etape("K_L").valeur == 1
+    assert r.etape("M_r").valeur == pytest.approx(660_695, rel=1e-5)
+    # 0.3 kN·m / 0.660695 kN·m = 0.45407
+    assert r.verification.ratio == pytest.approx(0.45407, rel=1e-4)
+    assert r.verification.respecte
+
+
+def test_axe_faible_ignore_les_supports_lateraux():
+    # À plat, K_L = 1 sans support latéral : un 2x12 (38 x 286 mm, d/b = 7.5 selon l'axe fort) passe
+    # M_r = 0.9 x 10 MPa x (286 mm x (38 mm)² / 6 = 68 830.67 mm³) = 619 476 N·mm
+    r = verifier_flexion(38, 286, 10, axe="faible")
+    assert r.etape("M_r").valeur == pytest.approx(619_476, rel=1e-5)
+    # Selon l'axe fort, sans support latéral : refusé (K_L selon 7.5.6.4, à venir)
+    with pytest.raises(ValueError, match="7.5.6.4"):
+        verifier_flexion(38, 286, 10)
+
+
+def test_axe_faible_element_compose_somme_des_plis():
+    # 3 plis de 2x10 (b = 114 mm, d = 235 mm) à plat, f_b = 11.8 MPa, K_Zb = 1.1
+    # Un pli : S = 56 556.67 mm³ ; 0.9 x 11.8 MPa x 56 556.67 mm³ x 1.1 = 660 695 N·mm
+    # M_r = 3 x 660 695 N·mm = 1 982 085 N·mm (et non la section pleine : 235 x 114² / 6 = 509 010 mm³)
+    r = verifier_flexion(114, 235, 11.8, plis=3, K_Zb=1.1, axe="faible", M_f=2.0)
+    assert r.etape("S").valeur == pytest.approx(56_556.667)
+    assert r.etape("M_r").valeur == pytest.approx(1_982_085, rel=1e-5)
+    assert any("somme des M_r des plis" in note for note in r.notes)
+    # 2.0 kN·m / 1.982085 kN·m = 1.00904 : non respecté
+    assert r.verification.ratio == pytest.approx(1.00904, rel=1e-4)
+    assert not r.verification.respecte
+
+
+def test_axe_faible_au_seuil():
+    # M_f = M_r exactement (0.660695 kN·m pour le 2x10 à plat) : ratio = 1.00, respecté (5.1.2)
+    r = verifier_flexion(38, 235, 11.8, K_Zb=1.1, axe="faible", M_f=0.66069498)
+    assert r.verification.ratio == pytest.approx(1.0)
+    assert r.verification.respecte
+
+
+def test_axe_inconnu():
+    with pytest.raises(ValueError, match="Axe de flexion inconnu"):
+        verifier_flexion(38, 235, 11.8, axe="x")
