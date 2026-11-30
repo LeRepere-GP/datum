@@ -53,6 +53,8 @@ FONCTIONS: dict[str, Fonction] = {
     "traction": Fonction("Traction parallèle au fil (6.5.8)"),
     "flexion_et_charge_axiale": Fonction("Flexion et charge axiale combinée (6.5.9)"),
     "note_pdf": Fonction("Note de calcul PDF"),
+    # Outil indépendant des calculs de la norme (issue #100) : page « Calculatrice d'unités »
+    "calculatrice_unites": Fonction("Calculatrice d'unités"),
 }
 
 
