@@ -13,14 +13,14 @@ de cette structure doit d'abord être discutée avec l'utilisateur, puis notée 
   **mobile (iPhone)**.
 - **CSA O86** (bois) d'abord, puis **CSA S16** (acier), **CSA A23.3** (béton) et le **CNB** (charges et
   combinaisons).
-- **Plusieurs éditions** de chaque norme : on travaille dans l'édition choisie, et les anciennes éditions
+- **Plusieurs éditions** de chaque norme : on travaille dans l'édition choisie et les anciennes éditions
   restent utilisables.
 - Des **images 2D** et des **modèles 3D interactifs en temps réel** (ex. assemblage boulonné). Les
   fonctions 3D les plus lourdes peuvent être réservées à l'ordinateur ; le mobile garde les calculs et la 2D.
 - Des **notes de calcul en PDF**, complètes, simples et lisibles, pour l'archivage.
 - **Projets enregistrés en fichiers `.datum`** chez l'utilisateur, sans copie gardée par Datum (section 9).
 - Plus tard : **comptes clients** avec abonnement mensuel ou annuel, une **synchronisation chiffrée et
-  temporaire** des projets entre appareils (section 11), et une **version gratuite de démonstration**.
+  temporaire** des projets entre appareils (section 11) et une **version gratuite de démonstration**.
 
 ## 2. Principes
 
@@ -319,7 +319,7 @@ garder le tableau compact), ratio et statut. Statuts : « Conforme », « Non co
 manquante » (résistance calculée et affichée, charge et ratio « — ») et « Non calculé » (tout à « — »).
 Une vérification non offerte au compte est absente ; une vérification faite mais exclue de la note
 (décochée) est absente du résumé de la note. La vérification qui gouverne (ratio le plus élevé) est en
-gras, et chaque article renvoie à sa page. Les lignes viennent de `moteur/commun/resume.py`
+gras et chaque article renvoie à sa page. Les lignes viennent de `moteur/commun/resume.py`
 (`resume_des_verifications_offertes()`, aucun nouveau calcul) ; le même tableau est affiché dans
 l'interface, au-dessus de la note de calcul. Les commentaires généraux de l'ingénieur vont sur la page
 résumé seulement (sinon, sur la page de la vérification).
@@ -330,12 +330,12 @@ sous le titre « Commentaires », à gauche de la vérification. C'est une donn�
 il n'entre pas dans la trace (`Resultat`). L'en-tête de la note est en haut de la page de l'interface,
 dans une section repliable, pour être rempli en premier.
 
-Les **formules sont écrites en LaTeX** dans la trace. Elles sont affichées avec KaTeX dans l'interface,
+Les **formules sont écrites en LaTeX** dans la trace. Elles sont affichées avec KaTeX dans l'interface
 et rendues proprement dans le PDF.
 
 **Production du PDF** (décision de l'utilisateur, issue #50) : **Typst** (paquet Python `typst`), avec
 l'extension **mitex** pour rendre les formules LaTeX de la trace. Le module est
-`moteur/commun/note_de_calcul/` : `produire_pdf()` reçoit des `Resultat` et l'en-tête, et le gabarit
+`moteur/commun/note_de_calcul/` : `produire_pdf()` reçoit des `Resultat` et l'en-tête et le gabarit
 `gabarit.typ` fait la mise en page. Format **Lettre (8.5 × 11 po)**. Les vérifications à inclure sont
 choisies par cases à cocher. mitex 0.2.7 (licence Apache-2.0) est inclus dans le dépôt
 (`note_de_calcul/mitex/`), pour ne dépendre d'aucun téléchargement.
@@ -406,7 +406,7 @@ la charge P_f, la longueur L et la section b × d.
 - **Page d'accueil** (issue #128) : `pages/0_Accueil des outils.py`, page d'ouverture de l'application
   (`default=True` dans `Accueil.py`). La connexion s'y fait ; une fois connecté, une présentation de Datum,
   l'avertissement du README et **une tuile par outil offert au compte** (liste `OUTILS` de la page : un
-  nouvel outil s'y ajoute, et dans `PAGES` d'`Accueil.py`). Le menu de la barre latérale est caché avant la
+  nouvel outil s'y ajoute et dans `PAGES` d'`Accueil.py`). Le menu de la barre latérale est caché avant la
   connexion, puis affiché pour changer d'outil. Le fichier ne s'appelle pas `0_Accueil.py` : Streamlit
   réserve déjà l'adresse `/Accueil` au point d'entrée.
 - **Interface Streamlit** : `interface_unites.py` (à la racine, couche d'interface). Chaque champ est un
@@ -444,7 +444,7 @@ la charge P_f, la longueur L et la section b × d.
 - Un **projet sauvegardé** garde l'édition utilisée, ainsi que les **entrées** (pas les résultats) : les
   résultats sont recalculés avec la même édition.
 - **Fichier `.datum`** (issue #85, étape 2, option A) : `moteur/commun/projet.py`. Un `Projet` (en-tête de
-  la note, liste d'`Element`) est écrit en JSON (`vers_json()`) avec un numéro de format, et relu
+  la note, liste d'`Element`) est écrit en JSON (`vers_json()`) avec un numéro de format et relu
   (`depuis_json()`) avec validation complète : un fichier invalide est refusé au complet. Chaque `Element`
   garde son nom, son édition et ses données d'entrée seulement. `resume_du_projet()` donne une ligne par
   élément (sa vérification qui gouverne), à partir des traces recalculées.
@@ -455,7 +455,7 @@ la charge P_f, la longueur L et la section b × d.
   lui-même (ex. K_e avec « Autre ») est gardée telle quelle. Le fichier note aussi la version de Datum
   (`moteur.VERSION`, PR #106), pour information seulement : les calculs sont toujours refaits.
   **Confidentialité** (décision de l'utilisateur, PR #105) : le fichier est **téléchargé** sur l'ordinateur
-  de l'utilisateur, à l'endroit qu'il choisit, et **rouvert** à partir de là. L'application **ne garde
+  de l'utilisateur, à l'endroit qu'il choisit et **rouvert** à partir de là. L'application **ne garde
   aucune copie** des projets ni de leurs données, qui peuvent être confidentielles : le fichier téléversé
   n'est lu qu'en mémoire, le temps de refaire les calculs.
 
@@ -463,7 +463,7 @@ la charge P_f, la longueur L et la section b × d.
 
 ## 10. Interface web
 
-**Technologie (proposée)** : API **FastAPI** (Python) qui expose le moteur, et interface web en
+**Technologie (proposée)** : API **FastAPI** (Python) qui expose le moteur et interface web en
 **TypeScript** avec **React**.
 
 | Besoin | Outil |
@@ -496,18 +496,28 @@ vrais comptes :
 
 - `acces.py` : connexion (mots de passe dans les secrets de Streamlit Cloud, section `[mots_de_passe]`,
   jamais dans le code), comptes `admin` (tout) et `lantier` (Groupe Lantier : seulement les fonctions
-  choisies par l'utilisateur), et état « en test » de chaque fonction (avertissement affiché tant que
+  choisies par l'utilisateur) et état « en test » de chaque fonction (avertissement affiché tant que
   la fonction n'est pas testée convenablement). Les deux listes sont des **cases à cocher dans
   `ACCES_GROUPE_LANTIER.md`**, lues par l'application ;
 - `retours.py` : formulaire « Commentaire » qui crée une issue dans un dépôt GitHub privé (secrets
   `[retours]` : `jeton` et `depot`).
+- **Connexion gardée au rafraîchissement** (`acces.py`) : après la connexion, le navigateur garde un
+  jeton signé (HMAC, clé tirée du mot de passe du compte par PBKDF2) dans le cookie `datum_connexion`,
+  relu par `st.context.cookies` à l'ouverture d'une séance. Valide **7 jours** (décision de
+  l'utilisateur) ; un changement de mot de passe dans les secrets l'invalide aussitôt ; « Se
+  déconnecter » l'efface. Le serveur ne garde rien : la connexion survit aux mises à jour et aux reboots ;
+- **Entrées gardées dans le navigateur** (`memoire_des_entrees.py`) : à chaque passage, les valeurs des
+  champs (clés `key=…`, valeurs simples) sont écrites dans le `localStorage` du navigateur, une clé par
+  compte et remises dans les champs après un rafraîchissement. Rien n'est gardé sur le serveur
+  (confidentialité, section 9) ; tout est effacé à la déconnexion. **Chaque champ d'entrée d'une page a
+  une clé** et **la clé d'un bouton commence par `bouton_`** (vérifié par `tests/test_memoire_des_entrees.py`).
 
 **Plus tard** :
 
 - **comptes** : authentification (ex. Supabase) ;
 - **projets entre appareils** (décision de l'utilisateur, PR #105 : commencer au chantier sur le
   téléphone, reprendre au bureau). **Maintenant** : le fichier `.datum` est enregistré dans le nuage de
-  l'utilisateur (OneDrive, iCloud, Google Drive) ou le dossier du bureau, et rouvert sur l'autre
+  l'utilisateur (OneDrive, iCloud, Google Drive) ou le dossier du bureau et rouvert sur l'autre
   appareil ; Datum ne garde rien. **Phase 3, si l'usage au chantier se confirme** : synchronisation
   automatique par compte, **chiffrée dans le navigateur** avec une clé que seul l'utilisateur connaît
   (le serveur ne garde qu'un bloc illisible), **effacée automatiquement** après une période sans
@@ -523,7 +533,7 @@ vrais comptes :
 ## 12. Tests
 
 - **pytest**, dans `tests/`, avec la même arborescence que `moteur/` et `api/`.
-- Un fichier de tests par fichier `art_`, et par édition.
+- Un fichier de tests par fichier `art_` et par édition.
 - Valeurs attendues **calculées à la main à partir de la norme**, avec le calcul en commentaire.
 - Cas typiques, cas limites (valeur exactement au seuil), valeurs invalides, toutes les branches.
 - L'interface Streamlit est testée avec `streamlit.testing.v1.AppTest` tant qu'elle existe ; la nouvelle
@@ -580,12 +590,12 @@ les tests le prouvent. L'application en ligne doit fonctionner après chaque PR.
 toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 :
 - refaire une vérification complète du code et le réviser en détail ;
 - valider que tout est bien documenté (docstrings, commentaires, noms clairs), bien présenté et bien
-  formaté, et que l'ensemble se tient comme un code professionnel ;
+  formaté et que l'ensemble se tient comme un code professionnel ;
 - puis mettre à jour au complet les directives et les documents `.md` (`CLAUDE.md`, `ARCHITECTURE.md`,
   etc.) pour continuer sur ces bonnes bases.
 
 **Phase 2 : API**
-8. FastAPI : catalogue des calculs par édition, et un appel par vérification. Tests.
+8. FastAPI : catalogue des calculs par édition et un appel par vérification. Tests.
 
 **Phase 3 : nouvelle interface web**
 9. Interface web pour le bois de sciage, avec au moins les fonctions de Streamlit, sur ordinateur et

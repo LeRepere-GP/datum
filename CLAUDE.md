@@ -35,6 +35,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 
 ## Conventions de calcul et d'affichage
 
+- **Jamais de virgule devant « et »**, partout : textes de l'application, note de calcul, code,
+  commentaires, documentation, issues et PR (ex. « la pièce et le matériau », pas « la pièce, et le
+  matériau »). Exception : une citation exacte de la norme garde sa ponctuation.
 - **Nombres affichés avec un point décimal** (ex. `45.56%`), pas de virgule.
 - **Calculs de base : valeurs positives seulement** (charges, moments, efforts). Ne pas gérer les valeurs
   négatives (soulèvement, moments négatifs) pour l'instant ; elles viendront éventuellement dans des
@@ -109,7 +112,7 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   une interprétation validée, un choix conservateur, une unité.
 - **Docstrings complètes** : article de la norme (style actuel), ce que fait la fonction, chaque
   paramètre avec son unité, la valeur retournée avec son unité.
-- **Description de PR qui explique** : ce qui change, pourquoi, et où regarder pour réviser.
+- **Description de PR qui explique** : ce qui change, pourquoi et où regarder pour réviser.
 - **Reboot de l'app** : chaque description de PR indique clairement, dans une section « Reboot de l'app
   Streamlit après le merge », si un reboot manuel sera nécessaire (« Oui » ou « Non », avec la raison).
   Le code est rechargé automatiquement après un merge (`rechargement.py`), sauf dans ces cas, qui exigent
@@ -184,7 +187,7 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
 ## Être proactif
 
 - Travailler de façon autonome dans des **branches à part**, en suivant la feuille de route
-  (`ARCHITECTURE.md`, section 14), et **proposer les avancées de temps en temps** à l'utilisateur.
+  (`ARCHITECTURE.md`, section 14) et **proposer les avancées de temps en temps** à l'utilisateur.
 - **Séances planifiées** : en semaine, à midi et à 17 h, chacune dans une nouvelle conversation : lire les
   nouveaux commentaires des issues et des PR, vérifier les PR ouvertes, puis faire avancer la feuille de route.
 - **Économiser l'utilisation** : pas de rappels planifiés (l'abonnement automatique aux PR est permis,
@@ -218,6 +221,9 @@ Chaque changement de calcul doit être vérifié dans **plusieurs scénarios** a
   défilement horizontal, éléments alignés (ex. une icône centrée au-dessus de son bouton). Éviter
   `st.columns` pour une rangée de plusieurs petits éléments (les colonnes s'empilent sur un cellulaire) :
   préférer `st.container(horizontal=True, wrap=True)`, qui passe à la ligne.
+- **Clés des champs** : chaque champ d'entrée d'une page a une clé (`key=…`), sinon il n'est pas
+  retrouvé après un rafraîchissement de la page ; la clé d'un bouton commence par `bouton_` (jamais
+  gardée). Voir `memoire_des_entrees.py`.
 - **Secrets** (mots de passe, jetons) : dans les secrets de Streamlit Cloud ou dans
   `.streamlit/secrets.toml` en local (ignoré par git). Jamais dans le code, une issue ou un commentaire.
 

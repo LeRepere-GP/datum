@@ -1,7 +1,7 @@
 """
 Commentaires des utilisateurs (issue #56) : un formulaire dans la barre latérale crée une issue dans un
 dépôt GitHub privé (secrets [retours] : jeton et depot). Les utilisateurs n'ont pas besoin de compte
-GitHub, et les commentaires ne sont pas publics.
+GitHub et les commentaires ne sont pas publics.
 
 Aucune logique de calcul ici.
 """

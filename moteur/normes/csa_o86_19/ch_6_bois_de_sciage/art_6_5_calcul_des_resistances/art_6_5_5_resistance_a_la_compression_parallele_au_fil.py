@@ -23,7 +23,7 @@ Décisions de l'utilisateur pour 6.5.5.4 (issue #32, commentaire du 27 novembre 
       la direction de l'axe principal des pièces » (anglais, p. 66 : « may be omitted for buckling in
       the direction of the strong axis of the laminations ») : l'axe principal des pièces est le
       flambage selon d. Le coefficient de réduction (0,60, 0,75 ou 0,80) s'applique donc seulement
-      au flambage selon b, et il est omis selon d, toujours (pas de case à cocher).
+      au flambage selon b et il est omis selon d, toujours (pas de case à cocher).
     - Datum ne vérifie pas l'assemblage (espacements, pénétration, rangées, chapitre 12) :
       l'ingénieur choisit le type d'assemblage et les exigences de la norme sont affichées en notes.
     - Hors de 6.5.5.4.1 (plus de 5 plis, ou pièces de moins de 38 mm) : calcul refusé, sans P_r.

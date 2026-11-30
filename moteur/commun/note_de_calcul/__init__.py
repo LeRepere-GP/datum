@@ -85,7 +85,7 @@ class Apparence:
 
 def formater_nombre(valeur: float) -> str:
     """
-    Nombre affiché avec un point décimal (CLAUDE.md) : entier au-delà de 1000, 2 décimales de 10 à 1000,
+    Nombre affiché avec un point décimal (CLAUDE.md) : entier au-delà de 1000, 2 décimales de 10 à 1000
     et 4 chiffres significatifs en dessous de 10 (ex. coefficients).
     """
     absolue = abs(valeur)
@@ -108,7 +108,7 @@ def formater_valeur(valeur: float | str, unite: str = "", grandeur: str | None =
 def formater_resultat(valeur: float, unite: str = "", nom_grandeur: str | None = None) -> str:
     """
     Résultat d'un calcul (étape ou vérification) avec le même nombre de chiffres significatifs partout
-    (moteur/commun/nombres.py), et son équivalent impérial si la grandeur est connue.
+    (moteur/commun/nombres.py) et son équivalent impérial si la grandeur est connue.
 
     Exemple : formater_resultat(11.8, "MPa", "contrainte") -> « 11.80 MPa (1711 psi) ».
     """

@@ -213,7 +213,7 @@ def test_produire_pdf_avec_commentaires():
 
 def test_commentaire_par_calcul():
     """datum-retours #21 : un commentaire par calcul, 4e élément facultatif du tuple."""
-    # Sans 4e élément (anciens appels) : aucun commentaire, et « en test » reste lu
+    # Sans 4e élément (anciens appels) : aucun commentaire et « en test » reste lu
     note = donnees_de_la_note([("2x6", flexion()), ("2x6", flexion(), True)], ENTETE)
     assert [r["commentaire"] for r in note["resultats"]] == ["", ""]
     assert [r["en_test"] for r in note["resultats"]] == [False, True]

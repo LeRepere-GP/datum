@@ -16,7 +16,7 @@
 #let gris-pale = rgb("#EEEEEE")
 #let rouge = rgb("#A11D1D")
 
-// Sans logo du compte : logo de Datum (symbole de Le Repère, sans le nom, et « Datum »)
+// Sans logo du compte : logo de Datum (symbole de Le Repère sans le nom, suivi de « Datum »)
 #let logo(hauteur) = if apparence.logo == none {
   box(image("/marque/logos/LeRepere_symbole_gris.svg", height: hauteur), baseline: 25%)
   h(0.2cm)

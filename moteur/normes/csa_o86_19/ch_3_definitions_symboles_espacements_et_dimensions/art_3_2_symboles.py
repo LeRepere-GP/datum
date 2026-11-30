@@ -6,7 +6,7 @@ usage et la nomenclature additionnelle sont signalés le cas échéant. » (p. 3
 
 Chaque symbole est défini exactement comme à l'article 3.2. Les symboles sont ajoutés au fur et à
 mesure que les articles qui les utilisent sont codés. Dans le code, le `_` sépare le symbole de son
-indice (ex. K_Zc), et les majuscules et minuscules de la norme sont respectées.
+indice (ex. K_Zc) et les majuscules et minuscules de la norme sont respectées.
 """
 
 from dataclasses import dataclass
