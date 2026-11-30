@@ -503,7 +503,9 @@ vrais comptes :
   `[retours]` : `jeton` et `depot`).
 - **Connexion gardée au rafraîchissement** (`acces.py`) : après la connexion, le navigateur garde un
   jeton signé (HMAC, clé tirée du mot de passe du compte par PBKDF2) dans le cookie `datum_connexion`,
-  relu par `st.context.cookies` à l'ouverture d'une séance. Valide **7 jours** (décision de
+  relu par `st.context.cookies` à l'ouverture d'une séance. Sur Streamlit Community Cloud, ce cookie
+  n'arrive pas au serveur : une copie du jeton est donc gardée dans le `localStorage` et relue par un
+  composant sur l'écran de connexion (`_jeton_du_navigateur()`). Valide **7 jours** (décision de
   l'utilisateur) ; un changement de mot de passe dans les secrets l'invalide aussitôt ; « Se
   déconnecter » l'efface. Le serveur ne garde rien : la connexion survit aux mises à jour et aux reboots ;
 - **Entrées gardées dans le navigateur** (`memoire_des_entrees.py`) : à chaque passage, les valeurs des
