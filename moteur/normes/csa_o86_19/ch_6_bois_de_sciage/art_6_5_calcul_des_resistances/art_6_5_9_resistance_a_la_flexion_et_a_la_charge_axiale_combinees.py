@@ -336,7 +336,8 @@ def ajouter_les_donnees_et_P_E(
     coefficient = coefficient_de_reduction(assemblage)
     p_e_reduite = r.ajouter_etape(Etape(
         ASSEMBLAGES[assemblage][0],
-        f"P_E de la section pleine réduite ({coefficient * 100:g} %, élément composé)", "",
+        f"Charge critique d'Euler de la section pleine, réduite ({coefficient * 100:g} %, "
+        "élément composé)", "",
         rf"{coefficient:g} \, P_E", rf"{coefficient:g} \times {cs(p_e_section_pleine)}",
         resistance_reduite(coefficient, p_e_section_pleine), "N",
     ))
@@ -348,7 +349,7 @@ def ajouter_les_donnees_et_P_E(
     ))
     p_e_d_un_pli = P_E(E_05, K_SE, K_T, i_d_un_pli, l_e)
     p_e_des_plis = r.ajouter_etape(Etape(
-        "6.5.5.4.1", "P_E combinée des plis (éléments individuels)", "",
+        "6.5.5.4.1", "Charge critique d'Euler, somme des plis (éléments individuels)", "",
         r"(\text{nombre de plis}) \, \frac{\pi^2 \, E_{05} \, K_{SE} \, K_T \, I_{\text{pli}}}"
         + rf"{{L_{{e({dimension})}}^2}}",
         rf"{plis} \times " + substitution_de_P_E(i_d_un_pli),
