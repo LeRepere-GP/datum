@@ -51,7 +51,7 @@ def test_fichier_sans_resultats():
     contenu = json.loads(vers_json(_projet()))
     assert set(contenu) == {"type", "format", "version", "en_tete", "elements"}
     assert contenu["format"] == FORMAT == 1
-    assert contenu["version"] == VERSION == "0.9.0"  # version de Datum qui a écrit le fichier (PR #106)
+    assert contenu["version"] == VERSION == "0.11.0"  # version de Datum qui a écrit le fichier (PR #106)
     assert all(set(e) == {"nom", "edition", "entrees"} for e in contenu["elements"])
     assert contenu["elements"][0]["edition"] == "csa_o86_19"
     assert "°" in vers_json(_projet())  # accents gardés tels quels (UTF-8), fichier lisible
@@ -148,7 +148,7 @@ def test_resume_ratios_egaux_et_resistance_nulle():
 
 
 def test_resume_dans_un_element_ratio_exactement_1():
-    """Ratio = 1.00 exactement (10 kN / 10 kN) : respecté (5.1.2), et il gouverne l'élément."""
+    """Ratio = 1.00 exactement (10 kN / 10 kN) : respecté (5.1.2) et il gouverne l'élément."""
     (ligne,) = resume_du_projet([("P-1", [trace("A", "6.5.3", 9.99, 10.0), trace("B", "6.5.5", 10.0, 10.0)])])
     assert ligne.titre == "B" and ligne.ratio == 1.0 and ligne.respecte and ligne.gouverne
 

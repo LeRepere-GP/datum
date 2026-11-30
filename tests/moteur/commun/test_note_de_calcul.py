@@ -213,7 +213,7 @@ def test_produire_pdf_avec_commentaires():
 
 def test_commentaire_par_calcul():
     """datum-retours #21 : un commentaire par calcul, 4e élément facultatif du tuple."""
-    # Sans 4e élément (anciens appels) : aucun commentaire, et « en test » reste lu
+    # Sans 4e élément (anciens appels) : aucun commentaire et « en test » reste lu
     note = donnees_de_la_note([("2x6", flexion()), ("2x6", flexion(), True)], ENTETE)
     assert [r["commentaire"] for r in note["resultats"]] == ["", ""]
     assert [r["en_test"] for r in note["resultats"]] == [False, True]
@@ -283,3 +283,24 @@ def test_verification_sans_icone():
     r.article = "6.5.7"  # compression oblique : pas d'icône
     assert donnees_de_la_note([("2x10", r)], EnTete())["resultats"][0]["icone_svg"] is None
     assert produire_pdf([("2x10", r)], ENTETE).startswith(b"%PDF")
+
+
+def test_verification_avec_motif_sans_ratio():
+    # 6.5.9 (issue #124, décision 4) : P_f >= P_E -> non conforme, sans ratio, avec le motif.
+    # 2x6 selon l'axe faible, L = 3000 mm : P_E = 4563.2 N < P_f = 10 kN.
+    from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (
+        art_6_5_9_resistance_a_la_flexion_et_a_la_charge_axiale_combinees as art_6_5_9,
+    )
+
+    r = art_6_5_9.verifier_flexion_et_compression(38, 140, art_6_5_9.AXE_FAIBLE, 3000, 1, 6500, 10, 60_000, 0.5,
+                                                  3_000_000)
+    # Deux vérifications : la page résumé est produite (à partir de 2 vérifications, PR #93)
+    note = donnees_de_la_note([("Poteau P-1", r), ("Poteau P-1", flexion())], ENTETE)
+    v = note["resultats"][0]["verification"]
+    assert v["ratio"] == "—"  # ratio infini : pas de « inf % »
+    assert v["respecte"] is False
+    assert "flambe dans le plan du moment" in v["message"]
+    ligne = note["resume"][0]
+    assert ligne["ratio"] == "—"
+    assert ligne["gouverne"]  # ratio infini : c'est la vérification qui gouverne
+    produire_pdf([("Poteau P-1", r)], ENTETE)  # le PDF se produit sans erreur
