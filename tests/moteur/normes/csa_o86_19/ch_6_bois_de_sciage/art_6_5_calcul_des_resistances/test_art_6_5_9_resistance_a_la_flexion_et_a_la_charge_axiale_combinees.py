@@ -237,7 +237,7 @@ def test_element_compose_axe_faible_methode_de_6_5_5_4():
     # P_E = max(21 903 N ; 9126.4 N) = 21 903 N
     r = _compression(axe=AXE_FAIBLE, P_f=5, b=76, plis=2, assemblage=CLOUS)
     assert r.etape("P_E").valeur == pytest.approx(0.60 * 36_505, rel=1e-4)
-    assert [e.valeur for e in r.etapes if "combinée des plis" in e.description] == [
+    assert [e.valeur for e in r.etapes if "somme des plis" in e.description] == [
         pytest.approx(9126.4, rel=1e-4)
     ]
     # (5000 N / 60 000 N)² = 0.006 94 ; 1 / (1 - 5000 N / 21 903 N) = 1.295 82 ;
