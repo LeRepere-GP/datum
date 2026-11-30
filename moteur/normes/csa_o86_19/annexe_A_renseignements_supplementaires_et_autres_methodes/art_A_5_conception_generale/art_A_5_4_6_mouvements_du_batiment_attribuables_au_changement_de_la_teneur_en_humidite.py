@@ -26,9 +26,13 @@ documentation publiée. » (p. 302)
 S, D, M_i, M_f et c sont des symboles définis dans l'article (pas à 3.2). 5.4.6 n'a pas de formule :
 la formule est codée ici, dans l'annexe, où la norme la donne.
 
-Signe de S : la formule de la norme donne S > 0 quand M_i > M_f (le bois sèche : retrait) et S < 0
-quand M_f > M_i (le bois prend de l'humidité : gonflement). Le signe est gardé tel que la formule le
-donne.
+Sens du mouvement (décision de l'utilisateur, PR #140) : S() retourne la **valeur absolue** du
+mouvement et sens_du_mouvement() dit s'il s'agit d'un « retrait » (M_i > M_f, le bois sèche) ou d'un
+« gonflement » (M_f > M_i, le bois prend de l'humidité). La formule brute donnerait S < 0 pour un
+gonflement.
+
+M_f n'est pas plafonné à 28 % : la norme plafonne seulement M_i (décision de l'utilisateur, PR #140 ;
+l'ancienne fonction general_design.moisture plafonnait aussi M_f par erreur et a été retirée).
 """
 
 # A.5.4.6 : point de saturation des fibres, % (borne supérieure de M_i)
@@ -89,16 +93,42 @@ def S(D: float, M_i: float, M_f: float, c: float) -> float:
             peut venir du Manuel de calcul des charpentes en bois du CCB (renvoi * de A.5.4.6).
 
     Returns:
-        float: S, mm. S > 0 : retrait (M_i > M_f) ; S < 0 : gonflement (M_f > M_i).
+        float: S, mm, en valeur absolue (toujours positif ou nul). Le sens (retrait ou gonflement)
+            est donné par sens_du_mouvement().
 
     Raises:
         ValueError: Si D, M_i, M_f ou c est négatif, ou si M_i dépasse 28 %.
     """
-    # Calculs de base en valeurs positives seulement (CLAUDE.md) : les entrées sont positives,
-    # seul le signe de S indique le sens (retrait ou gonflement), comme la formule de la norme.
+    # Calculs de base en valeurs positives seulement (CLAUDE.md) : les entrées sont positives.
     if D < 0 or M_i < 0 or M_f < 0 or c < 0:
         raise ValueError("D, M_i, M_f et c doivent être positifs ou nuls (A.5.4.6).")
     # M_i est déjà la moindre valeur avec 28 % (voir M_i()) : une valeur plus grande est une erreur
     if M_i > POINT_DE_SATURATION_DES_FIBRES:
         raise ValueError("M_i ne peut pas dépasser le point de saturation des fibres, 28 % (A.5.4.6).")
-    return D * (M_i - M_f) * c
+    # Valeur absolue (décision de l'utilisateur, PR #140) : la formule donne un nombre négatif pour un
+    # gonflement (M_f > M_i) ; le sens est donné à part par sens_du_mouvement().
+    return abs(D * (M_i - M_f) * c)
+
+
+def sens_du_mouvement(M_i: float, M_f: float) -> str:
+    """
+    A.5.4.6 Sens du mouvement donné par la formule S = D × (M_i - M_f) × c.
+
+    Le signe de (M_i - M_f) dit si le bois sèche ou prend de l'humidité : S() retourne la valeur
+    absolue, cette fonction donne le mot à afficher avec elle (décision de l'utilisateur, PR #140).
+
+    Args:
+        M_i (float): Moindre de la teneur en humidité initiale et du point de saturation des fibres
+            (28 %), %. Voir M_i().
+        M_f (float): Teneur en humidité finale, %.
+
+    Returns:
+        str: « retrait » si M_i > M_f (le bois sèche), « gonflement » si M_f > M_i (le bois prend de
+            l'humidité), « aucun mouvement » si M_i = M_f.
+    """
+    if M_i > M_f:
+        return "retrait"
+    if M_f > M_i:
+        return "gonflement"
+    # M_i = M_f : S = 0 mm
+    return "aucun mouvement"
