@@ -127,8 +127,11 @@
   align(right, block(breakable: false, fill: couleur.lighten(88%), stroke: 1pt + couleur, inset: 7pt, radius: 3pt, width: 100%)[
     #set align(right)
     #text(weight: "bold", fill: couleur)[Vérification (#v.article)] \
+    // Sans symbole (ex. équation d'interaction de 6.5.9) : membre de gauche, puis la limite 1
+    #if v.symbole_charge == "" [Équation d'interaction : #v.charge $<=$ #v.resistance \ ] else [
     #mi(v.symbole_charge) $=$ #v.charge \
     #mi(v.symbole_resistance) $=$ #v.resistance \
+    ]
     Ratio : *#v.ratio* — #text(weight: "bold", fill: couleur)[#v.message]
   ])
 }
@@ -155,7 +158,8 @@
   block(below: 0.3cm, titre(11.5pt, principale, [Résumé des vérifications]))
   let cellule(l, corps) = text(size: 7.5pt, weight: if l.gouverne { "bold" } else { "regular" })[#corps]
   // Charge ou résistance : « symbole = valeur », ou « — » si elle n'est pas connue (datum-retours #22)
-  let valeur(l, symbole, texte) = if texte == "—" { cellule(l, texte) } else { cellule(l, [#mi(symbole) $=$ #texte]) }
+  // Sans symbole (ex. équation d'interaction de 6.5.9, sans unité) : la valeur seule
+  let valeur(l, symbole, texte) = if texte == "—" or symbole == "" { cellule(l, texte) } else { cellule(l, [#mi(symbole) $=$ #texte]) }
   // Statut (datum-retours #22) : ✔ Conforme, ✖ Non conforme ; « Charge manquante » et « Non calculé »
   // en gris, sans symbole (la vérification n'est pas faite)
   let statut(l) = if l.respecte == true {

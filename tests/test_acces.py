@@ -148,10 +148,10 @@ def test_fichier_d_acces_valide():
     cases = acces.lire_cases(texte)
     # Garde-fou : une fonction pas encore intégrée au nouveau moteur ne peut pas être offerte.
     # Seuls les onglets encore « Fonctionnalité à venir » sont dans cette liste : compression
-    # oblique (6.5.7) et flexion et charge axiale combinées (6.5.9). La traction (6.5.8) en est
-    # retirée : elle est branchée sur le nouveau moteur depuis la version 0.5.0 (onglet Traction).
+    # oblique (6.5.7). La traction (6.5.8) et la flexion et charge axiale combinées (6.5.9, issue #124)
+    # en sont retirées : elles sont branchées sur le nouveau moteur.
     # Retirer une fonction de cette liste quand son onglet est intégré au nouveau moteur.
-    assert not cases["offertes"] & {"compression_oblique", "flexion_et_charge_axiale"}
+    assert not cases["offertes"] & {"compression_oblique"}
     assert acces.ACCES[acces.LANTIER] == cases["offertes"]
 
 

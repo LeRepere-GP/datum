@@ -5,7 +5,7 @@ import re
 import pytest
 
 from moteur.commun.figures import figure, figure_avant_le_calcul
-from moteur.commun.resultat import Resultat
+from moteur.commun.resultat import Donnee, Resultat
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (
     art_6_5_6_resistance_a_la_compression_perpendiculaire_au_fil as art_6_5_6,
 )
@@ -46,7 +46,8 @@ def test_couleurs_du_compte():
 
 
 def test_verification_sans_figure():
-    assert figure(Resultat("CSA O86:19", "6.5.9", "Flexion et charge axiale")) is None  # pas encore de figure
+    # 6.5.7 (compression oblique) n'a pas encore de figure
+    assert figure(Resultat("CSA O86:19", "6.5.7", "Compression oblique")) is None
 
 
 def test_bois_de_bout_avec_un_x():
@@ -260,8 +261,23 @@ def test_figure_avant_le_calcul_couleurs_du_compte():
 
 
 def test_figure_avant_le_calcul_article_sans_figure():
-    assert figure_avant_le_calcul("6.5.9") is None
+    assert figure_avant_le_calcul("6.5.7") is None
     assert figure_avant_le_calcul("") is None
+
+
+def test_flexion_et_charge_axiale():
+    """6.5.9 (issue #124) : P_f vers l'élément (compression) ou T_f vers l'extérieur (traction) et M_f."""
+    compression = figure_avant_le_calcul("6.5.9")
+    assert ">P<tspan" in compression and ">M<tspan" in compression and ">T<tspan" not in compression
+    # Flèche de gauche vers l'élément (x 6 -> 38) en compression
+    assert "M6 50 H38" in compression
+    traction = figure(Resultat(
+        "CSA O86:19", "6.5.9", "Flexion et traction combinées",
+        donnees=[Donnee("T_f", "Charge axiale pondérée en traction", 10, "kN", "force")],
+    ))
+    assert ">T<tspan" in traction and "M38 50 H6" in traction
+    # Même figure pour l'équation détaillée de l'annexe
+    assert figure_avant_le_calcul("A.6.5.9") == compression
 
 
 # --- Petites icônes des types de calcul (issue #89) ---
