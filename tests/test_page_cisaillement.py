@@ -51,7 +51,7 @@ def test_fissuration_avec_K_H_de_autre_propriete():
     """
     at = _page(humide=True, d_n="30 mm", e="200 mm", V_f="4 kN")
     texte_f_r, f_r = _affiche(at, "F_r")
-    assert f_r == 2.27  # kN, et non 2.49 kN (ancien module, K_H = 1.10)
+    assert f_r == 2.27  # kN et non 2.49 kN (ancien module, K_H = 1.10)
     assert "(510 lb)" in texte_f_r
     _, v_r = _affiche(at, "V_r")
     assert v_r == 11.1  # kN

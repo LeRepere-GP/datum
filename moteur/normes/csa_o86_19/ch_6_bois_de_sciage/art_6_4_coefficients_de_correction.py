@@ -250,7 +250,7 @@ def K_Z(propriete: str, b: float, d: float, categorie: str) -> float:
     6.4.5.1 Bois classé visuellement : K_Zb, K_Zv et K_Zt du tableau 6.13 ; autres propriétés 1,0.
     6.4.5.2 Charpente légère : K_Z = 1,00.
     6.4.5.3 MSR et MEL : K_Z = 1,00, sauf K_Zv selon le tableau 6.13.
-    Dimensions réelles absentes du tableau : ligne supérieure, et plus petite des deux colonnes voisines
+    Dimensions réelles absentes du tableau : ligne supérieure et plus petite des deux colonnes voisines
     (issue #45).
     K_Zc (6.5.5.2.4) et K_Zcp (6.5.6.4) sont calculés à leurs articles.
 

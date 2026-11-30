@@ -348,7 +348,7 @@ def test_en_tete_de_la_note():
 
 
 def test_en_tete_en_haut_de_la_page():
-    # datum-retours #21 : les champs de l'en-tête sont en haut de la page, avant « Matériaux », et
+    # datum-retours #21 : les champs de l'en-tête sont en haut de la page, avant « Matériaux » et
     # visibles avant le premier calcul (aucune charge pondérée entrée)
     with mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"compression_perpendiculaire", "note_pdf"})}):
         at = _connecte("lantier", "mot-lantier")

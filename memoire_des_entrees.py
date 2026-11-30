@@ -1,0 +1,304 @@
+"""
+Entrées gardées dans le navigateur : le travail en cours survit à un rafraîchissement de la page.
+
+Le problème : les valeurs entrées dans les champs (pièce, matériau, charges, appuis, en-tête de la
+note…) sont gardées dans st.session_state, dans la mémoire du serveur, le temps de la séance. Un
+rafraîchissement de la page (manuel, téléphone qui recharge un onglet laissé en arrière-plan, reboot ou
+mise en veille de l'app) ouvre une nouvelle séance vide : tout le travail est perdu.
+
+La solution : à la fin de chaque passage, les valeurs des champs sont écrites dans le stockage du
+navigateur (localStorage), sur l'appareil de l'utilisateur. Au premier passage d'une nouvelle séance,
+elles sont relues et remises dans les champs.
+
+- Confidentialité (décision de l'utilisateur, PR #105 : Datum ne garde aucune copie des projets) : les
+  entrées restent dans le navigateur de l'utilisateur ; le serveur n'en garde aucune copie. Elles sont
+  effacées à la déconnexion (bouton « Se déconnecter », voir acces.py), pour un ordinateur partagé.
+- Une clé par compte (« datum_entrees_admin », « datum_entrees_lantier ») : un compte ne voit jamais
+  les entrées d'un autre sur le même appareil.
+- Seules les entrées sont gardées, jamais les résultats : les calculs sont refaits à chaque passage avec
+  le moteur à jour (comme le fichier « .datum », issue #85, option A).
+
+Quelles valeurs sont gardées (entrees_a_garder()) : toutes les valeurs de st.session_state qui ont une
+clé (key=…) et une valeur simple (texte, nombre, vrai/faux, vide, ou liste de ces valeurs), sauf :
+- les boutons (clés qui commencent par « bouton_ ») : Streamlit refuse qu'on donne une valeur à un
+  bouton et un clic ne doit jamais être rejoué ;
+- les clés internes de la connexion et de ce module (CLES_JAMAIS_GARDEES) ;
+- les valeurs qui ne sont pas du JSON simple (ex. une date, un fichier téléversé) : la date de la note
+  reprend la date du jour.
+Un champ sans clé (key=…) n'est pas gardé : chaque champ d'entrée de la page a donc une clé.
+
+Déroulement après un rafraîchissement :
+1. passage 1 : la page s'affiche avec les valeurs par défaut ; à la fin, le composant (JavaScript) lit
+   le stockage du navigateur et renvoie les entrées gardées à Python, ce qui relance un passage ;
+2. passage 2 : au début (restaurer(), avant les champs), les entrées sont remises dans
+   st.session_state ; les champs s'affichent avec ces valeurs, puis le composant écrit de nouveau les
+   valeurs à chaque passage. Une entrée dont le champ n'existe pas encore (ex. champ qui apparaît une
+   fois une case cochée) attend le passage suivant (voir separer()).
+Tant que les entrées n'ont pas été relues (passage 1), rien n'est écrit : sinon les valeurs par défaut
+remplaceraient le travail gardé.
+
+Aucune logique de calcul ici.
+"""
+
+import math
+
+import streamlit as st
+
+import acces
+
+# Clé du composant dans st.session_state (son état : les entrées lues dans le navigateur)
+CLE_DU_COMPOSANT = "memoire_des_entrees"
+
+# Compte pour lequel les entrées gardées ont déjà été remises dans les champs, dans cette séance.
+# Absente : pas encore fait (nouvelle séance, ou déconnexion, qui vide st.session_state).
+CLE_DEJA_RESTAUREES = "memoire_des_entrees_restaurees_pour"
+
+# Entrées lues dans le navigateur, pas encore remises : leur champ n'existe pas encore (voir separer())
+CLE_EN_ATTENTE = "memoire_des_entrees_en_attente"
+
+# Préfixe des clés de boutons : jamais gardées (Streamlit refuse qu'on donne une valeur à un bouton)
+PREFIXE_DES_BOUTONS = "bouton_"
+
+# Clés de st.session_state qui ne sont jamais gardées : la connexion (acces.py ; le compte et le jeton
+# ne doivent jamais être remis par le navigateur, seul le cookie signé connecte), le composant
+# lui-même et l'état de ce module.
+CLES_JAMAIS_GARDEES = frozenset(
+    {"compte", "jeton", "deconnecte", "cookie_de_connexion", CLE_DU_COMPOSANT, CLE_DEJA_RESTAUREES,
+     CLE_EN_ATTENTE}
+)
+
+# JavaScript du composant (st.components.v2), sans affichage. Il est appelé à chaque passage avec
+# data = {cle, pret, entrees} :
+# - pret faux : lire les entrées gardées (une seule fois par affichage du composant) et les renvoyer à
+#   Python (état « lu ») ; l'heure de lecture rend chaque réponse différente, pour que Streamlit relance
+#   toujours un passage, même si les entrées sont les mêmes qu'à une lecture précédente ;
+# - pret vrai : écrire les entrées du passage dans le stockage du navigateur.
+# Un stockage bloqué (ex. navigation privée stricte) n'empêche pas l'app de fonctionner : les entrées
+# ne sont simplement pas gardées.
+_JS = """
+export default function(component) {
+    const { data, setStateValue, parentElement } = component;
+    if (!data.pret) {
+        // parentElement est la racine du composant (ShadowRoot) : une propriété notée dessus évite de
+        // relire le stockage à chaque passage tant que Python n'a pas reçu la réponse
+        if (parentElement.datumLu === data.cle) return;
+        parentElement.datumLu = data.cle;
+        let entrees = null;
+        try {
+            entrees = JSON.parse(window.localStorage.getItem(data.cle) || "null");
+        } catch (erreur) {
+            entrees = null;  // stockage bloqué ou contenu illisible : rien à remettre
+        }
+        setStateValue("lu", { cle: data.cle, entrees: entrees, heure: Date.now() });
+        return;
+    }
+    try {
+        window.localStorage.setItem(data.cle, JSON.stringify(data.entrees));
+    } catch (erreur) {
+        // Stockage bloqué ou plein : les entrées ne sont pas gardées
+    }
+}
+"""
+_composant = st.components.v2.component("datum_memoire_des_entrees", js=_JS)
+
+
+def cle_du_stockage(compte: str) -> str:
+    """
+    Clé des entrées d'un compte dans le stockage du navigateur (localStorage).
+
+    Args:
+        compte (str): Compte connecté (ex. "admin").
+
+    Returns:
+        str: Ex. « datum_entrees_admin ». Le préfixe est celui qu'acces.py efface à la déconnexion.
+    """
+    return f"{acces.PREFIXE_DES_ENTREES}{compte}"
+
+
+def est_une_valeur_simple(valeur) -> bool:
+    """
+    True si la valeur peut être gardée en JSON et remise telle quelle dans un champ.
+
+    Valeurs simples : texte, nombre entier ou décimal fini, vrai/faux, None, ou liste de ces valeurs
+    (ex. un choix multiple). Un nombre infini ou NaN n'est pas du JSON valide : refusé.
+
+    Args:
+        valeur: Valeur de st.session_state.
+
+    Returns:
+        bool: True si la valeur peut être gardée.
+    """
+    if valeur is None or isinstance(valeur, (str, bool, int)):
+        return True
+    if isinstance(valeur, float):
+        return math.isfinite(valeur)
+    if isinstance(valeur, list):
+        return all(not isinstance(element, list) and est_une_valeur_simple(element) for element in valeur)
+    return False
+
+
+def est_une_cle_gardee(cle) -> bool:
+    """True si la clé de st.session_state peut être gardée (pas un bouton ni une clé interne)."""
+    return (
+        isinstance(cle, str)
+        and cle not in CLES_JAMAIS_GARDEES
+        and not cle.startswith(PREFIXE_DES_BOUTONS)
+    )
+
+
+def entrees_a_garder(etat) -> dict:
+    """
+    Entrées de la séance à écrire dans le stockage du navigateur.
+
+    Args:
+        etat: st.session_state (ou un dict, dans les tests).
+
+    Returns:
+        dict: Clé -> valeur simple, triées par clé (voir est_une_cle_gardee() et
+            est_une_valeur_simple()).
+    """
+    return {
+        cle: etat[cle]
+        for cle in sorted(cle for cle in etat.keys() if isinstance(cle, str))
+        if est_une_cle_gardee(cle) and est_une_valeur_simple(etat[cle])
+    }
+
+
+def _meme_genre(gardee, actuelle) -> bool:
+    """
+    True si une valeur gardée peut remplacer la valeur actuelle d'un champ sans erreur.
+
+    Streamlit plante si un champ reçoit une valeur d'un autre genre (ex. du texte dans un champ
+    numérique). Cela peut arriver après une mise à jour de l'app, si une clé a changé de genre de champ.
+    Règle : même genre (texte, nombre, vrai/faux, liste), ou une des deux valeurs est vide (None, ex. un
+    champ numérique sans valeur par défaut). Les nombres entiers et décimaux sont du même genre (le
+    JSON ne distingue pas 1 et 1.0), mais vrai/faux n'est pas un nombre.
+    """
+    if gardee is None or actuelle is None:
+        return True
+    if isinstance(gardee, bool) or isinstance(actuelle, bool):
+        return isinstance(gardee, bool) and isinstance(actuelle, bool)
+    if isinstance(gardee, (int, float)) and isinstance(actuelle, (int, float)):
+        return True
+    return type(gardee) is type(actuelle)
+
+
+def entrees_simples(gardees) -> dict:
+    """
+    Entrées lues dans le navigateur qui peuvent être remises : clé gardée et valeur simple.
+
+    Args:
+        gardees: Entrées lues dans le navigateur (dict ; tout autre contenu, ex. un stockage modifié à
+            la main, est ignoré).
+
+    Returns:
+        dict: Clé -> valeur.
+    """
+    if not isinstance(gardees, dict):
+        return {}
+    return {
+        cle: valeur
+        for cle, valeur in gardees.items()
+        if est_une_cle_gardee(cle) and est_une_valeur_simple(valeur)
+    }
+
+
+def separer(en_attente: dict, etat) -> tuple[dict, dict]:
+    """
+    Sépare les entrées en attente : celles à remettre dans ce passage et celles qui attendent encore.
+
+    Une entrée est remise seulement si son champ existe déjà dans la séance (affiché au passage
+    précédent), avec une valeur du même genre (voir _meme_genre()). Ainsi, Streamlit ne reçoit jamais
+    une valeur d'un autre genre que celle de son champ (ex. du texte dans un champ numérique, qui le
+    ferait planter). Un champ qui n'existe pas encore (ex. un champ qui n'apparaît qu'une fois une case
+    cochée, ou un onglet pas encore offert) garde son entrée en attente : elle sera remise au passage
+    qui suit son affichage. Une entrée d'un autre genre est abandonnée (le champ garde sa valeur par
+    défaut).
+
+    Une valeur d'option qui n'existe plus (ex. option renommée par une mise à jour) ne cause pas
+    d'erreur : Streamlit remet alors le champ vide et la page prend sa valeur par défaut.
+
+    Args:
+        en_attente (dict): Entrées pas encore remises (clé -> valeur simple).
+        etat: st.session_state (ou un dict, dans les tests).
+
+    Returns:
+        tuple[dict, dict]: (entrées à remettre maintenant, entrées toujours en attente).
+    """
+    a_remettre, toujours_en_attente = {}, {}
+    for cle, valeur in en_attente.items():
+        if cle not in etat:
+            toujours_en_attente[cle] = valeur
+        elif _meme_genre(valeur, etat[cle]):
+            a_remettre[cle] = valeur
+        # sinon : autre genre de valeur, abandonnée
+    return a_remettre, toujours_en_attente
+
+
+def _reponse_du_navigateur():
+    """
+    Réponse du navigateur (état « lu » du composant) : {cle, entrees, heure}, ou None si elle n'est pas
+    encore arrivée.
+    """
+    return (st.session_state.get(CLE_DU_COMPOSANT) or {}).get("lu")
+
+
+def restaurer() -> None:
+    """
+    Remet les entrées gardées dans le navigateur dans st.session_state.
+
+    À appeler au début de chaque passage (Accueil.py), avant l'affichage des champs : une valeur donnée à
+    un champ après son affichage dans le même passage est refusée par Streamlit.
+
+    - Une fois par séance et par compte, à l'arrivée de la réponse du navigateur : les entrées lues sont
+      mises en attente (CLE_EN_ATTENTE).
+    - À chaque passage : les entrées en attente dont le champ existe sont remises (voir separer()).
+    """
+    compte = st.session_state.get("compte")
+    if not compte:
+        return
+    if st.session_state.get(CLE_DEJA_RESTAUREES) != compte:
+        lu = _reponse_du_navigateur()
+        # Réponse du navigateur pas encore reçue, ou lue pour un autre compte : attendre
+        if not isinstance(lu, dict) or lu.get("cle") != cle_du_stockage(compte):
+            return
+        st.session_state[CLE_EN_ATTENTE] = entrees_simples(lu.get("entrees"))
+        st.session_state[CLE_DEJA_RESTAUREES] = compte
+    a_remettre, en_attente = separer(st.session_state.get(CLE_EN_ATTENTE, {}), st.session_state)
+    for cle, valeur in a_remettre.items():
+        st.session_state[cle] = valeur
+    st.session_state[CLE_EN_ATTENTE] = en_attente
+
+
+def garder() -> None:
+    """
+    Affiche le composant (sans affichage visible) qui lit ou écrit les entrées dans le navigateur.
+
+    À appeler à la fin de chaque passage (Accueil.py, après la page), seulement une fois connecté (la
+    page s'arrête avant, à l'écran de connexion). Tant que les entrées gardées n'ont pas été remises
+    (restaurer()), le composant les lit ; ensuite, il écrit les entrées du passage.
+
+    Si un champ dont l'entrée est en attente vient d'être affiché (ex. case cochée par la restauration,
+    qui fait apparaître un champ), un nouveau passage est lancé tout de suite pour remettre son entrée.
+    Chaque passage remet au moins une entrée et la retire de l'attente : le nombre de passages est
+    limité.
+    """
+    compte = st.session_state.get("compte")
+    if not compte:
+        return
+    en_attente = st.session_state.get(CLE_EN_ATTENTE, {})
+    if any(cle in st.session_state for cle in en_attente):
+        st.rerun()
+    pret = st.session_state.get(CLE_DEJA_RESTAUREES) == compte
+    _composant(
+        key=CLE_DU_COMPOSANT,
+        data={
+            "cle": cle_du_stockage(compte),
+            "pret": pret,
+            # Les entrées encore en attente sont écrites aussi : un champ pas encore affiché (ex. onglet
+            # d'une case pas encore cochée) ne perd pas son entrée gardée.
+            "entrees": {**en_attente, **entrees_a_garder(st.session_state)} if pret else None,
+        },
+        # Une réponse du navigateur (état « lu ») relance un passage, qui remet les entrées
+        on_lu_change=lambda: None,
+    )

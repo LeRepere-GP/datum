@@ -70,7 +70,7 @@ def outils_offerts(compte: str | None = None) -> list[Outil]:
         compte (str | None, optional): Compte (ex. « lantier »). Default to None (le compte connecté).
 
     Returns:
-        list[Outil]: Les outils sans case d'accès, et ceux dont la case est offerte au compte.
+        list[Outil]: Les outils sans case d'accès et ceux dont la case est offerte au compte.
     """
     return [o for o in OUTILS if o.fonction is None or acces.permis(o.fonction, compte)]
 
@@ -91,7 +91,7 @@ with st.container(width=650):
     st.write(
         "Datum fait les calculs des charpentes selon les normes canadiennes, en commençant par le bois "
         "de sciage selon **CSA O86:19**. Chaque vérification compare une charge pondérée à une "
-        "résistance pondérée, montre le détail du calcul avec les articles de la norme, et peut être "
+        "résistance pondérée, montre le détail du calcul avec les articles de la norme et peut être "
         "imprimée dans une note de calcul PDF."
     )
     st.warning(AVERTISSEMENT, icon=":material/warning:")
@@ -113,7 +113,7 @@ with st.expander("Comment utiliser Datum", icon=":material/help:", width=650):
 - **Unités** : chaque champ accepte du texte libre, en métrique ou en impérial (ex. `8 pi 38 mm`,
   `5 kN`, `1124 lb`). Le système d'unités par défaut se choisit dans la barre latérale. Les calculs sont
   toujours faits en métrique ; les résultats sont affichés dans les deux unités.
-- **Note de calcul** : l'en-tête se remplit en haut de la page de l'outil, et la note PDF se télécharge
+- **Note de calcul** : l'en-tête se remplit en haut de la page de l'outil et la note PDF se télécharge
   en bas de la page.
 - **Changer d'outil** : le menu de la barre latérale, ou le retour à cet accueil.
 - **Commentaire** : le bouton « Commentaire » de la barre latérale envoie une erreur ou une suggestion.

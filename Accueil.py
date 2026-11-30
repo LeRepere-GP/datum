@@ -12,7 +12,7 @@ sans revenir à l'accueil.
 import streamlit as st
 
 # Rechargement automatique après un merge (sans reboot de l'app) : si le code sur le disque a changé
-# depuis la dernière exécution, les modules du projet sont retirés de la mémoire, et les « import » qui
+# depuis la dernière exécution, les modules du projet sont retirés de la mémoire et les « import » qui
 # suivent (ici et dans les pages) relisent le nouveau code. À garder AVANT les autres imports du projet.
 # Un changement de requirements.txt exige encore un reboot manuel (voir rechargement.py).
 import rechargement
@@ -20,6 +20,15 @@ import rechargement
 rechargement.recharger_si_le_code_a_change()
 
 import acces  # noqa: E402 (importé après le rechargement, voulu)
+import memoire_des_entrees  # noqa: E402 (importé après le rechargement, voulu)
+
+# Page rafraîchie : connexion par le jeton du cookie (7 jours), avant de construire le menu, qui dépend
+# du compte connecté. Voir acces.py.
+acces.connecter_par_le_cookie()
+
+# Entrées gardées dans le navigateur (travail en cours après un rafraîchissement de la page) : remises
+# dans les champs au début du passage, avant leur affichage. Voir memoire_des_entrees.py.
+memoire_des_entrees.restaurer()
 
 PAGES = [
     # Accueil : page d'ouverture (default=True), avec l'écran de connexion. Le fichier ne peut pas
@@ -37,3 +46,7 @@ if acces.permis("calculatrice_unites"):
 # Menu caché avant la connexion (seul l'écran de connexion est utile), affiché une fois connecté.
 connecte = st.session_state.get("compte") in acces.NOMS_DES_COMPTES
 st.navigation(PAGES, position="sidebar" if connecte else "hidden").run()
+
+# Après la page (seulement une fois connecté : l'écran de connexion arrête le passage avant) : écrire
+# les entrées du passage dans le navigateur, ou les y lire au premier passage d'une nouvelle séance.
+memoire_des_entrees.garder()

@@ -13,7 +13,7 @@ import rechargement
 def projet(tmp_path, monkeypatch):
     """
     Faux projet dans un dossier temporaire : un module « faux_moteur_datum » (paquet), un fichier .md et
-    un dossier tests/ (ignoré). Le dossier est ajouté à sys.path pour pouvoir importer le faux module,
+    un dossier tests/ (ignoré). Le dossier est ajouté à sys.path pour pouvoir importer le faux module
     et RACINE pointe vers lui. L'empreinte connue est remise à None (comme au démarrage de l'app).
     """
     paquet = tmp_path / "faux_moteur_datum"

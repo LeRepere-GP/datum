@@ -1,12 +1,12 @@
 """
 Calculatrice d'unités (issue #100) : un outil indépendant des calculs de la norme.
 
-On y entre n'importe quel texte, avec des unités et des opérations, et elle donne le résultat dans
+On y entre n'importe quel texte, avec des unités et des opérations et elle donne le résultat dans
 l'unité voulue, pour tout type d'unités (longueurs, aires, volumes, forces, moments, charges réparties,
 pressions et contraintes, poids volumiques). Ex. « 8" x 600 mm en m² » = 0.12192 m².
 
 Même principe que la saisie des champs (unites.lire_grandeur, PR #99), mais avec une analyse
-dimensionnelle complète : chaque unité porte ses exposants de longueur et de force, et les produits sont
+dimensionnelle complète : chaque unité porte ses exposants de longueur et de force et les produits sont
 permis (« 3 pi * 4 pi » = 12 pi², « 5 kN * 2 m » = 10 kN·m). Les champs des calculs de la norme gardent
 lire_grandeur() et ses vérifications (une aire reste refusée dans un champ de longueur).
 
@@ -79,7 +79,7 @@ _AFFICHAGE: dict[Dimension, tuple[str, tuple[str, ...]]] = {
 
 class _Quantite:
     """
-    Valeur en unités de base (mm^a·N^b), sa dimension (a, b), et le facteur de l'unité entrée (ex. 25.4
+    Valeur en unités de base (mm^a·N^b), sa dimension (a, b) et le facteur de l'unité entrée (ex. 25.4
     pour « po »), qu'un nombre sans unité voisin d'une somme reprend (« 2 + 3 po » = 5 po).
     """
 
@@ -401,7 +401,7 @@ def calculer(texte: str) -> Calcul:
 
     - Unités : longueurs (mm, cm, m, po, ", in, pi, ', ft), forces (N, kN, lb, kip, k), pressions et
       contraintes (Pa, kPa, MPa, GPa, psi, ksi, psf, ksf), charges réparties (plf, klf), poids volumiques
-      (pcf), et toutes les unités composées : « kN/m », « kN·m », « lb/pi² », « N/mm² ».
+      (pcf) et toutes les unités composées : « kN/m », « kN·m », « lb/pi² », « N/mm² ».
     - Exposants d'une unité : « m² », « m2 », « m^2 » (2, 3 ou 4). « 8'2" » reste 8 pi 2 po.
     - Analyse dimensionnelle : « 3 pi * 4 pi » = 12 pi² ; « 5 kN * 2 m » = 10 kN·m ;
       « 3 po + 2 kN » est refusé.
@@ -413,7 +413,7 @@ def calculer(texte: str) -> Calcul:
       fin est ignoré.
     - Comme dans les champs (lire_grandeur) : décimales avec un point ou une virgule, espaces de
       milliers, fractions (« 3 1/4 po »), pieds et pouces (« 8' 6" », « 8 pi 6 »), un nombre sans unité
-      dans une somme prend l'unité voisine (« 2 + 3 po » = 5 po), et une unité à la toute fin
+      dans une somme prend l'unité voisine (« 2 + 3 po » = 5 po) et une unité à la toute fin
       s'applique au résultat si le reste n'a pas d'unité (« (2+3)/2 po » = 2.5 po).
 
     Exemples de l'utilisateur (issue #100) :

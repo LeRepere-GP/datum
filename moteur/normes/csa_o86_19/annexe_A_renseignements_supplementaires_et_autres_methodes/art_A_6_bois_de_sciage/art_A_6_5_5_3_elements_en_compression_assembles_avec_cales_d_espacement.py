@@ -38,7 +38,7 @@ Interprétations :
     - Réponse de l'utilisateur (28 novembre 2026, question 1 de l'issue #115) : Datum ne vérifie pas
       les cales ni les connecteurs ; les exigences de la norme sont affichées en notes (page et note
       PDF), avec la constante du tableau A.5 et la résistance requise des connecteurs comme information.
-    - Réponse de l'utilisateur (28 novembre 2026, question 3) : l'annexe est offerte, et aussi l'option
+    - Réponse de l'utilisateur (28 novembre 2026, question 3) : l'annexe est offerte et aussi l'option
       de 6.5.5.3 sans gain des cales (pièces seules par 6.5.5.2, dans art_6_5_5).
     - Réponse de l'utilisateur (28 novembre 2026, question 4) : d de K_Zc dans A.6.5.5.3.5.2 = dimension
       hors tout de l'élément assemblé, cales comprises (dimension_hors_tout()).
@@ -513,7 +513,7 @@ def exigences_des_cales(
         "contreventé latéralement peut être considéré comme l'extrémité de l'élément.",
         "A.6.5.5.3.2 b) : une cale intermédiaire à 10 % près du centre de la longueur (sans connecteurs "
         "requis) ; s'il en faut plus d'une, distance entre deux cales d'au plus la moitié de la distance "
-        "entre les centres des connecteurs des cales d'extrémité, et connecteurs selon a).",
+        "entre les centres des connecteurs des cales d'extrémité et connecteurs selon a).",
         f"A.6.5.5.3.2 c) : épaisseur des cales d'au moins celle des pièces "
         f"({deux_unites(largeur_d_une_piece, 'dimension')}), ou entre la moitié et cette épaisseur si la "
         f"longueur de chaque cale est ajustée ; {epaisseur} "
