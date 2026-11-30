@@ -9,10 +9,13 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 
 - **CSA O86:19 est la référence ultime.** La suivre à la lettre : articles, tableaux, équations, notes.
   La norme est dans `pdf/` (`CSA O86-F19.pdf` en français, `CSA O86-19.pdf` en anglais).
-- **Guides de référence** dans `pdf/guides/` (index : `pdf/guides/README.md`, ex. guides cecobois) :
-  les consulter pour **comprendre** les calculs et les méthodes (exemples, explications). Ils ne remplacent
-  pas la norme : plusieurs visent une édition antérieure de CSA O86, donc toujours valider dans la norme.
-  Un nouveau guide est classé dans `pdf/guides/<source>/` et décrit dans l'index.
+- **Documents de référence** (index : `pdf/guides/README.md`) : CNB 2020 dans `pdf/cnb/`, guides cecobois et
+  de fabricants dans `pdf/guides/`. Les consulter pour **comprendre** les calculs et les méthodes (exemples,
+  explications). Ils ne remplacent pas la norme : plusieurs visent une édition antérieure de CSA O86, donc
+  toujours valider dans la norme. Un nouveau document est classé et décrit dans l'index.
+- **Manuel de calcul des charpentes en bois 2021 (CWC)** : dans le dépôt **privé** `datum-retours`
+  (`references/cwc-manuel-de-calcul-2021/`), jamais dans ce dépôt public (« Do not distribute »). Ses
+  tableaux et exemples de calcul servent à **valider les tests** (valeurs attendues indépendantes du code).
 - **Code national du bâtiment du Canada 2020 (CNB 2020)** : la référence lorsque la norme y renvoie
   (charges, combinaisons, critères de tenue en service, etc.).
 - Si un article est ambigu ou si une interprétation est nécessaire, **poser la question à l'utilisateur.

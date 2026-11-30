@@ -1,7 +1,17 @@
-# Guides de référence
+# Documents de référence
 
-Guides techniques consultés pour **comprendre** les calculs et les méthodes de conception.
-Ils ne remplacent pas la norme : **CSA O86:19 (dans `pdf/`) reste la référence ultime** (voir `CLAUDE.md`).
+Normes, codes et guides techniques consultés pour **comprendre** les calculs et les méthodes de conception.
+Les guides ne remplacent pas la norme : **CSA O86:19 (dans `pdf/`) reste la référence ultime** (voir `CLAUDE.md`).
+
+## Où sont les documents
+
+| Dossier | Contenu |
+|---|---|
+| `pdf/` | Norme CSA O86:19 (français et anglais) |
+| `pdf/cnb/` | Code national du bâtiment – Canada 2020 et ses guides de l'utilisateur (voir plus bas) |
+| `pdf/guides/cecobois/` | Guides cecobois (conception, en français) |
+| `pdf/guides/fabricants/<fabricant>/` | Guides de conception et catalogues de fabricants (produits propriétaires) |
+| Dépôt **privé** `LeRepere-GP/datum-retours`, `references/cwc-manuel-de-calcul-2021/` | Manuel de calcul des charpentes en bois 2021 du CWC (voir plus bas) |
 
 ## Mises en garde
 
@@ -83,3 +93,44 @@ Pas de calcul : détails de conception adaptés au bois.
 - Propriétés du bois, humidité, retrait et gonflement, durabilité (ch. 3).
 - Ch. 5 : éviter la traction perpendiculaire au fil, assemblages permettant le retrait, entailles,
   encoches et ouvertures (5.1.3), protection contre la pourriture (5.2).
+
+## CNB 2020 (`pdf/cnb/`)
+
+| Fichier | Contenu |
+|---|---|
+| `cnb-2020-fr.pdf` | Code national du bâtiment – Canada 2020, volumes 1 et 2 (1623 p., CNRC, première impression) |
+| `commentaires-calcul-structures-partie-4-cnb-2020.txt` | Commentaires sur le calcul des structures (guide de l'utilisateur, partie 4 de la division B), 5e éd., 2025 : **texte extrait** du PDF |
+| `guide-illustre-partie-9-cnb-2020.txt` | Guide illustré de l'utilisateur, maisons et petits bâtiments (partie 9 de la division B), 3e éd., 2025 : **texte extrait** du PDF |
+
+Repères dans `cnb-2020-fr.pdf` (pages du PDF) : division A p. 22 ; division B p. 72 ; **partie 4 (calcul des
+structures) p. 452** (page 4-1 imprimée à la p. 454) ; tableau 4.1.3.2.-A (combinaisons de charges) p. 458 ;
+partie 5 p. 590 ; annexe C (données climatiques) p. 678 ; division C p. 770 ; index p. 788 ;
+volume 2 dès la p. 843 (partie 9 p. 847). Les pages imprimées sont numérotées par partie (ex. 4-5).
+
+## Manuel de calcul des charpentes en bois 2021 (CWC), dépôt privé
+
+Conseil canadien du bois, 2021, volumes 1 et 2 (1640 p.) : éléments fléchis, comprimés, tendus, charges
+combinées, appuis, assemblages, murs de refend et diaphragmes, applications, sécurité incendie (vol. 1) ;
+commentaire de CSA O86 et **texte de CSA O86:19** (vol. 2).
+
+- **Usage : valider les tests.** Ses nombreux tableaux de sélection et exemples de calcul donnent des
+  valeurs attendues indépendantes du code de Datum. Citer le tableau ou l'exemple dans le test.
+- **Dépôt privé seulement** : la copie porte « Do not duplicate or distribute ». Ne jamais la copier, ni
+  des pages, dans ce dépôt public (décision de l'utilisateur, 30 nov. 2026).
+- Découpé en 5 parties de moins de 100 Mo ; le texte n'est pas extractible (afficher les pages en image).
+  Détails : `references/cwc-manuel-de-calcul-2021/README.md` dans `datum-retours`.
+
+## Fabricants (`fabricants/`)
+
+Produits propriétaires : leurs propriétés viennent des rapports d'évaluation (CCMC) des fabricants, pas
+des tableaux de CSA O86. Utiles pour de futures vérifications de bois d'ingénierie et d'assemblages.
+
+| Fichier | Contenu | Base |
+|---|---|---|
+| `boise-cascade/versa-lam-2.1e-3100-est-du-canada-guide-concepteur-2019.pdf` | Guide du concepteur, LVL Versa-Lam 2.1E 3100 (Est du Canada), calcul aux états limites : propriétés, tableaux de charges, appuis | CSA O86-14, CCMC 12472-R |
+| `weyerhaeuser/tj-9000-poutres-linteaux-colonnes-lsl-lvl-psl-2023.pdf` | Guide TJ-9000 (anglais) : poutres, linteaux et colonnes TimberStrand LSL, Microllam LVL, Parallam PSL | **États-Unis (NDS)** : valeurs non canadiennes |
+| `nordic/nordic-joist-guide-technique-ns-gt3-2022.pdf` | Guide technique Nordic Joist (poutrelles en I) : structure, détails de construction, physique du bâtiment | CSA O86:19 |
+| `myticon/livre-blanc-renforcement-vis-filetage-complet.pdf` | Livre blanc (anglais) : renforcement du bois par vis à filetage complet (traction et compression perpendiculaires au fil, entailles, ouvertures) | CCMC 13677-R, littérature européenne |
+| `simpson-strong-tie/c-c-can2025cf-connecteurs-canada-fr.pdf` | Catalogue Connecteurs pour constructions en bois, Canada, en français (2025) : étriers, ancrages, résistances pondérées | CSA O86:19 |
+| `simpson-strong-tie/c-f-2017canadd-attaches-supplement-canada.pdf` | Supplément technique canadien des systèmes de fixation (anglais) : vis, clous, ancrages | CSA O86-14 |
+| `simpson-strong-tie/c-c-2026-connecteurs-etats-unis.pdf` | Catalogue Wood Construction Connectors 2026 (anglais) | **États-Unis** : valeurs non canadiennes |
