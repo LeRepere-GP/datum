@@ -694,6 +694,58 @@ def flexion_et_charge_axiale(
     )
 
 
+def embrevement(
+    resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT
+) -> str:
+    """
+    Figure de 6.5.7 appliquée à un embrèvement (issue #122) : la pièce principale avec son entaille et
+    la pièce secondaire appuyée complètement, d'après les croquis de l'utilisateur (embrèvement simple
+    de la figure 66 du guide cecobois des assemblages).
+
+    Cotes : la profondeur totale de l'entaille (pas de symbole dans la norme, d'où le mot
+    « profondeur »), la longueur d'appui horizontale L_b et l'angle θ entre la pièce secondaire et le
+    fil de la pièce principale. La charge axiale de la pièce secondaire n'a pas de symbole : flèche
+    seulement.
+
+    Args:
+        resultat (Resultat): Trace de verifier_compression_oblique_embrevement() (non utilisée : la
+            figure ne montre que des symboles).
+        principale, accent (str, optional): Couleurs des pièces et des cotes. Default to celles de la
+            marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    pointille = f"stroke='{principale}' stroke-width='0.8' stroke-dasharray='3 3'"
+    trait = f"stroke='{principale}' stroke-width='2.5' stroke-linejoin='round'"
+    pieces = (
+        # Pièce principale (dessus à y = 80), coupée aux deux bouts, avec l'entaille : coupe avant de
+        # (130, 80) à (142, 102), puis fond qui remonte jusqu'au dessus en (195, 80)
+        f"<path d='M10 80 H130 L142 102 L195 80 H300 M10 150 H300' {trait}/>"
+        f"<path d='M10 80 L16 104 L6 124 L10 150 M300 80 L306 104 L296 124 L300 150' {trait}/>"
+        # Pièce secondaire à 30°, appuyée complètement dans l'entaille
+        f"<path d='M130 80 L260 5 L276.25 33.1 L195 80' {trait}/>"
+    )
+    cotes = (
+        # Profondeur totale de l'entaille (bleu des croquis : surface « parallèle »)
+        f"<path d='M90 80 H128 M90 102 H140' {pointille}/>"
+        + _cote_verticale(96, 80, 102, accent)
+        + f"<text x='90' y='96' text-anchor='end' font-size='{TAILLE * 0.8}' fill='{COULEUR_TEXTE}' "
+          f"{POLICE}>profondeur</text>"
+        # Longueur d'appui horizontale L_b (rouge des croquis : surface « perpendiculaire »)
+        + f"<path d='M130 82 V170 M195 82 V170' {pointille}/>"
+        + _cote_horizontale(130, 195, 166, accent)
+        + _etiquette(162.5, 188, "L_b")
+        # Angle θ entre la pièce secondaire et le fil de la pièce principale
+        + f"<path d='M225 80 A30 30 0 0 0 221 65' stroke='{accent}' stroke-width='1.2'/>"
+        + _etiquette(238, 76, "θ", ancre="start")
+        # Charge axiale de la pièce secondaire (sans symbole dans la norme)
+        + f"<path d='M215 10 L176 32.5 M181.3 23.7 L176 32.5 L186.3 32.3' stroke='{accent}' stroke-width='2.2' "
+          f"stroke-linecap='round' stroke-linejoin='round'/>"
+    )
+    return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-40 -10 360 210' fill='none'>{pieces}{cotes}</svg>"
+
+
 # Figure de chaque vérification, selon l'article de la trace
 _FIGURES = {
     "6.5.3": flexion,
@@ -708,6 +760,7 @@ _FIGURES = {
     "6.5.9": flexion_et_charge_axiale,  # flexion et compression ou traction (issue #124)
     "A.6.5.9": flexion_et_charge_axiale,  # équation détaillée de l'annexe (issue #124)
     "A.6.5.5.3": compression_cales_d_espacement,  # cales d'espacement (issue #115)
+    "6.5.7": embrevement,  # compression oblique, embrèvement (issue #122)
 }
 
 

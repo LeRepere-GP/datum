@@ -46,8 +46,8 @@ def test_couleurs_du_compte():
 
 
 def test_verification_sans_figure():
-    # 6.5.7 (compression oblique) n'a pas encore de figure
-    assert figure(Resultat("CSA O86:19", "6.5.7", "Compression oblique")) is None
+    # 6.5.10 (cisaillement de torsion) n'a pas de figure (6.5.7 en a une depuis l'issue #122)
+    assert figure(Resultat("CSA O86:19", "6.5.10", "Cisaillement de torsion")) is None
 
 
 def test_bois_de_bout_avec_un_x():
@@ -261,8 +261,14 @@ def test_figure_avant_le_calcul_couleurs_du_compte():
 
 
 def test_figure_avant_le_calcul_article_sans_figure():
-    assert figure_avant_le_calcul("6.5.7") is None
+    assert figure_avant_le_calcul("6.5.10") is None
     assert figure_avant_le_calcul("") is None
+
+
+def test_figure_de_l_embrevement():
+    # 6.5.7 appliqué à un embrèvement (issue #122) : cotes « profondeur », L_b et θ, avant le calcul
+    svg = figure_avant_le_calcul("6.5.7")
+    assert svg.startswith("<svg") and "profondeur" in svg and "θ" in svg
 
 
 def test_flexion_et_charge_axiale():
