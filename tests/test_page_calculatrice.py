@@ -34,8 +34,13 @@ def test_page_au_menu_seulement_pour_un_compte_qui_y_a_acces():
     # Admin : la page s'ouvre
     at = _calculatrice()
     assert [h.value for h in at.header] == ["Calculatrice d'unités"]
-    # Case non cochée dans ACCES_GROUPE_LANTIER.md : Groupe Lantier n'y a pas accès
-    assert not acces.permis("calculatrice_unites", acces.LANTIER)
+    # Groupe Lantier : l'accès suit la case `calculatrice_unites` d'ACCES_GROUPE_LANTIER.md.
+    # Les deux cas sont simulés (mock) pour que le test ne dépende pas de l'état réel de la case,
+    # que Gabriel coche ou décoche lui-même.
+    with mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"flexion"})}):
+        assert not acces.permis("calculatrice_unites", acces.LANTIER)  # case non cochée
+    with mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"calculatrice_unites"})}):
+        assert acces.permis("calculatrice_unites", acces.LANTIER)  # case cochée
 
 
 def test_acces_refuse_au_compte_sans_la_case():
