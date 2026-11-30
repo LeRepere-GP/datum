@@ -11,6 +11,7 @@ incluse dans le dossier mitex/ pour ne dépendre d'aucun téléchargement.
 """
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -145,12 +146,14 @@ def _verification(v: Verification) -> dict:
         "symbole_resistance": v.symbole_resistance,
         "charge": formater_resultat(v.charge, v.unite, v.grandeur),
         "resistance": formater_resultat(v.resistance, v.unite, v.grandeur),
-        "ratio": f"{v.ratio * 100:.2f} %" if v.resistance > 0 else "—",
+        # Ratio infini (résistance nulle, ou motif comme P_f >= P_E en 6.5.9) : « — »
+        "ratio": f"{v.ratio * 100:.2f} %" if v.resistance > 0 and math.isfinite(v.ratio) else "—",
         "respecte": v.respecte,
         # Sans le ratio, déjà affiché à part (revue de la PR #55)
+        # Avec un motif (ex. 6.5.9, P_f >= P_E) : le message complet, qui donne la raison
         "message": (
             ("État limite respecté" if v.respecte else "État limite dépassé")
-            if v.resistance > 0
+            if v.resistance > 0 and not v.motif
             else v.message()
         ),
     }
@@ -173,7 +176,10 @@ def formater_ligne_du_resume(ligne: LigneDuResume) -> dict:
     """
     # Ratio en % (2 décimales) seulement s'il y a une vérification faite avec une résistance positive :
     # une résistance nulle ou négative donne un ratio infini (Verification), affiché « — » comme avant.
-    if ligne.ratio is not None and ligne.resistance is not None and ligne.resistance > 0:
+    if (
+        ligne.ratio is not None and ligne.resistance is not None and ligne.resistance > 0
+        and math.isfinite(ligne.ratio)  # ratio infini (ex. 6.5.9, P_f >= P_E) : « — »
+    ):
         ratio = f"{ligne.ratio * 100:.2f} %"
     else:
         ratio = "—"

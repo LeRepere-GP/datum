@@ -29,6 +29,8 @@ class Verification:
         respecte (bool): True si l'état limite est respecté.
         unite (str): Unité métrique de la charge et de la résistance (ex. "kN").
         grandeur (str | None): Grandeur pour l'affichage en impérial (voir unites.GRANDEURS).
+        motif (str): Raison d'un état limite dépassé sans ratio calculable (ex. 6.5.9 : P_f >= P_E,
+            l'élément flambe dans le plan du moment ; ratio infini). Vide dans les autres cas.
     """
 
     article: str
@@ -40,9 +42,13 @@ class Verification:
     respecte: bool
     unite: str = ""
     grandeur: str | None = None
+    motif: str = ""
 
     def message(self) -> str:
         """Message affiché à l'utilisateur, avec le ratio en % (2 décimales)."""
+        if self.motif:
+            # Ratio non calculable (ex. 6.5.9, P_f >= P_E) : la raison remplace le ratio
+            return f"État limite dépassé: {self.motif}"
         if self.resistance <= 0:
             return "État limite dépassé: résistance pondérée nulle ou négative"
         etat = "respecté" if self.respecte else "dépassé"
