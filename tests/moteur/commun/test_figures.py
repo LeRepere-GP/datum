@@ -266,7 +266,7 @@ def test_figure_avant_le_calcul_article_sans_figure():
 
 
 def test_flexion_et_charge_axiale():
-    """6.5.9 (issue #124) : P_f vers l'élément (compression) ou T_f vers l'extérieur (traction), et M_f."""
+    """6.5.9 (issue #124) : P_f vers l'élément (compression) ou T_f vers l'extérieur (traction) et M_f."""
     compression = figure_avant_le_calcul("6.5.9")
     assert ">P<tspan" in compression and ">M<tspan" in compression and ">T<tspan" not in compression
     # Flèche de gauche vers l'élément (x 6 -> 38) en compression
