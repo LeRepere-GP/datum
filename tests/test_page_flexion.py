@@ -57,11 +57,12 @@ def test_a_plat():
 
 def test_a_plat_element_compose_somme_des_plis():
     """
-    2 plis de 2x6 à plat : chaque pli seul, K_H = 1.00 (pas « Poutres composées ») ;
-    M_r = 2 x 500 961 N·mm = 1 001 922 N·mm = 1.00 kN·m.
+    2 plis de 2x6 à plat : chaque pli seul, avec K_H = 1.10 (tableau 6.12, flexion, « Poutres composées ») ;
+    un pli : 0.9 x (11.8 MPa x 1.10 = 12.98 MPa) x 33 693.3 mm³ x 1.4 = 551 057 N·mm ;
+    M_r = 2 x 551 057 N·mm = 1 102 115 N·mm = 1.10 kN·m.
     """
     at = _page(piece="2-2x6", a_plat=True)
-    assert _M_r(at) == 1.00
+    assert _M_r(at) == 1.10
 
 
 def test_a_plat_poutres_et_longerons_sans_charges_sur_la_grande_face():

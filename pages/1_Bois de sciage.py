@@ -687,10 +687,8 @@ if "flexion" in ONGLETS:
                 Élément composé : somme des résistances des plis calculés seuls.""",
                 width=550,
             )
-        if A_PLAT and built_up > 1:
-            # Plis calculés seuls : ils ne fléchissent pas de façon monolithique (6.4.4.3), donc pas de
-            # K_H « Poutres composées » (décision de l'utilisateur)
-            kh = 1.0
+        # À plat, un élément composé garde le K_H « Poutres composées » du tableau 6.12, comme selon
+        # l'axe fort (décision de l'utilisateur, 30 novembre 2026)
         # Poutres et longerons à plat : f_b du tableau 6.6 corrigé pour les charges sur la grande face
         # (note * du tableau 6.6, p. 53) ; sans ce choix, f_b serait trop élevé (non conservateur)
         GRANDE_FACE_MANQUANTE = A_PLAT and CATEGORY == "Beam" and not SIDE

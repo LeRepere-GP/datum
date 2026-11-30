@@ -20,8 +20,8 @@ K_L = 1 seulement si les plis sont fixés ensemble à intervalles d'au plus 4 d 
 Flexion selon l'axe faible (à plat, issue #124) : le moment agit dans le plan de la largeur b, donc
 S = d b² / 6. La dimension dans le plan du moment est b <= d : le rapport hauteur/largeur de 6.5.3.2.1
 vaut b / d <= 1 <= 2,5, donc K_L = 1 sans support latéral. Élément composé fléchi à plat (décision de
-l'utilisateur, 30 novembre 2026) : M_r = somme des M_r des plis calculés seuls (les plis ne fléchissent
-pas de façon monolithique, 6.4.4.3). K_Zb (tableau 6.13) dépend des faces, pas du sens de la charge.
+l'utilisateur, 30 novembre 2026) : M_r = somme des M_r des plis calculés seuls, avec le K_H « Poutres
+composées » du tableau 6.12 (même règle que selon l'axe fort ; K_H est reçu en entrée). K_Zb (tableau 6.13) dépend des faces, pas du sens de la charge.
 """
 
 from moteur.commun.nombres import cs
@@ -387,7 +387,7 @@ def _etapes_axe_faible(r: Resultat, b: float, d: float, plis: int, f_b_corrige: 
     if plis > 1:
         r.ajouter_note(
             "Élément composé fléchi à plat : chaque pli est calculé seul et M_r est la somme des M_r des "
-            "plis (les plis ne fléchissent pas de façon monolithique, 6.4.4.3)."
+            "plis (décision de l'utilisateur, issue #124)."
         )
     module = r.ajouter_etape(Etape(
         "6.5.3.1", f"Module de section{d_un_pli} (axe faible, à plat)", "S",
