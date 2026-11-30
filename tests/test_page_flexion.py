@@ -37,7 +37,7 @@ def _messages(at):
 def test_axe_fort():
     """
     S = 38 mm x (140 mm)² / 6 = 124 133.3 mm³ ; K_L = 1 (140 / 38 = 3.68 <= 4, support aux appuis) ;
-    M_r = 0.9 x 11.8 MPa x 124 133.3 mm³ x 1.4 = 1 845 670 N·mm = 1.85 kN·m.
+    M_r = 0.9 x 11.8 MPa x 124 133.3 mm³ x 1.4 = 1 845 614 N·mm = 1.85 kN·m.
     """
     assert _M_r(_page()) == 1.85
 
@@ -45,8 +45,8 @@ def test_axe_fort():
 def test_a_plat():
     """
     S = 140 mm x (38 mm)² / 6 = 33 693.3 mm³ ; K_L = 1 (6.5.3.2.1) ;
-    M_r = 0.9 x 11.8 MPa x 33 693.3 mm³ x 1.4 = 500 961 N·mm = 0.501 kN·m ;
-    M_f = 0.25 kN·m : 0.25 / 0.500961 = 49.90 %.
+    M_r = 0.9 x 11.8 MPa x 33 693.3 mm³ x 1.4 = 500 952 N·mm = 0.501 kN·m ;
+    M_f = 0.25 kN·m : 0.25 / 0.500952 = 49.90 %.
     """
     at = _page(a_plat=True, M_f="0.25 kN·m")
     assert _M_r(at) == 0.501
@@ -58,8 +58,8 @@ def test_a_plat():
 def test_a_plat_element_compose_somme_des_plis():
     """
     2 plis de 2x6 à plat : chaque pli seul, avec K_H = 1.10 (tableau 6.12, flexion, « Poutres composées ») ;
-    un pli : 0.9 x (11.8 MPa x 1.10 = 12.98 MPa) x 33 693.3 mm³ x 1.4 = 551 057 N·mm ;
-    M_r = 2 x 551 057 N·mm = 1 102 115 N·mm = 1.10 kN·m.
+    un pli : 0.9 x (11.8 MPa x 1.10 = 12.98 MPa) x 33 693.3 mm³ x 1.4 = 551 048 N·mm ;
+    M_r = 2 x 551 048 N·mm = 1 102 095 N·mm = 1.10 kN·m.
     """
     at = _page(piece="2-2x6", a_plat=True)
     assert _M_r(at) == 1.10
