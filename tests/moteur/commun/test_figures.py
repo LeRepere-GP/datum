@@ -269,6 +269,9 @@ def test_figure_de_l_embrevement():
     # 6.5.7 appliqué à un embrèvement (issue #122) : cotes « profondeur », L_b et θ, avant le calcul
     svg = figure_avant_le_calcul("6.5.7")
     assert svg.startswith("<svg") and "profondeur" in svg and "θ" in svg
+    # Section b × d à droite seulement si demandée (l'interface la montre dans « Matériaux »)
+    assert "b</text>" in svg
+    assert "b</text>" not in figure_avant_le_calcul("6.5.7", avec_section=False)
 
 
 def test_flexion_et_charge_axiale():
@@ -321,6 +324,7 @@ def test_icone_par_defaut_couleurs_de_la_marque():
         ("6.5.5", "compression_parallele"),
         ("6.5.6.2", "compression_perpendiculaire"),
         ("6.5.6.3", "compression_pres_appui"),
+        ("6.5.7", "compression_oblique"),  # 6.5.7 Compression oblique, embrèvement (issue #122)
         ("6.5.8", "traction"),  # 6.5.8 Résistance à la traction parallèle au fil
         ("6.5.9", "flexion_et_charge_axiale"),  # 6.5.9 Flexion et charge axiale combinées
     ],
@@ -330,7 +334,7 @@ def test_icone_de_l_article(article, nom):
 
 
 def test_article_sans_icone():
-    assert icone_de_l_article("6.5.7") is None  # compression oblique : pas d'icône
+    assert icone_de_l_article("6.5.10") is None  # cisaillement de torsion : pas d'icône
     assert icone_de_l_article("") is None
 
 

@@ -280,7 +280,7 @@ def test_icone_a_cote_du_titre():
 
 def test_verification_sans_icone():
     r = flexion()
-    r.article = "6.5.7"  # compression oblique : pas d'icône
+    r.article = "6.5.10"  # cisaillement de torsion : pas d'icône (6.5.7 en a une, issue #122)
     assert donnees_de_la_note([("2x10", r)], EnTete())["resultats"][0]["icone_svg"] is None
     assert produire_pdf([("2x10", r)], ENTETE).startswith(b"%PDF")
 
