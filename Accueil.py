@@ -45,6 +45,10 @@ if acces.permis("calculatrice_unites"):
 
 # Menu caché avant la connexion (seul l'écran de connexion est utile), affiché une fois connecté.
 connecte = st.session_state.get("compte") in acces.NOMS_DES_COMPTES
+# Bouton « Réinitialiser les entrées » dans la barre latérale (retour datum-retours#25), pour tous les
+# outils, une fois connecté. Affiché AVANT la page : une page qui s'arrête (st.stop(), ex. texte de la
+# pièce refusé) ne doit pas cacher le bouton, utile justement dans ce cas.
+memoire_des_entrees.bouton_de_reinitialisation()
 st.navigation(PAGES, position="sidebar" if connecte else "hidden").run()
 
 # Après la page (seulement une fois connecté : l'écran de connexion arrête le passage avant) : écrire

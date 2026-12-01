@@ -38,6 +38,10 @@ Déroulement après un rafraîchissement :
 Tant que les entrées n'ont pas été relues (passage 1), rien n'est écrit : sinon les valeurs par défaut
 remplaceraient le travail gardé.
 
+Bouton « Réinitialiser les entrées » (barre latérale, retour datum-retours#25) : remet tous les champs à
+leur valeur par défaut, sans déconnecter (voir bouton_de_reinitialisation()). Seules les unités
+d'affichage restent dans le navigateur, puis la page est rechargée.
+
 Aucune logique de calcul ici.
 """
 
@@ -57,6 +61,11 @@ CLE_DEJA_RESTAUREES = "memoire_des_entrees_restaurees_pour"
 # Entrées lues dans le navigateur, pas encore remises : leur champ n'existe pas encore (voir separer())
 CLE_EN_ATTENTE = "memoire_des_entrees_en_attente"
 
+# Bouton « Réinitialiser les entrées » : demande notée par le clic sur « Oui, réinitialiser », traitée
+# au début du passage suivant, et clé du composant qui récrit le navigateur et recharge la page
+CLE_REINITIALISATION_DEMANDEE = "memoire_des_entrees_reinitialisation_demandee"
+CLE_DU_COMPOSANT_DE_REINITIALISATION = "memoire_des_entrees_reinitialisation"
+
 # Préfixe des clés de boutons : jamais gardées (Streamlit refuse qu'on donne une valeur à un bouton)
 PREFIXE_DES_BOUTONS = "bouton_"
 
@@ -73,7 +82,8 @@ PREFIXE_DES_FORMULAIRES = "FormSubmitter:"
 # lui-même et l'état de ce module.
 CLES_JAMAIS_GARDEES = frozenset(
     {"compte", "jeton", "deconnecte", "cookie_de_connexion", CLE_DU_COMPOSANT, CLE_DEJA_RESTAUREES,
-     CLE_EN_ATTENTE}
+     CLE_EN_ATTENTE, CLE_REINITIALISATION_DEMANDEE,
+     CLE_DU_COMPOSANT_DE_REINITIALISATION}
 )
 
 # JavaScript du composant (st.components.v2), sans affichage. Il est appelé à chaque passage avec
@@ -109,6 +119,12 @@ export default function(component) {
 }
 """
 _composant = st.components.v2.component("datum_memoire_des_entrees", js=_JS)
+
+
+# Préfixes des clés qui ne sont pas remises à leur valeur par défaut par le bouton « Réinitialiser les
+# entrées » : les unités d'affichage (interface_unites.py) sont une préférence de l'utilisateur, pas des
+# données du calcul.
+PREFIXES_GARDES_A_LA_REINITIALISATION = ("unites_",)
 
 
 def cle_du_stockage(compte: str) -> str:
@@ -173,6 +189,130 @@ def entrees_a_garder(etat) -> dict:
         for cle in sorted(cle for cle in etat.keys() if isinstance(cle, str))
         if est_une_cle_gardee(cle) and est_une_valeur_simple(etat[cle])
     }
+
+
+def cles_a_reinitialiser(etat) -> list:
+    """
+    Clés de st.session_state à effacer par le bouton « Réinitialiser les entrées ».
+
+    Ce sont les entrées gardées dans le navigateur (entrees_a_garder()), sauf les préférences d'affichage
+    (PREFIXES_GARDES_A_LA_REINITIALISATION). La connexion, les boutons et l'état des composants ne sont
+    jamais touchés : ils ne sont pas des entrées gardées.
+
+    Args:
+        etat: st.session_state (ou un dict, dans les tests).
+
+    Returns:
+        list: Clés à effacer, triées.
+    """
+    return [
+        cle for cle in entrees_a_garder(etat)
+        if not cle.startswith(PREFIXES_GARDES_A_LA_REINITIALISATION)
+    ]
+
+
+# JavaScript de la réinitialisation (st.components.v2), sans affichage : écrit dans le stockage du
+# navigateur les seules entrées à garder (préférences d'affichage), puis recharge la page. La nouvelle
+# séance relit ces entrées comme après un rafraîchissement : tous les autres champs sont neufs, avec
+# leur valeur par défaut. Recharger la page est nécessaire : effacer une clé de st.session_state ne
+# change pas la valeur déjà affichée dans le champ du navigateur (vérifié avec Playwright), donc le champ
+# montrerait l'ancienne valeur alors que le calcul utiliserait la valeur par défaut.
+_JS_DE_LA_REINITIALISATION = """
+export default function(component) {
+    const { data } = component;
+    try {
+        window.localStorage.setItem(data.cle, JSON.stringify(data.entrees));
+    } catch (erreur) {
+        // Stockage bloqué : la page rechargée part simplement des valeurs par défaut
+    }
+    window.location.reload();
+}
+"""
+_composant_de_reinitialisation = st.components.v2.component(
+    "datum_reinitialisation_des_entrees", js=_JS_DE_LA_REINITIALISATION
+)
+
+
+def entrees_gardees_a_la_reinitialisation(etat) -> dict:
+    """
+    Entrées qui restent après une réinitialisation : les préférences d'affichage seulement.
+
+    Args:
+        etat: st.session_state (ou un dict, dans les tests).
+
+    Returns:
+        dict: Clé -> valeur simple (ex. {"unites_dimensions": "Impérial"}).
+    """
+    return {
+        cle: valeur for cle, valeur in entrees_a_garder(etat).items()
+        if cle.startswith(PREFIXES_GARDES_A_LA_REINITIALISATION)
+    }
+
+
+def demander_la_reinitialisation(etat) -> None:
+    """
+    Rappel (on_click) du bouton « Oui, réinitialiser » : note la demande et efface tout de suite les
+    entrées de la séance (voir reinitialiser()). La page est rechargée au passage suivant (voir
+    bouton_de_reinitialisation()).
+
+    Args:
+        etat: st.session_state (ou un dict, dans les tests).
+    """
+    reinitialiser(etat)
+    etat[CLE_REINITIALISATION_DEMANDEE] = True
+
+
+def reinitialiser(etat) -> None:
+    """
+    Efface de st.session_state les entrées à réinitialiser (cles_a_reinitialiser()) et les entrées encore
+    en attente (lues dans le navigateur, champ pas encore affiché), qui reviendraient sinon au passage
+    suivant.
+
+    Args:
+        etat: st.session_state (ou un dict, dans les tests).
+    """
+    for cle in cles_a_reinitialiser(etat):
+        del etat[cle]
+    etat[CLE_EN_ATTENTE] = {}
+
+
+def bouton_de_reinitialisation() -> None:
+    """
+    Affiche, dans la barre latérale, le bouton « Réinitialiser les entrées » avec une confirmation.
+
+    Le bouton ouvre une fenêtre (popover) qui demande de confirmer : un clic par erreur ne doit pas
+    effacer le travail en cours. Seulement une fois connecté (aucun champ avant la connexion).
+
+    Après la confirmation, au passage suivant : le composant de réinitialisation écrit dans le navigateur
+    les seules préférences d'affichage, puis recharge la page ; le passage s'arrête ici (st.stop()), avant
+    la page et avant garder(), qui réécrirait les anciennes entrées. À appeler au début du passage
+    (Accueil.py), avant la page.
+    """
+    compte = st.session_state.get("compte")
+    if not compte:
+        return
+    if st.session_state.pop(CLE_REINITIALISATION_DEMANDEE, False):
+        _composant_de_reinitialisation(
+            key=CLE_DU_COMPOSANT_DE_REINITIALISATION,
+            data={
+                "cle": cle_du_stockage(compte),
+                "entrees": entrees_gardees_a_la_reinitialisation(st.session_state),
+            },
+        )
+        st.stop()
+    with st.sidebar.popover("Réinitialiser les entrées", icon=":material/restart_alt:", width="stretch"):
+        # Encadré (st.warning) plutôt que du texte simple : la fenêtre ouverte depuis la barre latérale
+        # a son fond vert foncé, mais le texte simple y prend la couleur sombre de la page (illisible,
+        # vérifié avec Playwright). L'encadré a ses propres couleurs.
+        st.warning("Remettre **tous les champs** à leur valeur par défaut ? Les unités d'affichage "
+                   "sont gardées.", icon=":material/restart_alt:")
+        st.button(
+            "Oui, réinitialiser",
+            key="bouton_reinitialiser_les_entrees",  # « bouton_ » : jamais gardé
+            type="primary",
+            on_click=demander_la_reinitialisation,
+            args=(st.session_state,),
+        )
 
 
 def _meme_genre(gardee, actuelle) -> bool:
