@@ -47,6 +47,9 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_4_exigences_relativ
     art_5_4_3_deformation_permanente as _art_5_4_3,
     art_5_4_4_accumulation_d_eau as _art_5_4_4,
 )
+from moteur.normes.csa_o86_19.ch_5_conception_generale import (
+    art_5_5_effort_de_contreventement_lateral_sur_les_membrures_d_ame_en_compression_des_fermes_de_toit_en_bois as _art_5_5,  # noqa: E501
+)
 from dataclasses import dataclass
 from sqlalchemy import orm, create_engine, Column, TEXT, REAL, INTEGER
 from moteur.normes.csa_o86_19.base_de_donnees import CHEMIN as _CHEMIN_BD
@@ -522,8 +525,10 @@ def lateral_brace(force: float) -> float:
     Returns:
         float: Effort applicable au contreventement latéral, kN.
 
+    Déplacé dans le nouveau moteur (art_5_5 : effort_de_contreventement_lateral). Le calcul est un
+    pourcentage (1,25 %) : l'unité de sortie est celle de l'entrée, donc des kN ici comme avant.
     """
-    return 0.0125 * force
+    return _art_5_5.effort_de_contreventement_lateral(force)
 
 
 @dataclass
