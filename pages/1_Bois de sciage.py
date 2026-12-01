@@ -574,7 +574,7 @@ def afficher_titre_de_l_onglet(titre: str, article: str) -> None:
     """
     Titre d'un onglet, précédé d'une seule petite icône (issue #89, retour de la PR #91), dans les
     couleurs du compte. Streamlit n'accepte pas d'image dans le nom d'un onglet : l'icône va en haut
-    de l'onglet. Un article sans icône (ex. compression oblique) n'en affiche pas.
+    de l'onglet. Un article sans icône n'en affiche pas.
     """
     apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
     svg = icone_de_l_article(article, apparence.principale, apparence.accent)

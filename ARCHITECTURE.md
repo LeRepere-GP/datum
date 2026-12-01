@@ -565,7 +565,7 @@ vrais comptes :
 | `bearing_strength`, `bearing_size_factor`, `bearing_length_factor`, `average_bearing_area`, `bearing_resistance`, `bearing_resistance_near_support` | `art_6_5/art_6_5_6` | `F_cp()`, `K_Zcp()`, `K_B()`, `A_b_prime()`, `Q_r()`, `Q_r_prime()` |
 | `bearing_strength_from_density` | `annexe_A/art_A_6_…/art_A_6_5_6` | `f_cp()` à partir de G |
 | `density_table_a11` | `annexe_A/tableaux/tableau_A_11` | `G()` |
-| `comp_angle` | `art_6_5/art_6_5_7` | `N_r()` (à valider) |
+| `comp_angle` | `art_6_5/art_6_5_7` | `N_r()` ; `verifier_compression_oblique_embrevement()` (embrèvements, issue #122) |
 | `Resistances.tensile_parallel` | `art_6_5/art_6_5_8` | `T_r()` (à valider) |
 | `combined_bending_axial` | `art_6_5/art_6_5_9` | (à valider) |
 | `Resistances.comp_parallel`, `Resistances.comp_perpendicular` | **retirées** | remplacées par 6.5.5 et 6.5.6 |

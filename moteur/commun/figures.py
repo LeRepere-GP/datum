@@ -694,6 +694,65 @@ def flexion_et_charge_axiale(
     )
 
 
+def embrevement(
+    resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT,
+    avec_section: bool = True,
+) -> str:
+    """
+    Figure de 6.5.7 appliquée à un embrèvement (issue #122) : la pièce principale avec son entaille et
+    la pièce secondaire appuyée complètement, d'après les croquis de l'utilisateur (embrèvement simple
+    de la figure 66 du guide cecobois des assemblages).
+
+    Cotes : la profondeur totale de l'entaille (pas de symbole dans la norme, d'où le mot
+    « profondeur »), la longueur d'appui horizontale L_b et l'angle θ entre la pièce secondaire et le
+    fil de la pièce principale. La charge axiale de la pièce secondaire n'a pas de symbole : flèche
+    seulement.
+
+    Args:
+        resultat (Resultat): Trace de verifier_compression_oblique_embrevement() (seul le nombre de
+            plis sert : la figure ne montre que des symboles).
+        principale, accent (str, optional): Couleurs des pièces et des cotes. Default to celles de la
+            marque.
+        avec_section (bool, optional): Dessiner la section de la pièce principale (b, d) à droite,
+            comme les autres figures. Default to True (note PDF) ; l'interface la montre une seule
+            fois, dans « Matériaux » (retour #12).
+
+    Returns:
+        str: SVG de la figure.
+    """
+    pointille = f"stroke='{principale}' stroke-width='0.8' stroke-dasharray='3 3'"
+    trait = f"stroke='{principale}' stroke-width='2.5' stroke-linejoin='round'"
+    pieces = (
+        # Pièce principale (dessus à y = 70, hauteur 46 comme les autres figures), coupée à droite, avec
+        # l'entaille : coupe avant de (90, 70) à (95, 82), puis fond qui remonte jusqu'au dessus en
+        # (140, 70)
+        f"<path d='M10 70 H90 L95 82 L140 70 H220 L215 82 L225 93 L215 105 L220 116 H10 Z' {trait}/>"
+        # Pièce secondaire à 30°, appuyée complètement dans l'entaille
+        f"<path d='M90 70 L185.3 15 L197.8 36.65 L140 70' {trait}/>"
+    )
+    cotes = (
+        # Profondeur totale de l'entaille (bleu des croquis : surface « parallèle »)
+        f"<path d='M54 70 H88 M54 82 H93' {pointille}/>"
+        + _cote_verticale(60, 70, 82, accent)
+        + f"<text x='56' y='62' text-anchor='end' font-size='{TAILLE * 0.8}' fill='{COULEUR_TEXTE}' "
+          f"{POLICE}>profondeur</text>"
+        # Longueur d'appui horizontale L_b (rouge des croquis : surface « perpendiculaire »)
+        + f"<path d='M90 72 V138 M140 72 V138' {pointille}/>"
+        + _cote_horizontale(90, 140, 134, accent)
+        + _etiquette(115, 156, "L_b")
+        # Angle θ entre la pièce secondaire et le fil de la pièce principale
+        + f"<path d='M164 70 A24 24 0 0 0 160.8 58' stroke='{accent}' stroke-width='1.2'/>"
+        + _etiquette(170, 64, "θ", ancre="start")
+        # Charge axiale de la pièce secondaire (sans symbole dans la norme)
+        + f"<path d='M165 8 L133 26.5 M137.7 18.6 L133 26.5 L142.2 26.4' stroke='{accent}' "
+          f"stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
+    )
+    # Section de la pièce principale à droite (b, d), comme les autres figures
+    plis = int(_sans_symbole(resultat, "Nombre de plis") or 1)
+    section = _section_seule(250, 70, plis, principale, accent) if avec_section else ""
+    return _svg("-36 0 370 166", "-36 0 270 166", avec_section) + f"{pieces}{cotes}{section}</svg>"
+
+
 # Figure de chaque vérification, selon l'article de la trace
 _FIGURES = {
     "6.5.3": flexion,
@@ -708,14 +767,15 @@ _FIGURES = {
     "6.5.9": flexion_et_charge_axiale,  # flexion et compression ou traction (issue #124)
     "A.6.5.9": flexion_et_charge_axiale,  # équation détaillée de l'annexe (issue #124)
     "A.6.5.5.3": compression_cales_d_espacement,  # cales d'espacement (issue #115)
+    "6.5.7": embrevement,  # compression oblique, embrèvement (issue #122)
 }
 
 
 # Figures qui dessinent la section de l'élément (b, d) à droite de l'élévation. Celles de 6.5.6 dessinent
 # plutôt la section sur son appui, avec la largeur d'appui b : elles la gardent toujours (retour #12).
 _FIGURES_AVEC_LA_SECTION_DE_L_ELEMENT = {
-    "6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5", "6.5.5.3", "6.5.5.4", "6.5.8", "6.5.9", "A.6.5.5.3",
-    "A.6.5.9",
+    "6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5", "6.5.5.3", "6.5.5.4", "6.5.7", "6.5.8", "6.5.9",
+    "A.6.5.5.3", "A.6.5.9",
 }
 
 
@@ -828,6 +888,7 @@ _ICONES = {
     "6.5.5.4": "compression_parallele",  # élément composé en compression (issue #32)
     "6.5.6.2": "compression_perpendiculaire",
     "6.5.6.3": "compression_pres_appui",
+    "6.5.7": "compression_oblique",  # embrèvement (issue #122)
     "6.5.8": "traction",
     "6.5.5.3": "compression_parallele",  # cales d'espacement, pièces seules (issue #115)
     "A.6.5.5.3": "compression_parallele",  # éléments assemblés avec cales d'espacement (issue #115)

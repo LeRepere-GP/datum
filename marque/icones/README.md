@@ -7,7 +7,9 @@ elles seront remplacées par les couleurs du compte (`couleurs.toml`).
 Icônes : flexion, cisaillement, cisaillement à l'entaille (6.5.4.4, figure 6.1 : entaille à la rive
 en traction, longueur e jusqu'au centre de l'appui, fissure en pointillé au coin rentrant), compression parallèle,
 compression perpendiculaire (6.5.6.2 : réaction de l'appui seulement, par-dessous), compression près
-d'un appui (6.5.6.3, figure 6.2 : réaction de l'appui et charge d'un autre élément appuyé sur le dessus), traction, flexion et charge axiale.
+d'un appui (6.5.6.3, figure 6.2 : réaction de l'appui et charge d'un autre élément appuyé sur le dessus), compression
+oblique (6.5.7 : embrèvement, pièce secondaire appuyée dans l'entaille, charge dans son axe ; issue #122), traction,
+flexion et charge axiale.
 
 Petites icônes : appuis en triangles ; l'élément appuyé sur le dessus (compression près d'un appui)
 est hachuré. Grandes figures : une pièce de bois vue en bout porte un X (figure 6.1 de la norme) et les
