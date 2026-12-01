@@ -42,6 +42,7 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances
     art_6_5_4_resistance_au_cisaillement as art_6_5_4,
     art_6_5_5_resistance_a_la_compression_parallele_au_fil as art_6_5_5,
     art_6_5_6_resistance_a_la_compression_perpendiculaire_au_fil as art_6_5_6,
+    art_6_5_7_resistance_a_la_compression_oblique_par_rapport_au_fil as art_6_5_7,
     art_6_5_8_resistance_a_la_traction_parallele_au_fil as art_6_5_8,
     art_6_5_9_resistance_a_la_flexion_et_a_la_charge_axiale_combinees as art_6_5_9,
 )
@@ -1515,11 +1516,172 @@ if "compression_perpendiculaire" in ONGLETS:
                     for line in details:
                         st.markdown(line)
 
+# Compression oblique (6.5.7, issue #122) : même nom dans NOTE, le Résumé et la note PDF
+NOM_COMPRESSION_OBLIQUE = "Compression oblique par rapport au fil (6.5.7)"
+
 if "compression_oblique" in ONGLETS:
     with ONGLETS["compression_oblique"]:
-        afficher_titre_de_l_onglet("Compression oblique par rapport au fil (6.5.7)", "6.5.7")
+        afficher_titre_de_l_onglet(NOM_COMPRESSION_OBLIQUE, "6.5.7")
+        acces.avertir_si_en_test("compression_oblique")
+        # Embrèvement (simple ou double) : pièce principale entaillée, appui de la pièce secondaire.
+        # Modèle validé par l'utilisateur (issue #122, PR #142) : voir la docstring du module
+        # art_6_5_7_... du moteur. Aucune logique de calcul ici.
         with st.container(horizontal_alignment="center"):
-            st.warning("Fonctionnalité à venir.", width=200)
+            # Coefficients de 6.4 : K_D, K_Sc et K_T de la compression parallèle (F_c de P_r) et
+            # K_Scp de la compression perpendiculaire (F_cp de Q_r). K_T : le même pour les deux
+            # (« autres propriétés », tableau 6.11).
+            kd, ksc, kt, _, _ = sawn_lumber.modification_factors(
+                width=width,
+                depth=depth,
+                prop="comp_para",
+                duration=duration[DURATION],
+                loads=CHARGES,
+                category=CATEGORY,
+                wet_service=wet,
+                treated=treated,
+                incised=incised,
+                _2ft_spacing=group,
+                connected_subfloor=subfloor,
+                built_up_beam=PLIS,
+            )
+            _, kscp, _, _, _ = sawn_lumber.modification_factors(
+                width=width,
+                depth=depth,
+                prop="comp_perp",
+                duration=duration[DURATION],
+                loads=CHARGES,
+                category=CATEGORY,
+                wet_service=wet,
+                treated=treated,
+                incised=incised,
+                _2ft_spacing=group,
+                connected_subfloor=subfloor,
+                built_up_beam=PLIS,
+            )
+            col1, col2 = st.columns(2, width=550)
+            with col1:
+                longueur_de_la_piece = iu.champ(
+                    "Longueur de la pièce principale, $L$ ({unite})",
+                    "longueur",
+                    key="cob_L",
+                    min_value=1.0,
+                    placeholder="Requis",
+                    help="Longueur réelle de la pièce entaillée, utilisée pour $K_{Zc}$ (6.5.5.2.4)",
+                    icon=":material/straighten:",
+                )
+                # Pas de symbole dans la norme pour la profondeur de l'entaille (règle de la PR #87)
+                profondeur_de_l_entaille = iu.champ(
+                    "Profondeur totale de l'entaille ({unite})",
+                    "dimension",
+                    key="cob_profondeur",
+                    min_value=1.0,
+                    placeholder="Requis",
+                    help="""Somme des hauteurs des surfaces qui portent, mesurées perpendiculairement
+                    au fil de la pièce principale (embrèvement double : les deux surfaces). Sert à la
+                    surface de $P_r$.""",
+                    icon=":material/height:",
+                )
+                longueur_d_appui = iu.champ(
+                    "Longueur d'appui, $L_b$ ({unite})",
+                    "dimension",
+                    key="cob_L_b",
+                    min_value=1.0,
+                    placeholder="Requis",
+                    help="""Longueur horizontale des seules surfaces qui portent, d'une limite de
+                    l'appui à l'autre, mesurée parallèlement au fil (tableau 6.16). Embrèvement double :
+                    jusqu'au coin le plus profond. Sert à la surface de $Q_r$.""",
+                    icon=":material/arrow_range:",
+                )
+                # θ en degrés : pas de grandeur à convertir (même valeur en métrique et en impérial)
+                theta = st.number_input(
+                    "Angle entre les pièces, $\\theta$ (°)",
+                    min_value=0.0,
+                    max_value=90.0,
+                    value=None,
+                    step=1.0,
+                    key="cob_theta",
+                    placeholder="Requis",
+                    help="""Angle entre la pièce secondaire (direction de la charge) et le fil de la
+                    pièce principale : plus de 0° et au plus 90° (90° : compression perpendiculaire,
+                    $N_r = Q_r$).""",
+                )
+                loin_de_l_extremite = st.checkbox(
+                    f"Appui à au moins {iu.texte(75, 'dimension')} de l'extrémité",
+                    key="cob_loin_de_l_extremite",
+                    help="Condition a) de 6.5.6.5 pour $K_B$",
+                )
+                hors_fortes_contraintes = st.checkbox(
+                    "Appui hors des fortes contraintes de flexion",
+                    key="cob_hors_fortes_contraintes",
+                    help="Condition b) de 6.5.6.5 pour $K_B$",
+                )
+
+            oblique = None
+            with col2:
+                # Charge sans symbole dans la norme (3.2) : libellé en mots (règle de la PR #87)
+                charge_axiale = iu.champ(
+                    "Charge axiale pondérée de la pièce secondaire ({unite})",
+                    "force",
+                    key="cob_charge",
+                    min_value=0.0,
+                    width=550,
+                    placeholder="Charge pondérée, au complet",
+                    icon=":material/input:",
+                )
+                if built_up > 1:
+                    # Le modèle de l'embrèvement (issue #122) vise une pièce principale d'un seul
+                    # morceau : un élément composé de plusieurs plis n'est pas calculé (question posée
+                    # à l'utilisateur dans la PR)
+                    st.info(
+                        "Compression oblique : pièce principale d'un seul pli seulement.",
+                        width=650,
+                        icon=":material/info:",
+                    )
+                elif None in (longueur_de_la_piece, profondeur_de_l_entaille, longueur_d_appui, theta):
+                    st.info(
+                        "Spécifiez $L$, la profondeur de l'entaille, $L_b$ et $\\theta$ pour calculer "
+                        "$N_r$",
+                        width=650,
+                        icon=":material/info:",
+                    )
+                else:
+                    try:
+                        oblique = art_6_5_7.verifier_compression_oblique_embrevement(
+                            b=width, d=depth, L=longueur_de_la_piece,
+                            profondeur_de_l_entaille=profondeur_de_l_entaille, L_b=longueur_d_appui,
+                            theta=theta, f_c=compute_resistance[2], f_cp=compute_resistance[3],
+                            # K_H = 1.00 : conservateur (K_H >= 1.00), question posée à
+                            # l'utilisateur dans la PR
+                            K_D=kd, K_H=1.0, K_Sc=ksc, K_Scp=kscp, K_T=kt,
+                            loin_de_l_extremite=loin_de_l_extremite,
+                            hors_fortes_contraintes_de_flexion=hors_fortes_contraintes,
+                            charge_axiale=charge_axiale,
+                            source_resistances=SOURCE, source_K_D=SOURCE_KD,
+                        )
+                    except ValueError as error:
+                        # Ex. entaille aussi profonde que la pièce, θ = 0° : aucun calcul, jamais
+                        # de valeur devinée
+                        st.error(str(error), width=650, icon=":material/error:")
+                    else:
+                        NOTE[NOM_COMPRESSION_OBLIQUE] = oblique
+                        afficher_resistance_et_verification(oblique, "N_r")
+
+            if oblique is not None:
+                with st.expander("Voir plus:", width=650):
+                    # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
+                    st.markdown(
+                        f"$K_D = {kd}$, $K_H = 1.0$, $K_{{Sc}} = {ksc}$, $K_{{Scp}} = {kscp}$, "
+                        f"$K_T = {kt}$"
+                    )
+                    for etape in oblique.etapes:
+                        st.markdown(
+                            f"{etape.article} {etape.description} : "
+                            f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
+                        )
+                    for note in oblique.notes:
+                        st.caption(note)
+        with st.container(horizontal_alignment="center"):
+            afficher_figures(NOM_COMPRESSION_OBLIQUE)
 
 if "traction" in ONGLETS:
     with ONGLETS["traction"]:
@@ -1801,7 +1963,6 @@ if "flexion_et_charge_axiale" in ONGLETS:
 # charge pondérée et de la résistance pondérée : le tableau « Résumé » et la page résumé de la note
 # affichent ainsi une ligne pour chaque vérification, même si elle n'est pas encore faite
 # (datum-retours #22). Les symboles sont ceux des fonctions de vérification du moteur (Verification).
-# L'onglet « à venir » (compression oblique) n'a pas encore de calcul : il n'est pas dans le résumé.
 VERIFICATIONS_DE_LA_PAGE = [
     ("Flexion (6.5.3)", "flexion",
      VerificationPrevue("Résistance au moment de flexion", "6.5.3", "M_f", "M_r", "kN·m", "moment")),
@@ -1830,6 +1991,12 @@ VERIFICATIONS_DE_LA_PAGE = [
     ("Compression perpendiculaire près d'un appui (6.5.6.3)", "compression_perpendiculaire",
      VerificationPrevue(
          "Compression perpendiculaire au fil près d'un appui", "6.5.6.3", "P_f", "Q'_r", "kN", "force"
+     )),
+    # Compression oblique (issue #122) : la charge axiale de la pièce secondaire n'a pas de symbole dans
+    # la norme, symbole vide comme dans verifier_compression_oblique_embrevement()
+    (NOM_COMPRESSION_OBLIQUE, "compression_oblique",
+     VerificationPrevue(
+         "Résistance à la compression oblique par rapport au fil", "6.5.7", "", "N_r", "kN", "force"
      )),
     # Traction : même nom que dans NOTE (onglet Traction) ; symboles de verifier_traction() (T_f, T_r)
     ("Traction parallèle au fil (6.5.8)", "traction",
