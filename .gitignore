@@ -7,3 +7,6 @@ __pycache__/
 
 # Polices sous licence des comptes (dépôt public) : jamais dans git
 marque/comptes/*/polices/
+
+# Graphe du code de graphify (reconstruit à chaque séance) : jamais dans git
+graphify-out/
