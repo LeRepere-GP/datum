@@ -146,12 +146,10 @@ def test_lire_cases_section_manquante():
 def test_fichier_d_acces_valide():
     texte = acces.FICHIER_ACCES.read_text(encoding="utf-8")
     cases = acces.lire_cases(texte)
-    # Garde-fou : une fonction pas encore intégrée au nouveau moteur ne peut pas être offerte.
-    # Seuls les onglets encore « Fonctionnalité à venir » sont dans cette liste : compression
-    # oblique (6.5.7). La traction (6.5.8) et la flexion et charge axiale combinées (6.5.9, issue #124)
-    # en sont retirées : elles sont branchées sur le nouveau moteur.
-    # Retirer une fonction de cette liste quand son onglet est intégré au nouveau moteur.
-    assert not cases["offertes"] & {"compression_oblique"}
+    # Garde-fou : une fonction pas encore intégrée au nouveau moteur ne peut pas être offerte. Toutes
+    # les vérifications de la page Bois de sciage sont maintenant intégrées (la compression oblique,
+    # 6.5.7, en dernier, issue #122). Ajouter ici une future fonction « à venir », le temps de l'intégrer.
+    assert not cases["offertes"] & set()
     assert acces.ACCES[acces.LANTIER] == cases["offertes"]
 
 

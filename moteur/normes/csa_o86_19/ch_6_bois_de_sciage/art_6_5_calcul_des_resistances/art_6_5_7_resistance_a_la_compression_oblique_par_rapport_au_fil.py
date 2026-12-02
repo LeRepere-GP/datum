@@ -44,6 +44,9 @@ croquis (embrèvement simple de la figure 66 et embrèvement double de la figure
       selon les articles de la norme.
     - Non vérifiés ici (notes de la trace) : cisaillement de la longueur d'extrémité, section réduite
       de la pièce principale, pièce secondaire, précision du contact (guide cecobois, p. 90 à 92).
+    - Pièce principale de plusieurs plis (décision de l'utilisateur, 2 décembre 2026, PR #144) :
+      permise, avec b = largeur totale, tous les plis compris (3.2, issue #95). L'assemblage des plis,
+      qui doit les faire agir ensemble à l'entaille, n'est pas vérifié (note de la trace).
 """
 
 import math
@@ -114,6 +117,13 @@ NOTES_DE_L_EMBREVEMENT = (
     "compression de la pièce secondaire.",
 )
 
+# Note ajoutée seulement pour une pièce principale de plusieurs plis (PR #144)
+NOTE_DES_PLIS = (
+    "Pièce principale de plusieurs plis : b = largeur totale, tous les plis compris (3.2, issue #95). "
+    "Les plis doivent être assemblés pour agir ensemble à l'entaille : assemblage non vérifié ici, à "
+    "la charge de l'ingénieur."
+)
+
 
 @enregistrer(EDITION, "6.5.7", "Compression oblique par rapport au fil : embrèvement")
 def verifier_compression_oblique_embrevement(
@@ -132,6 +142,7 @@ def verifier_compression_oblique_embrevement(
     K_T: float = 1,
     loin_de_l_extremite: bool = False,
     hors_fortes_contraintes_de_flexion: bool = False,
+    piece_principale_de_plusieurs_plis: bool = False,
     charge_axiale: float | None = None,
     source_resistances: str = "Tableaux 6.4 à 6.9",
     source_K_D: str = "Tableau 5.1",
@@ -166,6 +177,9 @@ def verifier_compression_oblique_embrevement(
         K_T (float, optional): Coefficient de traitement (« autres propriétés »). Default to 1.
         loin_de_l_extremite, hors_fortes_contraintes_de_flexion (bool, optional): Conditions a) et
             b) de 6.5.6.5 pour K_B. Default to False (K_B = 1,00).
+        piece_principale_de_plusieurs_plis (bool, optional): True si la pièce principale est faite
+            de plusieurs plis (b est alors la largeur totale) : ajoute la note sur l'assemblage des
+            plis. Le calcul ne change pas. Default to False.
         charge_axiale (float | None, optional): Charge axiale pondérée de la pièce secondaire, kN
             (pas de symbole dans la norme). Default to None (résistance seulement).
         source_resistances (str, optional): Source de f_c et de f_cp pour la note de calcul. Default
@@ -291,6 +305,9 @@ def verifier_compression_oblique_embrevement(
 
     for note in NOTES_DE_L_EMBREVEMENT:
         r.ajouter_note(note)
+    # Plusieurs plis : même calcul avec b = largeur totale ; seul l'assemblage reste à vérifier
+    if piece_principale_de_plusieurs_plis:
+        r.ajouter_note(NOTE_DES_PLIS)
 
     if charge_axiale is not None:
         # La charge axiale n'a pas de symbole dans la norme : symbole vide (règle de la PR #87)

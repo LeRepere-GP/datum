@@ -47,8 +47,11 @@ def test_section_dans_materiaux_seulement():
     cisaillement = next(s for s in svgs if "Vf" in _texte(s) and "dn" not in _texte(s))
     assert _x_du_pli(cisaillement) == 0
     # 6.5.6.2 et 6.5.6.3 gardent la section sur l'appui (largeur d'appui b)
-    for figure in (s for s in svgs if "Lb" in _texte(s)):
+    for figure in (s for s in svgs if "Lb" in _texte(s) and "θ" not in _texte(s)):
         assert _x_du_pli(figure) == 1
+    # Embrèvement (6.5.7, issue #122, seule figure avec θ) : élévation seulement, comme la flexion
+    embrevement = next(s for s in svgs if "θ" in _texte(s))
+    assert _x_du_pli(embrevement) == 0
 
 
 def test_section_suit_le_nombre_de_plis():
