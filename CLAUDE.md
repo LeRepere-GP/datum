@@ -262,3 +262,21 @@ l'interface :
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
   `base_de_donnees.lire()` (lecture seule) ; les anciens modules y accèdent encore avec SQLAlchemy
+
+## Graphe du code (graphify, essai)
+
+Pour une tâche qui touche plusieurs modules (ex. trouver tout ce qui appelle une fonction, suivre un
+calcul du moteur jusqu'à la page et la note de calcul), construire le graphe du code au début de la
+séance au lieu de fouiller les fichiers un à un :
+
+```bash
+pip install graphifyy==0.9.124        # outil seulement, pas dans requirements (environ 3 min au total)
+graphify update .                     # analyse du code seulement (AST) : aucun appel à un modèle, aucun token
+graphify query "<question>"           # parcourt le graphe ; aussi : graphify explain "<nom>", graphify path "<A>" "<B>"
+```
+
+- Le graphe va dans `graphify-out/` (ignoré par git). `graphify-out/GRAPH_REPORT.md` résume les modules.
+- **Ne jamais lancer `/graphify` ni l'extraction sémantique** : elle enverrait les PDF de `pdf/` (norme
+  sous droits d'auteur) à un modèle et coûterait des tokens. `graphify update .` lit le code seulement.
+- Le graphe aide à **trouver** le code ; il ne remplace jamais la lecture du code ni de la norme.
+- Pour une petite tâche dans un seul fichier, ne pas le construire.
