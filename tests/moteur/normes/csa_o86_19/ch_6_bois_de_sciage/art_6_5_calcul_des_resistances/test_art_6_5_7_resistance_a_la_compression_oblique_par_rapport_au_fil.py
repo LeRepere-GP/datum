@@ -72,6 +72,7 @@ def test_N_r_resistances_non_positives(P_r, Q_r):
 from moteur.commun.figures import figure  # noqa: E402
 from moteur.commun.registre import calculs  # noqa: E402
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances.art_6_5_7_resistance_a_la_compression_oblique_par_rapport_au_fil import (  # noqa: E402,E501
+    NOTE_DES_PLIS,
     verifier_compression_oblique_embrevement,
 )
 
@@ -194,3 +195,13 @@ def test_embrevement_inscrit_au_registre_avec_une_figure():
     svg = figure(verifier_compression_oblique_embrevement(**CAS))
     assert svg.startswith("<svg") and "L" in svg and "profondeur" in svg
 
+
+
+def test_embrevement_piece_principale_de_plusieurs_plis():
+    # Plusieurs plis (PR #144) : même calcul (b = largeur totale reçue), seule une note s'ajoute
+    seul = verifier_compression_oblique_embrevement(**CAS)
+    plis = verifier_compression_oblique_embrevement(**CAS, piece_principale_de_plusieurs_plis=True)
+    assert _valeur(plis, "N_r") == pytest.approx(_valeur(seul, "N_r"))
+    assert len(plis.notes) == 4
+    assert plis.notes[-1] == NOTE_DES_PLIS
+    assert NOTE_DES_PLIS not in seul.notes
