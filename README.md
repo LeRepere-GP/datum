@@ -42,9 +42,9 @@ automatiquement.
 | Cisaillement, Vr et Fr | 6.5.4 | ✅ |
 | Compression parallèle au fil, Pr | 6.5.5 | ✅ (1 à 5 plis, 6.5.5.4 ; cales d'espacement, 6.5.5.3 et annexe A.6.5.5.3) |
 | Compression perpendiculaire au fil, Qr et Q'r | 6.5.6 | ✅ |
-| Compression oblique par rapport au fil | 6.5.7 | ⏳ |
+| Compression oblique par rapport au fil, Nr | 6.5.7 | ✅ (embrèvement simple ou double, pièce principale d'un seul pli, issue #122) |
 | Traction parallèle au fil, Tr | 6.5.8 | ✅ (réduction de la section 5.3.8 en option ; MSR de moins de 64 mm refusé) |
-| Flexion et charge axiale combinées | 6.5.9 | ⏳ |
+| Flexion et charge axiale combinées | 6.5.9 | ✅ (annexe A.6.5.9 en option) |
 
 Chaque vérification affiche le ratio charge pondérée / résistance pondérée : 🟢 respecté (≤ 1.00) ou
 🔴 dépassé.
