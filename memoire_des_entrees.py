@@ -38,9 +38,10 @@ Déroulement après un rafraîchissement :
 Tant que les entrées n'ont pas été relues (passage 1), rien n'est écrit : sinon les valeurs par défaut
 remplaceraient le travail gardé.
 
-Bouton « Réinitialiser les entrées » (barre latérale, retour datum-retours#25) : remet tous les champs à
-leur valeur par défaut, sans déconnecter (voir bouton_de_reinitialisation()). Seules les unités
-d'affichage restent dans le navigateur, puis la page est rechargée.
+Bouton « Réinitialiser les entrées » (barre latérale, retour datum-retours#25) : remet les champs de
+l'outil ouvert à leur valeur par défaut, sans déconnecter (voir bouton_de_reinitialisation()). Les
+unités d'affichage, l'en-tête de la note et les champs des autres outils restent dans le navigateur,
+puis la page est rechargée (réponses de l'utilisateur du 2 décembre 2026, PR #143).
 
 Aucune logique de calcul ici.
 """
@@ -122,9 +123,31 @@ _composant = st.components.v2.component("datum_memoire_des_entrees", js=_JS)
 
 
 # Préfixes des clés qui ne sont pas remises à leur valeur par défaut par le bouton « Réinitialiser les
-# entrées » : les unités d'affichage (interface_unites.py) sont une préférence de l'utilisateur, pas des
-# données du calcul.
-PREFIXES_GARDES_A_LA_REINITIALISATION = ("unites_",)
+# entrées » (réponses de l'utilisateur du 2 décembre 2026, PR #143) :
+# - les unités d'affichage (interface_unites.py) : une préférence de l'utilisateur, pas une donnée du
+#   calcul ;
+# - l'en-tête de la note de calcul (client, projet, adresse, dossier, ingénieur et numéro OIQ, page Bois
+#   de sciage) : on enchaîne souvent plusieurs éléments d'un même projet. Le titre de la note
+#   (« note_titre ») décrit l'élément : il est réinitialisé. Le numéro OIQ a une clé par ingénieur
+#   (« note_oiq_<nom> »).
+PREFIXES_GARDES_A_LA_REINITIALISATION = (
+    "unites_",
+    "note_client",
+    "note_projet",
+    "note_adresse",
+    "note_dossier",
+    "note_ingenieur",
+    "note_oiq_",
+)
+
+# Un bouton par outil (réponse de l'utilisateur du 2 décembre 2026, PR #143) : le bouton n'efface que
+# les champs de l'outil ouvert. Préfixes des clés de chaque outil, sauf Bois de sciage, qui a toutes les
+# autres clés (ses clés n'ont pas de préfixe commun). Un nouvel outil ajoute ici le préfixe de ses clés.
+OUTIL_BOIS_DE_SCIAGE = "bois_de_sciage"
+OUTIL_CALCULATRICE_UNITES = "calculatrice_unites"
+PREFIXES_DES_OUTILS = {
+    OUTIL_CALCULATRICE_UNITES: ("calc_",),  # pages/2_Calculatrice d unites.py
+}
 
 
 def cle_du_stockage(compte: str) -> str:
@@ -191,28 +214,60 @@ def entrees_a_garder(etat) -> dict:
     }
 
 
-def cles_a_reinitialiser(etat) -> list:
+def outil_de_la_cle(cle: str) -> str:
     """
-    Clés de st.session_state à effacer par le bouton « Réinitialiser les entrées ».
+    Outil auquel appartient une clé de st.session_state (voir PREFIXES_DES_OUTILS).
 
-    Ce sont les entrées gardées dans le navigateur (entrees_a_garder()), sauf les préférences d'affichage
-    (PREFIXES_GARDES_A_LA_REINITIALISATION). La connexion, les boutons et l'état des composants ne sont
-    jamais touchés : ils ne sont pas des entrées gardées.
+    Args:
+        cle (str): Clé d'une entrée (ex. « calc_expression », « piece »).
+
+    Returns:
+        str: Ex. OUTIL_CALCULATRICE_UNITES pour « calc_expression » ; OUTIL_BOIS_DE_SCIAGE pour une clé
+            sans préfixe d'outil (ex. « piece »).
+    """
+    for outil, prefixes in PREFIXES_DES_OUTILS.items():
+        if cle.startswith(prefixes):
+            return outil
+    return OUTIL_BOIS_DE_SCIAGE
+
+
+def est_a_reinitialiser(cle: str, outil: str) -> bool:
+    """
+    True si le bouton « Réinitialiser les entrées » de l'outil efface cette entrée : elle appartient à
+    l'outil et n'est ni une unité d'affichage ni l'en-tête de la note
+    (PREFIXES_GARDES_A_LA_REINITIALISATION).
+
+    Args:
+        cle (str): Clé d'une entrée gardée.
+        outil (str): Outil ouvert (ex. OUTIL_BOIS_DE_SCIAGE).
+
+    Returns:
+        bool: True si l'entrée est effacée.
+    """
+    return outil_de_la_cle(cle) == outil and not cle.startswith(PREFIXES_GARDES_A_LA_REINITIALISATION)
+
+
+def cles_a_reinitialiser(etat, outil: str) -> list:
+    """
+    Clés de st.session_state à effacer par le bouton « Réinitialiser les entrées » de l'outil ouvert.
+
+    Ce sont les entrées gardées dans le navigateur (entrees_a_garder()) de cet outil, sauf les unités
+    d'affichage et l'en-tête de la note (voir est_a_reinitialiser()). La connexion, les boutons et l'état
+    des composants ne sont jamais touchés : ils ne sont pas des entrées gardées.
 
     Args:
         etat: st.session_state (ou un dict, dans les tests).
+        outil (str): Outil ouvert (ex. OUTIL_BOIS_DE_SCIAGE).
 
     Returns:
         list: Clés à effacer, triées.
     """
-    return [
-        cle for cle in entrees_a_garder(etat)
-        if not cle.startswith(PREFIXES_GARDES_A_LA_REINITIALISATION)
-    ]
+    return [cle for cle in entrees_a_garder(etat) if est_a_reinitialiser(cle, outil)]
 
 
 # JavaScript de la réinitialisation (st.components.v2), sans affichage : écrit dans le stockage du
-# navigateur les seules entrées à garder (préférences d'affichage), puis recharge la page. La nouvelle
+# navigateur les seules entrées à garder (voir entrees_gardees_a_la_reinitialisation()), puis recharge
+# la page. La nouvelle
 # séance relit ces entrées comme après un rafraîchissement : tous les autres champs sont neufs, avec
 # leur valeur par défaut. Recharger la page est nécessaire : effacer une clé de st.session_state ne
 # change pas la valeur déjà affichée dans le champ du navigateur (vérifié avec Playwright), donc le champ
@@ -235,58 +290,69 @@ _composant_de_reinitialisation = st.components.v2.component(
 
 def entrees_gardees_a_la_reinitialisation(etat) -> dict:
     """
-    Entrées qui restent après une réinitialisation : les préférences d'affichage seulement.
+    Entrées qui restent après une réinitialisation, à écrire dans le navigateur : à appeler après
+    reinitialiser(), qui a déjà effacé les entrées de l'outil. Ce sont, comme dans garder(), les entrées
+    encore en attente (champ d'un autre outil pas encore affiché) et celles de la séance : unités
+    d'affichage, en-tête de la note et champs des autres outils.
 
     Args:
         etat: st.session_state (ou un dict, dans les tests).
 
     Returns:
-        dict: Clé -> valeur simple (ex. {"unites_dimensions": "Impérial"}).
+        dict: Clé -> valeur simple (ex. {"unites_dimensions": "Impérial", "note_client": "ABC"}).
     """
-    return {
-        cle: valeur for cle, valeur in entrees_a_garder(etat).items()
-        if cle.startswith(PREFIXES_GARDES_A_LA_REINITIALISATION)
-    }
+    return {**etat.get(CLE_EN_ATTENTE, {}), **entrees_a_garder(etat)}
 
 
-def demander_la_reinitialisation(etat) -> None:
+def demander_la_reinitialisation(etat, outil: str) -> None:
     """
     Rappel (on_click) du bouton « Oui, réinitialiser » : note la demande et efface tout de suite les
-    entrées de la séance (voir reinitialiser()). La page est rechargée au passage suivant (voir
+    entrées de l'outil ouvert (voir reinitialiser()). La page est rechargée au passage suivant (voir
     bouton_de_reinitialisation()).
 
     Args:
         etat: st.session_state (ou un dict, dans les tests).
+        outil (str): Outil ouvert (ex. OUTIL_BOIS_DE_SCIAGE).
     """
-    reinitialiser(etat)
+    reinitialiser(etat, outil)
     etat[CLE_REINITIALISATION_DEMANDEE] = True
 
 
-def reinitialiser(etat) -> None:
+def reinitialiser(etat, outil: str) -> None:
     """
-    Efface de st.session_state les entrées à réinitialiser (cles_a_reinitialiser()) et les entrées encore
-    en attente (lues dans le navigateur, champ pas encore affiché), qui reviendraient sinon au passage
-    suivant.
+    Efface de st.session_state les entrées à réinitialiser de l'outil (cles_a_reinitialiser()) et ses
+    entrées encore en attente (lues dans le navigateur, champ pas encore affiché), qui reviendraient
+    sinon au passage suivant. Les entrées en attente des autres outils, des unités et de l'en-tête
+    restent en attente.
 
     Args:
         etat: st.session_state (ou un dict, dans les tests).
+        outil (str): Outil ouvert (ex. OUTIL_BOIS_DE_SCIAGE).
     """
-    for cle in cles_a_reinitialiser(etat):
+    for cle in cles_a_reinitialiser(etat, outil):
         del etat[cle]
-    etat[CLE_EN_ATTENTE] = {}
+    etat[CLE_EN_ATTENTE] = {
+        cle: valeur for cle, valeur in etat.get(CLE_EN_ATTENTE, {}).items()
+        if not est_a_reinitialiser(cle, outil)
+    }
 
 
-def bouton_de_reinitialisation() -> None:
+def bouton_de_reinitialisation(outil: str | None) -> None:
     """
-    Affiche, dans la barre latérale, le bouton « Réinitialiser les entrées » avec une confirmation.
+    Affiche, dans la barre latérale, le bouton « Réinitialiser les entrées » de l'outil ouvert, avec une
+    confirmation.
 
     Le bouton ouvre une fenêtre (popover) qui demande de confirmer : un clic par erreur ne doit pas
-    effacer le travail en cours. Seulement une fois connecté (aucun champ avant la connexion).
+    effacer le travail en cours. Seulement une fois connecté (aucun champ avant la connexion) et dans un
+    outil (pas de bouton sur la page d'accueil, qui n'a pas de champ à réinitialiser).
 
     Après la confirmation, au passage suivant : le composant de réinitialisation écrit dans le navigateur
-    les seules préférences d'affichage, puis recharge la page ; le passage s'arrête ici (st.stop()), avant
-    la page et avant garder(), qui réécrirait les anciennes entrées. À appeler au début du passage
-    (Accueil.py), avant la page.
+    les entrées gardées (voir entrees_gardees_a_la_reinitialisation()), puis recharge la page ; le
+    passage s'arrête ici (st.stop()), avant la page et avant garder(), qui réécrirait les anciennes
+    entrées. À appeler au début du passage (Accueil.py), après st.navigation() et avant la page.
+
+    Args:
+        outil (str | None): Outil ouvert (ex. OUTIL_BOIS_DE_SCIAGE), ou None (page sans champ).
     """
     compte = st.session_state.get("compte")
     if not compte:
@@ -300,18 +366,20 @@ def bouton_de_reinitialisation() -> None:
             },
         )
         st.stop()
+    if outil is None:
+        return
     with st.sidebar.popover("Réinitialiser les entrées", icon=":material/restart_alt:", width="stretch"):
         # Encadré (st.warning) plutôt que du texte simple : la fenêtre ouverte depuis la barre latérale
         # a son fond vert foncé, mais le texte simple y prend la couleur sombre de la page (illisible,
         # vérifié avec Playwright). L'encadré a ses propres couleurs.
-        st.warning("Remettre **tous les champs** à leur valeur par défaut ? Les unités d'affichage "
-                   "sont gardées.", icon=":material/restart_alt:")
+        st.warning("Remettre **les champs de cet outil** à leur valeur par défaut ? Les unités "
+                   "d'affichage et l'en-tête de la note sont gardés.", icon=":material/restart_alt:")
         st.button(
             "Oui, réinitialiser",
             key="bouton_reinitialiser_les_entrees",  # « bouton_ » : jamais gardé
             type="primary",
             on_click=demander_la_reinitialisation,
-            args=(st.session_state,),
+            args=(st.session_state, outil),
         )
 
 
