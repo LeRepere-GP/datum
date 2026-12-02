@@ -195,6 +195,164 @@ def test_restaurer_ignore_les_entrees_d_un_autre_compte():
     assert memoire.CLE_DEJA_RESTAUREES not in at.session_state
 
 
+# --- Bouton « Réinitialiser les entrées » (retour datum-retours#25) ---
+
+
+BOIS = memoire.OUTIL_BOIS_DE_SCIAGE
+CALCULATRICE = memoire.OUTIL_CALCULATRICE_UNITES
+
+
+def test_outil_de_la_cle():
+    assert memoire.outil_de_la_cle("calc_expression") == CALCULATRICE
+    assert memoire.outil_de_la_cle("calc_chiffres_significatifs") == CALCULATRICE
+    # Clés sans préfixe d'outil : Bois de sciage
+    assert memoire.outil_de_la_cle("piece") == BOIS
+    assert memoire.outil_de_la_cle("cob_L") == BOIS
+
+
+def test_cles_a_reinitialiser():
+    etat = {
+        "piece": "2x6",
+        "coef_bois_traite": True,
+        "note_titre": "Poutre P-1",  # titre de la note : décrit l'élément, réinitialisé
+        "unites_dimensions": "Impérial",  # préférence d'affichage : gardée
+        "unites_charges": "Métrique",
+        # En-tête de la note : gardé (réponse de l'utilisateur, PR #143)
+        "note_client": "Client A",
+        "note_projet": "Garage",
+        "note_adresse": "1 rue A",
+        "note_dossier": "D-1",
+        "note_ingenieur": "Ingénieur A",
+        "note_oiq_Ingénieur A": "5000000",
+        "calc_expression": "2 pi en mm",  # autre outil : gardé
+        "compte": "admin",  # connexion : jamais touchée
+        "jeton": "abc",
+        "bouton_effacer": True,  # bouton : jamais touché
+        "lecture_du_jeton": {"lu": "abc"},  # état d'un composant (pas une valeur simple)
+        memoire.CLE_DEJA_RESTAUREES: "admin",
+    }
+    assert memoire.cles_a_reinitialiser(etat, BOIS) == ["coef_bois_traite", "note_titre", "piece"]
+    # Bouton de la calculatrice : ses seules entrées
+    assert memoire.cles_a_reinitialiser(etat, CALCULATRICE) == ["calc_expression"]
+
+
+def test_reinitialiser_efface_les_entrees_de_l_outil_et_son_attente():
+    etat = {
+        "piece": "2x6",
+        "unites_dimensions": "Impérial",
+        "note_client": "Client A",
+        "calc_expression": "2 pi en mm",
+        "compte": "admin",
+        memoire.CLE_DEJA_RESTAUREES: "admin",
+        # En attente (champ pas encore affiché) : celle de l'outil est effacée, les autres restent
+        memoire.CLE_EN_ATTENTE: {"kd_p_l": 1.5, "calc_chiffres_significatifs": 4, "note_projet": "Garage"},
+    }
+    memoire.reinitialiser(etat, BOIS)
+    assert etat == {
+        "unites_dimensions": "Impérial",
+        "note_client": "Client A",
+        "calc_expression": "2 pi en mm",
+        "compte": "admin",
+        memoire.CLE_DEJA_RESTAUREES: "admin",
+        memoire.CLE_EN_ATTENTE: {"calc_chiffres_significatifs": 4, "note_projet": "Garage"},
+    }
+
+
+def test_reinitialiser_la_calculatrice_seulement():
+    etat = {"piece": "2-2x10", "calc_expression": "2 pi en mm", "compte": "admin",
+            memoire.CLE_EN_ATTENTE: {"calc_chiffres_significatifs": 4, "kd_p_l": 1.5}}
+    memoire.reinitialiser(etat, CALCULATRICE)
+    assert etat == {"piece": "2-2x10", "compte": "admin", memoire.CLE_EN_ATTENTE: {"kd_p_l": 1.5}}
+
+
+def test_reinitialiser_sans_entree():
+    etat = {"compte": "admin"}
+    memoire.reinitialiser(etat, BOIS)
+    assert etat == {"compte": "admin", memoire.CLE_EN_ATTENTE: {}}
+
+
+def test_entrees_gardees_a_la_reinitialisation():
+    # Après reinitialiser() : entrées de la séance et entrées encore en attente, écrites au navigateur
+    etat = {"piece": "2x6", "unites_dimensions": "Impérial", "unites_charges": None, "note_client": "A",
+            "calc_expression": "1 + 1", "compte": "admin",
+            memoire.CLE_EN_ATTENTE: {"calc_chiffres_significatifs": 4}}
+    memoire.reinitialiser(etat, BOIS)
+    assert memoire.entrees_gardees_a_la_reinitialisation(etat) == {
+        "calc_chiffres_significatifs": 4, "calc_expression": "1 + 1", "note_client": "A",
+        "unites_charges": None, "unites_dimensions": "Impérial",
+    }
+
+
+def test_demander_la_reinitialisation():
+    etat = {"piece": "2x6", "unites_dimensions": "Impérial", "compte": "admin"}
+    memoire.demander_la_reinitialisation(etat, BOIS)
+    assert etat == {
+        "unites_dimensions": "Impérial",
+        "compte": "admin",
+        memoire.CLE_EN_ATTENTE: {},
+        memoire.CLE_REINITIALISATION_DEMANDEE: True,
+    }
+    # Clés internes de la réinitialisation : jamais gardées dans le navigateur
+    assert not memoire.est_une_cle_gardee(memoire.CLE_REINITIALISATION_DEMANDEE)
+    assert not memoire.est_une_cle_gardee(memoire.CLE_DU_COMPOSANT_DE_REINITIALISATION)
+
+
+def _petite_app_avec_bouton():
+    import streamlit as st
+
+    import memoire_des_entrees
+
+    memoire_des_entrees.bouton_de_reinitialisation(memoire_des_entrees.OUTIL_BOIS_DE_SCIAGE)
+    st.text_input("Pièce", value="2x6", key="piece")
+    st.text_input("Client", key="note_client")
+    st.segmented_control("Dimensions", ["Métrique", "Impérial"], default="Métrique", key="unites_dimensions")
+
+
+def _petite_app_sans_outil():
+    import streamlit as st
+
+    import memoire_des_entrees
+
+    memoire_des_entrees.bouton_de_reinitialisation(None)  # ex. page d'accueil
+    st.text_input("Pièce", value="2x6", key="piece")
+
+
+def test_bouton_demande_la_reinitialisation_puis_recharge():
+    # Le rechargement de la page (JavaScript) ne peut pas être fait par AppTest : vérifié avec
+    # Playwright (description de la PR). Ici : le clic efface les entrées de l'outil, puis le passage
+    # suivant affiche le composant de réinitialisation et s'arrête avant les champs.
+    at = AppTest.from_function(_petite_app_avec_bouton, default_timeout=60)
+    at.session_state["compte"] = "admin"
+    at.run()
+    [t for t in at.text_input if t.key == "piece"][0].input("2-2x10").run()
+    [t for t in at.text_input if t.key == "note_client"][0].input("Client A").run()
+    at.session_state["unites_dimensions"] = "Impérial"
+    at.run()
+    at.button(key="bouton_reinitialiser_les_entrees").click().run()
+    assert not at.exception
+    assert "piece" not in at.session_state
+    assert at.session_state["unites_dimensions"] == "Impérial"  # préférence gardée
+    assert at.session_state["note_client"] == "Client A"  # en-tête de la note gardé
+    assert at.session_state["compte"] == "admin"  # toujours connecté
+    assert not at.text_input  # passage arrêté (st.stop()) : la page va être rechargée
+    assert memoire.CLE_REINITIALISATION_DEMANDEE not in at.session_state  # demande traitée une fois
+
+
+def test_bouton_absent_avant_la_connexion():
+    at = AppTest.from_function(_petite_app_avec_bouton, default_timeout=60)
+    at.run()
+    assert not at.exception
+    assert not [b for b in at.button if b.key == "bouton_reinitialiser_les_entrees"]
+
+
+def test_bouton_absent_hors_d_un_outil():
+    at = AppTest.from_function(_petite_app_sans_outil, default_timeout=60)
+    at.session_state["compte"] = "admin"
+    at.run()
+    assert not at.exception
+    assert not [b for b in at.button if b.key == "bouton_reinitialiser_les_entrees"]
+
+
 # --- Garde-fous sur le code des pages ---
 
 PAGES = sorted((RACINE / "pages").glob("*.py"))
@@ -235,4 +393,5 @@ def test_cle_des_boutons_commence_par_bouton(fichier):
         if nom in BOUTONS and cle is not None:
             texte = ast.unparse(cle)
             assert texte.lstrip("f").strip("\"'").startswith(memoire.PREFIXE_DES_BOUTONS), (ligne, texte)
+
 
