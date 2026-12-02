@@ -520,10 +520,10 @@ def lateral_brace(force: float) -> float:
     compression des fermes de toit en bois.
 
     Args:
-        force (float): Force de compression axiale qui s'exerce sur la membrure d'âme, kN.
+        force (float): Force de compression axiale pondérée qui s'exerce sur la membrure d'âme, kN.
 
     Returns:
-        float: Effort applicable au contreventement latéral, kN.
+        float: Effort pondéré applicable au contreventement latéral, kN.
 
     Déplacé dans le nouveau moteur (art_5_5 : effort_de_contreventement_lateral). Le calcul est un
     pourcentage (1,25 %) : l'unité de sortie est celle de l'entrée, donc des kN ici comme avant.

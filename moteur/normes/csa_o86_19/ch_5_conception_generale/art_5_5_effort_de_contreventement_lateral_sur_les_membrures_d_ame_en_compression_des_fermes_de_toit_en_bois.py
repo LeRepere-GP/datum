@@ -13,6 +13,10 @@ membrures d'âme doit être calculé conformément à l'article 12. »
 light-gauge metal plate connected wood trusses shall be designed for a force equal to 1.25% of the axial
 compression force in the web member. [...] »)
 
+La force de compression axiale entrée est la charge **pondérée** de la membrure d'âme : le contreventement
+doit être « conçu pour résister » (état limite ultime). L'effort obtenu est donc lui aussi pondéré
+(décision de l'utilisateur, 2 décembre 2026, PR #145).
+
 5.5 ne donne aucun symbole à la force de compression axiale ni à l'effort de contreventement : les
 variables portent donc un nom en français, sans symbole (CLAUDE.md, PR #87).
 
@@ -35,11 +39,11 @@ def effort_de_contreventement_lateral(force_de_compression_axiale: float) -> flo
     contreventement (5.5) : la fonction n'a donc pas de paramètre pour ce choix.
 
     Args:
-        force_de_compression_axiale (float): Force de compression axiale qui s'exerce sur la membrure
-            d'âme, N (valeur positive seulement, CLAUDE.md).
+        force_de_compression_axiale (float): Force de compression axiale pondérée qui s'exerce sur la
+            membrure d'âme, N (déjà pondérée à l'entrée ; valeur positive seulement, CLAUDE.md).
 
     Returns:
-        float: Effort pour lequel le contreventement latéral doit être conçu, N.
+        float: Effort pondéré pour lequel le contreventement latéral doit être conçu, N.
 
     Raises:
         ValueError: Si la force de compression axiale est négative.
