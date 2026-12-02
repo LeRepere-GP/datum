@@ -1,0 +1,71 @@
+Datum - Calculatrice Structurale
+Copyright (c) 2026 Gabriel Poulin, faisant affaire sous le nom Le Repère
+Tous droits réservés.
+
+LICENCE PROPRIÉTAIRE
+
+1. Propriété
+
+Le logiciel Datum, c'est-à-dire le code source, le code compilé, les tests,
+la documentation, les gabarits de la note de calcul, les icônes, les figures
+et les logos de Le Repère contenus dans ce dépôt (ci-après « le Logiciel »),
+est la propriété exclusive de Gabriel Poulin, faisant affaire sous le nom
+Le Repère (ci-après « le Titulaire »), sous réserve de l'article 4.
+
+2. Interdictions
+
+Sauf permission écrite et préalable du Titulaire, il est interdit à quiconque
+de faire l'une ou l'autre des actions suivantes, en tout ou en partie, par
+quelque moyen que ce soit :
+
+  a) utiliser ou exécuter le Logiciel ;
+  b) copier ou reproduire le Logiciel ;
+  c) modifier, adapter ou traduire le Logiciel ou en créer une œuvre dérivée ;
+  d) distribuer, publier, vendre, louer, prêter, céder ou concéder une licence
+     du Logiciel ou l'offrir comme service à des tiers.
+
+Le fait que le dépôt soit consultable publiquement ne donne aucun de ces
+droits. Aucune licence, expresse ou implicite, n'est accordée par le présent
+document.
+
+3. Aucune garantie et limitation de responsabilité
+
+Le Logiciel aide à la conception et ne remplace pas le jugement d'un
+ingénieur. Les résultats doivent être vérifiés par un professionnel qualifié,
+qui reste responsable de la conception.
+
+Le Logiciel est fourni « tel quel », sans garantie d'aucune sorte, expresse ou
+implicite, y compris, sans s'y limiter, les garanties de qualité marchande,
+d'adaptation à un usage particulier, d'exactitude des calculs et d'absence de
+contrefaçon. Dans toute la mesure permise par la loi, le Titulaire n'est en
+aucun cas responsable des dommages directs ou indirects découlant de
+l'utilisation du Logiciel ou de l'impossibilité de l'utiliser.
+
+4. Documents et composants de tiers
+
+Les éléments suivants, contenus dans ce dépôt, n'appartiennent pas au
+Titulaire. Ils restent la propriété de leurs auteurs ou éditeurs et sont
+régis par leurs propres conditions ou licences d'origine. La présente licence
+ne les vise pas et ne prétend accorder ni retirer aucun droit sur eux :
+
+  a) le dossier pdf/ : normes (dont CSA O86:19, propriété de l'Association
+     canadienne de normalisation), Code national du bâtiment du Canada
+     (Conseil national de recherches du Canada), guides de cecobois et de
+     fabricants, ainsi que tout autre document de référence publié par un
+     tiers ;
+  b) les valeurs, tableaux et équations des normes transcrits dans le code et
+     dans la base de données, qui demeurent la propriété de leurs éditeurs ;
+  c) le dossier .claude/skills/ : skills du pack Agent Skills d'Addy Osmani
+     (licence MIT, voir .claude/skills/LICENSE-agent-skills) et skill
+     ui-ux-pro-max (nextlevelbuilder/ui-ux-pro-max-skill, licence MIT) ;
+  d) le dossier moteur/commun/note_de_calcul/mitex/ : mitex (licence
+     Apache-2.0, voir le fichier LICENSE de ce dossier) ;
+  e) le dossier marque/comptes/, sauf marque/comptes/admin/ : logos, couleurs
+     et autres éléments de marque des comptes clients, qui appartiennent à ces
+     clients ;
+  f) les bibliothèques et polices de caractères de tiers, sous leurs licences
+     respectives.
+
+5. Contact
+
+Pour obtenir une permission ou pour toute question : contact@lerepere.info
