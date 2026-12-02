@@ -45,7 +45,18 @@ if acces.permis("calculatrice_unites"):
 
 # Menu caché avant la connexion (seul l'écran de connexion est utile), affiché une fois connecté.
 connecte = st.session_state.get("compte") in acces.NOMS_DES_COMPTES
-st.navigation(PAGES, position="sidebar" if connecte else "hidden").run()
+page = st.navigation(PAGES, position="sidebar" if connecte else "hidden")
+# Bouton « Réinitialiser les entrées » dans la barre latérale (retour datum-retours#25), une fois
+# connecté, sous le menu. Un bouton par outil (réponse de l'utilisateur du 2 décembre 2026, PR #143) :
+# il n'efface que les champs de l'outil ouvert ; pas de bouton sur l'accueil (aucun champ). Affiché
+# AVANT la page : une page qui s'arrête (st.stop(), ex. texte de la pièce refusé) ne doit pas cacher le
+# bouton, utile justement dans ce cas.
+OUTIL_DE_LA_PAGE = {
+    "Bois de sciage": memoire_des_entrees.OUTIL_BOIS_DE_SCIAGE,
+    "Calculatrice d'unités": memoire_des_entrees.OUTIL_CALCULATRICE_UNITES,
+}
+memoire_des_entrees.bouton_de_reinitialisation(OUTIL_DE_LA_PAGE.get(page.title))
+page.run()
 
 # Après la page (seulement une fois connecté : l'écran de connexion arrête le passage avant) : écrire
 # les entrées du passage dans le navigateur, ou les y lire au premier passage d'une nouvelle séance.
