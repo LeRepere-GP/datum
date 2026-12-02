@@ -81,6 +81,15 @@ python sawn_lumber.py      # chapitre 6
 
 ---
 
+## Licence
+
+Logiciel propriétaire de Gabriel Poulin, faisant affaire sous le nom Le Repère, tous droits réservés : voir [`LICENSE`](./LICENSE). Le dépôt est consultable, mais
+son utilisation, sa copie, sa modification et sa distribution exigent une permission écrite. Les documents
+et composants de tiers (dossier `pdf/`, skills de `.claude/skills/`, mitex, etc.) gardent leurs propres
+conditions ou licences.
+
+---
+
 ## Contact
 
 Pour toute question (for any questions) : contact@lerepere.info
