@@ -159,6 +159,8 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
 - **Poser les questions au fur et à mesure.** L'utilisateur répond rapidement (cellulaire ou ordinateur),
   donc il vaut mieux demander que supposer.
 - Communiquer en français.
+- **Skills** (essai) : des skills d'Agent Skills sont dans `.claude/skills/` (voir son `README.md`). Les
+  utiliser quand ils s'appliquent ; **ce fichier a priorité** sur un skill qui dit autre chose.
 
 ## Git et GitHub
 
