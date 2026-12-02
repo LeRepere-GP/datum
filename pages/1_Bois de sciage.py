@@ -1527,10 +1527,12 @@ if "compression_oblique" in ONGLETS:
         # Modèle validé par l'utilisateur (issue #122, PR #142) : voir la docstring du module
         # art_6_5_7_... du moteur. Aucune logique de calcul ici.
         with st.container(horizontal_alignment="center"):
-            # Coefficients de 6.4 : K_D, K_Sc et K_T de la compression parallèle (F_c de P_r) et
+            # Coefficients de 6.4 : K_D, K_Sc, K_T et K_H de la compression parallèle (F_c de P_r) et
             # K_Scp de la compression perpendiculaire (F_cp de Q_r). K_T : le même pour les deux
-            # (« autres propriétés », tableau 6.11).
-            kd, ksc, kt, _, _ = sawn_lumber.modification_factors(
+            # (« autres propriétés », tableau 6.11). K_H : tableau 6.12, ligne de la compression
+            # parallèle, selon le cas de système choisi dans la page (réponse de l'utilisateur,
+            # 2 décembre, PR #144 : le K_H du tableau plutôt que 1.00).
+            kd, ksc, kt, kh_oblique, _ = sawn_lumber.modification_factors(
                 width=width,
                 depth=depth,
                 prop="comp_para",
@@ -1628,16 +1630,7 @@ if "compression_oblique" in ONGLETS:
                     placeholder="Charge pondérée, au complet",
                     icon=":material/input:",
                 )
-                if built_up > 1:
-                    # Le modèle de l'embrèvement (issue #122) vise une pièce principale d'un seul
-                    # morceau : un élément composé de plusieurs plis n'est pas calculé (question posée
-                    # à l'utilisateur dans la PR)
-                    st.info(
-                        "Compression oblique : pièce principale d'un seul pli seulement.",
-                        width=650,
-                        icon=":material/info:",
-                    )
-                elif None in (longueur_de_la_piece, profondeur_de_l_entaille, longueur_d_appui, theta):
+                if None in (longueur_de_la_piece, profondeur_de_l_entaille, longueur_d_appui, theta):
                     st.info(
                         "Spécifiez $L$, la profondeur de l'entaille, $L_b$ et $\\theta$ pour calculer "
                         "$N_r$",
@@ -1647,14 +1640,18 @@ if "compression_oblique" in ONGLETS:
                 else:
                     try:
                         oblique = art_6_5_7.verifier_compression_oblique_embrevement(
-                            b=width, d=depth, L=longueur_de_la_piece,
+                            # b = largeur totale, tous les plis compris (3.2, issue #95) : une
+                            # pièce principale de plusieurs plis est permise (réponse de
+                            # l'utilisateur, 2 décembre, PR #144) ; le moteur ajoute alors la note
+                            # sur l'assemblage des plis
+                            b=width * built_up, d=depth, L=longueur_de_la_piece,
                             profondeur_de_l_entaille=profondeur_de_l_entaille, L_b=longueur_d_appui,
                             theta=theta, f_c=compute_resistance[2], f_cp=compute_resistance[3],
-                            # K_H = 1.00 : conservateur (K_H >= 1.00), question posée à
-                            # l'utilisateur dans la PR
-                            K_D=kd, K_H=1.0, K_Sc=ksc, K_Scp=kscp, K_T=kt,
+                            # K_H du tableau 6.12 (compression parallèle), voir plus haut
+                            K_D=kd, K_H=kh_oblique, K_Sc=ksc, K_Scp=kscp, K_T=kt,
                             loin_de_l_extremite=loin_de_l_extremite,
                             hors_fortes_contraintes_de_flexion=hors_fortes_contraintes,
+                            piece_principale_de_plusieurs_plis=built_up > 1,
                             charge_axiale=charge_axiale,
                             source_resistances=SOURCE, source_K_D=SOURCE_KD,
                         )
@@ -1670,7 +1667,7 @@ if "compression_oblique" in ONGLETS:
                 with st.expander("Voir plus:", width=650):
                     # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
                     st.markdown(
-                        f"$K_D = {kd}$, $K_H = 1.0$, $K_{{Sc}} = {ksc}$, $K_{{Scp}} = {kscp}$, "
+                        f"$K_D = {kd}$, $K_H = {kh_oblique}$, $K_{{Sc}} = {ksc}$, $K_{{Scp}} = {kscp}$, "
                         f"$K_T = {kt}$"
                     )
                     for etape in oblique.etapes:
