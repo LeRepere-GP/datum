@@ -62,6 +62,14 @@ def test_tableau_6_6_grande_face_n1():
     assert r.E_05 == pytest.approx(5400)  # 6000 MPa x 0.90 = 5400 MPa
 
 
+def test_tableau_6_6_grande_face_spf_ss():
+    # Cas déplacé de l'ancien sawn_lumber._tests() (specified_strengths, retirée à l'étape 7)
+    r = resistances_prevues("Beam", "spf", "ss", charges_sur_grande_face=True)
+    assert r.f_b == pytest.approx(11.968)  # 13.6 MPa x 0.88 = 11.968 MPa
+    assert (r.E, r.E_05) == (8500, 6000)  # x 1.00 pour la classe « structure choisie »
+    assert (r.f_v, r.f_c, r.f_cp, r.f_t) == (1.2, 9.5, 5.3, 7.0)  # MPa, inchangées
+
+
 def test_grande_face_sans_effet_hors_poutres():
     # Le coefficient du tableau 6.6 ne s'applique qu'aux poutres et longerons
     assert resistances_prevues("Lumber", "spf", "ss", charges_sur_grande_face=True) == (

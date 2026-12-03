@@ -35,6 +35,8 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale import (
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import art_6_2_materiaux as art_6_2
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et_modules_d_elasticite import (  # noqa: E501
+    classes,
+    resistances_prevues,
     tableau_des_resistances,
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (
@@ -58,7 +60,6 @@ from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_
 )
 import sawn_lumber
 import general_design
-from sawn_lumber import SawnLumberStrengths
 
 
 # CODE
@@ -306,25 +307,24 @@ with st.container(horizontal_alignment="center"):
             SPECIE = "S-P-F"
 
     # --- choix du grade ---
-    grade_options = (
-        SawnLumberStrengths.session.query(SawnLumberStrengths)  # type: ignore
-        .filter(SawnLumberStrengths.category == CATEGORY)  # type: ignore
-        .filter(SawnLumberStrengths.specie == specie[SPECIE])  # type: ignore
-        .with_entities(SawnLumberStrengths.grade)  # type: ignore
-    )
+    # Classes offertes pour la catégorie et le groupe d'essences, dans l'ordre des tableaux 6.4 à 6.9
+    # (nouveau moteur, 6.3, étape 7 de la feuille de route). La classe par défaut est la deuxième de
+    # la liste, comme avant (ex. « n1-n2 » pour le S-P-F de charpente légère).
+    grade_options = classes(CATEGORY, specie[SPECIE])
+    classe_par_defaut = grade_options[1]
     grade = st.segmented_control(
         label="Classe:",
         options=grade_options,
-        default=grade_options[1][0],
+        default=classe_par_defaut,
         width=650,
         # Clé propre à la catégorie et au groupe d'essences : les classes offertes en dépendent. Un
         # changement de catégorie ou d'essence donne un nouveau champ, qui reprend la classe par défaut
         # (comme avant l'ajout de la clé).
         key=f"materiau_classe_{CATEGORY}_{specie[SPECIE]}",
-        help=f"Si aucune classe n'est sélectionnée, '{grade_options[1][0]}' est utilisé par défaut",
+        help=f"Si aucune classe n'est sélectionnée, '{classe_par_defaut}' est utilisé par défaut",
     )
     if not grade:
-        grade = grade_options[1][0]
+        grade = classe_par_defaut
 
 
 # --- section résistances prévues ---
@@ -332,11 +332,18 @@ st.divider()
 st.subheader("Résistances prévues et modules d'élasticité", anchor=False)
 
 # --- calculer les résultats de résistances prévues ---
-compute_resistance = sawn_lumber.specified_strengths(
-    category=CATEGORY,
-    specie=specie[SPECIE],
-    grade=grade,
-    side=SIDE,
+# 6.3, tableaux 6.4 à 6.9, avec le tableau 6.6 (note *) pour les poutres chargées sur leur grande face
+# (nouveau moteur, étape 7). Le tuple garde l'ordre de l'ancienne fonction specified_strengths, utilisé
+# plus bas par indice : f_b, f_v, f_c, f_cp, f_t, E et E_05 (MPa).
+resistances = resistances_prevues(CATEGORY, specie[SPECIE], grade, charges_sur_grande_face=SIDE)
+compute_resistance = (
+    resistances.f_b,
+    resistances.f_v,
+    resistances.f_c,
+    resistances.f_cp,
+    resistances.f_t,
+    resistances.E,
+    resistances.E_05,
 )
 
 with st.container(horizontal_alignment="center"):
