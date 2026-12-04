@@ -16,9 +16,12 @@ Contenu (fonctions simples, une équation chacune, dans l'ordre de la norme) :
 
 Les tableaux A.1 et A.2 sont dans tableaux/tableau_A_1_et_A_2_....py.
 
-Pas encore codé (questions à l'utilisateur dans la PR) : les notes 1 à 3 de A.5.4.5.1 (augmentations
-de EI_eff de 20 % et de l_v de 5 %), la largeur L_1 des panneaux d'un plancher sans revêtement, EA_c
-d'un revêtement en bois, la fonction de vérification et A.5.4.5.2 (solives en I préfabriquées).
+Pas encore codé (questions à l'utilisateur dans la PR #148) : les notes 1 à 3 de A.5.4.5.1
+(augmentations de EI_eff de 20 % et de l_v de 5 %), EA_c d'un revêtement en bois, la fonction de
+vérification et A.5.4.5.2 (solives en I préfabriquées).
+
+L_1 d'un plancher sans revêtement (décision de l'utilisateur, PR #148) : L_1 est une entrée, avec
+1.22 m (4 pi) par défaut (L_1_PAR_DEFAUT_SANS_REVETEMENT), au lieu des 1.2192 m fixes de l'ancien code.
 
 Unités : celles de la norme dans cet article, en mètres (m, N, N•m², kg/m). L'équation de l_v est
 empirique : ses coefficients (0,122 ; 0,284 ; 0,14 ; 0,15) ne valent qu'avec EI_eff en N•m², m_L en
@@ -31,6 +34,12 @@ Symboles : tous sont définis dans l'article (pas à 3.2). Dans le code, ⊥ s'�
 # A.5.4.5.1.1 : module de glissement S_1 de l'assemblage sous-plancher à solives, N/m/m
 S_1_JOINTS_MECANIQUES_OU_REVETEMENT = 5e6
 S_1_JOINTS_COLLES = 1e8
+
+# A.5.4.5.1.1 : L_1 = « largeur des panneaux de sous-plancher dans la direction de la portée lorsque
+# le plancher est sans revêtement ». La norme ne donne pas de valeur : c'est une entrée. Valeur par
+# défaut proposée à l'utilisateur (décision de l'utilisateur, PR #148) : panneau de 4 pi, arrondi à
+# 1.22 m (4 pi x 0.3048 m/pi = 1.2192 m).
+L_1_PAR_DEFAUT_SANS_REVETEMENT = 1.22
 
 
 def _verifier_positif(nom: str, valeur: float, article: str) -> None:

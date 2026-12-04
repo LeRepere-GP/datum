@@ -71,6 +71,11 @@ def test_S_1(colles, revetement, attendu):
     assert a545.S_1(colles, revetement) == attendu
 
 
+def test_L_1_par_defaut_sans_revetement():
+    # Décision de l'utilisateur (PR #148) : 1.22 m (4 pi) par défaut, au lieu de 1.2192 m fixe
+    assert a545.L_1_PAR_DEFAUT_SANS_REVETEMENT == 1.22
+
+
 def test_EA_1_barre():
     # Cas 1 : 0.4 × 3.6e7 / (1 + 10 × 0.4 × 3.6e7 / (5e6 × 1.22²))
     #       = 1.44e7 / (1 + 1.44e8 / 7.442e6) = 1.44e7 / 20.3496 = 707 629.3 N
