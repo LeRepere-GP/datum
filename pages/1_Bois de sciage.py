@@ -948,11 +948,9 @@ if "compression_parallele" in ONGLETS:
                 connected_subfloor=subfloor,
                 built_up_beam=PLIS,
             )
-            fc_modified = sawn_lumber.compression_strength(
-                fc=compute_resistance[2], kd=kd, kh=kh, ksc=ksc, kt=kt
-            )
             e05 = compute_resistance[6]
-            axes = None
+            # Élément simple (6.5.5.2) : résultat du nouveau moteur, affiché dans « Voir plus »
+            element_simple = None
 
             # Pièce de 2 pièces ou plus : plis côte à côte (6.5.5.4) ou cales d'espacement (6.5.5.3),
             # issue #115. Les pièces sont celles de la boîte « Pièce » (ex. 2-2x6 : 2 pièces de 2x6).
@@ -1174,48 +1172,26 @@ if "compression_parallele" in ONGLETS:
                         NOTE[NOM_COMPRESSION_PARALLELE] = compose
                         afficher_resistance_et_verification(compose, "P_r")
                 elif built_up == 1:
+                    # Élément simple (6.5.5.2) : nouveau moteur seulement (étape 7), comme les éléments
+                    # composés ; l'onglet, le Résumé et la note PDF affichent donc les mêmes valeurs.
                     try:
-                        axis_b = sawn_lumber.compression_parallel_axis(
-                            dimension=width,
-                            length=length,
-                            effective_length=le_b,
-                            fc_modified=fc_modified,
-                            area=width * depth,
-                            e05=e05,
-                            kse=kse,
-                            kt=kt,
-                        )
-                        axis_d = sawn_lumber.compression_parallel_axis(
-                            dimension=depth,
-                            length=length,
-                            effective_length=le_d,
-                            fc_modified=fc_modified,
-                            area=width * depth,
-                            e05=e05,
-                            kse=kse,
-                            kt=kt,
+                        element_simple = art_6_5_5.verifier_compression_parallele_au_fil(
+                            b=width, d=depth, L=length,
+                            L_selon_b=L_selon_b, L_selon_d=L_selon_d,
+                            K_e_selon_b=K_e_selon_b, K_e_selon_d=K_e_selon_d,
+                            # K_e du tableau A.4 ou entré (« Autre ») ; issue #90
+                            source_K_e_selon_b=source_du_K_e(degres["b"]),
+                            source_K_e_selon_d=source_du_K_e(degres["d"]),
+                            f_c=compute_resistance[2], E_05=e05,
+                            K_D=kd, K_H=kh, K_Sc=ksc, K_T=kt, K_SE=kse, P_f=pf,
+                            source_resistances=SOURCE, source_K_D=SOURCE_KD,
                         )
                     except ValueError as error:
+                        # Ex. C_C > 50 (6.5.5.2.2) : calcul refusé
                         st.error(str(error), width=650, icon=":material/error:")
                     else:
-                        axes = (axis_b, axis_d)
-                        pr = min(axis_b[3], axis_d[3]) / 1000
-                        st.write(f"$P_r = {iu.latex_significatif(pr, 'force')}$")
-                        VERIF = general_design.limit_states_design(pf, pr)
-                        show_verification(VERIF)
-                        NOTE["Compression parallèle au fil (6.5.5)"] = (
-                            art_6_5_5.verifier_compression_parallele_au_fil(
-                                b=width, d=depth, L=length,
-                                L_selon_b=L_selon_b, L_selon_d=L_selon_d,
-                                K_e_selon_b=K_e_selon_b, K_e_selon_d=K_e_selon_d,
-                                # K_e du tableau A.4 ou entré (« Autre ») ; issue #90
-                                source_K_e_selon_b=source_du_K_e(degres["b"]),
-                                source_K_e_selon_d=source_du_K_e(degres["d"]),
-                                f_c=compute_resistance[2], E_05=e05,
-                                K_D=kd, K_H=kh, K_Sc=ksc, K_T=kt, K_SE=kse, P_f=pf,
-                                source_resistances=SOURCE, source_K_D=SOURCE_KD,
-                            )
-                        )
+                        NOTE[NOM_COMPRESSION_PARALLELE] = element_simple
+                        afficher_resistance_et_verification(element_simple, "P_r")
                 else:
                     # Élément composé de 2 plis ou plus (6.5.5.4, issue #32) : nouveau moteur seulement,
                     # comme l'onglet Compression perpendiculaire (issue #98) ; l'onglet, le Résumé et
@@ -1256,21 +1232,13 @@ if "compression_parallele" in ONGLETS:
                             f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
                         )
 
-            if axes:
+            if element_simple is not None:
                 with st.expander("Voir plus:", width=650):
-                    st.markdown(
-                        f"$F_c = f_c (K_D K_H K_{{Sc}} K_T) = {compute_resistance[2]} \\cdot "
-                        f"({kd} \\cdot {kh} \\cdot {ksc} \\cdot {kt}) = "
-                        f"{iu.latex_significatif(fc_modified, 'contrainte')}$"
-                    )
-                    st.markdown(f"$E_{{05}} = {iu.latex(e05, 'contrainte')}$, $K_{{SE}} = {kse}$")
-                    for label, axis in zip(
-                        ("Selon $b$", "Selon $d$"), axes
-                    ):
-                        cc, kzc, kc, pr_axis = axis
+                    # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
+                    for etape in element_simple.etapes:
                         st.markdown(
-                            f"**{label}** : $C_c = {cc:.2f}$, $K_{{Zc}} = {kzc:.4f}$, "
-                            f"$K_C = {kc:.4f}$, $P_r = {iu.latex_significatif(pr_axis / 1000, 'force')}$"
+                            f"{etape.article} {etape.description} : "
+                            f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
                         )
         with st.container(horizontal_alignment="center"):
             afficher_figures(NOM_COMPRESSION_PARALLELE)
