@@ -1,0 +1,168 @@
+"""
+Validation de 6.5.8 (traction parallèle au fil, CSA O86:19, p. 74) avec les tableaux de sélection
+d'élément tendu du Manuel de calcul des charpentes en bois 2021 (CWC), vol. 1, p. 240 et 241.
+
+Les valeurs attendues viennent du manuel : elles sont indépendantes du code de Datum (CLAUDE.md). Le
+manuel est dans le dépôt privé datum-retours (« Do not distribute ») : seules les valeurs de T_r sont
+reprises ici, pour vérifier le calcul.
+
+Conditions des tableaux du manuel (vol. 1, p. 235) : durée normale (K_D = 1.0), élément seul (K_H = 1.0),
+milieu sec (K_St = 1.0), bois non traité (K_T = 1.0) et T_r de l'aire brute (A_n = A_g). Le calcul
+de Datum passe par toute la chaîne du moteur :
+    f_t     : tableaux 6.4 et 6.8 (resistances_prevues(), 6.3) ;
+    K_Zt    : tableau 6.13 (K_Z(), 6.4.5) ; 1.00 pour le MSR (6.4.5.3) ;
+    T_r     : phi F_t A_n K_Zt, phi = 0.9 (verifier_traction(), 6.5.8).
+
+Le manuel arrondit T_r à 3 chiffres significatifs (en kN) : la tolérance est la moitié du dernier
+chiffre affiché (ex. 48.4 kN : +/- 0.05 kN ; 104 kN : +/- 0.5 kN).
+"""
+
+import math
+
+import pytest
+
+from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et_modules_d_elasticite import (  # noqa: E501
+    resistances_prevues,
+)
+from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_4_coefficients_de_correction import (
+    TRACTION_PARALLELE,
+    K_Z,
+)
+from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances.art_6_5_8_resistance_a_la_traction_parallele_au_fil import (  # noqa: E501
+    verifier_traction,
+)
+
+HAUTEURS = (89, 140, 184, 235, 286)  # mm, grande face d des tableaux du manuel
+
+# Codes des groupes d'essences de la base de données (tableau 6.4)
+ESSENCES = {
+    "Douglas-mélèze": "df",
+    "Pruche-sapin": "hf",
+    "É-P-S": "spf",
+    "Nordiques": "ns",
+}
+
+
+def _T_r_du_moteur_en_kN(categorie: str, essence: str, classe: str, b: float, d: float) -> float:
+    """T_r (kN) calculée par le moteur, aux conditions des tableaux du manuel (K = 1.0, A_n = A_g)."""
+    f_t = resistances_prevues(categorie, essence, classe).f_t  # MPa
+    K_Zt = K_Z(TRACTION_PARALLELE, b, d, categorie)
+    r = verifier_traction(b=b, d=d, f_t=f_t, K_Zt=K_Zt, categorie=categorie)
+    return r.etape("T_r").valeur / 1000  # N -> kN
+
+
+def _tolerance_d_arrondi(valeur_du_manuel: float) -> float:
+    """
+    Moitié du dernier chiffre d'une valeur arrondie à 3 chiffres significatifs, kN.
+
+    Ex. 9.59 kN : 0.005 kN ; 48.4 kN : 0.05 kN ; 104 kN : 0.5 kN.
+    """
+    exposant = math.floor(math.log10(abs(valeur_du_manuel)))
+    return 0.5 * 10 ** (exposant - 2)
+
+
+# --- 38 mm, bois classé visuellement (manuel, vol. 1, p. 240)
+# Valeurs du manuel, kN : (Select Structural, N° 1/N° 2, N° 3/Stud) pour d = 89, 140, 184, 235 et 286 mm
+
+MANUEL_38_MM_CLASSE_VISUELLEMENT = {
+    "Douglas-mélèze": ((48.4, 26.5, 9.59), (66.0, 36.1, 13.1), (80.0, 43.8, 15.9), (93.7, 51.3, 18.6),
+                       (104, 56.7, 20.5)),
+    "Pruche-sapin": ((44.3, 28.3, 14.6), (60.4, 38.6, 19.9), (73.2, 46.8, 24.2), (85.8, 54.8, 28.3),
+                     (94.9, 60.6, 31.3)),
+    "É-P-S": ((39.3, 25.1, 14.6), (53.5, 34.2, 19.9), (64.9, 41.5, 24.2), (76.0, 48.6, 28.3),
+              (84.1, 53.8, 31.3)),
+    "Nordiques": ((28.3, 18.3, 9.13), (38.6, 24.9, 12.4), (46.8, 30.2, 15.1), (54.8, 35.4, 17.7),
+                  (60.6, 39.1, 19.6)),
+}
+CLASSES_VISUELLES = ("ss", "n1-n2", "n3-stud")
+
+CAS_38_MM = [
+    pytest.param(ESSENCES[essence], classe, d, valeur, id=f"{essence}-{classe}-38x{d}")
+    for essence, lignes in MANUEL_38_MM_CLASSE_VISUELLEMENT.items()
+    for d, ligne in zip(HAUTEURS, lignes)
+    for classe, valeur in zip(CLASSES_VISUELLES, ligne)
+]
+
+
+@pytest.mark.parametrize("essence, classe, d, T_r_du_manuel", CAS_38_MM)
+def test_38_mm_classe_visuellement(essence, classe, d, T_r_du_manuel):
+    T_r = _T_r_du_moteur_en_kN("Lumber", essence, classe, 38, d)
+    assert T_r == pytest.approx(T_r_du_manuel, abs=_tolerance_d_arrondi(T_r_du_manuel))
+
+
+def test_38_mm_calcul_a_la_main():
+    # Contrôle à la main d'une ligne du manuel, Douglas-mélèze Select Structural 38 x 89 mm :
+    # f_t = 10.6 MPa (tableau 6.4, p. 51), K_Zt = 1.5 (tableau 6.13, d = 89 mm),
+    # T_r = 0.9 x 10.6 MPa x 38 mm x 89 mm x 1.5 = 0.9 x 10.6 MPa x 3382 mm² x 1.5 = 48 396.42 N
+    # = 48.4 kN (manuel, p. 240 : 48.4 kN)
+    assert _T_r_du_moteur_en_kN("Lumber", "df", "ss", 38, 89) == pytest.approx(48.39642)
+
+
+# --- 64 mm, bois classé visuellement, T_r de l'aire brute (manuel, vol. 1, p. 241)
+# Valeurs du manuel, kN : (Select Structural, N° 1/N° 2) pour d = 89, 140, 184, 235 et 286 mm.
+# Les colonnes T_rN (aire nette avec disques de cisaillement ou anneaux fendus) ne sont pas reprises :
+# elles dépendent des assemblages (chapitre 12), pas encore dans le moteur.
+
+MANUEL_64_MM_CLASSE_VISUELLEMENT = {
+    "Douglas-mélèze": ((81.5, 44.6), (111, 60.8), (135, 73.8), (158, 86.4), (175, 95.5)),
+    "Pruche-sapin": ((74.6, 47.7), (102, 65.0), (123, 78.9), (144, 92.3), (160, 102)),
+    "É-P-S": ((66.1, 42.3), (90.2, 57.7), (109, 69.9), (128, 81.9), (142, 90.6)),
+    "Nordiques": ((47.7, 30.8), (65.0, 41.9), (78.9, 50.9), (92.3, 59.6), (102, 65.9)),
+}
+
+CAS_64_MM = [
+    pytest.param(ESSENCES[essence], classe, d, valeur, id=f"{essence}-{classe}-64x{d}")
+    for essence, lignes in MANUEL_64_MM_CLASSE_VISUELLEMENT.items()
+    for d, ligne in zip(HAUTEURS, lignes)
+    for classe, valeur in zip(("ss", "n1-n2"), ligne)
+]
+
+
+@pytest.mark.parametrize("essence, classe, d, T_r_du_manuel", CAS_64_MM)
+def test_64_mm_classe_visuellement(essence, classe, d, T_r_du_manuel):
+    T_r = _T_r_du_moteur_en_kN("Lumber", essence, classe, 64, d)
+    assert T_r == pytest.approx(T_r_du_manuel, abs=_tolerance_d_arrondi(T_r_du_manuel))
+
+
+# --- 38 mm, MSR (manuel, vol. 1, p. 240), K_Zt = 1.00 (6.4.5.3)
+# Le manuel ne donne pas de valeur pour d = 235 et 286 mm en MSR.
+# Groupes d'essences du tableau 6.8 dans la base de données : 1450F_b-1.3E est dans le groupe
+# « normal » ; 1650F_b-1.5E à 2400F_b-2.0E dans le groupe « courant ».
+
+MANUEL_38_MM_MSR = {
+    ("normal", "1450-1.3"): (27.4, 43.1, 56.6),
+    ("courant", "1650-1.5"): (34.7, 54.6, 71.7),
+    ("courant", "1800-1.6"): (40.2, 63.2, 83.1),
+    ("courant", "2100-1.8"): (53.9, 84.7, 111),
+}
+
+CAS_MSR = [
+    pytest.param(essence, classe, d, valeur, id=f"MSR-{classe}-38x{d}")
+    for (essence, classe), ligne in MANUEL_38_MM_MSR.items()
+    for d, valeur in zip(HAUTEURS[:3], ligne)
+]
+
+
+@pytest.mark.parametrize("essence, classe, d, T_r_du_manuel", CAS_MSR)
+def test_38_mm_msr(essence, classe, d, T_r_du_manuel):
+    T_r = _T_r_du_moteur_en_kN("MSR", essence, classe, 38, d)
+    assert T_r == pytest.approx(T_r_du_manuel, abs=_tolerance_d_arrondi(T_r_du_manuel))
+
+
+@pytest.mark.parametrize("d, T_r_selon_la_norme, T_r_du_manuel", [
+    # 0.9 x 21.6 MPa x 38 mm x 89 mm = 0.9 x 21.6 MPa x 3382 mm² = 65 746.08 N
+    (89, 65746.08, 66.1),
+    # 0.9 x 21.6 MPa x 38 mm x 140 mm = 0.9 x 21.6 MPa x 5320 mm² = 103 420.8 N
+    (140, 103420.8, 104),
+    # 0.9 x 21.6 MPa x 38 mm x 184 mm = 0.9 x 21.6 MPa x 6992 mm² = 135 924.48 N
+    (184, 135924.48, 137),
+])
+def test_38_mm_msr_2400_ecart_du_manuel(d, T_r_selon_la_norme, T_r_du_manuel):
+    # MSR 2400F_b-2.0E : la norme donne f_t = 21.6 MPa (tableau 6.8, p. 58). Les valeurs du manuel
+    # (66.1, 104 et 137 kN) correspondent à f_t = 21.7 MPa (ex. 0.9 x 21.7 MPa x 3382 mm² = 66 050 N).
+    # La norme est la référence (CLAUDE.md) : le moteur garde 21.6 MPa. L'écart est de moins de 1 % et
+    # le moteur donne la valeur la plus faible (conservateur).
+    T_r = _T_r_du_moteur_en_kN("MSR", "courant", "2400-2.0", 38, d)
+    assert T_r * 1000 == pytest.approx(T_r_selon_la_norme)
+    assert T_r < T_r_du_manuel
+    assert (T_r_du_manuel - T_r) / T_r_du_manuel < 0.01
