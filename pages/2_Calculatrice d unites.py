@@ -31,6 +31,7 @@ EXEMPLES = (
     '400 lb sur 3 po x 3 1/4" en kPa',
     "100 psf x 12 pi en plf",
     "5 kN * 2 m",
+    "2000 lb en kg",
 )
 
 
@@ -98,7 +99,7 @@ st.header(
     "Calculatrice d'unités",
     anchor=False,
     help="""Outil indépendant des calculs de la norme. Unités : mm, cm, m, po ("), pi ('), N, kN, lb,
-    kip, Pa, kPa, MPa, psi, ksi, psf, ksf, plf, klf, pcf et les unités composées (kN/m, kN·m, lb/pi²).
+    kip, kg et t (poids, avec g = 9.80665 m/s²), Pa, kPa, MPa, psi, ksi, psf, ksf, plf, klf, pcf et les unités composées (kN/m, kN·m, lb/pi²).
     Opérations : + - * / x ^ % ( ) ; « sur » divise par tout le produit qui suit. Unité de sortie à la
     fin : « en m² » ou « -> m² ».""",
 )
