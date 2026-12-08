@@ -16,12 +16,17 @@ Contenu (fonctions simples, une équation chacune, dans l'ordre de la norme) :
 
 Les tableaux A.1 et A.2 sont dans tableaux/tableau_A_1_et_A_2_....py.
 
-Pas encore codé (questions à l'utilisateur dans la PR #148) : les notes 1 à 3 de A.5.4.5.1
-(augmentations de EI_eff de 20 % et de l_v de 5 %), EA_c d'un revêtement en bois, la fonction de
-vérification et A.5.4.5.2 (solives en I préfabriquées).
+Pas encore codé : la fonction de vérification et A.5.4.5.2 (solives en I préfabriquées).
 
-L_1 d'un plancher sans revêtement (décision de l'utilisateur, PR #148) : L_1 est une entrée, avec
-1.22 m (4 pi) par défaut (L_1_PAR_DEFAUT_SANS_REVETEMENT), au lieu des 1.2192 m fixes de l'ancien code.
+Décisions de l'utilisateur (PR #148) :
+1. L_1 d'un plancher sans revêtement : une entrée, avec 1.22 m (4 pi) par défaut
+   (L_1_PAR_DEFAUT_SANS_REVETEMENT), au lieu des 1.2192 m fixes de l'ancien code.
+2. EA_c d'un revêtement en panneau de bois : EA_s⊥ du tableau A.1 pour ce panneau
+   (EA_c_panneau_de_bois()) ; pour le béton, EA_c = E_c t_c (EA_c_beton()).
+3. Notes 2 et 3 de A.5.4.5.1 : les deux augmentations de 5 % se cumulent de façon additive, toutes
+   deux calculées sur la valeur originale de l_v : + 10 % (facteur 1.10) quand les deux s'appliquent,
+   et non 1.05 × 1.05 = 1.1025 (l_v_augmentee()).
+4. Note 1 de A.5.4.5.1 : « planchers revêtus de ciment » = revêtement de béton du tableau A.2.
 
 Unités : celles de la norme dans cet article, en mètres (m, N, N•m², kg/m). L'équation de l_v est
 empirique : ses coefficients (0,122 ; 0,284 ; 0,14 ; 0,15) ne valent qu'avec EI_eff en N•m², m_L en
@@ -34,6 +39,14 @@ Symboles : tous sont définis dans l'article (pas à 3.2). Dans le code, ⊥ s'�
 # A.5.4.5.1.1 : module de glissement S_1 de l'assemblage sous-plancher à solives, N/m/m
 S_1_JOINTS_MECANIQUES_OU_REVETEMENT = 5e6
 S_1_JOINTS_COLLES = 1e8
+
+# A.5.4.5.1, note 1 : EI_eff « peut être augmenté de 20 % » (planchers à portées multiples)
+AUGMENTATION_DE_EI_EFF_NOTE_1 = 0.20
+# A.5.4.5.1, notes 2 et 3 : la portée calculée « peut être augmentée de 5 % » (chaque note)
+AUGMENTATION_DE_L_V_NOTE_2 = 0.05
+AUGMENTATION_DE_L_V_NOTE_3 = 0.05
+# A.5.4.5.1, note 2 : espacement maximal des éléments de contreventement latéraux, m
+ESPACEMENT_MAXIMAL_DU_CONTREVENTEMENT_LATERAL_NOTE_2 = 2.0
 
 # A.5.4.5.1.1 : L_1 = « largeur des panneaux de sous-plancher dans la direction de la portée lorsque
 # le plancher est sans revêtement ». La norme ne donne pas de valeur : c'est une entrée. Valeur par
@@ -68,7 +81,8 @@ def l_v(EI_eff: float, K_tss: float, m_L: float) -> float:
     « Dans le cas des planchers à simple portée [...] la portée maximale pour le contrôle des
     vibrations sur les systèmes de plancher en bois comprenant des solives de plancher et un
     sous-plancher fait de panneaux structuraux en bois peut être calculée à l'aide de l'équation qui
-    suit ». Les augmentations des notes 1 à 3 ne sont pas appliquées ici.
+    suit ». Les augmentations des notes 1 à 3 ne sont pas appliquées ici : EI_eff_augmente() (note 1)
+    et l_v_augmentee() (notes 2 et 3).
 
     Args:
         EI_eff (float): Rigidité composite en flexion du système de plancher dans la direction de la
@@ -88,6 +102,162 @@ def l_v(EI_eff: float, K_tss: float, m_L: float) -> float:
     _verifier_strictement_positif("K_tss", K_tss, "A.5.4.5.1")
     _verifier_strictement_positif("m_L", m_L, "A.5.4.5.1")
     return 0.122 * EI_eff**0.284 / (K_tss**0.14 * m_L**0.15)
+
+
+def augmentation_de_EI_eff_note_1(portees_multiples: bool, revetement_de_beton: bool) -> float:
+    """
+    A.5.4.5.1, note 1 (p. 296) : augmentation de EI_eff pour un plancher à portées multiples.
+
+    « L'équation ci-dessus s'applique aux planchers à simple portée supportés simplement à tous les
+    points d'appui et peut être utilisée pour les planchers à portées multiples, auxquels cas la
+    portée la plus longue est utilisée dans les calculs et EI_eff peut être augmenté de 20 % pour
+    tenir compte de l'effet de retenue aux extrémités. Cette augmentation ne s'applique pas aux
+    planchers revêtus de ciment. »
+
+    « Revêtus de ciment » = revêtement de béton du tableau A.2 (décision de l'utilisateur, PR #148).
+    La portée la plus longue est choisie par l'appelant (ℓ entré).
+
+    Args:
+        portees_multiples (bool): True si le plancher a plusieurs portées.
+        revetement_de_beton (bool): True si le plancher a un revêtement de béton.
+
+    Returns:
+        float: Augmentation de EI_eff, en fraction : 0.20 (+ 20 %) ou 0.
+    """
+    # Une seule portée : rien à augmenter. Béton : augmentation interdite par la note 1.
+    if portees_multiples and not revetement_de_beton:
+        return AUGMENTATION_DE_EI_EFF_NOTE_1
+    return 0.0
+
+
+def EI_eff_augmente(EI_eff: float, augmentation_note_1: float) -> float:
+    """
+    A.5.4.5.1, note 1 (p. 296) : EI_eff augmenté de 20 % pour un plancher à portées multiples.
+
+        EI_eff (note 1) = EI_eff × (1 + augmentation)
+
+    Args:
+        EI_eff (float): EI_eff de A.5.4.5.1.1, N•m² (EI_eff()).
+        augmentation_note_1 (float): Augmentation, en fraction (augmentation_de_EI_eff_note_1()).
+
+    Returns:
+        float: EI_eff à utiliser dans l_v() et K_j(), N•m².
+
+    Raises:
+        ValueError: Si une valeur est négative.
+    """
+    _verifier_positif("EI_eff", EI_eff, "A.5.4.5.1, note 1")
+    _verifier_positif("augmentation", augmentation_note_1, "A.5.4.5.1, note 1")
+    return EI_eff * (1 + augmentation_note_1)
+
+
+def augmentation_de_l_v_note_2(
+    contreventement_lateral_fixe: bool,
+    espacement_maximal_du_contreventement_lateral: float,
+    revetement_de_beton: bool,
+) -> float:
+    """
+    A.5.4.5.1, note 2 (p. 296) : augmentation de la portée calculée pour le contreventement latéral.
+
+    « Lorsque les éléments de contreventement latéraux sont structurellement fixés aux solives, la
+    portée calculée peut être augmentée de 5 %, à condition que l'espacement entre les éléments de
+    contreventement latéraux adjacents ou la distance entre l'élément de contreventement latéral et
+    le support le plus proche ne dépasse pas 2 m. Cette augmentation de la portée n'est pas
+    autorisée si le plancher est revêtu de ciment. »
+
+    « Revêtu de ciment » = revêtement de béton du tableau A.2 (décision de l'utilisateur, PR #148).
+
+    Args:
+        contreventement_lateral_fixe (bool): True si des éléments de contreventement latéraux sont
+            structurellement fixés aux solives.
+        espacement_maximal_du_contreventement_lateral (float): La plus grande des distances entre
+            deux éléments de contreventement latéraux adjacents ou entre un élément et le support le
+            plus proche, m. Ignoré sans contreventement latéral.
+        revetement_de_beton (bool): True si le plancher a un revêtement de béton.
+
+    Returns:
+        float: Augmentation de l_v, en fraction : 0.05 (+ 5 %) ou 0.
+
+    Raises:
+        ValueError: Si l'espacement est négatif.
+    """
+    if not contreventement_lateral_fixe:
+        return 0.0
+    _verifier_positif(
+        "L'espacement du contreventement latéral",
+        espacement_maximal_du_contreventement_lateral,
+        "A.5.4.5.1, note 2",
+    )
+    # « ne dépasse pas 2 m » : 2 m exactement est permis
+    if (
+        espacement_maximal_du_contreventement_lateral
+        <= ESPACEMENT_MAXIMAL_DU_CONTREVENTEMENT_LATERAL_NOTE_2
+        and not revetement_de_beton
+    ):
+        return AUGMENTATION_DE_L_V_NOTE_2
+    return 0.0
+
+
+def augmentation_de_l_v_note_3(
+    plaques_de_platre_sous_les_solives: bool,
+    raccords_d_isolation_acoustique: bool,
+    avec_revetement: bool,
+) -> float:
+    """
+    A.5.4.5.1, note 3 (p. 296) : augmentation de la portée calculée pour les plaques de plâtre.
+
+    « Lorsque des plaques de plâtre sont fixées directement sur le dessous des solives, la portée
+    calculée peut être augmentée de 5 %. Cette augmentation de la portée n'est pas autorisée si les
+    plaques de plâtre sont fixées aux solives par l'entremise de raccords d'isolation acoustique ou
+    si un revêtement est pris en considération dans les calculs. »
+
+    Contrairement aux notes 1 et 2 (ciment seulement), la note 3 exclut **tout** revêtement pris en
+    considération dans les calculs (béton ou panneau de bois).
+
+    Args:
+        plaques_de_platre_sous_les_solives (bool): True si des plaques de plâtre sont fixées sous
+            les solives.
+        raccords_d_isolation_acoustique (bool): True si les plaques de plâtre sont fixées par
+            l'entremise de raccords d'isolation acoustique (pas directement).
+        avec_revetement (bool): True si un revêtement (béton ou panneau de bois) est pris en
+            considération dans les calculs.
+
+    Returns:
+        float: Augmentation de l_v, en fraction : 0.05 (+ 5 %) ou 0.
+    """
+    if plaques_de_platre_sous_les_solives and not raccords_d_isolation_acoustique and not avec_revetement:
+        return AUGMENTATION_DE_L_V_NOTE_3
+    return 0.0
+
+
+def l_v_augmentee(l_v: float, augmentation_note_2: float, augmentation_note_3: float) -> float:
+    """
+    A.5.4.5.1, notes 2 et 3 (p. 296) : portée calculée augmentée.
+
+        ℓ_v (notes 2 et 3) = ℓ_v × (1 + augmentation note 2 + augmentation note 3)
+
+    Les deux augmentations se cumulent de façon additive, toutes deux calculées sur la valeur
+    originale de ℓ_v (décision de l'utilisateur, PR #148) : les deux notes donnent + 10 % (facteur
+    1.10), et non 1.05 × 1.05 = 1.1025. La norme ne dit pas comment les combiner ; l'addition est
+    aussi la lecture la plus conservatrice des deux cumuls possibles.
+
+    Args:
+        l_v (float): ℓ_v de A.5.4.5.1, m (l_v()).
+        augmentation_note_2 (float): Augmentation de la note 2, en fraction
+            (augmentation_de_l_v_note_2()).
+        augmentation_note_3 (float): Augmentation de la note 3, en fraction
+            (augmentation_de_l_v_note_3()).
+
+    Returns:
+        float: ℓ_v augmentée, m.
+
+    Raises:
+        ValueError: Si une valeur est négative.
+    """
+    _verifier_positif("ℓ_v", l_v, "A.5.4.5.1, notes 2 et 3")
+    _verifier_positif("augmentation (note 2)", augmentation_note_2, "A.5.4.5.1, note 2")
+    _verifier_positif("augmentation (note 3)", augmentation_note_3, "A.5.4.5.1, note 3")
+    return l_v * (1 + augmentation_note_2 + augmentation_note_3)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -152,8 +322,8 @@ def EA_1(EA_s_perpendiculaire: float, EA_c: float) -> float:
     Args:
         EA_s_perpendiculaire (float): EA_s⊥, rigidité axiale d'un panneau de sous-plancher de 1 m
             de largeur dans la direction de la portée, N/m (tableau A.1).
-        EA_c (float): Rigidité axiale d'un panneau de revêtement de 1 m de largeur, N/m. 0 sans
-            revêtement.
+        EA_c (float): Rigidité axiale d'un panneau de revêtement de 1 m de largeur, N/m
+            (EA_c_beton() ou EA_c_panneau_de_bois()). 0 sans revêtement.
 
     Returns:
         float: EA_1, N/m.
@@ -164,6 +334,54 @@ def EA_1(EA_s_perpendiculaire: float, EA_c: float) -> float:
     _verifier_positif("EA_s⊥", EA_s_perpendiculaire, "A.5.4.5.1.1")
     _verifier_positif("EA_c", EA_c, "A.5.4.5.1.1")
     return EA_s_perpendiculaire + EA_c
+
+
+def EA_c_beton(E_c: float, t_c: float) -> float:
+    """
+    A.5.4.5.1.1 (p. 297) : rigidité axiale d'un revêtement de béton de 1 m de largeur.
+
+        EA_c = E_c t_c
+
+    La norme définit EA_c comme la « rigidité axiale d'un panneau de revêtement de 1 m de largeur,
+    N/m (voir le tableau A.2) » ; pour le béton, le tableau A.2 donne seulement E_c : la rigidité
+    axiale de 1 m de largeur est E_c × (t_c × 1 m) (décision de l'utilisateur, PR #148).
+
+    Args:
+        E_c (float): Module d'élasticité du béton, N/m² (tableau A.2 : E_c_BETON).
+        t_c (float): Épaisseur du revêtement, m.
+
+    Returns:
+        float: EA_c, N/m.
+
+    Raises:
+        ValueError: Si une valeur est négative.
+    """
+    _verifier_positif("E_c", E_c, "A.5.4.5.1.1")
+    _verifier_positif("t_c", t_c, "A.5.4.5.1.1")
+    return E_c * t_c
+
+
+def EA_c_panneau_de_bois(EA_s_perpendiculaire: float) -> float:
+    """
+    A.5.4.5.1.1 (p. 297) : rigidité axiale d'un revêtement en panneau de bois de 1 m de largeur.
+
+        EA_c = EA_s⊥ du tableau A.1 pour ce panneau
+
+    Décision de l'utilisateur (PR #148), comme l'ancien code : le tableau A.1 donne directement la
+    rigidité axiale du panneau, alors que E_c du tableau A.2 (12 EI_s⊥ / t_c³) est déduit de sa
+    rigidité en flexion. E_c × t_c n'est donc pas utilisé pour un panneau de bois.
+
+    Args:
+        EA_s_perpendiculaire (float): EA_s⊥ du panneau de revêtement (tableau A.1), N/m.
+
+    Returns:
+        float: EA_c, N/m.
+
+    Raises:
+        ValueError: Si EA_s⊥ est négatif.
+    """
+    _verifier_positif("EA_s⊥", EA_s_perpendiculaire, "A.5.4.5.1.1")
+    return EA_s_perpendiculaire
 
 
 def S_1(joints_colles: bool, avec_revetement: bool) -> float:

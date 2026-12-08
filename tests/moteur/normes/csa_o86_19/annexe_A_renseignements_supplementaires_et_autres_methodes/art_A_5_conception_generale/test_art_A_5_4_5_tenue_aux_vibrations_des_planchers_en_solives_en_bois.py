@@ -9,7 +9,7 @@ OSB de 15 mm cloué (tableau A.1 : EI_s∥ = 1400 N•m²/m, EI_s⊥ = 300 N•m
 m_J = 4.0 kg/m. L_1 = 1.22 m est une entrée de test (largeur des panneaux, question à l'utilisateur).
 
 Cas 2 : le même plancher avec 38 mm de béton (tableau A.2 : E_c = 22 × 10⁹ N/m², ρ_c = 2300 kg/m³),
-EA_c = E_c t_c = 22 × 10⁹ N/m² × 0.038 m = 8.36 × 10⁸ N/m (entrée de test) et L_1 = ℓ = 4.0 m
+EA_c = E_c t_c = 22 × 10⁹ N/m² × 0.038 m = 8.36 × 10⁸ N/m (EA_c_beton()) et L_1 = ℓ = 4.0 m
 (portée du plancher revêtu).
 """
 
@@ -51,6 +51,18 @@ def test_EI_u():
     assert a545.EI_u(EI_joist, b_1, EI_s_perp, 0) == pytest.approx(400_120)
     # Cas 2 : 400 000 + 0.4 × (300 + 100 598.667) = 440 359.47 N•m²
     assert a545.EI_u(EI_joist, b_1, EI_s_perp, 100_598.667) == pytest.approx(440_359.47)
+
+
+def test_EA_c_beton():
+    # Cas 2 : 22e9 N/m² × 0.038 m = 8.36e8 N/m
+    assert a545.EA_c_beton(E_c, t_c) == pytest.approx(EA_c)
+    assert a545.EA_c_beton(E_c, 0) == 0  # sans revêtement
+
+
+def test_EA_c_panneau_de_bois():
+    # Décision de l'utilisateur (PR #148) : EA_c = EA_s⊥ du tableau A.1 pour le panneau de revêtement
+    # OSB de 15 mm : 3.6e7 N/m (et non E_c t_c = 12 × 300 / 0.015³ × 0.015 = 1.6e7 N/m)
+    assert a545.EA_c_panneau_de_bois(3.6e7) == 3.6e7
 
 
 def test_EA_1():
@@ -254,6 +266,72 @@ def test_l_v_chaine_complete_cas_2_beton():
 
 
 # --------------------------------------------------------------------------------------------------
+# A.5.4.5.1, notes 1 à 3 (décisions de l'utilisateur, PR #148)
+# --------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "portees_multiples, beton, attendu",
+    [
+        (False, False, 0.0),  # simple portée : pas d'augmentation
+        (True, False, 0.20),  # portées multiples : + 20 %
+        (True, True, 0.0),  # « ne s'applique pas aux planchers revêtus de ciment »
+        (False, True, 0.0),
+    ],
+)
+def test_augmentation_de_EI_eff_note_1(portees_multiples, beton, attendu):
+    assert a545.augmentation_de_EI_eff_note_1(portees_multiples, beton) == attendu
+
+
+def test_EI_eff_augmente():
+    # 411 085.42 N•m² × 1.20 = 493 302.504 N•m²
+    assert a545.EI_eff_augmente(411_085.42, 0.20) == pytest.approx(493_302.504)
+    assert a545.EI_eff_augmente(411_085.42, 0.0) == pytest.approx(411_085.42)
+
+
+@pytest.mark.parametrize(
+    "fixe, espacement, beton, attendu",
+    [
+        (False, 1.5, False, 0.0),  # sans contreventement latéral
+        (True, 1.5, False, 0.05),  # + 5 %
+        (True, 2.0, False, 0.05),  # « ne dépasse pas 2 m » : 2.0 m exactement permis
+        (True, 2.01, False, 0.0),  # 2.01 m > 2 m
+        (True, 1.5, True, 0.0),  # « pas autorisée si le plancher est revêtu de ciment »
+    ],
+)
+def test_augmentation_de_l_v_note_2(fixe, espacement, beton, attendu):
+    assert a545.augmentation_de_l_v_note_2(fixe, espacement, beton) == attendu
+
+
+@pytest.mark.parametrize(
+    "platre, raccords, revetement, attendu",
+    [
+        (False, False, False, 0.0),  # sans plaques de plâtre
+        (True, False, False, 0.05),  # plâtre fixé directement : + 5 %
+        (True, True, False, 0.0),  # raccords d'isolation acoustique : pas autorisée
+        (True, False, True, 0.0),  # revêtement pris en considération (béton ou bois) : pas autorisée
+    ],
+)
+def test_augmentation_de_l_v_note_3(platre, raccords, revetement, attendu):
+    assert a545.augmentation_de_l_v_note_3(platre, raccords, revetement) == attendu
+
+
+@pytest.mark.parametrize(
+    "note_2, note_3, attendu",
+    [
+        (0.0, 0.0, 3.82508),  # aucune augmentation
+        (0.05, 0.0, 4.016334),  # 3.82508 m × 1.05 = 4.016334 m
+        (0.0, 0.05, 4.016334),
+        # Cumul additif (décision de l'utilisateur) : 3.82508 m × 1.10 = 4.207588 m
+        # (et non 3.82508 × 1.05 × 1.05 = 4.217151 m)
+        (0.05, 0.05, 4.207588),
+    ],
+)
+def test_l_v_augmentee(note_2, note_3, attendu):
+    assert a545.l_v_augmentee(3.82508, note_2, note_3) == pytest.approx(attendu, rel=1e-6)
+
+
+# --------------------------------------------------------------------------------------------------
 # Valeurs refusées (calculs de base en valeurs positives seulement)
 # --------------------------------------------------------------------------------------------------
 
@@ -279,6 +357,11 @@ def test_l_v_chaine_complete_cas_2_beton():
         lambda: a545.K_L_sous_plancher_seulement(4, 1400, 0),
         lambda: a545.K_L_sous_plancher_et_revetement(4, 1400, 0, 0, 0, 0.0075, 0.4),
         lambda: a545.K_1(0, 0),
+        lambda: a545.EA_c_beton(-1, 0.038),
+        lambda: a545.EA_c_panneau_de_bois(-1),
+        lambda: a545.EI_eff_augmente(-1, 0.2),
+        lambda: a545.augmentation_de_l_v_note_2(True, -1, False),
+        lambda: a545.l_v_augmentee(3.8, -0.05, 0),
     ],
 )
 def test_valeurs_refusees(appel):
