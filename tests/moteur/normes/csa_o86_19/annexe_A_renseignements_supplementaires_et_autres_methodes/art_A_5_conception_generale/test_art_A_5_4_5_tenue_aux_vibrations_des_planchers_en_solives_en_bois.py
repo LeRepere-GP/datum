@@ -289,6 +289,16 @@ def test_EI_eff_augmente():
     assert a545.EI_eff_augmente(411_085.42, 0.0) == pytest.approx(411_085.42)
 
 
+def test_note_1_seulement_dans_l_v():
+    # Décision de l'utilisateur (PR #148) : les + 20 % de la note 1 vont seulement dans l'équation de
+    # ℓ_v ; K_j, donc K_tss, garde l'EI_eff non augmenté. Cas 1, plancher à portées multiples :
+    # K_tss = 0.571234 (EI_eff non augmenté, voir test_l_v_chaine_complete_cas_1), m_L = 7.6 kg/m
+    # ℓ_v = 0.122 × 493 302.504^0.284 / (0.571234^0.14 × 7.6^0.15)
+    #     = 3.82508 m × 1.20^0.284 = 3.82508 m × 1.053143 = 4.02836 m
+    EI_eff_note_1 = a545.EI_eff_augmente(411_085.42, a545.augmentation_de_EI_eff_note_1(True, False))
+    assert a545.l_v(EI_eff_note_1, 0.571234, 7.6) == pytest.approx(4.02836, rel=1e-5)
+
+
 @pytest.mark.parametrize(
     "fixe, espacement, beton, attendu",
     [

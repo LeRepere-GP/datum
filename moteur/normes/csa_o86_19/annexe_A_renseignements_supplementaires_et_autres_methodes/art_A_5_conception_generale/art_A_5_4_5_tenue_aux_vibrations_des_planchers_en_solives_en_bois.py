@@ -27,6 +27,9 @@ Décisions de l'utilisateur (PR #148) :
    deux calculées sur la valeur originale de l_v : + 10 % (facteur 1.10) quand les deux s'appliquent,
    et non 1.05 × 1.05 = 1.1025 (l_v_augmentee()).
 4. Note 1 de A.5.4.5.1 : « planchers revêtus de ciment » = revêtement de béton du tableau A.2.
+5. Note 1 de A.5.4.5.1 : les + 20 % s'appliquent à EI_eff **seulement dans l'équation de l_v**
+   (la note est sous cette équation), comme l'ancien code. K_j = EI_eff / ℓ³ (A.5.4.5.1.3), qui sert
+   à calculer K_tss, garde l'EI_eff non augmenté de A.5.4.5.1.1.
 
 Unités : celles de la norme dans cet article, en mètres (m, N, N•m², kg/m). L'équation de l_v est
 empirique : ses coefficients (0,122 ; 0,284 ; 0,14 ; 0,15) ne valent qu'avec EI_eff en N•m², m_L en
@@ -141,7 +144,8 @@ def EI_eff_augmente(EI_eff: float, augmentation_note_1: float) -> float:
         augmentation_note_1 (float): Augmentation, en fraction (augmentation_de_EI_eff_note_1()).
 
     Returns:
-        float: EI_eff à utiliser dans l_v() et K_j(), N•m².
+        float: EI_eff augmenté, à utiliser seulement dans l_v(), N•m². K_j() reçoit l'EI_eff non
+            augmenté de EI_eff() (décision de l'utilisateur, PR #148).
 
     Raises:
         ValueError: Si une valeur est négative.
@@ -602,8 +606,11 @@ def K_j(EI_eff: float, l: float) -> float:
     """
     A.5.4.5.1.3 (p. 299) : K_j = EI_eff / ℓ³
 
+    EI_eff est celui de A.5.4.5.1.1, **sans** l'augmentation de 20 % de la note 1 : cette
+    augmentation ne vaut que dans l'équation de ℓ_v (décision de l'utilisateur, PR #148).
+
     Args:
-        EI_eff (float): EI_eff, N•m² (A.5.4.5.1.1).
+        EI_eff (float): EI_eff non augmenté, N•m² (A.5.4.5.1.1, EI_eff()).
         l (float): ℓ, portée du plancher, m.
 
     Returns:
