@@ -67,8 +67,8 @@ def _f_cp(essence: str, b: float) -> float:
     return resistances_prevues(categorie, essence, "ss").f_cp
 
 
+def _resistance_par_mm_d_appui_du_moteur_en_kN_par_mm(essence: str, b: float) -> float:
     """Résistance par mm d'appui (kN/mm) du moteur, aux conditions du tableau du manuel (K = 1.0)."""
-    """Résistance par mm d'appui (kN/mm) du moteur, aux conditions du tableau du manuel (tous les K = 1.0)."""
     # d = b : largeur / hauteur = 1.0, donc K_Zcp = 1.00 (tableau 6.15, p. 73).
     # Conditions a) et b) de 6.5.6.5 non remplies (valeurs par défaut) : K_B = 1.00.
     r = verifier_compression_perpendiculaire_au_fil(
