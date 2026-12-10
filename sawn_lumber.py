@@ -6,7 +6,8 @@ CSA O86:19: Règles de calcul des charpentes en bois.
 
 6.2 Matériaux.
 
-6.3 Résistances prévues et modules d'élasticité.
+6.3 Résistances prévues et modules d'élasticité : dans le nouveau moteur
+    (moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_3_resistances_prevues_et_modules_d_elasticite.py).
 
 6.4 Coefficients de correction.
 

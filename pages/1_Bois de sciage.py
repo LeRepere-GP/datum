@@ -309,7 +309,8 @@ with st.container(horizontal_alignment="center"):
     # --- choix du grade ---
     # Classes offertes pour la catégorie et le groupe d'essences, dans l'ordre des tableaux 6.4 à 6.9
     # (nouveau moteur, 6.3, étape 7 de la feuille de route). La classe par défaut est la deuxième de
-    # la liste, comme avant (ex. « n1-n2 » pour le S-P-F de charpente légère).
+    # la liste, comme avant (ex. « n1-n2 » pour le S-P-F des montants, solives et madriers ; « std »
+    # pour la charpente légère).
     grade_options = classes(CATEGORY, specie[SPECIE])
     classe_par_defaut = grade_options[1]
     grade = st.segmented_control(
