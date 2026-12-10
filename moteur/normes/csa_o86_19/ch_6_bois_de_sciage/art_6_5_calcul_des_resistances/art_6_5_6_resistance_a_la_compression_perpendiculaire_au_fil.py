@@ -8,8 +8,8 @@ CSA O86:19 - 6.5.6 Résistance à la compression perpendiculaire au fil (p. 71-7
     6.5.6.5 Coefficient de longueur d'appui, K_B (tableau 6.16)
 
 Décisions validées avec l'utilisateur :
-    - K_B : formule de la note du tableau 6.16, plafonnée à 1,75 ; les conditions a) et b) de 6.5.6.5
-      sont vérifiées pour chaque surface d'appui (y compris l'appui du bas).
+    - K_B : formule de la note du tableau 6.16, plafonnée à 1,75. Pour Q_r (6.5.6.2), les conditions
+      a) et b) de 6.5.6.5 sont vérifiées pour la surface d'appui (y compris l'appui du bas).
     - Q'_r (6.5.6.3) : un seul K_B, celui de la longueur d'appui moyenne A'_b / b (comme l'exemple 2 du
       Manuel de calcul des charpentes en bois 2021 du CWC, vol. 1, p. 340), avec les conditions a) et b)
       de 6.5.6.5 de la surface de la plus petite longueur d'appui, L_b1 (PR #160, décisions (b) et (2)).
@@ -173,6 +173,55 @@ def K_B(
 
 
 # VÉRIFICATIONS
+def _longueur_affichee(longueur: float) -> str:
+    """Longueur (mm) pour la trace de K_B, au centième de mm près (ex. 114.5 mm reste « 114.5 »)."""
+    return f"{round(longueur, 2):g}"
+
+
+def _etape_K_B(
+    longueur: float,
+    longueur_latex: str,
+    loin_de_l_extremite: bool,
+    hors_fortes_contraintes_de_flexion: bool,
+    description: str,
+) -> Etape:
+    """
+    6.5.6.5 Étape K_B de la trace, avec la formule et la substitution de la branche appliquée.
+
+    La valeur vient toujours de K_B() ; seul le texte affiché change selon la branche, pour que la trace
+    ne montre jamais une égalité fausse (revue de la PR #162) :
+        - conditions a) et b) de 6.5.6.5 non remplies : K_B = 1.00 (K_B ne s'applique pas) ;
+        - longueur >= 150 mm : K_B = 1.00 (note du tableau 6.16) ;
+        - sinon : K_B = (longueur + 9.525 mm) / longueur, plafonné à 1.75 (tableau 6.16).
+
+    Args:
+        longueur (float): Longueur d'appui utilisée pour K_B, mm.
+        longueur_latex (str): Symbole ou expression LaTeX de cette longueur (ex. « L_b » ou « A'_b / b »).
+        loin_de_l_extremite (bool): Condition a) de 6.5.6.5.
+        hors_fortes_contraintes_de_flexion (bool): Condition b) de 6.5.6.5.
+        description (str): Description de l'étape.
+
+    Returns:
+        Etape: Étape K_B (sans unité).
+    """
+    valeur = K_B(longueur, loin_de_l_extremite, hors_fortes_contraintes_de_flexion)
+    texte_longueur = _longueur_affichee(longueur)
+    if not (loin_de_l_extremite and hors_fortes_contraintes_de_flexion):
+        # 6.5.6.5 : K_B « peut » s'appliquer seulement si a) et b) sont respectées ; sinon K_B = 1.00
+        formule = r"K_B = 1.00 \; \text{(conditions a) et b) de 6.5.6.5 non remplies)}"
+        substitution = "1.00"
+    elif longueur >= 150:
+        # Note du tableau 6.16 : K_B = 1,00 lorsque L_b >= 150 mm
+        formule = rf"K_B = 1.00 \; \text{{lorsque}} \; {longueur_latex} \geq 150 \text{{ mm}}"
+        substitution = rf"{texte_longueur} \geq 150"
+    else:
+        # Note du tableau 6.16 : K_B = (L_b + 9,525) / L_b lorsque L_b < 150 mm ;
+        # au plus 1,75 (tableau 6.16 : 12,5 mm ou moins)
+        formule = rf"K_B = \min(({longueur_latex} + 9.525) / ({longueur_latex}) \, ; \, 1.75)"
+        substitution = rf"\min(({texte_longueur} + 9.525) / {texte_longueur} \, ; \, 1.75)"
+    return Etape("6.5.6.5", description, "K_B", formule, substitution, valeur)
+
+
 def _donnees_communes(
     r: Resultat, b, largeur_element, d, f_cp, K_D, K_Scp, K_T, source_resistances="Tableaux 6.4 à 6.9",
     source_K_D="Tableau 5.1",
@@ -256,10 +305,9 @@ def verifier_compression_perpendiculaire_au_fil(
         r.ajouter_donnee(Donnee("", "Nombre de plis", plis))
     r.ajouter_donnee(Donnee("L_b", "Longueur d'appui", L_b, "mm", "dimension"))
 
-    k_b = r.ajouter_etape(Etape(
-        "6.5.6.5", "Coefficient de longueur d'appui", "K_B",
-        r"K_B = (L_b + 9.525) / L_b \leq 1.75", rf"({cs(L_b)} + 9.525) / {cs(L_b)}",
-        K_B(L_b, loin_de_l_extremite, hors_fortes_contraintes_de_flexion),
+    k_b = r.ajouter_etape(_etape_K_B(
+        L_b, "L_b", loin_de_l_extremite, hors_fortes_contraintes_de_flexion,
+        "Coefficient de longueur d'appui",
     ))
     A_b = r.ajouter_etape(Etape(
         "6.5.6.2", "Surface d'appui", "A_b", r"A_b = b \, L_b", rf"{cs(b)} \times {cs(L_b)}",
@@ -307,7 +355,9 @@ def verifier_compression_perpendiculaire_pres_d_un_appui(
         L_b_charge (float): Longueur d'appui de la charge, mm.
         f_cp (float): Résistance prévue en compression perpendiculaire au fil, MPa.
         K_D, K_Scp, K_T (float, optional): Coefficients de correction. Default to 1.
-        appui_..., charge_... (bool, optional): Conditions a) et b) de 6.5.6.5 pour chaque surface.
+        appui_..., charge_... (bool, optional): Conditions a) et b) de 6.5.6.5 de chaque surface.
+            Seules celles de la surface de L_b1 (la plus petite longueur d'appui ; la charge à longueurs
+            égales) servent au K_B de Q'_r (PR #160, option (2)). Default to False.
         P_f (float | None, optional): Charge pondérée près de l'appui, kN. Default to None.
         largeur_element (float | None, optional): Largeur de l'élément pour K_Zcp, mm. Par défaut,
             la largeur d'appui b.
@@ -345,10 +395,23 @@ def verifier_compression_perpendiculaire_pres_d_un_appui(
         rf"\min({cs(b)} \times ({cs(L_b1)} + {cs(L_b2)}) / 2 \, ; \, 1.5 \times {cs(b)} \times {cs(L_b1)})",
         A_b_prime(b, L_b_appui, L_b_charge), "mm²", "aire",
     ))
-    # K_B (6.5.6.5) : un seul K_B, celui de la longueur d'appui moyenne A'_b / b, comme l'exemple 2 du
-    # manuel du CWC (vol. 1, p. 340 : L'_b = 1.5 L_b1 = 57 mm, K_B = 1.17). Décision de l'utilisateur
-    # (PR #160, option (b)). La norme ne dit pas quelle longueur prendre dans Q'_r. Cette longueur
-    # moyenne n'a pas de symbole dans la norme (le manuel l'appelle L'_b) : pas de symbole ici.
+    # K_B (6.5.6.5) : un seul K_B, celui de la longueur d'appui moyenne A'_b / b.
+    # Ce que dit la norme :
+    #   - 6.5.6.3.1 (p. 72) : « Qr' = (2/3) ϕ Fcp Ab' KB KZcp », avec Ab' = « surface d'appui moyenne »
+    #     (6.5.6.3.2, p. 72), calculée à partir de L_b1 et L_b2 ;
+    #   - 6.5.6.5 (p. 73) : « Si les longueurs d'appui ou les diamètres des rondelles sont inférieurs à
+    #     150 mm, les résistances prévues à la compression perpendiculaire au fil peuvent être multipliées
+    #     par le coefficient de longueur d'appui, KB » (« When lengths of bearing or diameters of washers
+    #     are less than 150 mm, specified strengths in compression perpendicular to grain may be multiplied
+    #     by a length-of-bearing factor, KB ») ;
+    #   - note du tableau 6.16 (p. 73) : « KB = (Lb + 9,525)/Lb lorsque Lb < 150 mm », où Lb = « Longueur
+    #     d'appui (mesurée parallèlement au fil ou diamètre de la rondelle, mm ».
+    # La norme ne dit donc pas quelle longueur d'appui prendre pour K_B dans Q'_r, où deux longueurs
+    # (L_b1 et L_b2) donnent une surface moyenne. Décision de l'utilisateur (PR #160, option (b)) : la
+    # longueur d'appui moyenne A'_b / b, comme l'exemple 2 du Manuel de calcul des charpentes en bois
+    # 2021 du CWC (vol. 1, p. 340 : L'_b = 1.5 L_b1 = 57 mm, K_B = 1.17). Moins conservateur que l'ancien
+    # choix (le plus petit des deux K_B). Cette longueur moyenne n'a pas de symbole dans la norme (le
+    # manuel l'appelle L'_b) : pas de symbole ici.
     longueur_d_appui_moyenne = a_b_prime / b  # mm² / mm = mm
     r.ajouter_etape(Etape(
         "6.5.6.3.2", "Longueur d'appui moyenne", "", r"A'_b / b",
@@ -363,12 +426,17 @@ def verifier_compression_perpendiculaire_pres_d_un_appui(
     else:
         loin_de_l_extremite = appui_loin_de_l_extremite
         hors_fortes_contraintes_de_flexion = appui_hors_fortes_contraintes_de_flexion
-    k_b = r.ajouter_etape(Etape(
-        "6.5.6.5", f"Coefficient de longueur d'appui (longueur d'appui moyenne, conditions de L_b1 : {ou_1})",
-        "K_B", r"K_B = (A'_b / b + 9.525) / (A'_b / b) \leq 1.75",
-        rf"({cs(longueur_d_appui_moyenne)} + 9.525) / {cs(longueur_d_appui_moyenne)}",
-        K_B(longueur_d_appui_moyenne, loin_de_l_extremite, hors_fortes_contraintes_de_flexion),
+    k_b = r.ajouter_etape(_etape_K_B(
+        longueur_d_appui_moyenne, "A'_b / b", loin_de_l_extremite, hors_fortes_contraintes_de_flexion,
+        f"Coefficient de longueur d'appui (longueur d'appui moyenne, conditions de L_b1 : {ou_1})",
     ))
+    # Les conditions de la surface de L_b2 ne servent pas à Q'_r : le dire dans la trace et la note
+    # (revue de la PR #162), pour qu'une case cochée pour cette surface ne laisse pas croire qu'elle compte.
+    r.ajouter_note(
+        f"K_B de Q'_r : seules les conditions a) et b) de 6.5.6.5 de la surface de L_b1 ({ou_1}, la plus "
+        f"petite longueur d'appui) sont prises en compte ; celles de la surface de L_b2 ({ou_2}) ne servent "
+        "pas (décision de l'utilisateur, PR #160)."
+    )
     q_r_prime = r.ajouter_etape(Etape(
         "6.5.6.3.1", "Résistance pondérée sous les charges près de l'appui", "Q'_r",
         r"Q'_r = \frac{2}{3} \, \phi \, F_{cp} \, A'_b \, K_B \, K_{Zcp}",
