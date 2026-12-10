@@ -206,7 +206,7 @@ def test_compression_parallele_entraxes_et_k_e():
     at = _compression_parallele(_connecte("admin", "mot-admin"))
     assert not at.exception
     assert any("Ke(b)" in t and "L(d)" in t for t in _figures_svg(at._tree))
-    # C_c(b) = 1.00 x 1500 mm / 38 mm = 39.47 -> 39.5 ; C_c(d) = 1.00 x 3000 mm / 140 mm = 21.43 -> 21.4
+    # C_C(b) = 1.00 x 1500 mm / 38 mm = 39.47 -> 39.5 ; C_C(d) = 1.00 x 3000 mm / 140 mm = 21.43 -> 21.4
     assert _c_c(at) == ["39.5", "21.4"]
     assert _bouton(at, "bouton_cpa_degre_selon_b_2").proto.type == "primary"  # 3e ligne : 1.00
     assert _bouton(at, "bouton_cpa_degre_selon_d_2").proto.type == "primary"
@@ -223,8 +223,8 @@ def test_k_e_choisi_avec_les_icones_du_tableau_a_4():
     _bouton(at, "bouton_cpa_degre_selon_b_1").click().run()
     _bouton(at, "bouton_cpa_degre_selon_d_6").click().run()
     assert not at.exception
-    # C_c(b) = 0.80 x 1500 mm / 38 mm = 1200 mm / 38 mm = 31.58 -> 31.6
-    # C_c(d) = 2.00 x 3000 mm / 140 mm = 6000 mm / 140 mm = 42.86 -> 42.9
+    # C_C(b) = 0.80 x 1500 mm / 38 mm = 1200 mm / 38 mm = 31.58 -> 31.6
+    # C_C(d) = 2.00 x 3000 mm / 140 mm = 6000 mm / 140 mm = 42.86 -> 42.9
     assert _c_c(at) == ["31.6", "42.9"]
     assert _bouton(at, "bouton_cpa_degre_selon_b_1").proto.type == "primary"
     assert _bouton(at, "bouton_cpa_degre_selon_b_2").proto.type == "secondary"
@@ -242,7 +242,7 @@ def test_k_e_autre_entre_par_l_utilisateur():
     champ.set_value(0.60).run()  # plus petit que toutes les valeurs du tableau A.4 : permis
     assert not at.exception
     assert not [w for w in at.warning if "K_e" in w.value or "A.4" in w.value]
-    # C_c(b) = 0.60 x 1500 mm / 38 mm = 900 mm / 38 mm = 23.68 -> 23.7 ; C_c(d) inchangé : 21.4
+    # C_C(b) = 0.60 x 1500 mm / 38 mm = 900 mm / 38 mm = 23.68 -> 23.7 ; C_C(d) inchangé : 21.4
     assert _c_c(at) == ["23.7", "21.4"]
     assert _bouton(at, "bouton_cpa_degre_selon_b_autre").proto.type == "primary"
 
