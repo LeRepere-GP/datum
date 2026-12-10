@@ -24,7 +24,7 @@ Décisions de l'utilisateur (PR #148) :
 2. EA_c d'un revêtement en panneau de bois : EA_s⊥ du tableau A.1 pour ce panneau
    (EA_c_panneau_de_bois()) ; pour le béton, EA_c = E_c t_c (EA_c_beton()).
 3. Notes 2 et 3 de A.5.4.5.1 : les deux augmentations de 5 % se cumulent de façon additive, toutes
-   deux calculées sur la valeur originale de l_v : + 10 % (facteur 1.10) quand les deux s'appliquent,
+   deux calculées sur la valeur originale de l_v : + 10 % (facteur 1.10) quand les deux s'appliquent
    et non 1.05 × 1.05 = 1.1025 (l_v_augmentee()).
 4. Note 1 de A.5.4.5.1 : « planchers revêtus de ciment » = revêtement de béton du tableau A.2.
 5. Note 1 de A.5.4.5.1 : les + 20 % s'appliquent à EI_eff **seulement dans l'équation de l_v**
@@ -242,7 +242,7 @@ def l_v_augmentee(l_v: float, augmentation_note_2: float, augmentation_note_3: f
 
     Les deux augmentations se cumulent de façon additive, toutes deux calculées sur la valeur
     originale de ℓ_v (décision de l'utilisateur, PR #148) : les deux notes donnent + 10 % (facteur
-    1.10), et non 1.05 × 1.05 = 1.1025. La norme ne dit pas comment les combiner ; l'addition est
+    1.10) et non 1.05 × 1.05 = 1.1025. La norme ne dit pas comment les combiner ; l'addition est
     aussi la lecture la plus conservatrice des deux cumuls possibles.
 
     Args:
@@ -748,7 +748,7 @@ def K_tss(K_1: float) -> float:
         K_1 (float): K_1 = K_j / (K_j + K_L), entre 0 et 1 (K_1()).
 
     Returns:
-        float: K_tss, entre 0,0294 (K_1 = 0) et 1,3914 (K_1 = 1).
+        float: K_tss, entre 0.0294 (K_1 = 0) et 1.3914 (K_1 = 1).
 
     Raises:
         ValueError: Si K_1 n'est pas entre 0 et 1.

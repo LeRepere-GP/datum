@@ -27,6 +27,7 @@ t_s = 0.015  # m
 EI_joist = 400_000.0  # N•m²
 EA_joist = 8.5e7  # N
 m_J = 4.0  # kg/m
+# EI_s∥ et EI_s⊥ en N•m²/m, EA_s∥ et EA_s⊥ en N/m, rho_s en kg/m³ (panneau du tableau A.1)
 EI_s_par, EI_s_perp, EA_s_par, EA_s_perp, rho_s = 1400, 300, 5.6e7, 3.6e7, 600
 
 # Cas 2 : béton de 38 mm
@@ -66,7 +67,9 @@ def test_EA_c_panneau_de_bois():
 
 
 def test_EA_1():
+    # Sans revêtement : EA_1 = EA_s⊥ = 3.6e7 N/m
     assert a545.EA_1(EA_s_perp, 0) == 3.6e7
+    # Béton : EA_1 = 3.6e7 N/m + 8.36e8 N/m = 8.72e8 N/m
     assert a545.EA_1(EA_s_perp, EA_c) == pytest.approx(8.72e8)
 
 
@@ -102,6 +105,7 @@ def test_EA_1_barre_joints_colles_plus_rigide():
 
 
 def test_A_barre():
+    # A̅ = EA_joist + EA̅_1 = 8.5e7 N + 707 629.32 N = 85 707 629.32 N
     assert a545.A_barre(EA_joist, 707_629.32) == pytest.approx(85_707_629.32)
 
 
@@ -197,7 +201,7 @@ def test_K_L_revetement_nul_egal_sous_plancher_seulement():
 
 
 def test_K_1():
-    # 6423.21 / (6423.21 + 51 187.5) = 0.111493
+    # K_1 = K_j / (K_j + K_L) = 6423.21 N/m / (6423.21 N/m + 51 187.5 N/m) = 0.111493
     assert a545.K_1(6423.21, 51_187.5) == pytest.approx(0.111493, rel=1e-5)
 
 
@@ -292,11 +296,21 @@ def test_EI_eff_augmente():
 def test_note_1_seulement_dans_l_v():
     # Décision de l'utilisateur (PR #148) : les + 20 % de la note 1 vont seulement dans l'équation de
     # ℓ_v ; K_j, donc K_tss, garde l'EI_eff non augmenté. Cas 1, plancher à portées multiples :
-    # K_tss = 0.571234 (EI_eff non augmenté, voir test_l_v_chaine_complete_cas_1), m_L = 7.6 kg/m
+    # EI_eff = 411 085.42 N•m² (non augmenté) et 493 302.504 N•m² (augmenté de 20 %).
+    EI_eff_non_augmente = 411_085.42  # N•m²
+    EI_eff_note_1 = a545.EI_eff_augmente(EI_eff_non_augmente, a545.augmentation_de_EI_eff_note_1(True, False))
+    K_L = a545.K_L_sous_plancher_seulement(l, EI_s_par, b_1)
+    # K_tss par la chaîne K_j → K_1 → K_tss, avec l'EI_eff NON augmenté : 0.571234
+    # (même valeur que test_l_v_chaine_complete_cas_1)
+    K_tss_non_augmente = a545.K_tss(a545.K_1(a545.K_j(EI_eff_non_augmente, l), K_L))
+    assert K_tss_non_augmente == pytest.approx(0.571234, rel=1e-5)
+    # Avec l'EI_eff augmenté, K_j (donc K_tss) serait différent : le test distingue les deux choix
+    K_tss_avec_EI_eff_augmente = a545.K_tss(a545.K_1(a545.K_j(EI_eff_note_1, l), K_L))
+    assert K_tss_avec_EI_eff_augmente != pytest.approx(K_tss_non_augmente, rel=1e-5)
+    # m_L = 7.6 kg/m
     # ℓ_v = 0.122 × 493 302.504^0.284 / (0.571234^0.14 × 7.6^0.15)
     #     = 3.82508 m × 1.20^0.284 = 3.82508 m × 1.053143 = 4.02836 m
-    EI_eff_note_1 = a545.EI_eff_augmente(411_085.42, a545.augmentation_de_EI_eff_note_1(True, False))
-    assert a545.l_v(EI_eff_note_1, 0.571234, 7.6) == pytest.approx(4.02836, rel=1e-5)
+    assert a545.l_v(EI_eff_note_1, K_tss_non_augmente, 7.6) == pytest.approx(4.02836, rel=1e-5)
 
 
 @pytest.mark.parametrize(
