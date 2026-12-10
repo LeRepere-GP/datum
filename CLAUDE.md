@@ -185,10 +185,11 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
    nouvelle vérification) ; l'utilisateur commente au besoin. Les versions **majeures** (1.0.0, 2.0.0…)
    sont décidées par l'utilisateur seulement : Claude peut proposer le moment où elles seraient
    pertinentes (PR #109).
-8. **Revue de code** : après avoir ouvert une PR (et après chaque push important), lancer
-   `/code-review --comment` sur la PR. Le réviseur suit [`REVIEW.md`](./REVIEW.md) (quoi vérifier pour
-   Datum). Corriger les vrais problèmes trouvés avant de signaler la PR prête à Gabriel et résumer la
-   revue dans la description de la PR.
+8. **Revue de code** : après avoir ouvert une PR (et après chaque push important, c'est-à-dire qui
+   change un calcul ou une règle, pas une simple correction de texte), lancer `/code-review --comment`
+   sur la PR. Le réviseur suit [`REVIEW.md`](./REVIEW.md) (quoi vérifier pour Datum). Corriger les vrais
+   problèmes trouvés avant de signaler la PR prête à Gabriel et résumer la revue dans la section
+   « Revue de code » de la description de la PR.
 
 ## Être proactif
 

@@ -21,6 +21,8 @@ donc toujours un problème réel, jamais un détail de style.
   et une correction proposée.
 - Classer chaque commentaire : **Bloquant** (calcul faux, écart avec la norme, test manquant pour un
   calcul, règle de `CLAUDE.md` non respectée) ou **Suggestion** (clarté, nom, commentaire à améliorer).
+  Avec `/code-review`, qui a ses propres niveaux : Bloquant = « Important » et Suggestion = « Nit ».
+  Un écart avec la norme ou une règle de `CLAUDE.md` non respectée reste « Important » à Datum.
 
 ## 1. Conformité à CSA O86:19 (priorité absolue)
 
@@ -36,7 +38,8 @@ Pour chaque formule, coefficient ou tableau ajouté ou modifié :
       l'élément ; b d'un élément composé = largeur totale ; L_b1 = plus petite longueur d'appui).
 - [ ] Seules les **formules de la norme** sont utilisées (aucune méthode inventée ou tirée d'un guide
       sans validation dans la norme).
-- [ ] Une valeur invalide lève `ValueError` avec un message clair qui cite l'article.
+- [ ] Une valeur invalide lève `ValueError` avec un message clair qui cite l'article
+      (`ARCHITECTURE.md`, section 6, point 6).
 - [ ] Calculs de base : **valeurs positives seulement** (pas de gestion des valeurs négatives).
 
 ## 2. Unités
@@ -95,12 +98,12 @@ Gabriel révise chaque ligne : le code doit être facile à comprendre et à vé
 
 ## 7. Version et description de la PR
 
-- [ ] **Version** : `VERSION` dans `moteur/__init__.py` ajustée en 0.x.y (correctif : 0.x.y+1 ; nouvelle
-      vérification ou fonction : 0.x+1.0) et les tests de version mis à jour (`tests/test_version.py`,
+- [ ] **Version** : `VERSION` dans `moteur/__init__.py` ajustée en 0.x.y (ex. 0.1.1 pour un correctif,
+      0.2.0 pour une nouvelle vérification ; `CLAUDE.md`, point 7) et les tests de version mis à jour (`tests/test_version.py`,
       `tests/moteur/commun/test_projet.py`). Documentation seule : version inchangée, raison donnée.
       Jamais de version majeure (1.0.0…) sans décision de Gabriel.
 - [ ] La description suit le modèle (`.github/pull_request_template.md`) : ce qui change, pourquoi, norme
-      et interprétations (article, texte exact, page imprimée), où regarder, tests.
+      et interprétations (article, texte exact, page imprimée), où regarder, tests, revue de code.
 - [ ] Section **« Reboot de l'app Streamlit après le merge »** présente, avec « Oui » ou « Non » et la
       raison. « Oui » si `requirements.txt`, `rechargement.py` ou `.streamlit/config.toml` changent.
 - [ ] Nouvelle fonction intégrée au nouveau moteur : ajoutée **non cochée** dans les deux listes
