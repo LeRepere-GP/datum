@@ -18,7 +18,9 @@ CSA O86:19: Règles de calcul des charpentes en bois.
 
 Déjà dans le nouveau moteur (moteur/normes/csa_o86_19/ch_5_conception_generale/) et retirés d'ici :
 5.4.1 à 5.4.4 (module d'élasticité, flèche élastique, déformation permanente, accumulation d'eau),
-5.5 (effort de contreventement latéral) ; 5.4.6 (A.5.4.6, annexe A).
+5.5 (effort de contreventement latéral).
+5.4.6 : dans l'annexe A (A.5.4.6), moteur/normes/csa_o86_19/annexe_A_renseignements_supplementaires_et_autres_methodes/
+art_A_5_conception_generale/art_A_5_4_6_mouvements_du_batiment_attribuables_au_changement_de_la_teneur_en_humidite.py.
 
 ____________________________________________________________________________________________________
 

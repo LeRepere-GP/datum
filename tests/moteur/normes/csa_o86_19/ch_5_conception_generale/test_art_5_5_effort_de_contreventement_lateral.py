@@ -25,4 +25,3 @@ def test_force_negative_refusee():
     # Calculs de base : valeurs positives seulement (CLAUDE.md)
     with pytest.raises(ValueError, match="5.5"):
         effort_de_contreventement_lateral(-1.0)
-
