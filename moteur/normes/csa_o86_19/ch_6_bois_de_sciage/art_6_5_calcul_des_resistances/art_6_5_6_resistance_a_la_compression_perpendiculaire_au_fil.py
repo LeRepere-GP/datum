@@ -10,7 +10,9 @@ CSA O86:19 - 6.5.6 Résistance à la compression perpendiculaire au fil (p. 71-7
 Décisions validées avec l'utilisateur :
     - K_B : formule de la note du tableau 6.16, plafonnée à 1,75 ; les conditions a) et b) de 6.5.6.5
       sont vérifiées pour chaque surface d'appui (y compris l'appui du bas).
-    - Q'_r avec deux longueurs d'appui différentes : le plus petit des deux K_B.
+    - Q'_r (6.5.6.3) : un seul K_B, celui de la longueur d'appui moyenne A'_b / b (comme l'exemple 2 du
+      Manuel de calcul des charpentes en bois 2021 du CWC, vol. 1, p. 340), avec les conditions a) et b)
+      de 6.5.6.5 de la surface de la plus petite longueur d'appui, L_b1 (PR #160, décisions (b) et (2)).
     - K_Zcp appliqué automatiquement.
 """
 
@@ -73,7 +75,8 @@ def Q_r_prime(F_cp: float, A_b_prime: float, K_B: float = 1, K_Zcp: float = 1) -
     Args:
         F_cp (float): F_cp = f_cp (K_D K_Scp K_T), MPa.
         A_b_prime (float): Surface d'appui moyenne A'_b, mm².
-        K_B (float, optional): Coefficient de longueur d'appui (le plus petit des deux). Default to 1.
+        K_B (float, optional): Coefficient de longueur d'appui de la longueur d'appui moyenne
+            A'_b / b. Default to 1.
         K_Zcp (float, optional): Coefficient de dimensions pour l'appui. Default to 1.
 
     Returns:
@@ -336,19 +339,35 @@ def verifier_compression_perpendiculaire_pres_d_un_appui(
     r.ajouter_donnee(Donnee("L_{b2}", f"Longueur d'appui la plus grande ({ou_2})", L_b2, "mm",
                             "dimension"))
 
-    k_b_appui = K_B(L_b_appui, appui_loin_de_l_extremite, appui_hors_fortes_contraintes_de_flexion)
-    k_b_charge = K_B(L_b_charge, charge_loin_de_l_extremite,
-                     charge_hors_fortes_contraintes_de_flexion)
-    k_b = r.ajouter_etape(Etape(
-        "6.5.6.5", "Coefficient de longueur d'appui (le plus petit des deux)", "K_B",
-        r"K_B = \min(K_{B,appui} \, ; \, K_{B,charge})",
-        rf"\min({cs(k_b_appui)} \, ; \, {cs(k_b_charge)})", min(k_b_appui, k_b_charge),
-    ))
     a_b_prime = r.ajouter_etape(Etape(
         "6.5.6.3.2", "Surface d'appui moyenne", "A'_b",
         r"A'_b = \min(b \, (L_{b1} + L_{b2}) / 2 \, ; \, 1.5 \, b \, L_{b1})",
         rf"\min({cs(b)} \times ({cs(L_b1)} + {cs(L_b2)}) / 2 \, ; \, 1.5 \times {cs(b)} \times {cs(L_b1)})",
         A_b_prime(b, L_b_appui, L_b_charge), "mm²", "aire",
+    ))
+    # K_B (6.5.6.5) : un seul K_B, celui de la longueur d'appui moyenne A'_b / b, comme l'exemple 2 du
+    # manuel du CWC (vol. 1, p. 340 : L'_b = 1.5 L_b1 = 57 mm, K_B = 1.17). Décision de l'utilisateur
+    # (PR #160, option (b)). La norme ne dit pas quelle longueur prendre dans Q'_r. Cette longueur
+    # moyenne n'a pas de symbole dans la norme (le manuel l'appelle L'_b) : pas de symbole ici.
+    longueur_d_appui_moyenne = a_b_prime / b  # mm² / mm = mm
+    r.ajouter_etape(Etape(
+        "6.5.6.3.2", "Longueur d'appui moyenne", "", r"A'_b / b",
+        rf"{cs(a_b_prime)} / {cs(b)}", longueur_d_appui_moyenne, "mm", "dimension",
+    ))
+    # Conditions a) et b) de 6.5.6.5 : celles de la surface de la plus petite longueur d'appui, L_b1
+    # (décision de l'utilisateur, PR #160, option (2)). Dans l'exemple 2 du manuel, la charge du montant
+    # au milieu du mur (L_b1) remplit les conditions, même si la lisse repose sur toute sa longueur.
+    if ou_1 == "charge":
+        loin_de_l_extremite = charge_loin_de_l_extremite
+        hors_fortes_contraintes_de_flexion = charge_hors_fortes_contraintes_de_flexion
+    else:
+        loin_de_l_extremite = appui_loin_de_l_extremite
+        hors_fortes_contraintes_de_flexion = appui_hors_fortes_contraintes_de_flexion
+    k_b = r.ajouter_etape(Etape(
+        "6.5.6.5", f"Coefficient de longueur d'appui (longueur d'appui moyenne, conditions de L_b1 : {ou_1})",
+        "K_B", r"K_B = (A'_b / b + 9.525) / (A'_b / b) \leq 1.75",
+        rf"({cs(longueur_d_appui_moyenne)} + 9.525) / {cs(longueur_d_appui_moyenne)}",
+        K_B(longueur_d_appui_moyenne, loin_de_l_extremite, hors_fortes_contraintes_de_flexion),
     ))
     q_r_prime = r.ajouter_etape(Etape(
         "6.5.6.3.1", "Résistance pondérée sous les charges près de l'appui", "Q'_r",

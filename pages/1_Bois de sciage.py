@@ -1484,8 +1484,8 @@ if "compression_perpendiculaire" in ONGLETS:
                         NOTE["Compression perpendiculaire près d'un appui (6.5.6.3)"] = pres_de_l_appui
                         afficher_resistance_et_verification(pres_de_l_appui, "Q'_r")
                         A_b_prime = pres_de_l_appui.etape("A'_b").valeur  # mm²
-                        # K_B = min(K_B à l'appui ; K_B de la charge) : la substitution de la trace
-                        # montre les deux valeurs
+                        # K_B de la longueur d'appui moyenne A'_b / b (PR #160) : la substitution de
+                        # la trace montre le calcul
                         K_B_pres = pres_de_l_appui.etape("K_B")
                         Q_r_prime_en_kN = pres_de_l_appui.etape("Q'_r").valeur / 1000  # N / 1000 = kN
                         details.append(
