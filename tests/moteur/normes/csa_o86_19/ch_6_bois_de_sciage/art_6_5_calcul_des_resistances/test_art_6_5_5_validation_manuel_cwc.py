@@ -138,7 +138,7 @@ def _P_r_du_moteur_en_kN(essence: str, classe: str, b: float, d: float, L: float
     resistances = resistances_prevues(categorie, essence, classe)
 
     # Pour P_rx ou P_ry seule, l'autre axe est considéré comme appuyé latéralement sur toute sa longueur
-    # (entraxe égal à la dimension, donc C_C = 1) : il ne change pas P_r de l'axe vérifié, et le moteur
+    # (entraxe égal à la dimension, donc C_C = 1) : il ne change pas P_r de l'axe vérifié et le moteur
     # ne refuse pas le calcul quand l'élancement de l'autre axe dépasse 50 (case vide du manuel).
     L_selon_b, K_e_selon_b = (L, K_e) if axe in (None, "b") else (b, 1)
     L_selon_d, K_e_selon_d = (L, K_e) if axe in (None, "d") else (d, 1)
