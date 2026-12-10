@@ -50,6 +50,25 @@ def _verifier_duree(t: float) -> None:
         raise ValueError(f"La durée d'exposition au feu t doit être positive : t = {t:g} min (B.4).")
 
 
+def _verifier_vitesse(vitesse: float, symbole: str, article: str) -> None:
+    """
+    La vitesse de combustion doit être positive (B.4.3 et B.4.4).
+
+    Une vitesse nulle ou négative donnerait une profondeur de carbonisation nulle ou négative : la
+    section effective (B.6.2) serait alors agrandie au lieu d'être réduite, ce qui est non
+    conservateur. Calculs de base : valeurs positives seulement (CLAUDE.md).
+
+    Args:
+        vitesse (float): Vitesse de combustion, mm/min.
+        symbole (str): Symbole affiché dans le message (beta_o ou beta_n).
+        article (str): Article cité dans le message (B.4.3 ou B.4.4).
+    """
+    if vitesse <= 0:
+        raise ValueError(
+            f"La vitesse de combustion {symbole} doit être positive : {symbole} = {vitesse:g} mm/min ({article})."
+        )
+
+
 def beta_o(produit: str) -> float:
     """
     B.4.2 Vitesse de combustion unidimensionnelle, beta_o (tableau B.2, p. 349).
@@ -96,8 +115,9 @@ def x_c_0(beta_o: float, t: float) -> float:
         float: x_c,0, mm.
 
     Raises:
-        ValueError: Si t n'est pas positive.
+        ValueError: Si beta_o ou t n'est pas positive.
     """
+    _verifier_vitesse(beta_o, "beta_o", "B.4.3")
     _verifier_duree(t)
     return beta_o * t
 
@@ -116,8 +136,9 @@ def x_c_n(beta_n: float, t: float) -> float:
         float: x_c,n, mm.
 
     Raises:
-        ValueError: Si t n'est pas positive.
+        ValueError: Si beta_n ou t n'est pas positive.
     """
+    _verifier_vitesse(beta_n, "beta_n", "B.4.4")
     _verifier_duree(t)
     return beta_n * t
 
@@ -136,7 +157,7 @@ def beta_bois_lamelle_croise(produit: str, t: float, epaisseur_de_la_couche_expo
     Le premier plan de collage est à l'épaisseur de la couche exposée. La profondeur comparée est
     x_c,0 = beta_o t. Exactement au plan de collage (x_c,0 = épaisseur), la couche carbonisée
     « atteint » le plan : beta_n est utilisée (valeur la plus grande, donc conservateur ; le texte ne
-    traite pas l'égalité, choix à confirmer avec l'utilisateur).
+    traite pas l'égalité, choix validé avec l'utilisateur, PR #150).
 
     Args:
         produit (str): BOIS_LAMELLE_CROISE_V1_V2 ou BOIS_LAMELLE_CROISE_E1_E2_E3.

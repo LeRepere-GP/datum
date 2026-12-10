@@ -60,11 +60,20 @@ def test_vitesses_produit_inconnu():
 
 
 def test_profondeurs_de_carbonisation():
-    # Bois de sciage, t = 60 min : x_c,0 = 0.65 mm/min × 60 min = 39 mm ; x_c,n = 0.80 × 60 = 48 mm
+    # Bois de sciage, t = 60 min : x_c,0 = 0.65 mm/min × 60 min = 39 mm ; x_c,n = 0.80 mm/min × 60 min = 48 mm
     assert b4.x_c_0(0.65, 60) == pytest.approx(39.0)
     assert b4.x_c_n(0.80, 60) == pytest.approx(48.0)
     # Lamellé-collé, t = 45 min : x_c,n = 0.70 mm/min × 45 min = 31.5 mm
     assert b4.x_c_n(0.70, 45) == pytest.approx(31.5)
+
+
+@pytest.mark.parametrize("vitesse", [0, -0.65])
+def test_vitesse_invalide(vitesse):
+    # Vitesse nulle ou négative : profondeur nulle ou négative (non conservateur), donc refusée
+    with pytest.raises(ValueError, match="B.4.3"):
+        b4.x_c_0(vitesse, 60)
+    with pytest.raises(ValueError, match="B.4.4"):
+        b4.x_c_n(vitesse, 60)
 
 
 @pytest.mark.parametrize("t", [0, -10])
@@ -77,7 +86,7 @@ def test_duree_invalide(t):
 
 def test_bois_lamelle_croise_B_4_6():
     clt = b3.BOIS_LAMELLE_CROISE_V1_V2
-    # Couche exposée de 35 mm. t = 50 min : x_c,0 = 0.65 × 50 = 32.5 mm < 35 mm -> beta_o = 0.65 mm/min
+    # Couche exposée de 35 mm. t = 50 min : x_c,0 = 0.65 mm/min × 50 min = 32.5 mm < 35 mm -> beta_o = 0.65 mm/min
     assert b4.beta_bois_lamelle_croise(clt, 50, 35) == 0.65
     # t = 60 min : x_c,0 = 39 mm > 35 mm (plan de collage dépassé) -> beta_n = 0.80 mm/min
     assert b4.beta_bois_lamelle_croise(clt, 60, 35) == 0.80
@@ -101,8 +110,8 @@ def test_bois_lamelle_croise_entrees_invalides():
     "t, attendu",
     [
         (10, 3.5),  # 10 min / 20 min × 7 mm = 3.5 mm
-        (15, 5.25),  # 15 / 20 × 7 = 5.25 mm
-        (19.9, 6.965),  # 19.9 / 20 × 7 = 6.965 mm (juste sous le seuil)
+        (15, 5.25),  # 15 min / 20 min × 7 mm = 5.25 mm
+        (19.9, 6.965),  # 19.9 min / 20 min × 7 mm = 6.965 mm (juste sous le seuil)
         (20, 7.0),  # seuil : t >= 20 min -> 7 mm
         (60, 7.0),
         (120, 7.0),
