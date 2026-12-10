@@ -82,3 +82,11 @@ def test_E_c_panneau_de_bois():
 def test_E_c_panneau_de_bois_refuse(EI, t_c):
     with pytest.raises(ValueError):
         tableau.E_c_panneau_de_bois(EI, t_c)
+
+
+def test_E_c_panneau_de_bois_refuse_une_epaisseur_en_mm():
+    # t_s = 15 mm du tableau A.1 passé sans conversion en m : refusé (E_c serait faux d'un facteur 10⁹)
+    with pytest.raises(ValueError, match="en m"):
+        tableau.E_c_panneau_de_bois(300, 15.0)
+    # Limite : 1 m exactement est accepté (E_c = 12 × 300 N•m²/m / (1 m)³ = 3600 N/m²)
+    assert tableau.E_c_panneau_de_bois(300, 1.0) == pytest.approx(3600.0)

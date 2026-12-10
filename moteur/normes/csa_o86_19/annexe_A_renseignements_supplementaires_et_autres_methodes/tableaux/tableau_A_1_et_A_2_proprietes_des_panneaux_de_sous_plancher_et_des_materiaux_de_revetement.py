@@ -139,16 +139,26 @@ def E_c_panneau_de_bois(EI_s_perpendiculaire: float, t_c: float) -> float:
 
     Args:
         EI_s_perpendiculaire (float): EI_s⊥ du panneau de revêtement (tableau A.1), N•m²/m.
-        t_c (float): Épaisseur du revêtement, m.
+        t_c (float): Épaisseur du revêtement, m (comme les formules de A.5.4.5). Attention :
+            tableau_A_1() donne t_s en mm ; convertir avant l'appel (ex. 15 mm = 0.015 m).
 
     Returns:
         float: E_c, N/m².
 
     Raises:
-        ValueError: Si t_c n'est pas positif ou si EI_s⊥ est négatif.
+        ValueError: Si t_c n'est pas positif, si t_c dépasse 1 m (épaisseur entrée en mm par
+            erreur) ou si EI_s⊥ est négatif.
     """
     if t_c <= 0:
         raise ValueError("L'épaisseur du revêtement t_c doit être positive (tableau A.2).")
+    # Garde-fou d'unités : un revêtement de plus de 1 m d'épaisseur n'existe pas. Une telle valeur
+    # vient presque sûrement d'une épaisseur en mm (ex. t_s = 15 mm du tableau A.1) passée sans
+    # conversion : E_c serait alors faux d'un facteur 10⁹ (1000³), sans autre erreur.
+    if t_c > 1:
+        raise ValueError(
+            f"L'épaisseur du revêtement t_c doit être en m : t_c = {t_c:g} m semble être en mm "
+            f"(ex. 15 mm = 0.015 m) (tableau A.2)."
+        )
     if EI_s_perpendiculaire < 0:
         raise ValueError("EI_s⊥ doit être positif ou nul (tableau A.1).")
     return 12 * EI_s_perpendiculaire / t_c**3
