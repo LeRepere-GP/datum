@@ -151,6 +151,11 @@ def configurer_page(titre_page: str) -> None:
             -webkit-text-fill-color: #333333 !important; border-color: #FFFFFF !important;
         }}
         [data-testid="stSelectboxVirtualDropdown"] [role="option"] {{ color: #333333 !important; }}
+        /* Info-bulles (?) : affichées hors de la barre latérale, mais celles de la barre latérale
+           gardent son texte pâle (#F4F1EA) sur leur fond pâle (#EEEEEE), presque illisible (ex.
+           « Norme et édition »). Texte foncé pour toutes les info-bulles, comme dans la page. */
+        [data-testid="stTooltipContent"],
+        [data-testid="stTooltipContent"] :is(p, span, li, strong, em) {{ color: #333333 !important; }}
         [data-testid="stBaseButton-primary"] {{
             background-color: {apparence.accent}; border-color: {apparence.accent};
             color: {couleur_du_texte(apparence.accent)};

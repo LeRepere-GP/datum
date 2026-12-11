@@ -181,6 +181,36 @@ def latex_significatif(valeur_metrique: float, nom_grandeur: str) -> str:
     return "\\text{" + texte_significatif(valeur_metrique, nom_grandeur) + "}"
 
 
+# --- Comparaison d'une dimension entrée à une limite ---
+
+# Tolérance d'arrondi entre les deux unités : la moitié du 1/16 po d'affichage des dimensions, soit
+# 1/32 po = 25.4 mm/po / 32 = 0.79375 mm. Ex. un 2x : b = 38 mm, affiché 1 1/2 po (38 mm / 25.4 mm/po
+# = 1.496 po) ; entré « 1.5 po », il donne 1.5 po x 25.4 mm/po = 38.1 mm, soit 0.1 mm de plus, sans
+# dépasser vraiment la pièce.
+TOLERANCE_DES_DIMENSIONS = 25.4 / 32  # mm
+
+
+def depasse(valeur_entree: float, limite: float) -> bool:
+    """
+    Dit si une dimension entrée dépasse vraiment une limite physique (ex. largeur d'appui plus grande
+    que la largeur de l'élément), au-delà de l'arrondi entre les pouces et les millimètres.
+
+    Sert à l'affichage seulement (avertissement) : la valeur utilisée dans le calcul reste limitée à la
+    limite exacte par la page (ex. min(b entrée, largeur de l'élément)). Une valeur entrée en pouces
+    qui s'affiche comme la limite au 1/16 po près (ex. « 1.5 po » pour une pièce de 38 mm) n'est donc pas
+    signalée. Ne pas s'en servir pour une limite de la norme (ex. d_n <= 0.25 d, 6.5.4.4.2), qui reste
+    stricte.
+
+    Args:
+        valeur_entree (float): Dimension entrée, en mm.
+        limite (float): Dimension à ne pas dépasser, en mm.
+
+    Returns:
+        bool: True si la valeur entrée dépasse la limite de plus de TOLERANCE_DES_DIMENSIONS (0.79 mm).
+    """
+    return valeur_entree > limite + TOLERANCE_DES_DIMENSIONS
+
+
 # --- Champs ---
 
 def _cle_metrique(key: str) -> str:

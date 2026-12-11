@@ -133,3 +133,46 @@ def test_sans_charge():
     at = _page(L_b="89 mm")
     assert _affiche(at, "Q_r") == 14.3  # kN
     assert "Spécifiez une charge pour vérifier l'état limite" in _messages(at)
+
+
+def _avertissements_de_largeur(at):
+    return [w.value for w in at.warning if w.value.startswith("La largeur d'appui est limitée")]
+
+
+def _largeur_d_appui(at, texte):
+    """Entre la largeur d'appui b (avec L_b = 89 mm et R_f = 10 kN, comme test_appui_simple)."""
+    [n for n in at.text_input if n.key == "cp_bearing_width"][0].set_value(texte).run()
+    assert not at.exception
+    return at
+
+
+def test_largeur_d_appui_en_pouces_egale_a_la_piece():
+    """
+    Retour de Gabriel (11 déc.) : b = « 1.5 po » sur un 2x (38 mm, affiché 1 1/2 po) ne doit pas
+    afficher l'avertissement. 1.5 po x 25.4 mm/po = 38.1 mm : 0.1 mm de plus que la pièce, sous la
+    tolérance d'arrondi de 1/32 po (0.79 mm). Le calcul utilise b = 38 mm, comme test_appui_simple :
+    Q_r = 0.8 x 5.3 MPa x 38 mm x 89 mm = 14 339.68 N -> 14.3 kN.
+    """
+    at = _largeur_d_appui(_page(L_b="89 mm", R_f="10 kN"), "1.5")  # po (unité par défaut)
+    assert _avertissements_de_largeur(at) == []
+    assert _affiche(at, "Q_r") == 14.3
+
+
+def test_largeur_d_appui_au_seuil_de_la_tolerance():
+    """
+    38 mm + 0.79 mm = 38.79 mm : pas d'avertissement (sous 38 mm + 0.79375 mm = 38.79375 mm) ;
+    38.8 mm : avertissement (0.8 mm de plus que la pièce).
+    """
+    at = _page(L_b="89 mm", R_f="10 kN")
+    assert _avertissements_de_largeur(_largeur_d_appui(at, "38.79 mm")) == []
+    assert len(_avertissements_de_largeur(_largeur_d_appui(at, "38.8 mm"))) == 1
+
+
+def test_largeur_d_appui_plus_grande_que_la_piece():
+    """
+    b = 2 po = 50.8 mm sur un 2x (38 mm) : avertissement ; le calcul utilise b = 38 mm,
+    donc Q_r = 14.3 kN (comme test_appui_simple).
+    """
+    at = _largeur_d_appui(_page(L_b="89 mm", R_f="10 kN"), "2 po")
+    assert _avertissements_de_largeur(at) == ["La largeur d'appui est limitée à la largeur de l'élément (38 mm (1 1/2 po))."]
+    assert _affiche(at, "Q_r") == 14.3
