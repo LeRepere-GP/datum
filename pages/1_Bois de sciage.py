@@ -1333,9 +1333,9 @@ if "compression_perpendiculaire" in ONGLETS:
                     # b ne peut pas dépasser la largeur de l'élément : le calcul utilise au plus la
                     # largeur exacte de l'élément (ex. « 1.5 po » = 38.1 mm donne b = 38 mm pour un 2x)
                     bearing_width = min(bearing_width_input, member_width)
-                    # Avertissement seulement si b dépasse vraiment la pièce, au-delà de l'arrondi entre
-                    # les po et les mm (1/32 po = 0.79 mm, interface_unites.depasse()). La même tolérance
-                    # vaut pour une valeur entrée en mm (ex. 38.5 mm sur un 2x : b = 38 mm, sans message)
+                    # Avertissement seulement si b dépasse vraiment la pièce, au-delà de l'arrondi de
+                    # l'unité par défaut (interface_unites.depasse()) : au mm près en métrique, 1/32 po
+                    # (0.79 mm) en impérial (ex. « 1.5 po » = 38.1 mm sur un 2x : sans message)
                     if iu.depasse(bearing_width_input, member_width):
                         st.warning(
                             "La largeur d'appui est limitée à la largeur de l'élément "

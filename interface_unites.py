@@ -20,6 +20,8 @@ Un texte déjà entré garde son sens si l'unité par défaut change (« 89 » e
 Les dimensions nominales (ex. « 2x6 ») et les dimensions brutes restent en po (retour #10).
 """
 
+import math
+
 import streamlit as st
 
 from moteur.commun.nombres import cs
@@ -183,32 +185,47 @@ def latex_significatif(valeur_metrique: float, nom_grandeur: str) -> str:
 
 # --- Comparaison d'une dimension entrée à une limite ---
 
-# Tolérance d'arrondi entre les deux unités : la moitié du 1/16 po d'affichage des dimensions, soit
+# Tolérance d'arrondi en impérial : la moitié du 1/16 po d'affichage des dimensions, soit
 # 1/32 po = 25.4 mm/po / 32 = 0.79375 mm. Ex. un 2x : b = 38 mm, affiché 1 1/2 po (38 mm / 25.4 mm/po
 # = 1.496 po) ; entré « 1.5 po », il donne 1.5 po x 25.4 mm/po = 38.1 mm, soit 0.1 mm de plus, sans
 # dépasser vraiment la pièce.
 TOLERANCE_DES_DIMENSIONS = 25.4 / 32  # mm
 
 
-def depasse(valeur_entree: float, limite: float) -> bool:
+def _arrondi_au_mm(valeur: float) -> int:
+    """Arrondi au mm près, 0.5 vers le haut (ex. 38.4 mm -> 38 mm ; 38.5 mm -> 39 mm)."""
+    return math.floor(valeur + 0.5)
+
+
+def depasse(valeur_entree: float, limite: float, imperial: bool | None = None) -> bool:
     """
     Dit si une dimension entrée dépasse vraiment une limite physique (ex. largeur d'appui plus grande
-    que la largeur de l'élément), au-delà de l'arrondi entre les pouces et les millimètres.
+    que la largeur de l'élément), au-delà de l'arrondi de l'unité par défaut des dimensions (barre
+    latérale) :
+
+    - en métrique : arrondi au mm près (décision de Gabriel, 11 déc. 2026, PR #168). Ex. pièce de
+      38 mm : 38.4 mm n'est pas signalée (38 mm) ; 38.5 mm l'est (39 mm) ;
+    - en impérial : 1/32 po (TOLERANCE_DES_DIMENSIONS, 0.79 mm) au-dessus de la limite. Ex. « 1.5 po »
+      = 38.1 mm sur une pièce de 38 mm n'est pas signalée ; 38.8 mm l'est.
 
     Sert à l'affichage seulement (avertissement) : la valeur utilisée dans le calcul reste limitée à la
-    limite exacte par la page (ex. min(b entrée, largeur de l'élément)). Une valeur à 1/32 po ou moins
-    au-dessus de la limite (ex. « 1.5 po » = 38.1 mm pour une pièce de 38 mm) n'est donc pas signalée,
-    qu'elle soit entrée en po ou en mm (ex. 38.5 mm). Ne pas s'en servir pour une limite de la norme
-    (ex. d_n <= 0.25 d, 6.5.4.4.2), qui reste stricte.
+    limite exacte par la page (ex. min(b entrée, largeur de l'élément)). Ne pas s'en servir pour une
+    limite de la norme (ex. d_n <= 0.25 d, 6.5.4.4.2), qui reste stricte.
 
     Args:
         valeur_entree (float): Dimension entrée, en mm.
         limite (float): Dimension à ne pas dépasser, en mm.
+        imperial (bool | None, optional): True pour la tolérance impériale, False pour l'arrondi au mm.
+            Default to None : l'unité par défaut des dimensions choisie dans la barre latérale.
 
     Returns:
-        bool: True si la valeur entrée dépasse la limite de plus de TOLERANCE_DES_DIMENSIONS (0.79 mm).
+        bool: True si la valeur entrée dépasse la limite au-delà de l'arrondi.
     """
-    return valeur_entree > limite + TOLERANCE_DES_DIMENSIONS
+    if imperial is None:
+        imperial = en_imperial("dimension")
+    if imperial:
+        return valeur_entree > limite + TOLERANCE_DES_DIMENSIONS
+    return _arrondi_au_mm(valeur_entree) > _arrondi_au_mm(limite)
 
 
 # --- Champs ---

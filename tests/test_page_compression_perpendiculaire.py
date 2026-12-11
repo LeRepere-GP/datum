@@ -158,14 +158,26 @@ def test_largeur_d_appui_en_pouces_egale_a_la_piece():
     assert _affiche(at, "Q_r") == 14.3
 
 
-def test_largeur_d_appui_au_seuil_de_la_tolerance():
+def test_largeur_d_appui_au_seuil_de_la_tolerance_en_imperial():
     """
-    38 mm + 0.79 mm = 38.79 mm : pas d'avertissement (sous 38 mm + 0.79375 mm = 38.79375 mm) ;
-    38.8 mm : avertissement (0.8 mm de plus que la pièce).
+    Dimensions en impérial (par défaut) : 38 mm + 0.79 mm = 38.79 mm : pas d'avertissement (sous
+    38 mm + 1/32 po = 38.79375 mm) ; 38.8 mm : avertissement (0.8 mm de plus que la pièce).
     """
     at = _page(L_b="89 mm", R_f="10 kN")
     assert _avertissements_de_largeur(_largeur_d_appui(at, "38.79 mm")) == []
     assert len(_avertissements_de_largeur(_largeur_d_appui(at, "38.8 mm"))) == 1
+
+
+def test_largeur_d_appui_au_mm_pres_en_metrique():
+    """
+    Dimensions en métrique : arrondi au mm près (décision de Gabriel, 11 déc. 2026). Pièce de 38 mm :
+    38.4 mm -> 38 mm, pas d'avertissement ; 38.5 mm -> 39 mm, avertissement.
+    """
+    at = _page(L_b="89 mm", R_f="10 kN")
+    [b for b in at.sidebar.get("button_group") if b.key == "unites_dimensions"][0].set_value("Métrique").run()
+    assert not at.exception
+    assert _avertissements_de_largeur(_largeur_d_appui(at, "38.4")) == []  # mm
+    assert len(_avertissements_de_largeur(_largeur_d_appui(at, "38.5"))) == 1  # mm
 
 
 def test_largeur_d_appui_plus_grande_que_la_piece():
