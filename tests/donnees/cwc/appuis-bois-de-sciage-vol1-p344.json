@@ -1,0 +1,53 @@
+{
+ "source": "Manuel de calcul des charpentes en bois 2021 (CWC), vol. 1, p. 344 : tableau de sélection des appuis, bois de sciage. Transcription à la main ; le document original (« Do not distribute ») reste dans le dépôt privé datum-retours.",
+ "format": "resistance_par_mm_d_appui (notée q_r au manuel) : par groupe d'essences, kN/mm pour les largeurs de 38, 64, 89, 114, 140, 191, 241 et 292 mm. phi_F_cp : par groupe d'essences, MPa.",
+ "utilise_par": "tests/moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_5_calcul_des_resistances/test_art_6_5_6_validation_manuel_cwc.py",
+ "resistance_par_mm_d_appui": {
+  "Douglas-mélèze": [
+   0.213,
+   0.358,
+   0.498,
+   0.638,
+   0.784,
+   1.07,
+   1.35,
+   1.64
+  ],
+  "Pruche-sapin": [
+   0.14,
+   0.236,
+   0.328,
+   0.42,
+   0.515,
+   0.703,
+   0.887,
+   1.08
+  ],
+  "É-P-S": [
+   0.161,
+   0.271,
+   0.377,
+   0.483,
+   0.594,
+   0.81,
+   1.02,
+   1.24
+  ],
+  "Nordiques": [
+   0.106,
+   0.179,
+   0.249,
+   0.319,
+   0.392,
+   0.535,
+   0.675,
+   0.818
+  ]
+ },
+ "phi_F_cp": {
+  "Douglas-mélèze": 5.6,
+  "Pruche-sapin": 3.68,
+  "É-P-S": 4.24,
+  "Nordiques": 2.8
+ }
+}

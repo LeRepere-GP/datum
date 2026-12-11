@@ -57,8 +57,9 @@ moteur/                     ← moteur de calcul Python (aucune dépendance à l
 api/                        ← API web (FastAPI) qui expose le moteur
 web/                        ← interface web (section 10)
 tests/                      ← pytest, même arborescence que moteur/ et api/
+  donnees/cwc/              ← tableaux du manuel CWC transcrits à la main (valeurs attendues des tests)
 Accueil.py, pages/          ← interface Streamlit actuelle, conservée jusqu'au remplacement
-ARCHITECTURE.md, CLAUDE.md, README.md
+ARCHITECTURE.md, CLAUDE.md, README.md, REVIEW.md   ← REVIEW.md : consignes de revue de code des PR
 ```
 
 ---
@@ -550,10 +551,10 @@ vrais comptes :
 | `general_design.limit_states_design` | `ch_5/art_5_1` (règle de 5.1.2) + `Verification` dans `commun/resultat.py` | `verifier_etat_limite_ultime()` |
 | `general_design.load_duration` | `ch_5/art_5_3` | `K_D()` (tableau 5.1) et `K_D_charge_continue()` (5.3.2.2) ; déplacé (questions : #58) |
 | `general_design.cross_section` | `ch_5/art_5_3` | 5.3.8 |
-| `general_design.elasticity`, `elastic_deflection`, `permanent_deformation`, `ponding` | `ch_5/art_5_4_…/art_5_4_1` à `art_5_4_4` | déplacés : `E_S()`, `fleche_elastique_maximale()` (ℓ / 180), `fleche_elastique_maximale_charges_continues()` (ℓ / 360), `somme_Delta_sur_w()` et `accumulation_d_eau_sans_analyse_rationnelle()` (ΣΔ / w < 65) |
+| `general_design.elasticity`, `elastic_deflection`, `permanent_deformation`, `ponding` | `ch_5/art_5_4_…/art_5_4_1` à `art_5_4_4` | déplacés : `E_S()`, `fleche_elastique_maximale()` (ℓ / 180), `fleche_elastique_maximale_charges_continues()` (ℓ / 360), `somme_Delta_sur_w()` et `accumulation_d_eau_sans_analyse_rationnelle()` (ΣΔ / w < 65) ; anciennes fonctions retirées (PR #153) |
 | `general_design.moisture` | `annexe_A/art_A_5_…/art_A_5_4_6` (5.4.6 n'a pas de formule ; elle est à A.5.4.6) | `M_i()`, `c()`, `S()` (valeur absolue) et `sens_du_mouvement()` ; ancienne fonction retirée (elle plafonnait aussi M_f à 28 % par erreur, PR #140) |
 | `general_design.Vibration` | `annexe_A/art_A_5_…/art_A_5_4_5_…` + `annexe_A/tableaux/tableau_A_1_et_A_2_…` (5.4.5 n'a pas de formule ; elle est à A.5.4.5 ; A.8.5.3 à venir) | fonctions simples de A.5.4.5 (PR #148) : `l_v()`, `EI_eff()`, `K_tss()`, `m_L()`, etc. ; tableaux A.1 et A.2 |
-| `general_design.lateral_brace` | `ch_5/art_5_5` | déplacé : `effort_de_contreventement_lateral()` (1,25 % de la force de compression axiale, sans symbole à 5.5) |
+| `general_design.lateral_brace` | `ch_5/art_5_5` | déplacé : `effort_de_contreventement_lateral()` (1,25 % de la force de compression axiale, sans symbole à 5.5) ; ancienne fonction retirée (PR #153) |
 | `general_design.FireResistance` | `ch_5/art_5_6` + `annexe_B` | |
 | `sawn_lumber.lumber_category` | `ch_6/art_6_2` | `categorie_de_bois()` |
 | `sawn_lumber.specified_strengths` | `ch_6/art_6_3` | `resistances_prevues()` → `ResistancesPrevues` (`f_b`, `f_v`, `f_c`, `f_cp`, `f_t`, `E`, `E_05`), `classes()` |
@@ -566,7 +567,7 @@ vrais comptes :
 | `bearing_strength_from_density` | `annexe_A/art_A_6_…/art_A_6_5_6` | `f_cp()` à partir de G |
 | `density_table_a11` | `annexe_A/tableaux/tableau_A_11` | `G()` |
 | `comp_angle` | `art_6_5/art_6_5_7` | `N_r()` ; `verifier_compression_oblique_embrevement()` (embrèvements, issue #122) |
-| `Resistances.tensile_parallel` | `art_6_5/art_6_5_8` | `T_r()` (à valider) |
+| `Resistances.tensile_parallel` | `art_6_5/art_6_5_8` | `F_t()`, `T_r()`, `verifier_traction()` ; validé avec les tableaux de sélection du manuel CWC 2021 (vol. 1, p. 240 et 241) |
 | `combined_bending_axial` | `art_6_5/art_6_5_9` | (à valider) |
 | `Resistances.comp_parallel`, `Resistances.comp_perpendicular` | **retirées** | remplacées par 6.5.5 et 6.5.6 |
 | `decking`, `foundations`, `truss` (vides) | **retirées** | recréées lors de leur développement |

@@ -705,8 +705,8 @@ def embrevement(
 
     Cotes : la profondeur totale de l'entaille (pas de symbole dans la norme, d'où le mot
     « profondeur »), la longueur d'appui horizontale L_b et l'angle θ entre la pièce secondaire et le
-    fil de la pièce principale. La charge axiale de la pièce secondaire n'a pas de symbole : flèche
-    seulement.
+    fil de la pièce principale. La charge axiale de la pièce secondaire (P_f) est une flèche sans
+    étiquette.
 
     Args:
         resultat (Resultat): Trace de verifier_compression_oblique_embrevement() (seul le nombre de
@@ -743,7 +743,7 @@ def embrevement(
         # Angle θ entre la pièce secondaire et le fil de la pièce principale
         + f"<path d='M164 70 A24 24 0 0 0 160.8 58' stroke='{accent}' stroke-width='1.2'/>"
         + _etiquette(170, 64, "θ", ancre="start")
-        # Charge axiale de la pièce secondaire (sans symbole dans la norme)
+        # Charge axiale de la pièce secondaire (P_f), flèche sans étiquette
         + f"<path d='M165 8 L133 26.5 M137.7 18.6 L133 26.5 L142.2 26.4' stroke='{accent}' "
           f"stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
     )

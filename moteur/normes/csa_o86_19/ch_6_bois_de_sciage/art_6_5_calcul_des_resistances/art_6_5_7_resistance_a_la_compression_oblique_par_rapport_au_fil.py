@@ -28,8 +28,8 @@ croquis (embrèvement simple de la figure 66 et embrèvement double de la figure
       vide). Les embrèvements « à entaille triangulaire » (seule la coupe avant porte) et « arrière »
       seul ne sont pas utilisés en pratique et ne sont pas offerts.
     - Toute l'entaille (coupe avant, fond et marches) forme un seul appui. La charge qui le traverse
-      est la charge axiale pondérée de la pièce secondaire, au complet (sans symbole dans la norme :
-      3.2 ne définit pas de symbole pour cette charge). Sa direction est l'axe de la pièce secondaire :
+      est la charge axiale pondérée de la pièce secondaire, au complet : P_f, « charge de compression
+      axiale pondérée » (3.2, p. 35 ; décision de l'utilisateur, 11 déc. 2026). Sa direction est l'axe de la pièce secondaire :
       θ = angle entre la pièce secondaire et le fil de la pièce principale.
     - P_r (6.5.5.2.4, K_C = 1,00) est calculée sur la surface projetée perpendiculairement au fil :
       A = b × profondeur totale de l'entaille (somme des hauteurs projetées de toutes les surfaces
@@ -180,8 +180,9 @@ def verifier_compression_oblique_embrevement(
         piece_principale_de_plusieurs_plis (bool, optional): True si la pièce principale est faite
             de plusieurs plis (b est alors la largeur totale) : ajoute la note sur l'assemblage des
             plis. Le calcul ne change pas. Default to False.
-        charge_axiale (float | None, optional): Charge axiale pondérée de la pièce secondaire, kN
-            (pas de symbole dans la norme). Default to None (résistance seulement).
+        charge_axiale (float | None, optional): Charge axiale pondérée de la pièce secondaire, P_f,
+            kN (« charge de compression axiale pondérée », 3.2). Default to None (résistance
+            seulement).
         source_resistances (str, optional): Source de f_c et de f_cp pour la note de calcul. Default
             to "Tableaux 6.4 à 6.9".
         source_K_D (str, optional): Source de K_D pour la note de calcul : « Tableau 5.1 » ou
@@ -310,6 +311,7 @@ def verifier_compression_oblique_embrevement(
         r.ajouter_note(NOTE_DES_PLIS)
 
     if charge_axiale is not None:
-        # La charge axiale n'a pas de symbole dans la norme : symbole vide (règle de la PR #87)
-        r.verification = verifier_etat_limite_ultime(charge_axiale, n_r / 1000, "", "N_r", "kN", "force")
+        # Charge axiale de la pièce secondaire = P_f, « charge de compression axiale pondérée » (3.2,
+        # p. 35), comparée à N_r (décision de l'utilisateur, 11 déc. 2026)
+        r.verification = verifier_etat_limite_ultime(charge_axiale, n_r / 1000, "P_f", "N_r", "kN", "force")
     return r
