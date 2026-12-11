@@ -3,7 +3,8 @@ Calculatrice d'unités (issue #100) : un outil indépendant des calculs de la no
 
 On y entre n'importe quel texte, avec des unités et des opérations et elle donne le résultat dans
 l'unité voulue, pour tout type d'unités (longueurs, aires, volumes, forces, moments, charges réparties,
-pressions et contraintes, poids volumiques). Ex. « 8" x 600 mm en m² » = 0.12192 m².
+pressions et contraintes, poids volumiques). Les kilogrammes et les tonnes sont des poids (forces), avec
+g = 9.806 65 m/s² (datum-retours #26). Ex. « 8" x 600 mm en m² » = 0.12192 m².
 
 Même principe que la saisie des champs (unites.lire_grandeur, PR #99), mais avec une analyse
 dimensionnelle complète : chaque unité porte ses exposants de longueur et de force et les produits sont
@@ -28,6 +29,14 @@ Dimension = tuple[int, int]
 # Unités simples : motif -> (nombre de mm^a·N^b dans 1 unité, dimension). Les motifs sont en minuscules
 # (le texte est mis en minuscules) ; le plus long est essayé en premier.
 _KIP_EN_N = 1000 * _LB_EN_N
+# Kilogramme et tonne (datum-retours #26) : la calculatrice ne connaît que des longueurs et des forces,
+# donc « kg » est le poids d'un kilogramme (kilogramme-force), avec l'accélération normale de la
+# pesanteur g_n = 9.806 65 m/s² (valeur conventionnelle exacte, 3e CGPM, 1901) :
+# 1 kg x 9.806 65 m/s² = 9.806 65 N. La tonne est la tonne métrique : 1 t = 1000 kg = 9806.65 N.
+# Ex. 1 lb = 4.448 22 N / 9.806 65 N/kg = 0.453 592 kg (la livre internationale est 0.453 592 37 kg).
+_G_N_EN_M_PAR_S2 = 9.80665
+_KG_EN_N = 1.0 * _G_N_EN_M_PAR_S2  # 1 kg x 9.806 65 m/s² = 9.806 65 N
+_TONNE_EN_N = 1000 * _KG_EN_N  # 1000 kg = 9806.65 N
 _UNITES: dict[str, tuple[float, Dimension]] = {
     # Longueurs
     r"mm": (1.0, (1, 0)),
@@ -42,6 +51,8 @@ _UNITES: dict[str, tuple[float, Dimension]] = {
     r"kn": (1000.0, (0, 1)),
     r"(?:lbf|lbs|lb)": (_LB_EN_N, (0, 1)),
     r"(?:kips?|k)": (_KIP_EN_N, (0, 1)),
+    r"(?:kgf|kg)": (_KG_EN_N, (0, 1)),  # poids d'un kilogramme (voir _KG_EN_N)
+    r"(?:tonnes?|t)": (_TONNE_EN_N, (0, 1)),  # tonne métrique : poids de 1000 kg
     # Pressions et contraintes (1 Pa = 1 N/m² = 1e-6 N/mm²)
     r"pa": (1e-6, (-2, 1)),
     r"kpa": (1e-3, (-2, 1)),
@@ -69,7 +80,7 @@ _AFFICHAGE: dict[Dimension, tuple[str, tuple[str, ...]]] = {
     (2, 0): ("aire", ("mm²", "m²", "po²", "pi²")),
     (3, 0): ("volume ou module de section", ("mm³", "m³", "po³", "pi³")),
     (4, 0): ("moment d'inertie", ("mm⁴", "po⁴")),
-    (0, 1): ("force", ("N", "kN", "lb", "kip")),
+    (0, 1): ("force", ("N", "kN", "lb", "kip", "kg", "t")),  # kg et t : poids (datum-retours #26)
     (1, 1): ("moment", ("kN·m", "N·mm", "lb·po", "lb·pi", "kip·pi")),
     (-1, 1): ("charge répartie", ("kN/m", "N/mm", "lb/pi", "kip/pi")),
     (-2, 1): ("pression ou contrainte", ("kPa", "MPa", "psf", "psi", "ksi")),
@@ -399,7 +410,8 @@ def calculer(texte: str) -> Calcul:
     """
     Calcule une expression avec unités, comme une calculatrice (issue #100).
 
-    - Unités : longueurs (mm, cm, m, po, ", in, pi, ', ft), forces (N, kN, lb, kip, k), pressions et
+    - Unités : longueurs (mm, cm, m, po, ", in, pi, ', ft), forces (N, kN, lb, kip, k ; poids en kg et
+      en tonnes métriques t, avec g = 9.806 65 m/s², datum-retours #26), pressions et
       contraintes (Pa, kPa, MPa, GPa, psi, ksi, psf, ksf), charges réparties (plf, klf), poids volumiques
       (pcf) et toutes les unités composées : « kN/m », « kN·m », « lb/pi² », « N/mm² ».
     - Exposants d'une unité : « m² », « m2 », « m^2 » (2, 3 ou 4). « 8'2" » reste 8 pi 2 po.
