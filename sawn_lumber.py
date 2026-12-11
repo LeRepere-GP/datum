@@ -126,56 +126,14 @@ _PROPRIETES_6_4 = {
 }
 
 
-# 6.5.5 : DÉPLACÉ DANS LE NOUVEAU MOTEUR (moteur/normes/csa_o86_19/)
-# Ces fonctions gardent leur ancien nom pour l'interface Streamlit et appellent le nouveau moteur.
-# Les formules ne sont plus ici. Voir ARCHITECTURE.md, section 14 (migration).
-# 6.5.6, A.6.5.6 et le tableau A.11 : l'onglet Compression perpendiculaire appelle directement le
-# nouveau moteur (étape 7) ; leurs anciennes fonctions sont retirées.
+# 6.5.5, 6.5.6, A.6.5.6 et le tableau A.11 : les onglets Compression parallèle et Compression
+# perpendiculaire appellent directement le nouveau moteur (étape 7, ARCHITECTURE.md, section 14) ;
+# leurs anciennes fonctions sont retirées. La classe Resistances ci-dessous appelle encore 6.5.3 et
+# 6.5.4 du nouveau moteur.
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (  # noqa: E402
     art_6_5_3_resistance_au_moment_de_flexion as _art_6_5_3,
     art_6_5_4_resistance_au_cisaillement as _art_6_5_4,
-    art_6_5_5_resistance_a_la_compression_parallele_au_fil as _art_6_5_5,
 )
-
-
-def compression_strength(fc, kd=1, kh=1, ksc=1, kt=1):
-    """Déplacé : 6.5.5.2.4, F_c (art_6_5_5.F_c)."""
-    return _art_6_5_5.F_c(fc, kd, kh, ksc, kt)
-
-
-def slenderness_ratio(effective_length, dimension):
-    """Déplacé : 6.5.5.2.2, C_C (art_6_5_5.C_C)."""
-    return _art_6_5_5.C_C(effective_length, dimension)
-
-
-def compression_size_factor(dimension, length):
-    """Déplacé : 6.5.5.2.4, K_Zc (art_6_5_5.K_Zc)."""
-    return _art_6_5_5.K_Zc(dimension, length)
-
-
-def slenderness_factor(fc_modified, kzc, cc, e05, kse=1, kt=1):
-    """Déplacé : 6.5.5.2.5, K_C (art_6_5_5.K_C)."""
-    return _art_6_5_5.K_C(fc_modified, kzc, cc, e05, kse, kt)
-
-
-def compression_resistance(fc_modified, area, kzc, kc):
-    """Déplacé : 6.5.5.2.4, P_r (art_6_5_5.P_r)."""
-    return _art_6_5_5.P_r(fc_modified, area, kzc, kc)
-
-
-def compression_parallel_axis(
-    dimension, length, effective_length, fc_modified, area, e05, kse=1, kt=1
-):
-    """
-    6.5.5.2 P_r selon un axe, à partir des fonctions de art_6_5_5.
-
-    Returns:
-        tuple: C_C, K_Zc, K_C, P_r (N).
-    """
-    cc = _art_6_5_5.C_C(effective_length, dimension)
-    kzc = _art_6_5_5.K_Zc(dimension, length)
-    kc = _art_6_5_5.K_C(fc_modified, kzc, cc, e05, kse, kt)
-    return cc, kzc, kc, _art_6_5_5.P_r(fc_modified, area, kzc, kc)
 
 
 @dataclass
@@ -908,92 +866,7 @@ def _tests():
     assert (
         test_combined_bending_axial_2 == expected_result
     ), f"combined_bending_axial_2 -> FAILED\n {expected_result = }\n {test_combined_bending_axial_2 = }"
-    # Tests 6.5.5 - fonctions simples de compression parallèle au fil
-    # Cas calculé à la main : 2x6 S-P-F n° 1/n° 2 sec (tableau 6.4 : fc = 11,5, E05 = 6500 MPa),
-    # b = 38 mm, d = 140 mm, L = 3000 mm, KD = KH = KSc = KT = KSE = 1.
-    # Axe fort : Le = 3000 mm. Axe faible : retenu à mi-hauteur, Le = 1500 mm.
-    def close(value, expected, rel=1e-4):
-        return math.isclose(value, expected, rel_tol=rel)
-
-    fc_mod = compression_strength(fc=11.5)
-    assert fc_mod == 11.5, f"compression_strength -> FAILED {fc_mod = }"
-    # Fc = 11,5 x 1,15 x 0,9 x 1,0 x 1,0 = 11,9025
-    fc_mod_2 = compression_strength(fc=11.5, kd=1.15, kh=0.9)
-    assert close(fc_mod_2, 11.9025), f"compression_strength_2 -> FAILED {fc_mod_2 = }"
-
-    # Cc = 3000 / 140 = 21,4286 ; 1500 / 38 = 39,4737 ; 1900 / 38 = 50 (limite, accepté)
-    assert close(slenderness_ratio(3000, 140), 21.4286), "slenderness_ratio_d -> FAILED"
-    assert close(slenderness_ratio(1500, 38), 39.4737), "slenderness_ratio_b -> FAILED"
-    assert slenderness_ratio(1900, 38) == 50, "slenderness_ratio = 50 -> FAILED"
-    for bad in ((1901, 38), (0, 38), (3000, 0), (-100, 38)):
-        try:
-            slenderness_ratio(*bad)
-            raise AssertionError(f"slenderness_ratio{bad} aurait dû lever ValueError")
-        except ValueError:
-            pass
-
-    # KZc axe fort = 6,3 x (140 x 3000)^-0,13 = 6,3 x 0,18577 = 1,1704
-    # KZc axe faible = 6,3 x (38 x 3000)^-0,13 = 6,3 x 0,22013 = 1,3868 -> plafonné à 1,3
-    kzc_d = compression_size_factor(140, 3000)
-    kzc_b = compression_size_factor(38, 3000)
-    assert close(kzc_d, 1.1704), f"compression_size_factor_d -> FAILED {kzc_d = }"
-    assert kzc_b == 1.3, f"compression_size_factor_b (plafond 1,3) -> FAILED {kzc_b = }"
-    for bad in ((0, 3000), (140, 0)):
-        try:
-            compression_size_factor(*bad)
-            raise AssertionError(f"compression_size_factor{bad} aurait dû lever ValueError")
-        except ValueError:
-            pass
-
-    # KC axe fort = [1 + 11,5 x 1,1704 x 21,4286^3 / (35 x 6500)]^-1
-    #             = [1 + 11,5 x 1,1704 x 9839,7 / 227500]^-1 = [1 + 0,58212]^-1 = 0,63206
-    # KC axe faible = [1 + 11,5 x 1,3 x 39,4737^3 / 227500]^-1
-    #               = [1 + 14,95 x 61506,8 / 227500]^-1 = [1 + 4,04187]^-1 = 0,19834
-    kc_d = slenderness_factor(11.5, kzc_d, 3000 / 140, 6500)
-    kc_b = slenderness_factor(11.5, kzc_b, 1500 / 38, 6500)
-    assert close(kc_d, 0.63206), f"slenderness_factor_d -> FAILED {kc_d = }"
-    assert close(kc_b, 0.19834), f"slenderness_factor_b -> FAILED {kc_b = }"
-    # Cc = 0 -> KC = 1
-    assert slenderness_factor(11.5, 1.3, 0, 6500) == 1, "slenderness_factor Cc=0 -> FAILED"
-    # KSE et KT au dénominateur : KSE = 0,94, KT = 0,9 -> 35 x 6500 x 0,94 x 0,9 = 192465
-    # KC = [1 + 11,5 x 1,3 x 39,4737^3 / 192465]^-1 = [1 + 4,77753]^-1 = 0,17309
-    kc_b_2 = slenderness_factor(11.5, 1.3, 1500 / 38, 6500, kse=0.94, kt=0.9)
-    assert close(kc_b_2, 0.17309), f"slenderness_factor_kse_kt -> FAILED {kc_b_2 = }"
-
-    # Pr axe fort = 0,8 x 11,5 x 5320 x 1,1704 x 0,63206 = 36 206 N
-    # Pr axe faible = 0,8 x 11,5 x 5320 x 1,3 x 0,19834 = 12 620 N -> gouverne
-    pr_d = compression_resistance(11.5, 38 * 140, kzc_d, kc_d)
-    pr_b = compression_resistance(11.5, 38 * 140, kzc_b, kc_b)
-    assert close(pr_d, 36206, rel=1e-3), f"compression_resistance_d -> FAILED {pr_d = }"
-    assert close(pr_b, 12620, rel=1e-3), f"compression_resistance_b -> FAILED {pr_b = }"
-    # Sans élancement (KC = 1, KZc = 1) : Pr = 0,8 x 11,5 x 5320 = 48 944 N
-    assert close(compression_resistance(11.5, 5320, 1, 1), 48944), "compression_resistance -> FAILED"
-
-    # Test compression_parallel_axis : mêmes valeurs que les fonctions simples ci-dessus
-    cc_d2, kzc_d2, kc_d2, pr_d2 = compression_parallel_axis(140, 3000, 3000, 11.5, 5320, 6500)
-    assert close(cc_d2, 21.4286) and close(kzc_d2, 1.1704), "compression_parallel_axis_d -> FAILED"
-    assert close(kc_d2, 0.63206) and close(pr_d2, 36206, rel=1e-3), "compression_parallel_axis_d -> FAILED"
-    cc_b2, kzc_b2, kc_b2, pr_b2 = compression_parallel_axis(38, 3000, 1500, 11.5, 5320, 6500)
-    assert close(cc_b2, 39.4737) and kzc_b2 == 1.3, "compression_parallel_axis_b -> FAILED"
-    assert close(kc_b2, 0.19834) and close(pr_b2, 12620, rel=1e-3), "compression_parallel_axis_b -> FAILED"
-    # Bois traité incisé, milieu humide, 2x6, cas 1 (KH = 1,1) - calcul à la main :
-    # KD = 1, KH = 1,10, KSc = 0,69, KT = 0,85 (autres propriétés), KSE = 0,94
-    # Fc = 11,5 x 1,10 x 0,69 x 0,85 = 7,41923 MPa
-    # Axe faible : Cc = 39,4737 ; KZc = 1,3
-    # KC = [1 + 7,41923 x 1,3 x 61506,8 / (35 x 6500 x 0,94 x 0,85)]^-1
-    #    = [1 + 593 236 / 181 772,5]^-1 = [1 + 3,26359]^-1 = 0,23454
-    # Pr = 0,8 x 7,41923 x 5320 x 1,3 x 0,23454 = 9 627 N
-    fc_wet = compression_strength(11.5, kh=1.1, ksc=0.69, kt=0.85)
-    assert close(fc_wet, 7.41923), f"compression_strength_wet -> FAILED {fc_wet = }"
-    _, _, kc_wet, pr_wet = compression_parallel_axis(38, 3000, 1500, fc_wet, 5320, 6500, kse=0.94, kt=0.85)
-    assert close(kc_wet, 0.23454), f"compression_parallel_axis_wet KC -> FAILED {kc_wet = }"
-    assert close(pr_wet, 9627, rel=1e-3), f"compression_parallel_axis_wet Pr -> FAILED {pr_wet = }"
-    # Cc > 50 refusé : 2x4 (38 mm) avec Le = 2000 mm -> Cc = 52,6
-    try:
-        compression_parallel_axis(38, 2000, 2000, 11.5, 38 * 89, 6500)
-        raise AssertionError("compression_parallel_axis Cc > 50 aurait dû lever ValueError")
-    except ValueError:
-        pass
+    # Tests 6.5.5 : déplacés dans tests/moteur/.../test_art_6_5_5_resistance_a_la_compression_parallele_au_fil.py
 
     print("All tests passed.")
 
