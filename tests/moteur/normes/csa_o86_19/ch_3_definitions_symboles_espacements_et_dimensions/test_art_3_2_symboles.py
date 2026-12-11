@@ -17,6 +17,7 @@ from moteur.normes.csa_o86_19.ch_3_definitions_symboles_espacements_et_dimension
         ("K_SE", "coefficient de conditions d'utilisation relatif au module d'élasticité", ""),
         ("P_r", "résistance pondérée à la compression parallèle au fil", "N"),
         ("M_r", "résistance pondérée au moment de flexion", "N·mm"),
+        ("K_fi", "coefficient de correction pour la résistance au feu", ""),
         ("phi", "coefficient de résistance", ""),
     ],
 )
