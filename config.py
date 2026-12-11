@@ -153,7 +153,9 @@ def configurer_page(titre_page: str) -> None:
         [data-testid="stSelectboxVirtualDropdown"] [role="option"] {{ color: #333333 !important; }}
         /* Info-bulles (?) : affichées hors de la barre latérale, mais celles de la barre latérale
            gardent son texte pâle (#F4F1EA) sur leur fond pâle (#EEEEEE), presque illisible (ex.
-           « Norme et édition »). Texte foncé pour toutes les info-bulles, comme dans la page. */
+           « Norme et édition »). Texte foncé sur fond gris pâle pour toutes les info-bulles, comme dans
+           la page ; le fond est fixé aussi, pour rester lisible avec le thème sombre de Streamlit. */
+        [data-testid="stTooltipContent"] {{ background-color: #EEEEEE !important; }}
         [data-testid="stTooltipContent"],
         [data-testid="stTooltipContent"] :is(p, span, li, strong, em) {{ color: #333333 !important; }}
         [data-testid="stBaseButton-primary"] {{

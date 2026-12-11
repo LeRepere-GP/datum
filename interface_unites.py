@@ -196,10 +196,10 @@ def depasse(valeur_entree: float, limite: float) -> bool:
     que la largeur de l'élément), au-delà de l'arrondi entre les pouces et les millimètres.
 
     Sert à l'affichage seulement (avertissement) : la valeur utilisée dans le calcul reste limitée à la
-    limite exacte par la page (ex. min(b entrée, largeur de l'élément)). Une valeur entrée en pouces
-    qui s'affiche comme la limite au 1/16 po près (ex. « 1.5 po » pour une pièce de 38 mm) n'est donc pas
-    signalée. Ne pas s'en servir pour une limite de la norme (ex. d_n <= 0.25 d, 6.5.4.4.2), qui reste
-    stricte.
+    limite exacte par la page (ex. min(b entrée, largeur de l'élément)). Une valeur à 1/32 po ou moins
+    au-dessus de la limite (ex. « 1.5 po » = 38.1 mm pour une pièce de 38 mm) n'est donc pas signalée,
+    qu'elle soit entrée en po ou en mm (ex. 38.5 mm). Ne pas s'en servir pour une limite de la norme
+    (ex. d_n <= 0.25 d, 6.5.4.4.2), qui reste stricte.
 
     Args:
         valeur_entree (float): Dimension entrée, en mm.
