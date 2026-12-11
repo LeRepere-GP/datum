@@ -312,7 +312,18 @@ with st.container(horizontal_alignment="center"):
     # la liste, comme avant (ex. « n1-n2 » pour le S-P-F des montants, solives et madriers ; « std »
     # pour la charpente légère).
     grade_options = classes(CATEGORY, specie[SPECIE])
-    classe_par_defaut = grade_options[1]
+    if not grade_options:
+        # Aucune classe dans la base pour cette catégorie et ce groupe d'essences (issue #166) : on
+        # arrête la page avec un message clair au lieu d'une erreur IndexError. Les 20 combinaisons
+        # actuelles de la base ont toutes au moins 2 classes ; ce cas protège un ajout futur.
+        st.error(
+            "Aucune classe n'est offerte pour cette catégorie et ce groupe d'essences "
+            f"({CATEGORY}, {specie[SPECIE]}). Choisir un autre groupe d'essences."
+        )
+        st.stop()
+    # Une seule classe offerte : on la prend par défaut (issue #166). Sinon, la deuxième de la liste,
+    # comme avant.
+    classe_par_defaut = grade_options[0] if len(grade_options) == 1 else grade_options[1]
     grade = st.segmented_control(
         label="Classe:",
         options=grade_options,
