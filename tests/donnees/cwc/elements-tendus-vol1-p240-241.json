@@ -1,0 +1,243 @@
+{
+ "source": "Manuel de calcul des charpentes en bois 2021 (CWC), vol. 1, p. 240 et 241 : tableaux de sélection d'élément tendu (T_r de l'aire brute). Transcription à la main ; le document original (« Do not distribute ») reste dans le dépôt privé datum-retours.",
+ "format": "T_r en kN. bois_38_mm et bois_64_mm (bois classé visuellement) : par groupe d'essences, une ligne par hauteur d = 89, 140, 184, 235 et 286 mm ; colonnes 38 mm : Select Structural, N° 1/N° 2, N° 3/Stud ; colonnes 64 mm : Select Structural, N° 1/N° 2. msr_38_mm : groupe d'essences et classe de la base de données de datum, puis T_r pour d = 89, 140 et 184 mm.",
+ "utilise_par": "tests/moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_5_calcul_des_resistances/test_art_6_5_8_validation_manuel_cwc.py",
+ "bois_38_mm": {
+  "Douglas-mélèze": [
+   [
+    48.4,
+    26.5,
+    9.59
+   ],
+   [
+    66.0,
+    36.1,
+    13.1
+   ],
+   [
+    80.0,
+    43.8,
+    15.9
+   ],
+   [
+    93.7,
+    51.3,
+    18.6
+   ],
+   [
+    104,
+    56.7,
+    20.5
+   ]
+  ],
+  "Pruche-sapin": [
+   [
+    44.3,
+    28.3,
+    14.6
+   ],
+   [
+    60.4,
+    38.6,
+    19.9
+   ],
+   [
+    73.2,
+    46.8,
+    24.2
+   ],
+   [
+    85.8,
+    54.8,
+    28.3
+   ],
+   [
+    94.9,
+    60.6,
+    31.3
+   ]
+  ],
+  "É-P-S": [
+   [
+    39.3,
+    25.1,
+    14.6
+   ],
+   [
+    53.5,
+    34.2,
+    19.9
+   ],
+   [
+    64.9,
+    41.5,
+    24.2
+   ],
+   [
+    76.0,
+    48.6,
+    28.3
+   ],
+   [
+    84.1,
+    53.8,
+    31.3
+   ]
+  ],
+  "Nordiques": [
+   [
+    28.3,
+    18.3,
+    9.13
+   ],
+   [
+    38.6,
+    24.9,
+    12.4
+   ],
+   [
+    46.8,
+    30.2,
+    15.1
+   ],
+   [
+    54.8,
+    35.4,
+    17.7
+   ],
+   [
+    60.6,
+    39.1,
+    19.6
+   ]
+  ]
+ },
+ "bois_64_mm": {
+  "Douglas-mélèze": [
+   [
+    81.5,
+    44.6
+   ],
+   [
+    111,
+    60.8
+   ],
+   [
+    135,
+    73.8
+   ],
+   [
+    158,
+    86.4
+   ],
+   [
+    175,
+    95.5
+   ]
+  ],
+  "Pruche-sapin": [
+   [
+    74.6,
+    47.7
+   ],
+   [
+    102,
+    65.0
+   ],
+   [
+    123,
+    78.9
+   ],
+   [
+    144,
+    92.3
+   ],
+   [
+    160,
+    102
+   ]
+  ],
+  "É-P-S": [
+   [
+    66.1,
+    42.3
+   ],
+   [
+    90.2,
+    57.7
+   ],
+   [
+    109,
+    69.9
+   ],
+   [
+    128,
+    81.9
+   ],
+   [
+    142,
+    90.6
+   ]
+  ],
+  "Nordiques": [
+   [
+    47.7,
+    30.8
+   ],
+   [
+    65.0,
+    41.9
+   ],
+   [
+    78.9,
+    50.9
+   ],
+   [
+    92.3,
+    59.6
+   ],
+   [
+    102,
+    65.9
+   ]
+  ]
+ },
+ "msr_38_mm": [
+  {
+   "groupe": "normal",
+   "classe": "1450-1.3",
+   "T_r": [
+    27.4,
+    43.1,
+    56.6
+   ]
+  },
+  {
+   "groupe": "courant",
+   "classe": "1650-1.5",
+   "T_r": [
+    34.7,
+    54.6,
+    71.7
+   ]
+  },
+  {
+   "groupe": "courant",
+   "classe": "1800-1.6",
+   "T_r": [
+    40.2,
+    63.2,
+    83.1
+   ]
+  },
+  {
+   "groupe": "courant",
+   "classe": "2100-1.8",
+   "T_r": [
+    53.9,
+    84.7,
+    111
+   ]
+  }
+ ]
+}

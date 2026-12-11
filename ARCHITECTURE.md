@@ -57,6 +57,7 @@ moteur/                     ← moteur de calcul Python (aucune dépendance à l
 api/                        ← API web (FastAPI) qui expose le moteur
 web/                        ← interface web (section 10)
 tests/                      ← pytest, même arborescence que moteur/ et api/
+  donnees/cwc/              ← tableaux du manuel CWC transcrits à la main (valeurs attendues des tests)
 Accueil.py, pages/          ← interface Streamlit actuelle, conservée jusqu'au remplacement
 ARCHITECTURE.md, CLAUDE.md, README.md, REVIEW.md   ← REVIEW.md : consignes de revue de code des PR
 ```
@@ -566,7 +567,7 @@ vrais comptes :
 | `bearing_strength_from_density` | `annexe_A/art_A_6_…/art_A_6_5_6` | `f_cp()` à partir de G |
 | `density_table_a11` | `annexe_A/tableaux/tableau_A_11` | `G()` |
 | `comp_angle` | `art_6_5/art_6_5_7` | `N_r()` ; `verifier_compression_oblique_embrevement()` (embrèvements, issue #122) |
-| `Resistances.tensile_parallel` | `art_6_5/art_6_5_8` | `T_r()` (à valider) |
+| `Resistances.tensile_parallel` | `art_6_5/art_6_5_8` | `F_t()`, `T_r()`, `verifier_traction()` ; validé avec les tableaux de sélection du manuel CWC 2021 (vol. 1, p. 240 et 241) |
 | `combined_bending_axial` | `art_6_5/art_6_5_9` | (à valider) |
 | `Resistances.comp_parallel`, `Resistances.comp_perpendicular` | **retirées** | remplacées par 6.5.5 et 6.5.6 |
 | `decking`, `foundations`, `truss` (vides) | **retirées** | recréées lors de leur développement |
