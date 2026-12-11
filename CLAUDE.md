@@ -136,6 +136,9 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
 - **L_b1 et L_b2 (6.5.6.3.2, p. 72)** (PR #80) : L_b1 = longueur d'appui **la plus petite**, L_b2 = **la
   plus grande**, selon le texte, peu importe la position (dessus ou dessous). La figure 6.2 (L_b1 sur le
   dessus) est un exemple. À longueurs égales, L_b1 est celle de la charge (sur le dessus).
+- **K_B dans Q'_r (6.5.6.3, 6.5.6.5)** (PR #160) : un seul K_B, celui de la **longueur d'appui moyenne**
+  A'_b / b, comme l'exemple 2 du manuel CWC 2021 (vol. 1, p. 340) ; les conditions a) et b) de 6.5.6.5
+  sont celles de la surface de **L_b1** (la plus petite longueur d'appui).
 - **b des éléments composés (3.2, p. 35)** (issue #95) : b = « largeur de l'élément », donc la
   **largeur totale**, tous les plis compris. Un pli est un « élément individuel » (6.5.3.2.4) : sa largeur
   et le nombre de plis n'ont **pas de symbole** (pas de `n`). Exception de la norme : en 6.5.6, b = largeur
