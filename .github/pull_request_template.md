@@ -58,6 +58,13 @@ dans ces cas, un reboot manuel est nécessaire.
 
 **Non** : ni `requirements.txt`, ni `rechargement.py`, ni `.streamlit/config.toml` ne changent.
 
+## Revue de code
+
+<!--
+Résumé de /code-review --comment lancé sur la PR (CLAUDE.md, Git et GitHub, point 8 ; REVIEW.md) :
+problèmes trouvés, corrigés ou non retenus (avec la raison).
+-->
+
 ## Compte Groupe Lantier
 
 <!--
