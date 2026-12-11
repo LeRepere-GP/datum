@@ -84,6 +84,17 @@ def test_sans_unite_demandee_premiere_unite_metrique():
     assert "7380 lb·pi" in conversions
 
 
+def test_livres_en_kilogrammes_et_tonnes():
+    """
+    Demande de l'utilisateur (datum-retours #26) : « 2000 lb en kg ». Poids avec g = 9.806 65 m/s² :
+    2000 lb x 0.453 592 37 kg/lb = 907.18 kg -> 907 kg. Autres unités : 2000 x 4.448 22 N = 8896.4 N
+    -> 8900 N ; 8.90 kN ; 2000 lb ; 2.00 kip ; 0.907 18 t -> 0.907 t (kg, déjà affiché, n'est pas répété).
+    """
+    at = _calculer(_calculatrice(), "2000 lb en kg")
+    assert at.success[0].value == "`2000 lb en kg` = **907 kg**"
+    assert "8900 N = 8.90 kN = 2000 lb = 2.00 kip = 0.907 t" in [m.value for m in at.markdown]
+
+
 def test_nombre_sans_unite():
     at = _calculer(_calculatrice(), "3*4")  # 3 x 4 = 12
     assert at.success[0].value == "`3*4` = **12.0**"

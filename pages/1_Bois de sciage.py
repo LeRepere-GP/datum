@@ -35,6 +35,8 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale import (
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import art_6_2_materiaux as art_6_2
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et_modules_d_elasticite import (  # noqa: E501
+    classes,
+    resistances_prevues,
     tableau_des_resistances,
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (
@@ -58,7 +60,6 @@ from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_
 )
 import sawn_lumber
 import general_design
-from sawn_lumber import SawnLumberStrengths
 
 
 # CODE
@@ -306,25 +307,25 @@ with st.container(horizontal_alignment="center"):
             SPECIE = "S-P-F"
 
     # --- choix du grade ---
-    grade_options = (
-        SawnLumberStrengths.session.query(SawnLumberStrengths)  # type: ignore
-        .filter(SawnLumberStrengths.category == CATEGORY)  # type: ignore
-        .filter(SawnLumberStrengths.specie == specie[SPECIE])  # type: ignore
-        .with_entities(SawnLumberStrengths.grade)  # type: ignore
-    )
+    # Classes offertes pour la catégorie et le groupe d'essences, dans l'ordre des tableaux 6.4 à 6.9
+    # (nouveau moteur, 6.3, étape 7 de la feuille de route). La classe par défaut est la deuxième de
+    # la liste, comme avant (ex. « n1-n2 » pour le S-P-F des montants, solives et madriers ; « std »
+    # pour la charpente légère).
+    grade_options = classes(CATEGORY, specie[SPECIE])
+    classe_par_defaut = grade_options[1]
     grade = st.segmented_control(
         label="Classe:",
         options=grade_options,
-        default=grade_options[1][0],
+        default=classe_par_defaut,
         width=650,
         # Clé propre à la catégorie et au groupe d'essences : les classes offertes en dépendent. Un
         # changement de catégorie ou d'essence donne un nouveau champ, qui reprend la classe par défaut
         # (comme avant l'ajout de la clé).
         key=f"materiau_classe_{CATEGORY}_{specie[SPECIE]}",
-        help=f"Si aucune classe n'est sélectionnée, '{grade_options[1][0]}' est utilisé par défaut",
+        help=f"Si aucune classe n'est sélectionnée, '{classe_par_defaut}' est utilisé par défaut",
     )
     if not grade:
-        grade = grade_options[1][0]
+        grade = classe_par_defaut
 
 
 # --- section résistances prévues ---
@@ -332,11 +333,18 @@ st.divider()
 st.subheader("Résistances prévues et modules d'élasticité", anchor=False)
 
 # --- calculer les résultats de résistances prévues ---
-compute_resistance = sawn_lumber.specified_strengths(
-    category=CATEGORY,
-    specie=specie[SPECIE],
-    grade=grade,
-    side=SIDE,
+# 6.3, tableaux 6.4 à 6.9, avec le tableau 6.6 (note *) pour les poutres chargées sur leur grande face
+# (nouveau moteur, étape 7). Le tuple garde l'ordre de l'ancienne fonction specified_strengths, utilisé
+# plus bas par indice : f_b, f_v, f_c, f_cp, f_t, E et E_05 (MPa).
+resistances = resistances_prevues(CATEGORY, specie[SPECIE], grade, charges_sur_grande_face=SIDE)
+compute_resistance = (
+    resistances.f_b,
+    resistances.f_v,
+    resistances.f_c,
+    resistances.f_cp,
+    resistances.f_t,
+    resistances.E,
+    resistances.E_05,
 )
 
 with st.container(horizontal_alignment="center"):
@@ -948,11 +956,9 @@ if "compression_parallele" in ONGLETS:
                 connected_subfloor=subfloor,
                 built_up_beam=PLIS,
             )
-            fc_modified = sawn_lumber.compression_strength(
-                fc=compute_resistance[2], kd=kd, kh=kh, ksc=ksc, kt=kt
-            )
             e05 = compute_resistance[6]
-            axes = None
+            # Élément simple (6.5.5.2) : résultat du nouveau moteur, affiché dans « Voir plus »
+            element_simple = None
 
             # Pièce de 2 pièces ou plus : plis côte à côte (6.5.5.4) ou cales d'espacement (6.5.5.3),
             # issue #115. Les pièces sont celles de la boîte « Pièce » (ex. 2-2x6 : 2 pièces de 2x6).
@@ -1174,48 +1180,26 @@ if "compression_parallele" in ONGLETS:
                         NOTE[NOM_COMPRESSION_PARALLELE] = compose
                         afficher_resistance_et_verification(compose, "P_r")
                 elif built_up == 1:
+                    # Élément simple (6.5.5.2) : nouveau moteur seulement (étape 7), comme les éléments
+                    # composés ; l'onglet, le Résumé et la note PDF affichent donc les mêmes valeurs.
                     try:
-                        axis_b = sawn_lumber.compression_parallel_axis(
-                            dimension=width,
-                            length=length,
-                            effective_length=le_b,
-                            fc_modified=fc_modified,
-                            area=width * depth,
-                            e05=e05,
-                            kse=kse,
-                            kt=kt,
-                        )
-                        axis_d = sawn_lumber.compression_parallel_axis(
-                            dimension=depth,
-                            length=length,
-                            effective_length=le_d,
-                            fc_modified=fc_modified,
-                            area=width * depth,
-                            e05=e05,
-                            kse=kse,
-                            kt=kt,
+                        element_simple = art_6_5_5.verifier_compression_parallele_au_fil(
+                            b=width, d=depth, L=length,
+                            L_selon_b=L_selon_b, L_selon_d=L_selon_d,
+                            K_e_selon_b=K_e_selon_b, K_e_selon_d=K_e_selon_d,
+                            # K_e du tableau A.4 ou entré (« Autre ») ; issue #90
+                            source_K_e_selon_b=source_du_K_e(degres["b"]),
+                            source_K_e_selon_d=source_du_K_e(degres["d"]),
+                            f_c=compute_resistance[2], E_05=e05,
+                            K_D=kd, K_H=kh, K_Sc=ksc, K_T=kt, K_SE=kse, P_f=pf,
+                            source_resistances=SOURCE, source_K_D=SOURCE_KD,
                         )
                     except ValueError as error:
+                        # Ex. C_C > 50 (6.5.5.2.2) : calcul refusé
                         st.error(str(error), width=650, icon=":material/error:")
                     else:
-                        axes = (axis_b, axis_d)
-                        pr = min(axis_b[3], axis_d[3]) / 1000
-                        st.write(f"$P_r = {iu.latex_significatif(pr, 'force')}$")
-                        VERIF = general_design.limit_states_design(pf, pr)
-                        show_verification(VERIF)
-                        NOTE["Compression parallèle au fil (6.5.5)"] = (
-                            art_6_5_5.verifier_compression_parallele_au_fil(
-                                b=width, d=depth, L=length,
-                                L_selon_b=L_selon_b, L_selon_d=L_selon_d,
-                                K_e_selon_b=K_e_selon_b, K_e_selon_d=K_e_selon_d,
-                                # K_e du tableau A.4 ou entré (« Autre ») ; issue #90
-                                source_K_e_selon_b=source_du_K_e(degres["b"]),
-                                source_K_e_selon_d=source_du_K_e(degres["d"]),
-                                f_c=compute_resistance[2], E_05=e05,
-                                K_D=kd, K_H=kh, K_Sc=ksc, K_T=kt, K_SE=kse, P_f=pf,
-                                source_resistances=SOURCE, source_K_D=SOURCE_KD,
-                            )
-                        )
+                        NOTE[NOM_COMPRESSION_PARALLELE] = element_simple
+                        afficher_resistance_et_verification(element_simple, "P_r")
                 else:
                     # Élément composé de 2 plis ou plus (6.5.5.4, issue #32) : nouveau moteur seulement,
                     # comme l'onglet Compression perpendiculaire (issue #98) ; l'onglet, le Résumé et
@@ -1256,21 +1240,13 @@ if "compression_parallele" in ONGLETS:
                             f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
                         )
 
-            if axes:
+            if element_simple is not None:
                 with st.expander("Voir plus:", width=650):
-                    st.markdown(
-                        f"$F_c = f_c (K_D K_H K_{{Sc}} K_T) = {compute_resistance[2]} \\cdot "
-                        f"({kd} \\cdot {kh} \\cdot {ksc} \\cdot {kt}) = "
-                        f"{iu.latex_significatif(fc_modified, 'contrainte')}$"
-                    )
-                    st.markdown(f"$E_{{05}} = {iu.latex(e05, 'contrainte')}$, $K_{{SE}} = {kse}$")
-                    for label, axis in zip(
-                        ("Selon $b$", "Selon $d$"), axes
-                    ):
-                        cc, kzc, kc, pr_axis = axis
+                    # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
+                    for etape in element_simple.etapes:
                         st.markdown(
-                            f"**{label}** : $C_c = {cc:.2f}$, $K_{{Zc}} = {kzc:.4f}$, "
-                            f"$K_C = {kc:.4f}$, $P_r = {iu.latex_significatif(pr_axis / 1000, 'force')}$"
+                            f"{etape.article} {etape.description} : "
+                            f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
                         )
         with st.container(horizontal_alignment="center"):
             afficher_figures(NOM_COMPRESSION_PARALLELE)
@@ -1373,12 +1349,18 @@ if "compression_perpendiculaire" in ONGLETS:
                 support_far = st.checkbox(
                     f"Appui à au moins {iu.texte(75, 'dimension')} de l'extrémité",
                     key="cp_support_far",
-                    help="Condition a) de 6.5.6.5 pour $K_B$",
+                    help=(
+                        "Condition a) de 6.5.6.5 pour $K_B$. Pour $Q'_r$, seules les conditions de la plus "
+                        "petite longueur d'appui ($L_{b1}$) comptent (6.5.6.3)"
+                    ),
                 )
                 support_low_bending = st.checkbox(
                     "Appui hors des fortes contraintes de flexion",
                     key="cp_support_low_bending",
-                    help="Condition b) de 6.5.6.5 pour $K_B$",
+                    help=(
+                        "Condition b) de 6.5.6.5 pour $K_B$. Pour $Q'_r$, seules les conditions de la plus "
+                        "petite longueur d'appui ($L_{b1}$) comptent (6.5.6.3)"
+                    ),
                 )
                 near_load = st.checkbox(
                     "Charge à moins de $d$ du centre de l'appui",
@@ -1399,12 +1381,18 @@ if "compression_perpendiculaire" in ONGLETS:
                     load_far = st.checkbox(
                         f"Charge à au moins {iu.texte(75, 'dimension')} de l'extrémité",
                         key="cp_load_far",
-                        help="Condition a) de 6.5.6.5 pour $K_B$",
+                        help=(
+                            "Condition a) de 6.5.6.5 pour $K_B$. Pour $Q'_r$, seules les conditions de la plus "
+                            "petite longueur d'appui ($L_{b1}$) comptent (6.5.6.3)"
+                        ),
                     )
                     load_low_bending = st.checkbox(
                         "Charge hors des fortes contraintes de flexion",
                         key="cp_load_low_bending",
-                        help="Condition b) de 6.5.6.5 pour $K_B$",
+                        help=(
+                            "Condition b) de 6.5.6.5 pour $K_B$. Pour $Q'_r$, seules les conditions de la plus "
+                            "petite longueur d'appui ($L_{b1}$) comptent (6.5.6.3)"
+                        ),
                     )
 
             details = []
@@ -1484,13 +1472,13 @@ if "compression_perpendiculaire" in ONGLETS:
                         NOTE["Compression perpendiculaire près d'un appui (6.5.6.3)"] = pres_de_l_appui
                         afficher_resistance_et_verification(pres_de_l_appui, "Q'_r")
                         A_b_prime = pres_de_l_appui.etape("A'_b").valeur  # mm²
-                        # K_B = min(K_B à l'appui ; K_B de la charge) : la substitution de la trace
-                        # montre les deux valeurs
+                        # K_B de la longueur d'appui moyenne A'_b / b (PR #160) ; la valeur seulement,
+                        # comme l'appui ci-dessus (le détail du calcul est dans la trace et la note)
                         K_B_pres = pres_de_l_appui.etape("K_B")
                         Q_r_prime_en_kN = pres_de_l_appui.etape("Q'_r").valeur / 1000  # N / 1000 = kN
                         details.append(
                             f"Charge près de l'appui : $A'_b = {iu.latex_significatif(A_b_prime, 'aire')}$, "
-                            f"$K_B = {K_B_pres.substitution} = {K_B_pres.valeur:.4f}$, "
+                            f"$K_B = {K_B_pres.valeur:.4f}$, "
                             f"$Q'_r = {iu.latex_significatif(Q_r_prime_en_kN, 'force')}$"
                         )
 

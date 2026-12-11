@@ -91,9 +91,10 @@ def test_charge_pres_de_l_appui():
     assert "État limite respecté: 40.65%" in messages
     assert "État limite respecté: 69.74%" in messages
     assert "12.3 kN" in _ligne_du_resume(at, "6.5.6.3")
-    # « Voir plus » : détail tiré de la même trace (K_B = min des deux K_B, A'_b, Q'_r)
+    # « Voir plus » : détail tiré de la même trace. Conditions de 6.5.6.5 non remplies, donc K_B = 1.00 ;
+    # la valeur seulement, sans formule (revue de la PR #162 : pas d'égalité fausse affichée).
     detail = next(m.value for m in at.markdown if m.value.startswith("Charge près de l'appui"))
-    assert r"K_B = \min(" in detail and "= 1.0000$" in detail
+    assert "$K_B = 1.0000$" in detail and "9.525" not in detail
     assert "12.3 kN" in detail
 
 

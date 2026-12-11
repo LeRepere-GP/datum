@@ -16,6 +16,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - **Manuel de calcul des charpentes en bois 2021 (CWC)** : dans le dépôt **privé** `datum-retours`
   (`references/cwc-manuel-de-calcul-2021/`), jamais dans ce dépôt public (« Do not distribute »). Ses
   tableaux et exemples de calcul servent à **valider les tests** (valeurs attendues indépendantes du code).
+  Seul le **document original** (PDF, pages) reste privé : ses tableaux **transcrits à la main** vont dans
+  ce dépôt, dans `tests/donnees/cwc/` (voir son `README.md`) : les tests les lisent là, sans jamais être
+  sautés (décision de l'utilisateur, 10 déc. 2026).
 - **Code national du bâtiment du Canada 2020 (CNB 2020)** : la référence lorsque la norme y renvoie
   (charges, combinaisons, critères de tenue en service, etc.).
 - Si un article est ambigu ou si une interprétation est nécessaire, **poser la question à l'utilisateur.
@@ -136,6 +139,9 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
 - **L_b1 et L_b2 (6.5.6.3.2, p. 72)** (PR #80) : L_b1 = longueur d'appui **la plus petite**, L_b2 = **la
   plus grande**, selon le texte, peu importe la position (dessus ou dessous). La figure 6.2 (L_b1 sur le
   dessus) est un exemple. À longueurs égales, L_b1 est celle de la charge (sur le dessus).
+- **K_B dans Q'_r (6.5.6.3, 6.5.6.5)** (PR #160) : un seul K_B, celui de la **longueur d'appui moyenne**
+  A'_b / b, comme l'exemple 2 du manuel CWC 2021 (vol. 1, p. 340) ; les conditions a) et b) de 6.5.6.5
+  sont celles de la surface de **L_b1** (la plus petite longueur d'appui).
 - **b des éléments composés (3.2, p. 35)** (issue #95) : b = « largeur de l'élément », donc la
   **largeur totale**, tous les plis compris. Un pli est un « élément individuel » (6.5.3.2.4) : sa largeur
   et le nombre de plis n'ont **pas de symbole** (pas de `n`). Exception de la norme : en 6.5.6, b = largeur
@@ -185,6 +191,11 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
    nouvelle vérification) ; l'utilisateur commente au besoin. Les versions **majeures** (1.0.0, 2.0.0…)
    sont décidées par l'utilisateur seulement : Claude peut proposer le moment où elles seraient
    pertinentes (PR #109).
+8. **Revue de code** : après avoir ouvert une PR (et après chaque push important, c'est-à-dire qui
+   change un calcul ou une règle, pas une simple correction de texte), lancer `/code-review --comment`
+   sur la PR. Le réviseur suit [`REVIEW.md`](./REVIEW.md) (quoi vérifier pour Datum). Corriger les vrais
+   problèmes trouvés avant de signaler la PR prête à Gabriel et résumer la revue dans la section
+   « Revue de code » de la description de la PR.
 
 ## Être proactif
 
