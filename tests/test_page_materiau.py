@@ -114,3 +114,31 @@ def test_plus_de_412_mm_avertissement():
     _piece(at, "1 1/2 x 16 1/4")  # 16.25 po x 25.4 mm/po = 412.75 mm -> 413 mm > 412 mm
     assert at.warning[0].value == "Valider la disponibilité du bois chez les fournisseurs."
     assert _categorie(at) == "Poutres et longerons"  # comportement conservé
+
+
+def _classe(at):
+    return next(b for b in at.button_group if b.key.startswith("materiau_classe_"))
+
+
+def _f_b_affiche(at):
+    return next(m.value for m in at.markdown if m.value.startswith("$f_b$"))
+
+
+def test_classes_et_resistances_prevues_du_nouveau_moteur():
+    """Classes et résistances prévues lues par le nouveau moteur (6.3, étape 7)."""
+    at = _connecte("admin", "mot-admin")
+    # 2x6 S-P-F, montants, solives et madriers (tableau 6.4) : classes dans l'ordre du tableau ;
+    # la deuxième (n° 1 ou n° 2) est la classe par défaut
+    classe = _classe(at)
+    assert classe.options == ["ss", "n1-n2", "n3-stud"]
+    assert classe.value == "n1-n2"
+    # Tableau 6.4 (p. 51), épinette-pin-sapin n° 1/n° 2 : f_b = 11.8 MPa ;
+    # 11.8 MPa x 145.04 psi/MPa = 1711 psi
+    assert _f_b_affiche(at) == "$f_b$ $= \\text{11.80 MPa (1\xa0711 psi)}$"
+
+    # Tableau 6.4 (p. 51), sapin de Douglas-mélèze n° 1/n° 2 : f_b = 10.0 MPa ;
+    # 10.0 MPa x 145.04 psi/MPa = 1450 psi
+    _choisir(at.button_group, "Groupe d'essences").set_value("D Fir-L (N)").run()
+    assert not at.exception
+    assert _classe(at).value == "n1-n2"
+    assert _f_b_affiche(at) == "$f_b$ $= \\text{10.00 MPa (1\xa0450 psi)}$"
