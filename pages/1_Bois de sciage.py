@@ -1330,8 +1330,13 @@ if "compression_perpendiculaire" in ONGLETS:
                 )
                 bearing_width = member_width
                 if bearing_width_input is not None:
+                    # b ne peut pas dépasser la largeur de l'élément : le calcul utilise au plus la
+                    # largeur exacte de l'élément (ex. « 1.5 po » = 38.1 mm donne b = 38 mm pour un 2x)
                     bearing_width = min(bearing_width_input, member_width)
-                    if bearing_width_input > member_width:
+                    # Avertissement seulement si b dépasse vraiment la pièce, au-delà de l'arrondi de
+                    # l'unité par défaut (interface_unites.depasse()) : au mm près en métrique, 1/32 po
+                    # (0.79 mm) en impérial (ex. « 1.5 po » = 38.1 mm sur un 2x : sans message)
+                    if iu.depasse(bearing_width_input, member_width):
                         st.warning(
                             "La largeur d'appui est limitée à la largeur de l'élément "
                             f"({iu.texte(member_width, 'dimension')}).",
@@ -1608,9 +1613,10 @@ if "compression_oblique" in ONGLETS:
 
             oblique = None
             with col2:
-                # Charge sans symbole dans la norme (3.2) : libellé en mots (règle de la PR #87)
+                # P_f : « charge de compression axiale pondérée » (3.2, p. 35), ici celle de la pièce
+                # secondaire (décision de l'utilisateur, 11 déc. 2026)
                 charge_axiale = iu.champ(
-                    "Charge axiale pondérée de la pièce secondaire ({unite})",
+                    "Charge axiale pondérée de la pièce secondaire, $P_f$ ({unite})",
                     "force",
                     key="cob_charge",
                     min_value=0.0,
@@ -1977,11 +1983,11 @@ VERIFICATIONS_DE_LA_PAGE = [
      VerificationPrevue(
          "Compression perpendiculaire au fil près d'un appui", "6.5.6.3", "P_f", "Q'_r", "kN", "force"
      )),
-    # Compression oblique (issue #122) : la charge axiale de la pièce secondaire n'a pas de symbole dans
-    # la norme, symbole vide comme dans verifier_compression_oblique_embrevement()
+    # Compression oblique (issue #122) : charge axiale de la pièce secondaire = P_f (3.2), comme dans
+    # verifier_compression_oblique_embrevement() (décision de l'utilisateur, 11 déc. 2026)
     (NOM_COMPRESSION_OBLIQUE, "compression_oblique",
      VerificationPrevue(
-         "Résistance à la compression oblique par rapport au fil", "6.5.7", "", "N_r", "kN", "force"
+         "Résistance à la compression oblique par rapport au fil", "6.5.7", "P_f", "N_r", "kN", "force"
      )),
     # Traction : même nom que dans NOTE (onglet Traction) ; symboles de verifier_traction() (T_f, T_r)
     ("Traction parallèle au fil (6.5.8)", "traction",

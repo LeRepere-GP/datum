@@ -118,8 +118,8 @@ def test_embrevement_verification_respectee_et_depassee():
     assert r.verification.ratio == pytest.approx(0.45529, rel=1e-4)
     assert r.verification.respecte
     assert r.verification.symbole_resistance == "N_r"
-    # La charge axiale n'a pas de symbole dans la norme (règle de la PR #87)
-    assert r.verification.symbole_charge == ""
+    # Charge axiale de la pièce secondaire = P_f (3.2 ; décision de l'utilisateur, 11 déc. 2026)
+    assert r.verification.symbole_charge == "P_f"
     # 140 kN > 131.784 kN : dépassé
     assert not verifier_compression_oblique_embrevement(**CAS, charge_axiale=140).verification.respecte
 

@@ -67,6 +67,8 @@ def test_cas_typique_theta_45():
     # 5 kN / 10.8167 kN = 46.23 %
     assert any("46.23%" in m for m in _messages(at))
     assert "46.23 %" in _ligne_du_resume(at)
+    # Résumé : la charge avec son symbole, P_f (3.2 ; retour de Gabriel, 11 déc. 2026), comme N_r
+    assert "$P_f$ = 5.00 kN" in _ligne_du_resume(at)
 
 
 def test_theta_90_egale_Q_r():
