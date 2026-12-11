@@ -55,6 +55,7 @@ _SYMBOLES = (
     Symbole("K_C", "K_C", "coefficient d'élancement des éléments en compression"),
     Symbole("K_D", "K_D", "coefficient de durée d'application de la charge"),
     Symbole("K_e", "K_e", "coefficient de longueur effective"),
+    Symbole("K_fi", "K_{fi}", "coefficient de correction pour la résistance au feu"),
     Symbole("K_H", "K_H", "coefficient de système"),
     Symbole("K_L", "K_L", "coefficient de stabilité latérale des éléments en flexion"),
     Symbole(
