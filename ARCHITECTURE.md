@@ -59,7 +59,7 @@ web/                        ← interface web (section 10)
 tests/                      ← pytest, même arborescence que moteur/ et api/
   donnees/cwc/              ← tableaux du manuel CWC transcrits à la main (valeurs attendues des tests)
 Accueil.py, pages/          ← interface Streamlit actuelle, conservée jusqu'au remplacement
-ARCHITECTURE.md, CLAUDE.md, README.md
+ARCHITECTURE.md, CLAUDE.md, README.md, REVIEW.md   ← REVIEW.md : consignes de revue de code des PR
 ```
 
 ---

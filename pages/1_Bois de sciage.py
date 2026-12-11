@@ -1349,12 +1349,18 @@ if "compression_perpendiculaire" in ONGLETS:
                 support_far = st.checkbox(
                     f"Appui à au moins {iu.texte(75, 'dimension')} de l'extrémité",
                     key="cp_support_far",
-                    help="Condition a) de 6.5.6.5 pour $K_B$",
+                    help=(
+                        "Condition a) de 6.5.6.5 pour $K_B$. Pour $Q'_r$, seules les conditions de la plus "
+                        "petite longueur d'appui ($L_{b1}$) comptent (6.5.6.3)"
+                    ),
                 )
                 support_low_bending = st.checkbox(
                     "Appui hors des fortes contraintes de flexion",
                     key="cp_support_low_bending",
-                    help="Condition b) de 6.5.6.5 pour $K_B$",
+                    help=(
+                        "Condition b) de 6.5.6.5 pour $K_B$. Pour $Q'_r$, seules les conditions de la plus "
+                        "petite longueur d'appui ($L_{b1}$) comptent (6.5.6.3)"
+                    ),
                 )
                 near_load = st.checkbox(
                     "Charge à moins de $d$ du centre de l'appui",
@@ -1375,12 +1381,18 @@ if "compression_perpendiculaire" in ONGLETS:
                     load_far = st.checkbox(
                         f"Charge à au moins {iu.texte(75, 'dimension')} de l'extrémité",
                         key="cp_load_far",
-                        help="Condition a) de 6.5.6.5 pour $K_B$",
+                        help=(
+                            "Condition a) de 6.5.6.5 pour $K_B$. Pour $Q'_r$, seules les conditions de la plus "
+                            "petite longueur d'appui ($L_{b1}$) comptent (6.5.6.3)"
+                        ),
                     )
                     load_low_bending = st.checkbox(
                         "Charge hors des fortes contraintes de flexion",
                         key="cp_load_low_bending",
-                        help="Condition b) de 6.5.6.5 pour $K_B$",
+                        help=(
+                            "Condition b) de 6.5.6.5 pour $K_B$. Pour $Q'_r$, seules les conditions de la plus "
+                            "petite longueur d'appui ($L_{b1}$) comptent (6.5.6.3)"
+                        ),
                     )
 
             details = []
@@ -1460,13 +1472,13 @@ if "compression_perpendiculaire" in ONGLETS:
                         NOTE["Compression perpendiculaire près d'un appui (6.5.6.3)"] = pres_de_l_appui
                         afficher_resistance_et_verification(pres_de_l_appui, "Q'_r")
                         A_b_prime = pres_de_l_appui.etape("A'_b").valeur  # mm²
-                        # K_B = min(K_B à l'appui ; K_B de la charge) : la substitution de la trace
-                        # montre les deux valeurs
+                        # K_B de la longueur d'appui moyenne A'_b / b (PR #160) ; la valeur seulement,
+                        # comme l'appui ci-dessus (le détail du calcul est dans la trace et la note)
                         K_B_pres = pres_de_l_appui.etape("K_B")
                         Q_r_prime_en_kN = pres_de_l_appui.etape("Q'_r").valeur / 1000  # N / 1000 = kN
                         details.append(
                             f"Charge près de l'appui : $A'_b = {iu.latex_significatif(A_b_prime, 'aire')}$, "
-                            f"$K_B = {K_B_pres.substitution} = {K_B_pres.valeur:.4f}$, "
+                            f"$K_B = {K_B_pres.valeur:.4f}$, "
                             f"$Q'_r = {iu.latex_significatif(Q_r_prime_en_kN, 'force')}$"
                         )
 
