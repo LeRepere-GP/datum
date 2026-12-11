@@ -138,7 +138,9 @@ commentaire de CSA O86 et **texte de CSA O86:19** (vol. 2).
 - **Usage : valider les tests.** Ses nombreux tableaux de sélection et exemples de calcul donnent des
   valeurs attendues indépendantes du code de Datum. Citer le tableau ou l'exemple dans le test.
 - **Dépôt privé seulement** : la copie porte « Do not duplicate or distribute ». Ne jamais la copier, ni
-  des pages, dans ce dépôt public (décision de l'utilisateur, 30 nov. 2026).
+  des pages, dans ce dépôt public (décision de l'utilisateur, 30 nov. 2026). Ses tableaux **transcrits à
+  la main** peuvent toutefois être publics : ils sont dans `tests/donnees/cwc/` (décision de
+  l'utilisateur, 10 déc. 2026).
 - Découpé en 5 parties de moins de 100 Mo ; le texte n'est pas extractible (afficher les pages en image).
   Détails : `references/cwc-manuel-de-calcul-2021/README.md` dans `datum-retours`.
 
