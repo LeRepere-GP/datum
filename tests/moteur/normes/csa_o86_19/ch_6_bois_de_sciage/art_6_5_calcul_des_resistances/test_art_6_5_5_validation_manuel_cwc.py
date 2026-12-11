@@ -22,8 +22,8 @@ des valeurs plus petites que celles du manuel (ex. D-M SS 140 x 140 mm, L = 2.0 
 Le manuel arrondit P_r à 3 chiffres significatifs (en kN) : la tolérance est la moitié du dernier
 chiffre affiché (ex. 85.3 kN : +/- 0.05 kN ; 1040 kN : +/- 5 kN).
 
-Deux cases (D-M SS, K_e = 2.0, 292 x 292 mm) semblent arrondies à 2 chiffres significatifs : voir
-TOLERANCES_PARTICULIERES.
+Deux cases (D-M SS, K_e = 2.0, 292 x 292 mm) ne concordent pas à cette tolérance : ce sont des écarts du
+manuel, vérifiés à part (ECARTS_DU_MANUEL et test_ecarts_du_manuel_d_m_ss_292_mm).
 
 Une case vide du manuel veut dire que l'élancement dépasse 50 (note 2) : le moteur doit alors refuser le
 calcul (6.5.5.2.2).
@@ -87,14 +87,16 @@ def _tableaux_du_manuel() -> list[dict]:
     return json.loads(FICHIER_DES_TABLEAUX.read_text(encoding="utf-8"))["tableaux"]
 
 
-# Deux cases du tableau D-M SS, K_e = 2.0, 292 x 292 mm (p. 190) : le calcul selon la norme donne
-# 924 kN (L = 2.0 m, manuel : 920 kN) et 808 kN (L = 2.5 m, manuel : 810 kN). Les deux valeurs du
-# manuel concordent avec un arrondi à 2 chiffres significatifs (924 kN -> 920 kN ; 808 kN -> 810 kN) :
-# le zéro final n'est probablement pas significatif. Tolérance de ces cases : moitié du 2e chiffre,
-# 5 kN. Le calcul à la main est dans test_calcul_a_la_main_d_m_ss_292_mm.
-TOLERANCES_PARTICULIERES = {
-    ("df", "ss", 2, 2000, 292, 292, None): 5,  # kN
-    ("df", "ss", 2, 2500, 292, 292, None): 5,  # kN
+# Écarts du manuel : deux cases du tableau D-M SS, K_e = 2.0, 292 x 292 mm (p. 190). Le calcul selon la
+# norme donne 924 kN (L = 2.0 m, manuel : 920 kN) et 808 kN (L = 2.5 m, manuel : 810 kN). Décision de
+# l'utilisateur (PR #167) : garder la tolérance normale (moitié du 3e chiffre significatif), sans supposer
+# que le manuel arrondit ces deux cases à 2 chiffres. Elles sont donc retirées de test_poteaux_en_gros_bois
+# et vérifiées à part dans test_ecarts_du_manuel_d_m_ss_292_mm, qui garde la valeur de la norme et note le
+# sens de chaque écart. Clé : (essence, classe, K_e, L en mm, b en mm, d en mm, axe) ; valeur : P_r du
+# manuel, kN.
+ECARTS_DU_MANUEL = {
+    ("df", "ss", 2, 2000, 292, 292, None): 920,  # kN ; norme : 924 kN, plus haute de 4 kN (non conservateur)
+    ("df", "ss", 2, 2500, 292, 292, None): 810,  # kN ; norme : 808 kN, plus basse de 2 kN (conservateur)
 }
 
 
@@ -164,7 +166,7 @@ def _identifiant(essence, classe, K_e, L, b, d, axe):
 CAS_AVEC_VALEUR = [
     pytest.param(*cas, id=_identifiant(*cas[:7]))
     for cas in _cases()
-    if cas[7] is not None
+    if cas[7] is not None and tuple(cas[:7]) not in ECARTS_DU_MANUEL  # écarts du manuel : test à part
 ]
 CAS_VIDES = [pytest.param(*cas[:7], id=_identifiant(*cas[:7])) for cas in _cases() if cas[7] is None]
 
@@ -179,10 +181,7 @@ def test_nombre_de_cases_transcrites():
 @pytest.mark.parametrize("essence, classe, K_e, L, b, d, axe, P_r_du_manuel", CAS_AVEC_VALEUR)
 def test_poteaux_en_gros_bois(essence, classe, K_e, L, b, d, axe, P_r_du_manuel):
     P_r = _P_r_du_moteur_en_kN(essence, classe, b, d, L, K_e, axe)
-    tolerance = TOLERANCES_PARTICULIERES.get(
-        (essence, classe, K_e, L, b, d, axe), _tolerance_d_arrondi(P_r_du_manuel)
-    )
-    assert P_r == pytest.approx(P_r_du_manuel, abs=tolerance)
+    assert P_r == pytest.approx(P_r_du_manuel, abs=_tolerance_d_arrondi(P_r_du_manuel))
 
 
 @pytest.mark.parametrize("essence, classe, K_e, L, b, d, axe", CAS_VIDES)
@@ -223,3 +222,18 @@ def test_calcul_a_la_main_d_m_ss_292_mm():
     assert _P_r_du_moteur_en_kN("df", "ss", 292, 292, 2000, 2, None) == pytest.approx(924.175, abs=0.001)
     # L = 2.5 m : K_Zc = 1.0892, C_C = 17.123, K_C = 0.787 70 ; P_r = 807 614 N = 808 kN (manuel : 810 kN)
     assert _P_r_du_moteur_en_kN("df", "ss", 292, 292, 2500, 2, None) == pytest.approx(807.614, abs=0.001)
+
+
+def test_ecarts_du_manuel_d_m_ss_292_mm():
+    # Les deux écarts du manuel (ECARTS_DU_MANUEL) sont bien dans la transcription, avec ces valeurs
+    cases_du_manuel = {tuple(cas[:7]): cas[7] for cas in _cases()}
+    for cle, P_r_du_manuel in ECARTS_DU_MANUEL.items():
+        assert cases_du_manuel[cle] == P_r_du_manuel
+    # Le moteur garde la valeur de la norme (calcul à la main : test_calcul_a_la_main_d_m_ss_292_mm),
+    # en dehors de la tolérance normale (moitié du 3e chiffre significatif : 0.5 kN) :
+    # L = 2.0 m : 924.175 kN - 920 kN = 4.175 kN, norme plus haute que le manuel (non conservateur) ;
+    # L = 2.5 m : 807.614 kN - 810 kN = -2.386 kN, norme plus basse que le manuel (conservateur)
+    P_r_a_2_0_m = _P_r_du_moteur_en_kN("df", "ss", 292, 292, 2000, 2, None)  # kN
+    P_r_a_2_5_m = _P_r_du_moteur_en_kN("df", "ss", 292, 292, 2500, 2, None)  # kN
+    assert P_r_a_2_0_m - 920 == pytest.approx(4.175, abs=0.001)
+    assert P_r_a_2_5_m - 810 == pytest.approx(-2.386, abs=0.001)
