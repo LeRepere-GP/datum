@@ -6,7 +6,8 @@ CSA O86:19: Règles de calcul des charpentes en bois.
 
 6.2 Matériaux.
 
-6.3 Résistances prévues et modules d'élasticité.
+6.3 Résistances prévues et modules d'élasticité : dans le nouveau moteur
+    (moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_3_resistances_prevues_et_modules_d_elasticite.py).
 
 6.4 Coefficients de correction.
 
@@ -56,55 +57,18 @@ ________________________________________________________________________________
 # IMPORTS
 from dataclasses import dataclass
 import math
-from sqlalchemy import orm, create_engine, Column, TEXT, REAL, INTEGER
-from moteur.normes.csa_o86_19.base_de_donnees import CHEMIN as _CHEMIN_BD
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import (
-    art_6_3_resistances_prevues_et_modules_d_elasticite as _art_6_3,
     art_6_4_coefficients_de_correction as _art_6_4,
 )
 import general_design
 
 
-# DB CONNECTION
-@dataclass
-class SawnLumberStrengths(orm.declarative_base()):
-    """
-    Se connecte à la table sawn_lumber_strengths de csa_o86_19.db.
-
-    """
-
-    __tablename__ = "sawn_lumber_strengths"
-    index: int = Column("index", INTEGER, primary_key=True)  # type: ignore
-    category: str = Column("category", TEXT)  # type: ignore
-    specie: str = Column("specie", TEXT)  # type: ignore
-    grade: str = Column("grade", TEXT)  # type: ignore
-    fb: float = Column("fb", REAL)  # type: ignore
-    fv: float = Column("fv", REAL)  # type: ignore
-    fc: float = Column("fc", REAL)  # type: ignore
-    fcp: float = Column("fcp", REAL)  # type: ignore
-    ft: float = Column("ft", REAL)  # type: ignore
-    e: int = Column("e", INTEGER)  # type: ignore
-    e05: int = Column("e05", INTEGER)  # type: ignore
-    engine = create_engine(f"sqlite:///{_CHEMIN_BD}")
-    Session = orm.sessionmaker(engine)
-    session = Session()
+# 6.3 Résistances prévues : la classe SawnLumberStrengths (SQLAlchemy) et specified_strengths sont
+# retirées (étape 7). La page Bois de sciage appelle directement le nouveau moteur
+# (art_6_3_resistances_prevues_et_modules_d_elasticite : classes, resistances_prevues).
 
 
 # CODE
-def specified_strengths(
-    category: str, specie: str, grade: str, side: bool = False
-) -> tuple[float, float, float, float, float, float, float]:
-    """
-    6.3 Résistances prévues et modules d'élasticité. Déplacé dans le nouveau moteur
-    (art_6_3_resistances_prevues_et_modules_d_elasticite.resistances_prevues).
-
-    Returns:
-        tuple: fb, fv, fc, fcp, ft, E, E05, MPa.
-    """
-    r = _art_6_3.resistances_prevues(category, specie, grade, charges_sur_grande_face=side)
-    return r.f_b, r.f_v, r.f_c, r.f_cp, r.f_t, r.E, r.E_05
-
-
 def modification_factors(
     width: int,
     depth: int,
@@ -691,24 +655,7 @@ def _tests():
     Tests pour les calculs de bois de sciage.
 
     """
-    # Test specified_strengths
-    test_specified_strengths = specified_strengths(
-        category="Beam",
-        specie="spf",
-        grade="ss",
-        side=True,
-    )
-    expected_result = (11.968, 1.2, 9.5, 5.3, 7, 8500, 6000)
-    assert (
-        test_specified_strengths == expected_result
-    ), f"specified_strengths -> FAILED\n {expected_result = }\n {test_specified_strengths = }"
-
-    # Test specified_strengths MSR 1500Fb-1,4E (tableau 6.8) : E = 9700 MPa, E05 = 0,82E = 7954 MPa
-    test_msr_1500 = specified_strengths("MSR", "normal", "1500-1.4")
-    expected_result = (21.7, 1.5, 17.5, 5.3, 10.1, 9700, 7954)
-    assert (
-        test_msr_1500 == expected_result
-    ), f"specified_strengths MSR 1500 -> FAILED\n {expected_result = }\n {test_msr_1500 = }"
+    # Tests de specified_strengths déplacés dans test_art_6_3 (nouveau moteur).
 
     # Test modification_factors
     test_modification_factors = modification_factors(
