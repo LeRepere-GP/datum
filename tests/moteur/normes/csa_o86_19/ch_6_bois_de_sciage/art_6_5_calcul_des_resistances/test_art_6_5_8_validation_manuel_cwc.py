@@ -39,7 +39,7 @@ HAUTEURS = (89, 140, 184, 235, 286)  # mm, grande face d des tableaux du manuel
 
 # Transcription à la main des tableaux du manuel, dans ce dépôt (tests/donnees/cwc/, voir son README.md).
 # Seul le PDF original du manuel reste dans le dépôt privé datum-retours : une transcription faite à la
-# main peut être publique (décision de Gabriel, 10 déc. 2026). Les tests des tableaux roulent donc
+# main peut être publique (décision de l'utilisateur, 10 déc. 2026). Les tests des tableaux roulent donc
 # partout, y compris dans les tests automatiques de GitHub (aucun test sauté).
 RACINE_DE_DATUM = Path(__file__).parents[6]  # dossier du dépôt datum
 FICHIER_DES_TABLEAUX = (
@@ -91,7 +91,7 @@ CLASSES_VISUELLES = ("ss", "n1-n2", "n3-stud")
 
 CAS_38_MM = [
     pytest.param(ESSENCES[essence], classe, d, valeur, id=f"{essence}-{classe}-38x{d}")
-    for essence, lignes in _tableaux_du_manuel().get("bois_38_mm", {}).items()
+    for essence, lignes in _tableaux_du_manuel()["bois_38_mm"].items()
     for d, ligne in zip(HAUTEURS, lignes)
     for classe, valeur in zip(CLASSES_VISUELLES, ligne)
 ]
@@ -125,7 +125,7 @@ def test_38_mm_calcul_a_la_main():
 
 CAS_64_MM = [
     pytest.param(ESSENCES[essence], classe, d, valeur, id=f"{essence}-{classe}-64x{d}")
-    for essence, lignes in _tableaux_du_manuel().get("bois_64_mm", {}).items()
+    for essence, lignes in _tableaux_du_manuel()["bois_64_mm"].items()
     for d, ligne in zip(HAUTEURS, lignes)
     for classe, valeur in zip(("ss", "n1-n2"), ligne)
 ]
@@ -145,7 +145,7 @@ def test_64_mm_classe_visuellement(essence, classe, d, T_r_du_manuel):
 
 CAS_MSR = [
     pytest.param(essence, classe, d, valeur, id=f"MSR-{classe}-38x{d}")
-    for tableau in _tableaux_du_manuel().get("msr_38_mm", [])
+    for tableau in _tableaux_du_manuel()["msr_38_mm"]
     for essence, classe in [(tableau["groupe"], tableau["classe"])]
     for d, valeur in zip(HAUTEURS[:3], tableau["T_r"])
 ]

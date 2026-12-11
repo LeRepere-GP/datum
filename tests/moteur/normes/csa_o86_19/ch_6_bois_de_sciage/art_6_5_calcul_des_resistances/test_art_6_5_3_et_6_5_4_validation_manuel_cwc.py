@@ -116,7 +116,7 @@ def _tolerance_d_arrondi(valeur_du_manuel: float) -> float:
 
 # Transcription à la main des tableaux du manuel, dans ce dépôt (tests/donnees/cwc/, voir son README.md).
 # Seul le PDF original du manuel reste dans le dépôt privé datum-retours : une transcription faite à la
-# main peut être publique (décision de Gabriel, 10 déc. 2026). Les tests des tableaux roulent donc
+# main peut être publique (décision de l'utilisateur, 10 déc. 2026). Les tests des tableaux roulent donc
 # partout, y compris dans les tests automatiques de GitHub (aucun test sauté).
 RACINE_DE_DATUM = Path(__file__).parents[6]  # dossier du dépôt datum
 FICHIER_DES_TABLEAUX = (

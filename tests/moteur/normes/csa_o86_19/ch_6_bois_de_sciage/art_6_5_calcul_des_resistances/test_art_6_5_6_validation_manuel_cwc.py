@@ -47,7 +47,7 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances
 
 # Transcription à la main des tableaux du manuel, dans ce dépôt (tests/donnees/cwc/, voir son README.md).
 # Seul le PDF original du manuel reste dans le dépôt privé datum-retours : une transcription faite à la
-# main peut être publique (décision de Gabriel, 10 déc. 2026). Les tests des tableaux roulent donc
+# main peut être publique (décision de l'utilisateur, 10 déc. 2026). Les tests des tableaux roulent donc
 # partout, y compris dans les tests automatiques de GitHub (aucun test sauté).
 RACINE_DE_DATUM = Path(__file__).parents[6]  # dossier du dépôt datum
 FICHIER_DES_TABLEAUX = (
@@ -115,7 +115,7 @@ ECARTS_DU_MANUEL = {("Pruche-sapin", 292)}
 
 CAS_RESISTANCE_PAR_MM_D_APPUI = [
     pytest.param(ESSENCES[essence], b, valeur, id=f"{essence}-{b}")
-    for essence, ligne in _tableaux_du_manuel().get("resistance_par_mm_d_appui", {}).items()
+    for essence, ligne in _tableaux_du_manuel()["resistance_par_mm_d_appui"].items()
     for b, valeur in zip(LARGEURS, ligne)
     if (essence, b) not in ECARTS_DU_MANUEL
 ]
@@ -161,7 +161,7 @@ def test_ecart_du_manuel_pruche_sapin_292_mm():
 
 @pytest.mark.parametrize(
     "essence, phi_F_cp_du_manuel",
-    [pytest.param(ESSENCES[e], v, id=e) for e, v in _tableaux_du_manuel().get("phi_F_cp", {}).items()],
+    [pytest.param(ESSENCES[e], v, id=e) for e, v in _tableaux_du_manuel()["phi_F_cp"].items()],
 )
 @pytest.mark.parametrize("b", (38, 140), ids=("solive-38", "poteau-140"))
 def test_phi_F_cp(essence, b, phi_F_cp_du_manuel):

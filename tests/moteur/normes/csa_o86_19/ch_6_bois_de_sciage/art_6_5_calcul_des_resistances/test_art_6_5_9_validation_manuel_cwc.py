@@ -87,7 +87,7 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances
 
 # Transcription à la main des tableaux du manuel, dans ce dépôt (tests/donnees/cwc/, voir son README.md).
 # Seul le PDF original du manuel reste dans le dépôt privé datum-retours : une transcription faite à la
-# main peut être publique (décision de Gabriel, 10 déc. 2026). Les tests des tableaux roulent donc
+# main peut être publique (décision de l'utilisateur, 10 déc. 2026). Les tests des tableaux roulent donc
 # partout, y compris dans les tests automatiques de GitHub (aucun test sauté).
 RACINE_DE_DATUM = Path(__file__).parents[6]  # dossier du dépôt datum
 FICHIER_DES_TABLEAUX = (
@@ -201,7 +201,7 @@ def _marques(nom: str, d: int, L_en_m: float, ligne: int) -> list:
 CAS = [
     pytest.param(essence, classe, d, L_en_m, ligne, valeurs, id=f"{nom}-38x{d}-{L_en_m}m-{ligne}P_r",
                  marks=_marques(nom, d, L_en_m, ligne))
-    for tableau in _tableaux_du_manuel().get("tableaux", [])
+    for tableau in _tableaux_du_manuel()["tableaux"]
     for essence, classe, nom in [(tableau["essence"], tableau["classe"], tableau["nom"])]
     for montant in tableau["montants"]
     for d, L_en_m in [(montant["d"], montant["L"])]
