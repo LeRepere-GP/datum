@@ -50,6 +50,17 @@ LB = 4.4482216152605  # N
         ("1 plf", "N/m", 14.593903),  # 4.448 22 N / 304.8 mm = 0.014 594 N/mm = 14.594 N/m
         ("1 klf", "kN/m", 14.593903),
         ("1 pcf", "kN/m³", 0.15708746),  # 4.448 22 N / 28 316 846.6 mm³ = 1.5709e-7 N/mm³
+        # Kilogrammes et tonnes : poids avec g = 9.806 65 m/s² (datum-retours #26). La livre
+        # internationale est 0.453 592 37 kg exactement : 1 lb = 0.453 592 37 kg x 9.806 65 m/s² = 4.448 22 N.
+        ("2000 lb en kg", None, 907.18474),  # 2000 x 0.453 592 37 kg = 907.184 74 kg
+        ("1 lb", "kgf", 0.45359237),
+        ("1 kip", "kg", 453.59237),  # 1000 lb x 0.453 592 37 kg/lb
+        ("1 t", "kN", 9.80665),  # 1000 kg x 9.806 65 m/s² = 9806.65 N
+        ("3 tonnes", "kN", 29.41995),  # 3 x 9.806 65 kN
+        ("1 tonne", "lb", 2204.6226),  # 1000 kg / 0.453 592 37 kg/lb = 2204.623 lb
+        ("5 kN en t", None, 0.50985811),  # 5000 N / 9806.65 N/t = 0.509 858 t
+        ("50 kg/m²", "kPa", 0.4903325),  # 490.3325 N / 1e6 mm² = 4.903e-4 MPa = 0.490 kPa
+        ("100 kg x 2 m", "kN·m", 1.96133),  # 980.665 N x 2000 mm = 1 961 330 N·mm
         # Mêmes règles que les champs (lire_grandeur)
         ("8'2\"", "po", 98.0),  # le 2 après ' est des pouces, pas un exposant
         ("8 pi 6", "po", 102.0),
