@@ -63,3 +63,65 @@ def test_coefficients_par_defaut():
     # Aucune case cochée, durée normale : tous les coefficients valent 1.0, sauf K_Zb = 1.4 (tableau 6.13).
     at = _connecte("admin", "mot-admin")
     assert _coefficients_affiches(at) == ("1.0", "1.0", "1.0", "1.0", "1.4")
+
+
+def _page(piece="2x6", msr=False, cas_1_et_2=True):
+    """Page connectée, pièce entrée et cases du cas 1 et du cas 2 (6.4.4.1, 6.4.4.2) cochées."""
+    at = _connecte("admin", "mot-admin")
+    at.text_input(key="piece").set_value(piece).run()
+    if msr:
+        at.segmented_control(key="materiau_msr_mel").set_value("MSR").run()
+    if cas_1_et_2:
+        at.checkbox(key="coef_cas_1").check()
+        at.checkbox(key="coef_cas_2").check()
+        at.run()
+    assert not at.exception
+    return at
+
+
+@pytest.mark.parametrize(
+    "propriete, K_H",
+    [
+        # 2 plis : toujours la colonne « Poutres composées » du tableau 6.12 (p. 62), même au cas 2
+        # (6.4.4.3, issue #7) : flexion 1.10 (et non 1.40), compression parallèle et traction 1.00.
+        ("Flexion", "1.1"),
+        ("Cisaillement longitudinal", "1.1"),
+        ("Compression parallèle au fil", "1.0"),
+        ("Traction parallèle au fil", "1.0"),
+    ],
+)
+def test_K_H_element_compose(propriete, K_H):
+    at = _page("2 2x6")
+    at.segmented_control(key="coef_propriete_affichee").set_value(propriete).run()
+    assert _coefficients_affiches(at)[3] == K_H
+
+
+@pytest.mark.parametrize(
+    "propriete, K_H, K_Z",
+    [
+        # MSR, cas 2 : sous-colonne MSR du tableau 6.12 (p. 62) : flexion 1.20 ; K_Z = 1.00 sauf K_Zv
+        # (6.4.5.3, p. 61) : 2x6, grande face 140 mm, face étroite 38 à 64 mm -> K_Zv = 1.4 (tableau 6.13).
+        ("Flexion", "1.2", "1"),
+        ("Cisaillement longitudinal", "1.2", "1.4"),
+        ("Traction parallèle au fil", "1.0", "1"),
+    ],
+)
+def test_K_H_et_K_Z_du_MSR(propriete, K_H, K_Z):
+    at = _page(msr=True)
+    at.segmented_control(key="coef_propriete_affichee").set_value(propriete).run()
+    K_D, K_S, K_T, K_H_affiche, K_Z_affiche = _coefficients_affiches(at)
+    assert (K_H_affiche, float(K_Z_affiche)) == (K_H, float(K_Z))
+
+
+def test_K_D_calcule_par_les_charges():
+    # 5.3.2.2 (p. 42) : P_L = 10, S = 2, L = 1 (kN/m) -> P_s = max(2 ; 1 ; 2 + 0.5 x 1 ; 0.5 x 2 + 1)
+    # = 2.5 kN/m ; K_D = 1.0 - 0.50 log(10 / 2.5) = 1.0 - 0.50 x 0.60206 = 0.69897 (>= 0.65).
+    at = _page(cas_1_et_2=False)
+    at.radio(key="coef_duree_de_la_charge").set_value("Continue (permanente)").run()
+    at.checkbox(key="kd_charges").check().run()
+    at.number_input(key="kd_p_l").set_value(10.0)
+    at.number_input(key="kd_s").set_value(2.0)
+    at.number_input(key="kd_l").set_value(1.0)
+    at.run()
+    assert not at.exception
+    assert float(_coefficients_affiches(at)[0]) == pytest.approx(0.69897, abs=1e-5)
