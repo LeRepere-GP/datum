@@ -4,7 +4,7 @@ coefficients de 5.3.2 et 6.4, appelés directement dans le nouveau moteur (art_5
 
 Valeurs attendues lues dans la norme (CSA O86:19), pour la pièce par défaut de la page, 38 x 140 mm
 (2 x 6) classée visuellement, avec toutes les cases cochées :
-- K_D : durée courte, tableau 5.1 (p. 43) : 1.15 ;
+- K_D : durée courte, tableau 5.1 (p. 42) : 1.15 ;
 - K_S : milieu humide, face étroite 38 mm <= 89 mm, tableau 6.10 (p. 61) ;
 - K_T : bois traité d'au plus 89 mm, incisé, milieu humide, tableau 6.11 (p. 62) : module d'élasticité
   0.95, autres propriétés 0.85 ;
