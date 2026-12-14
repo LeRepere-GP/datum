@@ -1,0 +1,65 @@
+"""
+Section « Coefficients de correction » de la page Bois de sciage : affichage (« Voir plus ») des
+coefficients de 5.3.2 et 6.4, appelés directement dans le nouveau moteur (art_5_3 et art_6_4, étape 7).
+
+Valeurs attendues lues dans la norme (CSA O86:19), pour la pièce par défaut de la page, 38 x 140 mm
+(2 x 6) classée visuellement, avec toutes les cases cochées :
+- K_D : durée courte, tableau 5.1 (p. 43) : 1.15 ;
+- K_S : milieu humide, face étroite 38 mm <= 89 mm, tableau 6.10 (p. 61) ;
+- K_T : bois traité d'au plus 89 mm, incisé, milieu humide, tableau 6.11 (p. 62) : module d'élasticité
+  0.95, autres propriétés 0.85 ;
+- K_H : cas 2, classé visuellement, tableau 6.12 (p. 62) ; traction « — » : 1.00 (issue #7) ;
+- K_Z : grande face 140 mm, face étroite 38 à 64 mm, tableau 6.13 (p. 63) : K_Zb = K_Zv = 1.4,
+  K_Zt = 1.3, autre propriété 1.0. En compression, l'affichage garde 1 (K_Zc et K_Zcp sont calculés dans
+  leurs onglets) ; au cisaillement par fissuration, il garde le K_Z de la flexion (ancien affichage).
+"""
+
+import pytest
+
+from tests.test_acces import _connecte
+
+# Propriété affichée : (K_D, K_S, K_T, K_H, K_Z) attendus, sans unité
+ATTENDUS = {
+    "Flexion": ("1.15", "0.84", "0.85", "1.4", "1.4"),
+    "Cisaillement par fissuration": ("1.15", "0.7", "0.85", "1.0", "1.4"),
+    "Cisaillement longitudinal": ("1.15", "0.96", "0.85", "1.4", "1.4"),
+    "Compression parallèle au fil": ("1.15", "0.69", "0.85", "1.1", "1"),
+    "Compression perpendiculaire au fil": ("1.15", "0.67", "0.85", "1.0", "1"),
+    "Traction parallèle au fil": ("1.15", "0.84", "0.85", "1.0", "1.3"),
+    "Module d'élasticité": ("1.15", "0.94", "0.95", "1.0", "1.0"),
+}
+
+
+def _coefficients_affiches(at) -> tuple[str, ...]:
+    """Valeurs de K_D, K_S, K_T, K_H et K_Z de la section « Voir plus » des coefficients."""
+    valeurs = {}
+    for symbole in ("K_D", "K_S", "K_T", "K_H", "K_Z"):
+        lignes = [m.value for m in at.markdown if m.value.startswith(f"${symbole}$ $=")]
+        assert len(lignes) == 1, (symbole, lignes)
+        valeurs[symbole] = lignes[0].removeprefix(f"${symbole}$ $=").removesuffix("$")
+    return tuple(valeurs.values())
+
+
+@pytest.fixture(scope="module")
+def page_avec_toutes_les_cases():
+    at = _connecte("admin", "mot-admin")
+    at.radio(key="coef_duree_de_la_charge").set_value("Courte (≤ 7 jours)")
+    for cle in ("coef_milieu_humide", "coef_bois_traite", "coef_bois_incise", "coef_cas_1", "coef_cas_2"):
+        at.checkbox(key=cle).check()
+    at.run()
+    assert not at.exception
+    return at
+
+
+@pytest.mark.parametrize("propriete", ATTENDUS)
+def test_coefficients_affiches_selon_la_norme(page_avec_toutes_les_cases, propriete):
+    at = page_avec_toutes_les_cases
+    at.segmented_control(key="coef_propriete_affichee").set_value(propriete).run()
+    assert not at.exception
+    assert _coefficients_affiches(at) == ATTENDUS[propriete]
+
+
+def test_coefficients_par_defaut():
+    # Aucune case cochée, durée normale : tous les coefficients valent 1.0, sauf K_Zb = 1.4 (tableau 6.13).
+    at = _connecte("admin", "mot-admin")
+    assert _coefficients_affiches(at) == ("1.0", "1.0", "1.0", "1.0", "1.4")
