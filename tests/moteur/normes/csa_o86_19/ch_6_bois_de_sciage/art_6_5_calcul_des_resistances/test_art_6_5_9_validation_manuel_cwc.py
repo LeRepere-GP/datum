@@ -295,8 +295,11 @@ def test_sommet_du_montant_a_la_main():
     equation_au_sommet = equation_d_interaction_en_compression(P_f, P_r_, P_f * 184 / 6, M_r_, P_E_)
     assert equation_au_sommet == pytest.approx(1.138, abs=0.001)
 
+
+def test_nombre_de_cas():
     # 2 tableaux x 12 combinaisons (d, L) x 8 lignes = 192 cas, chacun avec P_f et deux charges latérales
     assert len(CAS) == 192
+    assert len(CAS_AU_SOMMET) == 192  # mêmes cas, vérifiés au sommet à e = d/6
 
 
 @pytest.mark.parametrize("L", [5000, 6000, 7000])  # mm
