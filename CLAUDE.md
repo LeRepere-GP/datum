@@ -269,8 +269,8 @@ Migration en cours vers la structure de `ARCHITECTURE.md` (feuille de route : se
 l'issue #30). Nouveau moteur : `moteur/` (tests dans `tests/`). Anciens modules, encore utilisés par
 l'interface :
 
-- `general_design.py` : chapitre 5, conception générale
-- `sawn_lumber.py` : chapitre 6, bois de sciage
+- `general_design.py` : chapitre 5, conception générale (`sawn_lumber.py`, chapitre 6, est retiré :
+  la page Bois de sciage appelle directement le nouveau moteur)
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
