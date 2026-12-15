@@ -34,6 +34,9 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale import (
     art_5_3_conditions_et_coefficients_influant_sur_la_resistance as art_5_3,
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import art_6_2_materiaux as art_6_2
+from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import (
+    art_6_4_coefficients_de_correction as art_6_4,
+)
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et_modules_d_elasticite import (  # noqa: E501
     classes,
     resistances_prevues,
@@ -58,11 +61,47 @@ from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_
     tableau_A_3_dimensions_minimales_apres_rabotage_du_bois_d_oeuvre as tableau_A_3,
     tableau_A_11_valeurs_de_densite as tableau_A_11,
 )
-import sawn_lumber
 import general_design
 
 
 # CODE
+def K_S_K_T_K_H(
+    propriete: str,
+    *,
+    milieu_humide: bool,
+    traite: bool,
+    incise: bool,
+    face_etroite: float,
+    cas: str | None,
+    msr: bool,
+) -> tuple[float, float, float]:
+    """
+    6.4.2 à 6.4.4 : K_S (tableau 6.10), K_T (tableau 6.11) et K_H (tableau 6.12) de la pièce entrée.
+
+    Regroupe les trois appels au nouveau moteur (art_6_4). Aucun calcul ici : chaque coefficient vient
+    de sa fonction de art_6_4. Les choix de la section « Coefficients de correction » sont passés en
+    paramètres (CHOIX_6_4, plus bas dans la page) : la fonction ne lit aucune variable de la page.
+
+    Args:
+        propriete (str): Propriété de art_6_4 (ex. art_6_4.FLEXION).
+        milieu_humide (bool): Utilisation en milieu humide (tableaux 6.10 et 6.11).
+        traite (bool): Bois traité (tableau 6.11).
+        incise (bool): Bois incisé (tableau 6.11).
+        face_etroite (float): Face étroite d'un pli, mm (colonne du tableau 6.10 ; épaisseur du bois
+            incisé du tableau 6.11).
+        cas (str | None): Cas du tableau 6.12 (art_6_4.cas_de_systeme), None : K_H = 1.00.
+        msr (bool): Bois MSR (sous-colonne MSR du cas 2, tableau 6.12).
+
+    Returns:
+        tuple[float, float, float]: K_S, K_T et K_H (sans unité).
+    """
+    return (
+        art_6_4.K_S(propriete, milieu_humide, face_etroite),
+        art_6_4.K_T(propriete, traite, incise, face_etroite, milieu_humide),
+        art_6_4.K_H(propriete, cas, msr=msr),
+    )
+
+
 def show_verification(message: str) -> None:
     """Affiche le résultat de la vérification à l'état limite avec la bonne couleur."""
     if message.startswith("État limite respecté"):
@@ -507,16 +546,37 @@ with st.container(horizontal_alignment="center"):
     if built_up == 1:
         PLIS = False
 
+    # --- coefficients de correction : appels directs au nouveau moteur (étape 7) ---
+    # K_D (5.3.2) : le même pour toutes les propriétés ; tableau 5.1, ou 5.3.2.2 si les charges sont
+    # entrées (CHARGES, issue #58).
+    K_D_DE_LA_PIECE = general_design.load_duration(duration[DURATION], **(CHARGES or {}))
+    # Cas du tableau 6.12 (6.4.4) : le même pour toutes les propriétés. Une pièce de 2 plis ou plus
+    # prend toujours la colonne « Poutres composées » (6.4.4.3, issue #7).
+    CAS_DE_SYSTEME = art_6_4.cas_de_systeme(group, subfloor, PLIS)
+    # Face étroite d'un pli, mm : choisit la colonne de K_S (tableau 6.10 : <= 89 mm ou > 89 mm) et
+    # l'épaisseur du bois incisé de K_T (tableau 6.11 : au plus 89 mm).
+    FACE_ETROITE = min(width, depth)
+    # Choix de la pièce pour K_S, K_T et K_H (K_S_K_T_K_H) : les mêmes pour toutes les propriétés.
+    CHOIX_6_4 = dict(
+        milieu_humide=wet,
+        traite=treated,
+        incise=incised,
+        face_etroite=FACE_ETROITE,
+        cas=CAS_DE_SYSTEME,
+        # 6.4.4 : la sous-colonne MSR du cas 2 (tableau 6.12) ne vise que le MSR.
+        msr=CATEGORY == "MSR",
+    )
+
     # --- afficher les résultats des coefficients ---
     with st.expander("Voir plus:", width=650):
         prop_options = {
-            "Flexion": "flex",
-            "Cisaillement par fissuration": "cis_f",
-            "Cisaillement longitudinal": "cis_v",
-            "Compression parallèle au fil": "comp_para",
-            "Compression perpendiculaire au fil": "comp_perp",
-            "Traction parallèle au fil": "trac",
-            "Module d'élasticité": "moe",
+            "Flexion": art_6_4.FLEXION,
+            "Cisaillement par fissuration": art_6_4.CISAILLEMENT_PAR_FISSURATION,
+            "Cisaillement longitudinal": art_6_4.CISAILLEMENT_LONGITUDINAL,
+            "Compression parallèle au fil": art_6_4.COMPRESSION_PARALLELE,
+            "Compression perpendiculaire au fil": art_6_4.COMPRESSION_PERPENDICULAIRE,
+            "Traction parallèle au fil": art_6_4.TRACTION_PARALLELE,
+            "Module d'élasticité": art_6_4.MODULE_D_ELASTICITE,
         }
         PROP_KEY = st.segmented_control(
             """Pour consultation uniquement, les bons coefficients sont utilisés automatiquement
@@ -530,33 +590,46 @@ with st.container(horizontal_alignment="center"):
         if not PROP_KEY:
             PROP_KEY = "Flexion"
 
-        # --- calculer les corfficients ---
-        compute_coefficients = sawn_lumber.modification_factors(
-            width=width,
-            depth=depth,
-            prop=prop_options[PROP_KEY],
-            duration=duration[DURATION],
-            loads=CHARGES,
-            category=CATEGORY,
-            wet_service=wet,
-            treated=treated,
-            incised=incised,
-            _2ft_spacing=group,
-            connected_subfloor=subfloor,
-            built_up_beam=PLIS,
-        )
+        # --- calculer les coefficients (nouveau moteur, art_5_3 et art_6_4) ---
+        propriete_affichee = prop_options[PROP_KEY]
+        K_S_affiche, K_T_affiche, K_H_affiche = K_S_K_T_K_H(propriete_affichee, **CHOIX_6_4)
 
+        # Coefficient de dimensions : symbole et valeur (nombre) ou renvoi à l'article qui le donne
+        # (décision de l'utilisateur, PR #173). Aucun calcul n'utilise cet affichage.
+        if propriete_affichee == art_6_4.COMPRESSION_PARALLELE:
+            # 6.5.5.2.4 (p. 69) : Pr = ϕ Fc A KZc KC. K_Zc dépend de d et de L (longueur de l'élément) :
+            # il est calculé dans l'onglet Compression parallèle au fil, pour chaque axe de flambage.
+            symbole_K_Z, K_Z_affiche = "$K_{Zc}$", "voir 6.5.5.2.4"
+        elif propriete_affichee == art_6_4.COMPRESSION_PERPENDICULAIRE:
+            # 6.5.6.4 (p. 72) : K_Zcp du tableau 6.15, selon le rapport largeur/hauteur de l'élément :
+            # il est calculé dans l'onglet Compression perpendiculaire au fil.
+            symbole_K_Z, K_Z_affiche = "$K_{Zcp}$", "voir 6.5.6.4"
+        elif propriete_affichee == art_6_4.CISAILLEMENT_PAR_FISSURATION:
+            # 6.5.4.4.1 (p. 66) : Ff = ff (KD KH KSf KT) et Fr = ϕ Ff Ag KN : aucun coefficient de
+            # dimensions dans la résistance au cisaillement par fissuration.
+            symbole_K_Z, K_Z_affiche = "$K_Z$", "sans objet"
+        else:
+            # Flexion, cisaillement longitudinal, traction et module d'élasticité : tableau 6.13 (6.4.5).
+            symbole_K_Z = "$K_Z$"
+            K_Z_affiche = art_6_4.K_Z(propriete_affichee, width, depth, CATEGORY)
+
+        # (description, symbole, valeur) : la valeur est un nombre ou un texte (renvoi, « sans objet »)
         display_coefficients = [
-            ("Coefficient de durée d'application de la charge", "$K_D$"),
-            ("Coefficient de conditions d'utilisation", "$K_S$"),
-            ("Coefficient de traitement", "$K_T$"),
-            ("Coefficient de système", "$K_H$"),
-            ("Coefficient de dimensions", "$K_Z$"),
+            ("Coefficient de durée d'application de la charge", "$K_D$", K_D_DE_LA_PIECE),
+            ("Coefficient de conditions d'utilisation", "$K_S$", K_S_affiche),
+            ("Coefficient de traitement", "$K_T$", K_T_affiche),
+            ("Coefficient de système", "$K_H$", K_H_affiche),
+            ("Coefficient de dimensions", symbole_K_Z, K_Z_affiche),
         ]
-        for i in range(0, int(len(compute_coefficients))):
+        for description, symbole, valeur in display_coefficients:
             col1, col2 = st.columns([3, 1])
-            col1.markdown(f"{display_coefficients[i][0]}:")
-            col2.markdown(f"{display_coefficients[i][1]} $={compute_coefficients[i]}$")
+            col1.markdown(f"{description}:")
+            if isinstance(valeur, str):
+                # Renvoi à l'article ou « sans objet » : « $K_{Zc}$ : voir 6.5.5.2.4 »
+                col2.markdown(f"{symbole} : {valeur}")
+            else:
+                # Nombre : « $K_D$ $=1.15$ » (affichage inchangé)
+                col2.markdown(f"{symbole} $={valeur}$")
 
 
 # --- section calcul des résistances ---
@@ -683,20 +756,9 @@ if "flexion" in ONGLETS:
     with ONGLETS["flexion"]:
         afficher_titre_de_l_onglet("Moment de flexion (6.5.3)", "6.5.3")
         acces.avertir_si_en_test("flexion")
-        kd, ksb, kt, kh, kzb = sawn_lumber.modification_factors(
-            width=width,
-            depth=depth,
-            prop="flex",
-            duration=duration[DURATION],
-            loads=CHARGES,
-            category=CATEGORY,
-            wet_service=wet,
-            treated=treated,
-            incised=incised,
-            _2ft_spacing=group,
-            connected_subfloor=subfloor,
-            built_up_beam=PLIS,
-        )
+        kd = K_D_DE_LA_PIECE
+        ksb, kt, kh = K_S_K_T_K_H(art_6_4.FLEXION, **CHOIX_6_4)
+        kzb = art_6_4.K_Z(art_6_4.FLEXION, width, depth, CATEGORY)
 
         # Flexion à plat (axe faible, issue #124) : charges sur la grande face, S = d b² / 6 et K_L = 1
         # (6.5.3.2.1) ; élément composé : somme des M_r des plis seuls (décision de l'utilisateur)
@@ -809,20 +871,9 @@ if "cisaillement" in ONGLETS:
     with ONGLETS["cisaillement"]:
         afficher_titre_de_l_onglet("Cisaillement (6.5.4)", "6.5.4.3")
         acces.avertir_si_en_test("cisaillement")
-        kd, ksv, kt, kh, kzv = sawn_lumber.modification_factors(
-            width=width,
-            depth=depth,
-            prop="cis_v",
-            duration=duration[DURATION],
-            loads=CHARGES,
-            category=CATEGORY,
-            wet_service=wet,
-            treated=treated,
-            incised=incised,
-            _2ft_spacing=group,
-            connected_subfloor=subfloor,
-            built_up_beam=PLIS,
-        )
+        kd = K_D_DE_LA_PIECE
+        ksv, kt, kh = K_S_K_T_K_H(art_6_4.CISAILLEMENT_LONGITUDINAL, **CHOIX_6_4)
+        kzv = art_6_4.K_Z(art_6_4.CISAILLEMENT_LONGITUDINAL, width, depth, CATEGORY)
         with st.container(horizontal_alignment="center"):
             col1, col2 = st.columns(2, width=550)
             with col1:
@@ -872,20 +923,8 @@ if "cisaillement" in ONGLETS:
                 if entaille:
                     # Cisaillement par fissuration : K_H de la ligne « Autre propriété » du tableau 6.12
                     # (1.00), K_Sf du tableau 6.10 (décision de l'utilisateur, issue #98).
-                    kd_f, ksf, kt_f, kh_f, _ = sawn_lumber.modification_factors(
-                        width=width,
-                        depth=depth,
-                        prop="cis_f",
-                        duration=duration[DURATION],
-                        loads=CHARGES,
-                        category=CATEGORY,
-                        wet_service=wet,
-                        treated=treated,
-                        incised=incised,
-                        _2ft_spacing=group,
-                        connected_subfloor=subfloor,
-                        built_up_beam=PLIS,
-                    )
+                    kd_f = K_D_DE_LA_PIECE
+                    ksf, kt_f, kh_f = K_S_K_T_K_H(art_6_4.CISAILLEMENT_PAR_FISSURATION, **CHOIX_6_4)
                     fissuration = art_6_5_4.verifier_cisaillement_par_fissuration(
                         b=width * built_up, d=depth, d_n=notch_depth, e=notch_length, plis=built_up,
                         K_D=kd_f, K_H=kh_f, K_Sf=ksf, K_T=kt_f, V_f=vf, source_K_D=SOURCE_KD,
@@ -939,34 +978,9 @@ if "compression_parallele" in ONGLETS:
         afficher_titre_de_l_onglet("Compression parallèle au fil (6.5.5)", "6.5.5")
         acces.avertir_si_en_test("compression_parallele")
         with st.container(horizontal_alignment="center"):
-            kd, ksc, kt, kh, _ = sawn_lumber.modification_factors(
-                width=width,
-                depth=depth,
-                prop="comp_para",
-                duration=duration[DURATION],
-                loads=CHARGES,
-                category=CATEGORY,
-                wet_service=wet,
-                treated=treated,
-                incised=incised,
-                _2ft_spacing=group,
-                connected_subfloor=subfloor,
-                built_up_beam=PLIS,
-            )
-            _, kse, _, _, _ = sawn_lumber.modification_factors(
-                width=width,
-                depth=depth,
-                prop="moe",
-                duration=duration[DURATION],
-                loads=CHARGES,
-                category=CATEGORY,
-                wet_service=wet,
-                treated=treated,
-                incised=incised,
-                _2ft_spacing=group,
-                connected_subfloor=subfloor,
-                built_up_beam=PLIS,
-            )
+            kd = K_D_DE_LA_PIECE
+            ksc, kt, kh = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE, **CHOIX_6_4)
+            kse, _, _ = K_S_K_T_K_H(art_6_4.MODULE_D_ELASTICITE, **CHOIX_6_4)
             e05 = compute_resistance[6]
             # Élément simple (6.5.5.2) : résultat du nouveau moteur, affiché dans « Voir plus »
             element_simple = None
@@ -1150,11 +1164,11 @@ if "compression_parallele" in ONGLETS:
                     # sont calculées seules (A.6.5.5.3.5.5 ou 6.5.5.3) avec le K_H du tableau 6.12 d'une
                     # pièce seule (réponse de l'utilisateur, question 5) : la colonne « Poutres
                     # composées » ne s'applique pas à des pièces séparées par des cales.
-                    _, _, _, kh_piece_seule, _ = sawn_lumber.modification_factors(
-                        width=width, depth=depth, prop="comp_para", duration=duration[DURATION],
-                        loads=CHARGES, category=CATEGORY, wet_service=wet, treated=treated,
-                        incised=incised, _2ft_spacing=group, connected_subfloor=subfloor,
-                        built_up_beam=False,
+                    kh_piece_seule = art_6_4.K_H(
+                        art_6_4.COMPRESSION_PARALLELE,
+                        # Pièce seule : jamais la colonne « Poutres composées » (poutre_composee=False).
+                        art_6_4.cas_de_systeme(group, subfloor, poutre_composee=False),
+                        msr=CATEGORY == "MSR",
                     )
                     try:
                         if cales_annexe:
@@ -1267,20 +1281,8 @@ if "compression_perpendiculaire" in ONGLETS:
         afficher_titre_de_l_onglet("Compression perpendiculaire au fil (6.5.6)", "6.5.6.3")
         acces.avertir_si_en_test("compression_perpendiculaire")
         with st.container(horizontal_alignment="center"):
-            kd, kscp, kt, _, _ = sawn_lumber.modification_factors(
-                width=width,
-                depth=depth,
-                prop="comp_perp",
-                duration=duration[DURATION],
-                loads=CHARGES,
-                category=CATEGORY,
-                wet_service=wet,
-                treated=treated,
-                incised=incised,
-                _2ft_spacing=group,
-                connected_subfloor=subfloor,
-                built_up_beam=PLIS,
-            )
+            kd = K_D_DE_LA_PIECE
+            kscp, kt, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PERPENDICULAIRE, **CHOIX_6_4)
             member_width = built_up * width
 
             # --- résistance prévue fcp : tableaux 6.4 à 6.9, ou densité G en option (A.6.5.6) ---
@@ -1536,34 +1538,9 @@ if "compression_oblique" in ONGLETS:
             # (« autres propriétés », tableau 6.11). K_H : tableau 6.12, ligne de la compression
             # parallèle, selon le cas de système choisi dans la page (réponse de l'utilisateur,
             # 2 décembre, PR #144 : le K_H du tableau plutôt que 1.00).
-            kd, ksc, kt, kh_oblique, _ = sawn_lumber.modification_factors(
-                width=width,
-                depth=depth,
-                prop="comp_para",
-                duration=duration[DURATION],
-                loads=CHARGES,
-                category=CATEGORY,
-                wet_service=wet,
-                treated=treated,
-                incised=incised,
-                _2ft_spacing=group,
-                connected_subfloor=subfloor,
-                built_up_beam=PLIS,
-            )
-            _, kscp, _, _, _ = sawn_lumber.modification_factors(
-                width=width,
-                depth=depth,
-                prop="comp_perp",
-                duration=duration[DURATION],
-                loads=CHARGES,
-                category=CATEGORY,
-                wet_service=wet,
-                treated=treated,
-                incised=incised,
-                _2ft_spacing=group,
-                connected_subfloor=subfloor,
-                built_up_beam=PLIS,
-            )
+            kd = K_D_DE_LA_PIECE
+            ksc, kt, kh_oblique = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE, **CHOIX_6_4)
+            kscp, _, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PERPENDICULAIRE, **CHOIX_6_4)
             col1, col2 = st.columns(2, width=550)
             with col1:
                 longueur_de_la_piece = iu.champ(
@@ -1692,20 +1669,9 @@ if "traction" in ONGLETS:
         # Coefficients de la traction parallèle au fil (6.4) : K_D (5.3.2), K_St (tableau 6.10),
         # K_T (tableau 6.11), K_H (tableau 6.12 ; au cas 2, « — » au tableau : 1.00, issue #7) et
         # K_Zt (tableau 6.13 ; 1.00 pour la charpente légère, le MSR et le MEL, 6.4.5.2 et 6.4.5.3).
-        kd, kst, kt, kh, kzt = sawn_lumber.modification_factors(
-            width=width,
-            depth=depth,
-            prop="trac",
-            duration=duration[DURATION],
-            loads=CHARGES,
-            category=CATEGORY,
-            wet_service=wet,
-            treated=treated,
-            incised=incised,
-            _2ft_spacing=group,
-            connected_subfloor=subfloor,
-            built_up_beam=PLIS,
-        )
+        kd = K_D_DE_LA_PIECE
+        kst, kt, kh = K_S_K_T_K_H(art_6_4.TRACTION_PARALLELE, **CHOIX_6_4)
+        kzt = art_6_4.K_Z(art_6_4.TRACTION_PARALLELE, width, depth, CATEGORY)
         # b = largeur totale de l'élément, tous les plis compris (3.2, issue #95)
         b_total = width * built_up
         with st.container(horizontal_alignment="center"):
@@ -1900,20 +1866,7 @@ if "flexion_et_charge_axiale" in ONGLETS:
                         dans_le_plan = "b" if A_PLAT else "d"
                         L_dans_le_plan = L_selon_b if A_PLAT else L_selon_d
                         K_e_dans_le_plan = K_e_selon_b if A_PLAT else K_e_selon_d
-                        _, kse_moe, kt_moe, _, _ = sawn_lumber.modification_factors(
-                            width=width,
-                            depth=depth,
-                            prop="moe",
-                            duration=duration[DURATION],
-                            loads=CHARGES,
-                            category=CATEGORY,
-                            wet_service=wet,
-                            treated=treated,
-                            incised=incised,
-                            _2ft_spacing=group,
-                            connected_subfloor=subfloor,
-                            built_up_beam=PLIS,
-                        )
+                        kse_moe, kt_moe, _ = K_S_K_T_K_H(art_6_4.MODULE_D_ELASTICITE, **CHOIX_6_4)
                         donnees_communes = dict(
                             b=width * built_up, d=depth, axe=axe, L=L_dans_le_plan, K_e=K_e_dans_le_plan,
                             E_05=compute_resistance[6], P_f=charge_axiale, P_r=resistance_axiale,

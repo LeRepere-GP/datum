@@ -76,7 +76,7 @@ Tests (les valeurs attendues sont calculées à la main à partir de la norme) :
 
 ```bash
 python general_design.py   # chapitre 5
-python sawn_lumber.py      # chapitre 6
+pytest                     # nouveau moteur (dont le chapitre 6) et anciens modules
 ```
 
 ---
