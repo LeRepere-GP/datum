@@ -592,33 +592,44 @@ with st.container(horizontal_alignment="center"):
 
         # --- calculer les coefficients (nouveau moteur, art_5_3 et art_6_4) ---
         propriete_affichee = prop_options[PROP_KEY]
-        if propriete_affichee in (
-            art_6_4.COMPRESSION_PARALLELE, art_6_4.COMPRESSION_PERPENDICULAIRE
-        ):
-            # Affichage conservé de l'ancienne fonction modification_factors : 1 en compression, car
-            # K_Zc (6.5.5.2.4) et K_Zcp (6.5.6.4) sont calculés dans leurs onglets.
-            k_z_affiche = 1
-        elif propriete_affichee == art_6_4.CISAILLEMENT_PAR_FISSURATION:
-            # Affichage conservé de l'ancienne fonction modification_factors : K_Z de la flexion.
-            # Le calcul de 6.5.4.4 n'utilise pas de K_Z.
-            k_z_affiche = art_6_4.K_Z(art_6_4.FLEXION, width, depth, CATEGORY)
-        else:
-            k_z_affiche = art_6_4.K_Z(propriete_affichee, width, depth, CATEGORY)
-        compute_coefficients = (
-            K_D_DE_LA_PIECE, *K_S_K_T_K_H(propriete_affichee, **CHOIX_6_4), k_z_affiche
-        )
+        K_S_affiche, K_T_affiche, K_H_affiche = K_S_K_T_K_H(propriete_affichee, **CHOIX_6_4)
 
+        # Coefficient de dimensions : symbole et valeur (nombre) ou renvoi à l'article qui le donne
+        # (décision de l'utilisateur, PR #173). Aucun calcul n'utilise cet affichage.
+        if propriete_affichee == art_6_4.COMPRESSION_PARALLELE:
+            # 6.5.5.2.4 (p. 69) : Pr = ϕ Fc A KZc KC. K_Zc dépend de d et de L (longueur de l'élément) :
+            # il est calculé dans l'onglet Compression parallèle au fil, pour chaque axe de flambage.
+            symbole_K_Z, K_Z_affiche = "$K_{Zc}$", "voir 6.5.5.2.4"
+        elif propriete_affichee == art_6_4.COMPRESSION_PERPENDICULAIRE:
+            # 6.5.6.4 (p. 72) : K_Zcp du tableau 6.15, selon le rapport largeur/hauteur de l'élément :
+            # il est calculé dans l'onglet Compression perpendiculaire au fil.
+            symbole_K_Z, K_Z_affiche = "$K_{Zcp}$", "voir 6.5.6.4"
+        elif propriete_affichee == art_6_4.CISAILLEMENT_PAR_FISSURATION:
+            # 6.5.4.4.1 (p. 66) : Ff = ff (KD KH KSf KT) et Fr = ϕ Ff Ag KN : aucun coefficient de
+            # dimensions dans la résistance au cisaillement par fissuration.
+            symbole_K_Z, K_Z_affiche = "$K_Z$", "sans objet"
+        else:
+            # Flexion, cisaillement longitudinal, traction et module d'élasticité : tableau 6.13 (6.4.5).
+            symbole_K_Z = "$K_Z$"
+            K_Z_affiche = art_6_4.K_Z(propriete_affichee, width, depth, CATEGORY)
+
+        # (description, symbole, valeur) : la valeur est un nombre ou un texte (renvoi, « sans objet »)
         display_coefficients = [
-            ("Coefficient de durée d'application de la charge", "$K_D$"),
-            ("Coefficient de conditions d'utilisation", "$K_S$"),
-            ("Coefficient de traitement", "$K_T$"),
-            ("Coefficient de système", "$K_H$"),
-            ("Coefficient de dimensions", "$K_Z$"),
+            ("Coefficient de durée d'application de la charge", "$K_D$", K_D_DE_LA_PIECE),
+            ("Coefficient de conditions d'utilisation", "$K_S$", K_S_affiche),
+            ("Coefficient de traitement", "$K_T$", K_T_affiche),
+            ("Coefficient de système", "$K_H$", K_H_affiche),
+            ("Coefficient de dimensions", symbole_K_Z, K_Z_affiche),
         ]
-        for i in range(0, int(len(compute_coefficients))):
+        for description, symbole, valeur in display_coefficients:
             col1, col2 = st.columns([3, 1])
-            col1.markdown(f"{display_coefficients[i][0]}:")
-            col2.markdown(f"{display_coefficients[i][1]} $={compute_coefficients[i]}$")
+            col1.markdown(f"{description}:")
+            if isinstance(valeur, str):
+                # Renvoi à l'article ou « sans objet » : « $K_{Zc}$ : voir 6.5.5.2.4 »
+                col2.markdown(f"{symbole} : {valeur}")
+            else:
+                # Nombre : « $K_D$ $=1.15$ » (affichage inchangé)
+                col2.markdown(f"{symbole} $={valeur}$")
 
 
 # --- section calcul des résistances ---

@@ -10,33 +10,43 @@ Valeurs attendues lues dans la norme (CSA O86:19), pour la pièce par défaut de
   0.95, autres propriétés 0.85 ;
 - K_H : cas 2, classé visuellement, tableau 6.12 (p. 62) ; traction « — » : 1.00 (issue #7) ;
 - K_Z : grande face 140 mm, face étroite 38 à 64 mm, tableau 6.13 (p. 63) : K_Zb = K_Zv = 1.4,
-  K_Zt = 1.3, autre propriété 1.0. En compression, l'affichage garde 1 (K_Zc et K_Zcp sont calculés dans
-  leurs onglets) ; au cisaillement par fissuration, il garde le K_Z de la flexion (ancien affichage).
+  K_Zt = 1.3, autre propriété 1.0. En compression, l'affichage renvoie à l'article (K_Zc de 6.5.5.2.4
+  et K_Zcp de 6.5.6.4, calculés dans leurs onglets) ; au cisaillement par fissuration, « sans objet » :
+  6.5.4.4.1 (p. 66), Ff = ff (KD KH KSf KT), n'a pas de K_Z (décision de l'utilisateur, PR #173).
 """
 
 import pytest
 
 from tests.test_acces import _connecte
 
-# Propriété affichée : (K_D, K_S, K_T, K_H, K_Z) attendus, sans unité
+# Propriété affichée : (K_D, K_S, K_T, K_H, K_Z) attendus, sans unité ; K_Z sans valeur : ligne affichée
 ATTENDUS = {
     "Flexion": ("1.15", "0.84", "0.85", "1.4", "1.4"),
-    "Cisaillement par fissuration": ("1.15", "0.7", "0.85", "1.0", "1.4"),
+    "Cisaillement par fissuration": ("1.15", "0.7", "0.85", "1.0", "$K_Z$ : sans objet"),
     "Cisaillement longitudinal": ("1.15", "0.96", "0.85", "1.4", "1.4"),
-    "Compression parallèle au fil": ("1.15", "0.69", "0.85", "1.1", "1"),
-    "Compression perpendiculaire au fil": ("1.15", "0.67", "0.85", "1.0", "1"),
+    "Compression parallèle au fil": ("1.15", "0.69", "0.85", "1.1", "$K_{Zc}$ : voir 6.5.5.2.4"),
+    "Compression perpendiculaire au fil": ("1.15", "0.67", "0.85", "1.0", "$K_{Zcp}$ : voir 6.5.6.4"),
     "Traction parallèle au fil": ("1.15", "0.84", "0.85", "1.0", "1.3"),
     "Module d'élasticité": ("1.15", "0.94", "0.95", "1.0", "1.0"),
 }
 
 
 def _coefficients_affiches(at) -> tuple[str, ...]:
-    """Valeurs de K_D, K_S, K_T, K_H et K_Z de la section « Voir plus » des coefficients."""
+    """
+    Valeurs de K_D, K_S, K_T, K_H et K_Z de la section « Voir plus » des coefficients. Un coefficient
+    sans valeur (renvoi à l'article ou « sans objet ») donne sa ligne entière.
+    """
     valeurs = {}
     for symbole in ("K_D", "K_S", "K_T", "K_H", "K_Z"):
         lignes = [m.value for m in at.markdown if m.value.startswith(f"${symbole}$ $=")]
-        assert len(lignes) == 1, (symbole, lignes)
-        valeurs[symbole] = lignes[0].removeprefix(f"${symbole}$ $=").removesuffix("$")
+        if lignes:
+            assert len(lignes) == 1, (symbole, lignes)
+            valeurs[symbole] = lignes[0].removeprefix(f"${symbole}$ $=").removesuffix("$")
+        else:
+            # Renvoi ou « sans objet » : « $K_{Zc}$ : voir 6.5.5.2.4 », « $K_Z$ : sans objet »
+            lignes = [m.value for m in at.markdown if m.value.startswith(("$K_Z$ : ", "$K_{Zc"))]
+            assert symbole == "K_Z" and len(lignes) == 1, (symbole, lignes)
+            valeurs[symbole] = lignes[0]
     return tuple(valeurs.values())
 
 
