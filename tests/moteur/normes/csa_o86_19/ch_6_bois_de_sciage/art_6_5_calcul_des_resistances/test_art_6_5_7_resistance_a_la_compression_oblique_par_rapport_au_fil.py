@@ -39,6 +39,14 @@ def test_N_r_angles_intermediaires(theta, attendu):
     assert N_r(P_R, Q_R, theta) == pytest.approx(attendu)
 
 
+def test_N_r_cas_deplace_de_l_ancien_module():
+    # Cas déplacé de l'ancien sawn_lumber._tests() (comp_angle, retirée à l'étape 7).
+    # P_r = 10 000 N, Q_r = 1000 N, θ = 10° : sin²θ = 0.030154, cos²θ = 0.969846
+    # N_r = 10 000 N x 1000 N / (10 000 N x 0.030154 + 1000 N x 0.969846)
+    #     = 1e7 N² / (301.54 N + 969.85 N) = 1e7 N² / 1271.38 N = 7865.45 N
+    assert N_r(10_000, 1000, 10) == pytest.approx(7865.45, rel=1e-6)
+
+
 def test_N_r_resistances_egales():
     # P_r = Q_r = 10 000 N : sin²θ + cos²θ = 1 -> N_r = 10 000 N, peu importe θ
     for theta in (0, 17, 45, 72.5, 90):
