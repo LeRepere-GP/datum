@@ -2,4 +2,4 @@
 -r requirements.txt
 pytest==9.2.0
 # Roule les tests en parallèle sur plusieurs processeurs (pytest -n auto)
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
