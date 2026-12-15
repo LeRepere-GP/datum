@@ -17,6 +17,11 @@ Ce que donnent les tableaux du manuel (vol. 1, p. 259) : pour chaque montant de 
         e = 0   : M_f = w L² / 8 ;
         e = d/6 : M_f = w L² / 8 + P_f e / 2 (charge excentrique en haut et concentrique en bas,
                   manuel, p. 263, note 3 : le moment P_f e varie de P_f e en haut à 0 en bas).
+    - à e = d/6, le manuel vérifie aussi le sommet du montant (p. 263, note 3 : « La vérification du
+      chargement combiné est effectuée au sommet et à mi-hauteur du montant. ») : au sommet,
+      M_f = P_f e (la charge latérale n'y donne aucun moment), avec l'équation de 6.5.9 telle quelle
+      (amplification 1 / (1 - P_f / P_E) comprise). Décision de Gabriel (issue #164, 14 déc. 2026) :
+      les tests vérifient aussi le sommet.
 
 Conditions des tableaux (liste de contrôle du manuel, p. 261) : courte durée d'application de la charge
 (K_D = 1.15, tableau 5.1, p. 42), milieu sec (K_S = 1.0), bois non traité (K_T = 1.0), montants articulés
@@ -40,11 +45,14 @@ affiché (ex. 1.65 kN/m : +/- 0.006 kN/m ; 0.815 kN/m : +/- 0.0006 kN/m) : la mo
 plus une petite marge de 0.1 chiffre, pour qu'un arrondi intermédiaire du manuel ou un ordre d'opérations
 différent ne fasse pas échouer un cas sans erreur réelle (certains cas sont à 0.999 fois la demi-unité).
 
-Cases « < 0.1 » et cases vides : une case « < 0.1 » est vérifiée comme w < 0.1 kN/m. Une case vide de la
-colonne e = d/6 (combinaison au-delà de la capacité, p. 263, note 4) est vérifiée de la même façon : le
-moteur doit y donner w < 0.1 kN/m (ou négative). Deux cases font exception, marquées xfail (strict) :
-38 x 184 mm, L = 3.0 m, ligne 0.7 P_r des deux tableaux, où le moteur donne 0.595 kN/m (D-M Sel) et
-0.632 kN/m (É-P-S N° 1/N° 2). Le manuel n'explique pas ces deux cases (issue #164).
+Cases « < 0.1 » : vérifiées comme w < 0.1 kN/m à mi-hauteur.
+
+Cases vides de la colonne e = d/6 (« la combinaison des valeurs P'_r et e dépasse la capacité », p. 263,
+note 4) : vérifiées au sommet (issue #164) : l'équation de 6.5.9 avec M_f = P_f e doit y dépasser 1.0
+(13 cases vides sur 13). Une case avec une valeur doit au contraire donner 1.0 ou moins au sommet. Deux
+cases du manuel font exception, marquées xfail (strict) : D-M Select Structural (p. 263), ligne 0.7 P_r,
+38 x 140 mm à L = 3.0 m (1.015 au sommet, le manuel affiche 0.424 kN/m) et 38 x 184 mm à L = 4.0 m (1.049
+au sommet, le manuel affiche 0.340 kN/m). Le manuel n'explique pas ces deux cases (issue #164).
 Les 38 x 89 mm de 5.0 m et plus, absents du manuel (C_C > 50, 6.5.5.2.2, p. 68), sont refusés par C_C().
 """
 
@@ -184,39 +192,49 @@ def _charge_laterale_maximale(P_f: float, e: float, L: float, P_r_: float, M_r_:
 # d'ossature, p. 259 à 262). Pour chaque montant (d en mm, L en m) : 8 lignes (P'_r en kN, w'_r en kN/m à
 # e = 0, w'_r en kN/m à e = d/6), de 0.1 P_r à 0.8 P_r. null (None) : case vide ; « < 0.1 » : MOINS_DE_0_1.
 
-# Deux cases vides du manuel (e = d/6) où le moteur donne plus de 0.1 kN/m : (tableau, d, L, ligne)
-CASES_VIDES_NON_EXPLIQUEES = {("D-M-Sel", 184, 3.0, 7), ("EPS-N1N2", 184, 3.0, 7)}
-RAISON_DES_CASES_VIDES = (
-    "Case vide du manuel (combinaison au-delà de la capacité, p. 263, note 4), mais le moteur donne "
-    "0.595 kN/m (D-M Sel) ou 0.632 kN/m (É-P-S) à mi-hauteur. Écart non expliqué, issue #164."
+# Deux cases du manuel (e = d/6) qui affichent une valeur alors que l'équation de 6.5.9 au sommet dépasse
+# 1.0 : (tableau, d en mm, L en m, ligne)
+CASES_AFFICHEES_NON_EXPLIQUEES = {("D-M-Sel", 140, 3.0, 7), ("D-M-Sel", 184, 4.0, 7)}
+RAISON_DES_CASES_AFFICHEES = (
+    "Le manuel affiche une valeur (0.424 kN/m ou 0.340 kN/m), mais l'équation de 6.5.9 au sommet "
+    "(M_f = P_f e) donne 1.015 ou 1.049. Écart non expliqué, issue #164."
 )
 
 
-def _marques(nom: str, d: int, L_en_m: float, ligne: int) -> list:
-    if (nom, d, L_en_m, ligne) in CASES_VIDES_NON_EXPLIQUEES:
-        return [pytest.mark.xfail(strict=True, reason=RAISON_DES_CASES_VIDES)]
+def _marques_au_sommet(nom: str, d: int, L_en_m: float, ligne: int) -> list:
+    if (nom, d, L_en_m, ligne) in CASES_AFFICHEES_NON_EXPLIQUEES:
+        return [pytest.mark.xfail(strict=True, reason=RAISON_DES_CASES_AFFICHEES)]
     return []
 
 
-CAS = [
-    pytest.param(essence, classe, d, L_en_m, ligne, valeurs, id=f"{nom}-38x{d}-{L_en_m}m-{ligne}P_r",
-                 marks=_marques(nom, d, L_en_m, ligne))
-    for tableau in _tableaux_du_manuel()["tableaux"]
-    for essence, classe, nom in [(tableau["essence"], tableau["classe"], tableau["nom"])]
-    for montant in tableau["montants"]
-    for d, L_en_m in [(montant["d"], montant["L"])]
-    for ligne, valeurs in enumerate(montant["lignes"], start=1)
-]
+def _cas(marques=lambda nom, d, L_en_m, ligne: []) -> list:
+    """Un cas par ligne des tableaux du manuel (192 cas), avec les marques pytest données."""
+    return [
+        pytest.param(essence, classe, d, L_en_m, ligne, valeurs, id=f"{nom}-38x{d}-{L_en_m}m-{ligne}P_r",
+                     marks=marques(nom, d, L_en_m, ligne))
+        for tableau in _tableaux_du_manuel()["tableaux"]
+        for essence, classe, nom in [(tableau["essence"], tableau["classe"], tableau["nom"])]
+        for montant in tableau["montants"]
+        for d, L_en_m in [(montant["d"], montant["L"])]
+        for ligne, valeurs in enumerate(montant["lignes"], start=1)
+    ]
+
+
+CAS = _cas()
+CAS_AU_SOMMET = _cas(_marques_au_sommet)
 
 
 def _comparer_au_manuel(charge_laterale_du_moteur: float, case_du_manuel) -> None:
     """
     Compare la charge latérale maximale du moteur (kN/m) à une case w'_r du manuel.
 
-    Valeur : égale à la tolérance d'arrondi près. « < 0.1 » ou case vide (combinaison au-delà de la
-    capacité, p. 263, note 4) : le moteur doit donner moins de 0.1 kN/m (ou une valeur négative).
+    Valeur : égale à la tolérance d'arrondi près. « < 0.1 » : le moteur doit donner moins de 0.1 kN/m
+    (ou une valeur négative). Case vide (combinaison au-delà de la capacité, p. 263, note 4) : rien à
+    comparer à mi-hauteur ; elle est vérifiée au sommet (test_sommet_du_montant, issue #164).
     """
-    if case_du_manuel is None or case_du_manuel == MOINS_DE_0_1:
+    if case_du_manuel is None:
+        return
+    if case_du_manuel == MOINS_DE_0_1:
         assert charge_laterale_du_moteur < 0.1  # kN/m
         return
     assert charge_laterale_du_moteur == pytest.approx(case_du_manuel, abs=_tolerance_d_arrondi(case_du_manuel))
@@ -236,9 +254,52 @@ def test_tableaux_de_mur_d_ossature(essence, classe, d, L_en_m, ligne, valeurs):
     _comparer_au_manuel(_charge_laterale_maximale(P_f, d / 6, L, P_r_, M_r_, P_E_), w_r_du_manuel_e_d_sur_6)
 
 
+@pytest.mark.parametrize("essence, classe, d, L_en_m, ligne, valeurs", CAS_AU_SOMMET)
+def test_sommet_du_montant(essence, classe, d, L_en_m, ligne, valeurs):
+    # Sommet du montant à e = d/6 (manuel, p. 263, note 3 ; issue #164) : M_f = P_f e, sans moment de la
+    # charge latérale (appui). Équation de 6.5.9 telle quelle, amplification 1 / (1 - P_f / P_E) comprise.
+    # Case vide du manuel : l'équation dépasse 1.0 (combinaison au-delà de la capacité, p. 263, note 4) ;
+    # case avec une valeur (ou « < 0.1 ») : 1.0 ou moins.
+    w_r_du_manuel_e_d_sur_6 = valeurs[2]
+    L = L_en_m * 1000  # m -> mm
+    P_r_, M_r_, P_E_ = _montant_du_moteur(essence, classe, d, L)
+    P_f = ligne / 10 * P_r_  # N
+    e = d / 6  # mm
+    equation_au_sommet = equation_d_interaction_en_compression(P_f, P_r_, P_f * e, M_r_, P_E_)
+    if w_r_du_manuel_e_d_sur_6 is None:
+        assert equation_au_sommet > 1.0
+    else:
+        assert equation_au_sommet <= 1.0
+
+
+def test_sommet_du_montant_a_la_main():
+    # D-M Select Structural, 38 x 184 mm, L = 3.0 m, ligne 0.7 P_r (case vide du manuel, p. 263).
+    # Contrôle à la main de l'équation au sommet :
+    #   Tableau 6.4 (p. 51) : f_c = 19.0 MPa, f_b = 16.5 MPa, E_05 = 8500 MPa (D-M, SS)
+    #   F_c = 19.0 MPa x 1.15 x 1.10 = 24.035 MPa
+    #   K_Zc = 6.3 (184 mm x 3000 mm)^-0.13 = 1.12951 ; C_C = 3000 mm / 184 mm = 16.304
+    #   K_C = [1 + 24.035 MPa x 1.12951 x 16.304³ / (35 x 8500 MPa)]^-1 = [1 + 0.39550]^-1 = 0.71659
+    #   P_r = 0.8 x 24.035 MPa x 6992 mm² x 1.12951 x 0.71659 = 108 816 N
+    #   P_f = 0.7 P_r = 76 171 N = 76.2 kN (manuel : 76.2 kN)
+    #   F_b = 16.5 MPa x 1.15 x 1.40 = 26.565 MPa ; S = 38 mm x (184 mm)² / 6 = 214 421 mm³
+    #   M_r = 0.9 x 26.565 MPa x 214 421 mm³ x 1.2 (K_Zb, tableau 6.13) = 6 151 790 N·mm
+    #   I = 38 mm x (184 mm)³ / 12 = 19 726 763 mm⁴
+    #   P_E = pi² x 8500 MPa x 19 726 763 mm⁴ / (3000 mm)² = 183 879 N
+    #   M_f = P_f e = 76 171 N x 184 mm / 6 = 2 335 911 N·mm (2.34 kN·m)
+    #   0.7² + 2 335 911 / 6 151 790 x 1 / (1 - 76 171 / 183 879) = 0.49 + 0.37971 x 1.70722 = 1.138 > 1.0
+    P_r_, M_r_, P_E_ = _montant_du_moteur("df", "ss", 184, 3000)
+    assert P_r_ == pytest.approx(108_816, rel=1e-4)  # N
+    assert M_r_ == pytest.approx(6_151_790, rel=1e-5)  # N·mm
+    assert P_E_ == pytest.approx(183_879, rel=1e-5)  # N
+    P_f = 0.7 * P_r_  # N
+    equation_au_sommet = equation_d_interaction_en_compression(P_f, P_r_, P_f * 184 / 6, M_r_, P_E_)
+    assert equation_au_sommet == pytest.approx(1.138, abs=0.001)
+
+
 def test_nombre_de_cas():
     # 2 tableaux x 12 combinaisons (d, L) x 8 lignes = 192 cas, chacun avec P_f et deux charges latérales
     assert len(CAS) == 192
+    assert len(CAS_AU_SOMMET) == 192  # mêmes cas, vérifiés au sommet à e = d/6
 
 
 @pytest.mark.parametrize("L", [5000, 6000, 7000])  # mm
