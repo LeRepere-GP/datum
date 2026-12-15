@@ -70,6 +70,17 @@ def test_M_r():
     assert M_r(11.8, 349_758.333, 1.1, 1.0) == pytest.approx(4_085_877, rel=1e-6)
 
 
+def test_M_r_38x89_cas_deplace_de_l_ancien_module():
+    # Cas déplacé de l'ancien sawn_lumber._tests() (Resistances.bending_moment, retirée à l'étape 7).
+    # 38 x 89 mm, f_b = 11.8 MPa, K_Zb = 1.7, autres coefficients à 1 ;
+    # d/b = 89 mm / 38 mm = 2.34 <= 2.5 (6.5.3.2.1) -> K_L = 1
+    assert K_L(38, 89, rapport_hauteur_largeur_maximal()) == 1.0
+    # S = 38 mm x (89 mm)² / 6 = 300 998 mm³ / 6 = 50 166.33 mm³
+    assert S(38, 89) == pytest.approx(50_166.333)
+    # M_r = 0.9 x 11.8 MPa x 50 166.33 mm³ x 1.7 x 1 = 905 702.98 N·mm (0.906 kN·m)
+    assert M_r(F_b(11.8), S(38, 89), 1.7, 1.0) == pytest.approx(905_702.98)
+
+
 def test_verifier_flexion_38x235():
     # 38 x 235 mm, É-P-S n° 1/n° 2 : f_b = 11.8 MPa, K_Zb = 1.1 ; d/b = 235 mm / 38 mm = 6.18
     # -> rive comprimée maintenue (6.5:1) requise
