@@ -65,26 +65,40 @@ import general_design
 
 
 # CODE
-def K_S_K_T_K_H(propriete: str) -> tuple[float, float, float]:
+def K_S_K_T_K_H(
+    propriete: str,
+    *,
+    milieu_humide: bool,
+    traite: bool,
+    incise: bool,
+    face_etroite: float,
+    cas: str | None,
+    msr: bool,
+) -> tuple[float, float, float]:
     """
     6.4.2 à 6.4.4 : K_S (tableau 6.10), K_T (tableau 6.11) et K_H (tableau 6.12) de la pièce entrée.
 
-    Regroupe les trois appels au nouveau moteur (art_6_4) avec les choix de la section « Coefficients
-    de correction » de la page (milieu humide, bois traité et incisé, cas de système, MSR). Aucun
-    calcul ici : chaque coefficient vient de sa fonction de art_6_4. Lit les choix de la page (wet,
-    treated, incised, CAS_DE_SYSTEME, CATEGORY, FACE_ETROITE), définis plus bas, au moment de l'appel.
+    Regroupe les trois appels au nouveau moteur (art_6_4). Aucun calcul ici : chaque coefficient vient
+    de sa fonction de art_6_4. Les choix de la section « Coefficients de correction » sont passés en
+    paramètres (CHOIX_6_4, plus bas dans la page) : la fonction ne lit aucune variable de la page.
 
     Args:
         propriete (str): Propriété de art_6_4 (ex. art_6_4.FLEXION).
+        milieu_humide (bool): Utilisation en milieu humide (tableaux 6.10 et 6.11).
+        traite (bool): Bois traité (tableau 6.11).
+        incise (bool): Bois incisé (tableau 6.11).
+        face_etroite (float): Face étroite d'un pli, mm (colonne du tableau 6.10 ; épaisseur du bois
+            incisé du tableau 6.11).
+        cas (str | None): Cas du tableau 6.12 (art_6_4.cas_de_systeme), None : K_H = 1.00.
+        msr (bool): Bois MSR (sous-colonne MSR du cas 2, tableau 6.12).
 
     Returns:
         tuple[float, float, float]: K_S, K_T et K_H (sans unité).
     """
     return (
-        art_6_4.K_S(propriete, wet, FACE_ETROITE),
-        art_6_4.K_T(propriete, treated, incised, FACE_ETROITE, wet),
-        # 6.4.4 : la sous-colonne MSR du cas 2 (tableau 6.12) ne vise que le MSR.
-        art_6_4.K_H(propriete, CAS_DE_SYSTEME, msr=CATEGORY == "MSR"),
+        art_6_4.K_S(propriete, milieu_humide, face_etroite),
+        art_6_4.K_T(propriete, traite, incise, face_etroite, milieu_humide),
+        art_6_4.K_H(propriete, cas, msr=msr),
     )
 
 
@@ -542,6 +556,16 @@ with st.container(horizontal_alignment="center"):
     # Face étroite d'un pli, mm : choisit la colonne de K_S (tableau 6.10 : <= 89 mm ou > 89 mm) et
     # l'épaisseur du bois incisé de K_T (tableau 6.11 : au plus 89 mm).
     FACE_ETROITE = min(width, depth)
+    # Choix de la pièce pour K_S, K_T et K_H (K_S_K_T_K_H) : les mêmes pour toutes les propriétés.
+    CHOIX_6_4 = dict(
+        milieu_humide=wet,
+        traite=treated,
+        incise=incised,
+        face_etroite=FACE_ETROITE,
+        cas=CAS_DE_SYSTEME,
+        # 6.4.4 : la sous-colonne MSR du cas 2 (tableau 6.12) ne vise que le MSR.
+        msr=CATEGORY == "MSR",
+    )
 
     # --- afficher les résultats des coefficients ---
     with st.expander("Voir plus:", width=650):
@@ -581,7 +605,7 @@ with st.container(horizontal_alignment="center"):
         else:
             k_z_affiche = art_6_4.K_Z(propriete_affichee, width, depth, CATEGORY)
         compute_coefficients = (
-            K_D_DE_LA_PIECE, *K_S_K_T_K_H(propriete_affichee), k_z_affiche
+            K_D_DE_LA_PIECE, *K_S_K_T_K_H(propriete_affichee, **CHOIX_6_4), k_z_affiche
         )
 
         display_coefficients = [
@@ -722,7 +746,7 @@ if "flexion" in ONGLETS:
         afficher_titre_de_l_onglet("Moment de flexion (6.5.3)", "6.5.3")
         acces.avertir_si_en_test("flexion")
         kd = K_D_DE_LA_PIECE
-        ksb, kt, kh = K_S_K_T_K_H(art_6_4.FLEXION)
+        ksb, kt, kh = K_S_K_T_K_H(art_6_4.FLEXION, **CHOIX_6_4)
         kzb = art_6_4.K_Z(art_6_4.FLEXION, width, depth, CATEGORY)
 
         # Flexion à plat (axe faible, issue #124) : charges sur la grande face, S = d b² / 6 et K_L = 1
@@ -837,7 +861,7 @@ if "cisaillement" in ONGLETS:
         afficher_titre_de_l_onglet("Cisaillement (6.5.4)", "6.5.4.3")
         acces.avertir_si_en_test("cisaillement")
         kd = K_D_DE_LA_PIECE
-        ksv, kt, kh = K_S_K_T_K_H(art_6_4.CISAILLEMENT_LONGITUDINAL)
+        ksv, kt, kh = K_S_K_T_K_H(art_6_4.CISAILLEMENT_LONGITUDINAL, **CHOIX_6_4)
         kzv = art_6_4.K_Z(art_6_4.CISAILLEMENT_LONGITUDINAL, width, depth, CATEGORY)
         with st.container(horizontal_alignment="center"):
             col1, col2 = st.columns(2, width=550)
@@ -889,7 +913,7 @@ if "cisaillement" in ONGLETS:
                     # Cisaillement par fissuration : K_H de la ligne « Autre propriété » du tableau 6.12
                     # (1.00), K_Sf du tableau 6.10 (décision de l'utilisateur, issue #98).
                     kd_f = K_D_DE_LA_PIECE
-                    ksf, kt_f, kh_f = K_S_K_T_K_H(art_6_4.CISAILLEMENT_PAR_FISSURATION)
+                    ksf, kt_f, kh_f = K_S_K_T_K_H(art_6_4.CISAILLEMENT_PAR_FISSURATION, **CHOIX_6_4)
                     fissuration = art_6_5_4.verifier_cisaillement_par_fissuration(
                         b=width * built_up, d=depth, d_n=notch_depth, e=notch_length, plis=built_up,
                         K_D=kd_f, K_H=kh_f, K_Sf=ksf, K_T=kt_f, V_f=vf, source_K_D=SOURCE_KD,
@@ -944,8 +968,8 @@ if "compression_parallele" in ONGLETS:
         acces.avertir_si_en_test("compression_parallele")
         with st.container(horizontal_alignment="center"):
             kd = K_D_DE_LA_PIECE
-            ksc, kt, kh = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE)
-            kse, _, _ = K_S_K_T_K_H(art_6_4.MODULE_D_ELASTICITE)
+            ksc, kt, kh = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE, **CHOIX_6_4)
+            kse, _, _ = K_S_K_T_K_H(art_6_4.MODULE_D_ELASTICITE, **CHOIX_6_4)
             e05 = compute_resistance[6]
             # Élément simple (6.5.5.2) : résultat du nouveau moteur, affiché dans « Voir plus »
             element_simple = None
@@ -1247,7 +1271,7 @@ if "compression_perpendiculaire" in ONGLETS:
         acces.avertir_si_en_test("compression_perpendiculaire")
         with st.container(horizontal_alignment="center"):
             kd = K_D_DE_LA_PIECE
-            kscp, kt, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PERPENDICULAIRE)
+            kscp, kt, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PERPENDICULAIRE, **CHOIX_6_4)
             member_width = built_up * width
 
             # --- résistance prévue fcp : tableaux 6.4 à 6.9, ou densité G en option (A.6.5.6) ---
@@ -1504,8 +1528,8 @@ if "compression_oblique" in ONGLETS:
             # parallèle, selon le cas de système choisi dans la page (réponse de l'utilisateur,
             # 2 décembre, PR #144 : le K_H du tableau plutôt que 1.00).
             kd = K_D_DE_LA_PIECE
-            ksc, kt, kh_oblique = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE)
-            kscp, _, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PERPENDICULAIRE)
+            ksc, kt, kh_oblique = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE, **CHOIX_6_4)
+            kscp, _, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PERPENDICULAIRE, **CHOIX_6_4)
             col1, col2 = st.columns(2, width=550)
             with col1:
                 longueur_de_la_piece = iu.champ(
@@ -1635,7 +1659,7 @@ if "traction" in ONGLETS:
         # K_T (tableau 6.11), K_H (tableau 6.12 ; au cas 2, « — » au tableau : 1.00, issue #7) et
         # K_Zt (tableau 6.13 ; 1.00 pour la charpente légère, le MSR et le MEL, 6.4.5.2 et 6.4.5.3).
         kd = K_D_DE_LA_PIECE
-        kst, kt, kh = K_S_K_T_K_H(art_6_4.TRACTION_PARALLELE)
+        kst, kt, kh = K_S_K_T_K_H(art_6_4.TRACTION_PARALLELE, **CHOIX_6_4)
         kzt = art_6_4.K_Z(art_6_4.TRACTION_PARALLELE, width, depth, CATEGORY)
         # b = largeur totale de l'élément, tous les plis compris (3.2, issue #95)
         b_total = width * built_up
@@ -1831,7 +1855,7 @@ if "flexion_et_charge_axiale" in ONGLETS:
                         dans_le_plan = "b" if A_PLAT else "d"
                         L_dans_le_plan = L_selon_b if A_PLAT else L_selon_d
                         K_e_dans_le_plan = K_e_selon_b if A_PLAT else K_e_selon_d
-                        kse_moe, kt_moe, _ = K_S_K_T_K_H(art_6_4.MODULE_D_ELASTICITE)
+                        kse_moe, kt_moe, _ = K_S_K_T_K_H(art_6_4.MODULE_D_ELASTICITE, **CHOIX_6_4)
                         donnees_communes = dict(
                             b=width * built_up, d=depth, axe=axe, L=L_dans_le_plan, K_e=K_e_dans_le_plan,
                             E_05=compute_resistance[6], P_f=charge_axiale, P_r=resistance_axiale,
