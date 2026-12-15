@@ -26,6 +26,13 @@ def test_V_r():
     assert V_r(1.5, 8930, 1.1) == pytest.approx(8840.7)
 
 
+def test_V_r_38x140_cas_deplace_de_l_ancien_module():
+    # Cas déplacé de l'ancien sawn_lumber._tests() (Resistances.shear, retirée à l'étape 7).
+    # 38 x 140 mm : A_n = 38 mm x 140 mm = 5320 mm² ; f_v = 1.2 MPa, coefficients à 1
+    # V_r = 0.9 x 1.2 MPa x (2 x 5320 mm² / 3) x 1 = 0.9 x 1.2 MPa x 3546.67 mm² = 3830.4 N
+    assert V_r(F_v(1.2), 38 * 140, 1.0) == pytest.approx(3830.4)
+
+
 def test_F_f():
     assert F_f() == 0.50  # f_f = 0.50 MPa
     # 0.50 MPa x (1.15 x 1.0 x 0.70 x 1.0) = 0.4025 MPa
