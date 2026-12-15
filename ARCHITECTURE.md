@@ -558,7 +558,7 @@ vrais comptes :
 | `general_design.FireResistance` | `ch_5/art_5_6` + `annexe_B` | |
 | `sawn_lumber.lumber_category` | `ch_6/art_6_2` | `categorie_de_bois()` |
 | `sawn_lumber.specified_strengths` | `ch_6/art_6_3` | `resistances_prevues()` → `ResistancesPrevues` (`f_b`, `f_v`, `f_c`, `f_cp`, `f_t`, `E`, `E_05`), `classes()` |
-| `sawn_lumber.modification_factors` | `ch_6/art_6_4` | découpé : `K_S()`, `K_T()`, `cas_de_systeme()`, `K_H()`, `K_Z()` (tableaux 6.10 à 6.13) ; `K_D()` viendra avec 5.3.2 (étape 6) |
+| `sawn_lumber.modification_factors` | `ch_6/art_6_4` | découpé : `K_S()`, `K_T()`, `cas_de_systeme()`, `K_H()`, `K_Z()` (tableaux 6.10 à 6.13) ; la page les appelle directement et `sawn_lumber.py` est retiré (PR #173) |
 | `sawn_lumber.sizes`, `nominal_sizes`, `is_timber` | `annexe_A/tableaux/tableau_A_3` | `dimension_nette()`, `dimensions_nominales()`, `est_gros_bois()` |
 | `Resistances.bending_moment` | `art_6_5/art_6_5_3` | découpé et validé : `F_b()`, `S()`, `rapport_hauteur_largeur_maximal()`, `K_L()`, `M_r()`, `verifier_flexion()` |
 | `Resistances.shear` | `art_6_5/art_6_5_4` | découpé et validé : `F_v()`, `V_r()`, `F_f()`, `F_r()`, `alpha()`, `eta()`, `K_N()`, `verifier_cisaillement()`, `verifier_cisaillement_par_fissuration()` |
@@ -587,7 +587,8 @@ les tests le prouvent. L'application en ligne doit fonctionner après chaque PR.
 4. 6.4 : découper `modification_factors` et valider.
 5. 6.5.3 et 6.5.4 : découper en fonctions simples et valider avec la norme.
 6. Chapitre 5 et annexes A et B.
-7. Retirer `sawn_lumber.py` et `general_design.py`, devenus vides. Streamlit utilise alors le nouveau moteur.
+7. Retirer `sawn_lumber.py` (fait, PR #173) et `general_design.py`, devenus vides. Streamlit utilise alors le
+   nouveau moteur.
 
 **Fin de la phase 1 : revue complète du code** (demande de l'utilisateur, 25 novembre 2026), une fois
 toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 :
