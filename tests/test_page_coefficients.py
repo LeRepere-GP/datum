@@ -125,3 +125,22 @@ def test_K_D_calcule_par_les_charges():
     at.run()
     assert not at.exception
     assert float(_coefficients_affiches(at)[0]) == pytest.approx(0.69897, abs=1e-5)
+
+
+def test_K_H_piece_seule_avec_cales():
+    # Cales d'espacement, pièces calculées seules (6.5.5.3, issue #115) : 2-2x6, cas 1 coché. Chaque
+    # pièce prend le K_H d'une pièce seule du tableau 6.12 (p. 62) : cas 1, compression parallèle au fil
+    # = 1.10 (et non 1.00 de la colonne « Poutres composées » de l'élément de 2 plis).
+    from tests.test_page_compression_cales import _cales
+
+    at = _connecte("admin", "mot-admin")
+    at.checkbox(key="coef_cas_1").check().run()
+    at = _cales(at, "cales_pieces_seules", L="1500 mm")
+    assert not at.exception
+    lignes_F_c = [m.value for m in at.markdown if m.value.startswith("6.5.5.2.4 Résistance corrigée")]
+    assert len(lignes_F_c) == 1
+    # F_c = f_c (K_D K_H K_Sc K_T) : K_H = 1.10 en 2e position
+    assert "(1.00 \\times 1.10 \\times 1.00 \\times 1.00)" in lignes_F_c[0]
+    # L'élément de 2 plis lui-même garde la colonne « Poutres composées » : compression parallèle 1.00
+    at.segmented_control(key="coef_propriete_affichee").set_value("Compression parallèle au fil").run()
+    assert _coefficients_affiches(at)[3] == "1.0"
