@@ -40,7 +40,10 @@ def perte_par_face_exposee(x_c: float, x_t: float) -> float:
     rigidité » (B.6.1) : les deux sont retirées de chaque face exposée. Pas de symbole dans la norme.
 
     Args:
-        x_c (float): Profondeur de la couche carbonisée, x_c,0 (B.4.3) ou x_c,n (B.4.4), mm.
+        x_c (float): Profondeur de la couche carbonisée, mm : x_c,n (B.4.4) pour une section
+            rectangulaire. x_c,0 (B.4.3) seulement dans les cas permis par B.4.1 (transfert de chaleur
+            unidimensionnel) : la section rectangulaire calculée ici ne retire pas les arrondis de
+            coins de B.4.5, ce qui serait non conservateur avec x_c,0 sur des coins exposés.
         x_t (float): Profondeur de la couche de résistance nulle (B.5), mm.
 
     Returns:
@@ -74,7 +77,10 @@ def dimension_effective(dimension_initiale: float, nombre_de_faces_exposees: int
         dimension_initiale (float): Largeur ou hauteur de la section initiale, mm.
         nombre_de_faces_exposees (int): Faces exposées parmi les deux faces opposées qui bornent cette
             dimension : 0, 1 ou 2.
-        x_c (float): Profondeur de la couche carbonisée, x_c,0 (B.4.3) ou x_c,n (B.4.4), mm.
+        x_c (float): Profondeur de la couche carbonisée, mm : x_c,n (B.4.4) pour une section
+            rectangulaire. x_c,0 (B.4.3) seulement dans les cas permis par B.4.1 (transfert de chaleur
+            unidimensionnel) : la section rectangulaire calculée ici ne retire pas les arrondis de
+            coins de B.4.5, ce qui serait non conservateur avec x_c,0 sur des coins exposés.
         x_t (float): Profondeur de la couche de résistance nulle (B.5), mm.
 
     Returns:
@@ -103,10 +109,14 @@ def dimension_effective(dimension_initiale: float, nombre_de_faces_exposees: int
 
 
 def analyse_de_transfert_de_chaleur_possiblement_necessaire(
-    dimension_effective: float, nombre_de_faces_exposees: int
+    largeur_effective: float,
+    nombre_de_faces_exposees_selon_la_largeur: int,
+    hauteur_effective: float,
+    nombre_de_faces_exposees_selon_la_hauteur: int,
 ) -> bool:
     """
-    Note du tableau B.2 (p. 349) : section effective trop mince entre deux faces parallèles exposées.
+    Note du tableau B.2 (p. 349) : section effective trop mince d'un élément chauffé sur des faces
+    parallèles.
 
     « Lorsque la plus petite dimension de la section effective d'un élément soumis à de la chaleur sur
     ses faces parallèles est inférieure à 70 mm, la vitesse de combustion augmentera [...]. Dans ce cas,
@@ -115,16 +125,26 @@ def analyse_de_transfert_de_chaleur_possiblement_necessaire(
     (« Where the minimum dimension of the effective cross-section of a member exposed to heat on
     parallel faces is less than 70 mm [...] »)
 
-    Exactement 70 mm : la note ne s'applique pas (« inférieure à »). La suite à donner (refus du calcul
-    ou avertissement) reste à décider avec l'utilisateur.
+    Lecture retenue (conservatrice, à confirmer par l'utilisateur) : l'élément est « soumis à de la
+    chaleur sur ses faces parallèles » dès qu'une paire de faces opposées est exposée (les deux côtés,
+    ou le dessus et le dessous) ; on compare alors la **plus petite** des deux dimensions effectives,
+    peu importe sa direction. Exactement 70 mm : la note ne s'applique pas (« inférieure à »).
+    La suite à donner (refus du calcul ou avertissement) reste à décider avec l'utilisateur.
 
     Args:
-        dimension_effective (float): Dimension effective entre les deux faces opposées, mm.
-        nombre_de_faces_exposees (int): Faces exposées parmi ces deux faces : 0, 1 ou 2.
+        largeur_effective (float): Largeur de la section effective (B.6.2), mm.
+        nombre_de_faces_exposees_selon_la_largeur (int): Faces latérales exposées : 0, 1 ou 2.
+        hauteur_effective (float): Hauteur de la section effective (B.6.2), mm.
+        nombre_de_faces_exposees_selon_la_hauteur (int): Faces exposées parmi le dessus et le dessous :
+            0, 1 ou 2.
 
     Returns:
-        bool: True si les deux faces parallèles sont exposées et la dimension effective est inférieure
-            à 70 mm.
+        bool: True si une paire de faces parallèles est exposée et que la plus petite dimension
+            effective est inférieure à 70 mm.
     """
-    deux_faces_paralleles_exposees = nombre_de_faces_exposees == 2
-    return deux_faces_paralleles_exposees and dimension_effective < DIMENSION_EFFECTIVE_MINIMALE
+    faces_paralleles_exposees = 2 in (
+        nombre_de_faces_exposees_selon_la_largeur,
+        nombre_de_faces_exposees_selon_la_hauteur,
+    )
+    plus_petite_dimension_effective = min(largeur_effective, hauteur_effective)
+    return faces_paralleles_exposees and plus_petite_dimension_effective < DIMENSION_EFFECTIVE_MINIMALE

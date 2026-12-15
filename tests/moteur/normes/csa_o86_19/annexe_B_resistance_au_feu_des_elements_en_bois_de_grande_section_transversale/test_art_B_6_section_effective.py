@@ -68,14 +68,22 @@ def test_valeurs_non_positives_refusees(dimension, x_c, x_t, message):
 
 
 @pytest.mark.parametrize(
-    "dimension, faces, attendu",
+    "largeur, faces_largeur, hauteur, faces_hauteur, attendu",
     [
-        (69.9, 2, True),  # deux faces parallèles exposées, 69,9 mm < 70 mm
-        (70.0, 2, False),  # exactement 70 mm : « inférieure à » 70 mm seulement
-        (131.0, 2, False),
-        (50.0, 1, False),  # une seule face exposée : pas de chaleur sur des faces parallèles
-        (50.0, 0, False),
+        (69.9, 2, 186.0, 1, True),  # deux côtés exposés, 69,9 mm < 70 mm
+        (70.0, 2, 186.0, 1, False),  # exactement 70 mm : « inférieure à » 70 mm seulement
+        (131.0, 2, 186.0, 1, False),
+        # Poutre exposée sur 3 faces : largeur 120 mm (2 faces), hauteur 60 mm (1 face).
+        # L'élément est chauffé sur des faces parallèles (les côtés) et sa plus petite dimension
+        # effective est 60 mm < 70 mm, même si elle est dans l'autre direction.
+        (120.0, 2, 60.0, 1, True),
+        (120.0, 1, 60.0, 2, True),  # dessus et dessous exposés
+        (50.0, 1, 60.0, 1, False),  # aucune paire de faces parallèles exposée
+        (50.0, 0, 60.0, 0, False),
     ],
 )
-def test_note_du_tableau_B_2(dimension, faces, attendu):
-    assert b6.analyse_de_transfert_de_chaleur_possiblement_necessaire(dimension, faces) is attendu
+def test_note_du_tableau_B_2(largeur, faces_largeur, hauteur, faces_hauteur, attendu):
+    resultat = b6.analyse_de_transfert_de_chaleur_possiblement_necessaire(
+        largeur, faces_largeur, hauteur, faces_hauteur
+    )
+    assert resultat is attendu
