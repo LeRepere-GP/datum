@@ -222,7 +222,7 @@ def K_L_poutre_composee(b: float, d: float, plis_fixes_a_au_plus_4d: bool) -> fl
     return 1.0
 
 
-def M_r(F_b: float, S: float, K_Zb: float = 1, K_L: float = 1) -> float:
+def M_r(F_b: float, S: float, K_Zb: float = 1, K_L: float = 1, phi: float = PHI) -> float:
     """
     6.5.3.1 Résistance pondérée au moment de flexion, M_r.
 
@@ -233,11 +233,13 @@ def M_r(F_b: float, S: float, K_Zb: float = 1, K_L: float = 1) -> float:
         S (float): Module de section, mm³.
         K_Zb (float, optional): Coefficient de dimensions en flexion (6.4.5). Default to 1.
         K_L (float, optional): Coefficient de stabilité latérale (6.5.3.2). Default to 1.
+        phi (float, optional): Coefficient de résistance. Default to 0,9 (6.5.3.1). Le calcul de la
+            résistance au feu (annexe B) passe phi = 1,0 (B.3.2) : la formule de 6.5.3.1 reste la même.
 
     Returns:
         float: M_r, N·mm.
     """
-    return PHI * F_b * S * K_Zb * K_L
+    return phi * F_b * S * K_Zb * K_L
 
 
 # VÉRIFICATION
