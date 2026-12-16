@@ -87,3 +87,35 @@ def test_note_du_tableau_B_2(largeur, faces_largeur, hauteur, faces_hauteur, att
         largeur, faces_largeur, hauteur, faces_hauteur
     )
     assert resultat is attendu
+
+
+# B.6.2, note du tableau B.2 : refus du calcul (décision de l'utilisateur, PR #176)
+def test_refus_sous_70_mm_avec_faces_paralleles():
+    # 69 mm entre les deux faces latérales exposées : refusé
+    with pytest.raises(ValueError, match="70 mm"):
+        b6.verifier_la_dimension_effective_minimale(69.0, 2, 200.0, 1)
+
+
+def test_pas_de_refus_a_70_mm_ou_avec_une_seule_face():
+    b6.verifier_la_dimension_effective_minimale(70.0, 2, 200.0, 1)  # exactement 70 mm : « inférieure à »
+    b6.verifier_la_dimension_effective_minimale(60.0, 1, 200.0, 1)  # aucune paire de faces opposées
+
+
+# B.4.1 : choix de x_c selon les coins exposés (décision de l'utilisateur, PR #176)
+@pytest.mark.parametrize(
+    "faces_largeur, faces_hauteur, attendu",
+    [(0, 1, False), (0, 2, False), (2, 0, False), (1, 1, True), (2, 1, True), (2, 2, True)],
+)
+def test_coin_expose(faces_largeur, faces_hauteur, attendu):
+    assert b6.coin_expose(faces_largeur, faces_hauteur) is attendu
+
+
+def test_x_c_selon_les_coins():
+    # Bois de sciage, 60 min : x_c,0 = 0,65 mm/min × 60 min = 39 mm ; x_c,n = 0,80 mm/min × 60 min = 48 mm
+    assert b6.x_c_selon_les_coins(b6.B3.BOIS_ET_PLATELAGE, 60, False) == pytest.approx(39.0)
+    assert b6.x_c_selon_les_coins(b6.B3.BOIS_ET_PLATELAGE, 60, True) == pytest.approx(48.0)
+
+
+def test_resistance_prevue_moyenne():
+    # f_b = 9,8 MPa × K_fi = 1,5 (bois de sciage) = 14,7 MPa
+    assert b6.resistance_prevue_moyenne(9.8, 1.5) == pytest.approx(14.7)
