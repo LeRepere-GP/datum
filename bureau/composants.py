@@ -86,14 +86,23 @@ class Animateur:
         image(1)
 
     def attendre(self, cle: str, delai_ms: int, action: Callable[[], None]) -> None:
-        """Lance une action après un délai (ex. retour du bouton « Copié » à son texte), sous une clé."""
+        """
+        Lance une action après un délai (ex. retour du bouton « Copié » à son texte), sous une clé.
+
+        Args:
+            cle (str): Identifiant (une nouvelle attente de même clé remplace la précédente).
+            delai_ms (int): Délai, en millisecondes (gardé même si les animations sont désactivées).
+            action (Callable[[], None]): Action à faire.
+        """
         self.arreter(cle)
 
         def faire() -> None:
             self._en_cours.pop(cle, None)
             action()
 
-        self._en_cours[cle] = self.widget.after(delai_ms if self.actives else 0, faire)
+        # Le délai est gardé même sans animations : c'est une durée d'affichage (ex. « Copié ✓ » reste
+        # visible 1.3 s), pas un mouvement.
+        self._en_cours[cle] = self.widget.after(delai_ms, faire)
 
     def arreter(self, cle: str) -> None:
         """Arrête l'animation de cette clé, si elle est en cours."""
@@ -151,6 +160,9 @@ class Bouton(tk.Canvas):
         self.principal, self.carre, self.actif = principal, carre, True
         self._cle = f"bouton-{id(self)}"
         self._survol = self._enfonce = self._focus = False
+        # Texte de confirmation affiché (ex. « Copié ✓ »), ou None. Il reste affiché pendant toute sa
+        # durée, même si la souris entre ou sort du bouton (le fondu de survol continue en dessous).
+        self._confirmation = None
         # Couleurs selon l'état : (repos, survol, appui, texte)
         if principal:
             self._couleurs = (ORANGE, ORANGE_SURVOL, ORANGE_APPUI, BLANC)
@@ -168,23 +180,27 @@ class Bouton(tk.Canvas):
         self.bind("<space>", lambda _e: self._activer())
 
     # ---- dessin ----
-    def _dessiner(self, texte: str | None = None, fond: str | None = None, couleur_du_texte: str | None = None) -> None:
-        """Redessine le bouton avec la couleur actuelle (ou celles données)."""
+    def _dessiner(self) -> None:
+        """Redessine le bouton avec la couleur actuelle (ou la confirmation en cours)."""
+        texte = self.texte
         self.delete("all")
         largeur, hauteur = self.largeur_min, self.hauteur
         decalage = 1 if self._enfonce else 0  # le bouton « s'enfonce » d'un pixel à l'appui
         if not self.actif:
             fond_du_bouton, couleur_du_texte_par_defaut, bordure = DESACTIVE_FOND, DESACTIVE_TEXTE, DESACTIVE_FOND
+        elif self._confirmation is not None:
+            fond_du_bouton, couleur_du_texte_par_defaut, bordure = VERT_PALE, VERT_FORET, VERT_PALE
+            texte = self._confirmation
         else:
-            fond_du_bouton = fond or self._couleur_actuelle
+            fond_du_bouton = self._couleur_actuelle
             couleur_du_texte_par_defaut = self._couleurs[3]
             bordure = fond_du_bouton if self.principal else BORDURE
         if self._focus and self.actif:
             bordure = ORANGE_APPUI if self.principal else ORANGE  # contour visible au clavier
         rectangle_arrondi(self, 1, 1 + decalage, largeur - 1, hauteur - 1, hauteur * 0.34,
                           fill=fond_du_bouton, outline=bordure, width=1.5 if self._focus else 1)
-        self.create_text(largeur / 2, hauteur / 2 + decalage, text=texte or self.texte, font=self.police,
-                         fill=couleur_du_texte or couleur_du_texte_par_defaut)
+        self.create_text(largeur / 2, hauteur / 2 + decalage, text=texte, font=self.police,
+                         fill=couleur_du_texte_par_defaut)
 
     def _fondre_vers(self, couleur: str, duree_ms: int = 140) -> None:
         """Fondu de la couleur actuelle vers une autre couleur."""
@@ -247,22 +263,24 @@ class Bouton(tk.Canvas):
     def confirmer(self, texte: str, duree_ms: int = 1300) -> None:
         """
         Confirmation brève dans le bouton (ex. « Copié ✓ » après « Copier la valeur ») : fond vert pâle
-        et texte vert, puis retour en fondu au texte normal.
+        et texte vert pendant duree_ms, puis retour en fondu à l'apparence normale.
+
+        Args:
+            texte (str): Texte de confirmation.
+            duree_ms (int, optional): Durée d'affichage, en millisecondes. Default to 1300.
         """
         self.animateur.arreter(self._cle)
-        self._dessiner(texte=texte, fond=VERT_PALE, couleur_du_texte=VERT_FORET)
+        self._confirmation = texte
+        self._dessiner()
 
         def retour() -> None:
-            depart = VERT_PALE
-            arrivee = self._couleurs[1] if self._survol else self._couleurs[0]
+            self._confirmation = None
+            # Fondu du vert pâle vers la couleur de l'état actuel (survolé ou non)
+            self._couleur_actuelle = VERT_PALE
+            self._fondre_vers(self._couleurs[1] if self._survol else self._couleurs[0], 260)
 
-            def etape(t: float) -> None:
-                self._couleur_actuelle = melanger(depart, arrivee, t)
-                self._dessiner()
-
-            self.animateur.lancer(self._cle, 260, etape)
-
-        self.animateur.attendre(self._cle, duree_ms, retour)
+        # Clé à part : le fondu de survol (self._cle) n'annule pas le retour prévu
+        self.animateur.attendre(f"{self._cle}-confirmation", duree_ms, retour)
 
 
 class Interrupteur(tk.Canvas):

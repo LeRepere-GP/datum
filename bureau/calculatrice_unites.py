@@ -219,10 +219,14 @@ class Fenetre:
 
         # Champ de saisie : Entrée calcule, Échap vide, flèches haut et bas : historique
         self.saisie = tk.StringVar()
+        # Zone de taille fixe : la secousse après une erreur déplace le champ dans cette zone (place),
+        # sans changer la taille de la fenêtre
         self.zone_du_champ = tk.Frame(cadre, background=SABLE)
         self.zone_du_champ.pack(fill="x", pady=(round(ligne * 0.7), 0))
         self.champ = Champ(self.zone_du_champ, self.saisie, self.animateur, self.police_champ, largeur)
-        self.champ.pack(padx=(0, 0))
+        self.zone_du_champ.configure(width=largeur, height=self.champ.hauteur)
+        self.zone_du_champ.pack_propagate(False)
+        self.champ.place(x=0, y=0)
         entree = self.champ.entree
         entree.bind("<Return>", lambda _e: self.calculer())
         entree.bind("<KP_Enter>", lambda _e: self.calculer())
@@ -251,11 +255,16 @@ class Fenetre:
                  foreground=TEXTE_SECONDAIRE).pack(side="right", padx=(0, 4))
 
         # Carte du résultat : hauteur fixe (la fenêtre ne change pas de taille d'un résultat à l'autre)
+        # Hauteur prévue pour le pire cas : une ligne de résultat et 4 lignes de conversions (ex. un
+        # moment avec 10 chiffres significatifs). Un texte plus long agrandit la carte
+        # (_ajuster_la_carte) : rien n'est jamais coupé.
+        interieur = round(ligne * 0.75)
+        self._hauteur_de_la_carte = (2 * interieur + self.police_resultat.metrics("linespace") + 2
+                                     + 4 * self.police_petite.metrics("linespace"))
         self.carte = tk.Frame(cadre, background=BLANC, highlightthickness=1, highlightbackground=BORDURE,
-                              width=largeur, height=round(ligne * 5.4))
+                              width=largeur, height=self._hauteur_de_la_carte)
         self.carte.pack(pady=(round(ligne * 0.7), 0))
         self.carte.pack_propagate(False)
-        interieur = round(ligne * 0.75)
         self.resultat = tk.Label(self.carte, text="", font=self.police_resultat, background=BLANC,
                                  foreground=VERT_FORET, anchor="w", justify="left",
                                  wraplength=largeur - 2 * interieur)
@@ -307,6 +316,16 @@ class Fenetre:
         self.resultat.configure(text="—", foreground=BORDURE)
         self.conversions.configure(text="Écrire une expression, puis Entrée.", foreground=TEXTE_SECONDAIRE)
 
+    def _ajuster_la_carte(self) -> None:
+        """
+        Agrandit la carte du résultat si le texte affiché dépasse sa hauteur prévue (cas rare, ex. un très
+        long message d'erreur), pour que rien ne soit coupé ; sinon, elle garde sa hauteur prévue.
+        """
+        self.carte.update_idletasks()
+        requise = (2 * self._marge_du_resultat + self.resultat.winfo_reqheight() + 2
+                   + self.conversions.winfo_reqheight())
+        self.carte.configure(height=max(self._hauteur_de_la_carte, requise))
+
     # ---- animations ----
     def _apparaitre(self, couleur: str) -> None:
         """
@@ -327,12 +346,14 @@ class Fenetre:
         self.animateur.lancer("conversions", 360, etape_des_conversions)
 
     def _secouer(self) -> None:
-        """Petite secousse horizontale du champ après une erreur (quelques pixels, amortie)."""
+        """
+        Petite secousse horizontale du champ après une erreur (quelques pixels, amortie). Le champ bouge
+        dans sa zone de taille fixe : la fenêtre ne change pas de taille.
+        """
         amplitude = self.ligne * 0.35
 
         def etape(t: float) -> None:
-            decalage = round(secousse(t, amplitude))
-            self.champ.pack_configure(padx=(max(decalage, 0), max(-decalage, 0)))
+            self.champ.place_configure(x=round(secousse(t, amplitude)))
 
         self.animateur.lancer("secousse", 320, etape, courbe=lambda t: t)
 
@@ -374,8 +395,12 @@ class Fenetre:
             # Le moteur donne la raison en quelques mots (ex. « addition d'unités incompatibles »)
             self.calcul_affiche = None
             self.resultat.configure(text="Calcul impossible", font=self.police_titre)
-            self.conversions.configure(text=str(erreur).capitalize())
+            # Majuscule à la première lettre seulement : capitalize() mettrait aussi les unités en
+            # minuscules (« kPa » deviendrait « kpa »)
+            message = str(erreur)
+            self.conversions.configure(text=message[:1].upper() + message[1:])
             self.bouton_copier.configurer(False)
+            self._ajuster_la_carte()
             self._apparaitre(ROUGE)
             self.champ.colorer(ROUGE)
             self._secouer()
@@ -394,6 +419,7 @@ class Fenetre:
             self.resultat.configure(text=f"= {principal}", foreground=VERT_FORET)
             self.conversions.configure(text=" = ".join(conversions), foreground=TEXTE_SECONDAIRE)
             self.bouton_copier.configurer(True)
+            self._ajuster_la_carte()
         self._ligne_survolee = None
         self.liste.delete(0, "end")
         for ligne in self.historique.lignes(chiffres):
