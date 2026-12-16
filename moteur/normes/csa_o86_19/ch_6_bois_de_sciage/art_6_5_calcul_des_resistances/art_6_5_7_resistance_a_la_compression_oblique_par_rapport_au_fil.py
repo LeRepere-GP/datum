@@ -39,7 +39,8 @@ croquis (embrèvement simple de la figure 66 et embrèvement double de la figure
       « surface perpendiculaire » des croquis). Une face qui suit la pièce secondaire (parallèle à la
       charge) ne porte pas et n'en fait pas partie : L_b est donc entrée directement. Le tableau 6.16 définit L_b comme une « longueur d'appui (mesurée
       parallèlement au fil) » : c'est bien cette projection.
-    - K_Zc (6.5.5.2.4) est celui de la pièce principale (d et L de la pièce), comme en 6.5.5. K_B
+    - K_Zc (6.5.5.2.4) est celui de la pièce principale, avec la plus grande de b et d et la longueur L
+      de la pièce (choix conservateur proposé dans la PR #142, non contesté). K_B
       (6.5.6.5, avec ce L_b) et K_Zcp (6.5.6.4, largeur / hauteur de la pièce principale) sont calculés
       selon les articles de la norme.
     - Non vérifiés ici (notes de la trace) : cisaillement de la longueur d'extrémité, section réduite
@@ -238,9 +239,10 @@ def verifier_compression_oblique_embrevement(
         rf"{cs(f_c)} \times ({cs(K_D)} \times {cs(K_H)} \times {cs(K_Sc)} \times {cs(K_T)})",
         art_6_5_5.F_c(f_c, K_D, K_H, K_Sc, K_T), "MPa", "contrainte",
     ))
-    # K_Zc de la pièce principale (décision de l'utilisateur) : 6.5.5.2.1 vérifie P_r selon les deux
-    # axes et, avec K_C = 1,00, la plus petite P_r est celle de la plus grande dimension (K_Zc diminue
-    # quand la dimension augmente). On prend donc la plus grande de b et d : conservateur.
+    # K_Zc de la pièce principale (choix proposé dans la PR #142, non contesté) : 6.5.5.2.1 vérifie
+    # P_r selon les deux axes et, avec K_C = 1,00, la plus petite P_r est celle de la plus grande
+    # dimension (K_Zc diminue quand la dimension augmente). On prend donc la plus grande de b et d :
+    # conservateur.
     plus_grande_dimension = max(b, d)
     k_zc = r.ajouter_etape(Etape(
         "6.5.5.2.4", "Coefficient de dimensions en compression (plus grande dimension de la pièce)",
@@ -269,10 +271,12 @@ def verifier_compression_oblique_embrevement(
         rf"{cs(f_cp)} \times ({cs(K_D)} \times {cs(K_Scp)} \times {cs(K_T)})",
         art_6_5_6.F_cp(f_cp, K_D, K_Scp, K_T), "MPa", "contrainte",
     ))
-    k_b = r.ajouter_etape(Etape(
-        "6.5.6.5", "Coefficient de longueur d'appui", "K_B",
-        r"K_B = (L_b + 9.525) / L_b \leq 1.75", rf"({cs(L_b)} + 9.525) / {cs(L_b)}",
-        art_6_5_6.K_B(L_b, loin_de_l_extremite, hors_fortes_contraintes_de_flexion),
+    # Étape K_B de 6.5.6 : la formule affichée suit la branche appliquée (conditions a) et b) non
+    # remplies, L_b >= 150 mm ou formule de la note du tableau 6.16), pour que la trace ne montre jamais
+    # une égalité fausse comme « (333 + 9.525) / 333 = 1.00 » (revue de fin de phase 1, issue #180)
+    k_b = r.ajouter_etape(art_6_5_6._etape_K_B(
+        L_b, "L_b", loin_de_l_extremite, hors_fortes_contraintes_de_flexion,
+        "Coefficient de longueur d'appui",
     ))
     # Largeur / hauteur de la pièce principale : la composante perpendiculaire de la charge agit dans
     # le sens de la hauteur d (6.5.6.4)

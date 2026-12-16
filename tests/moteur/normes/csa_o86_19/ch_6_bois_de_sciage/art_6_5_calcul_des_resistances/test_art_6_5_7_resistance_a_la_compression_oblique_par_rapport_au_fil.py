@@ -160,6 +160,27 @@ def test_embrevement_K_B_selon_les_conditions_de_6_5_6_5():
     assert _valeur(r, "K_B") == pytest.approx(1.0)
 
 
+def test_embrevement_K_B_formule_de_la_branche_appliquee():
+    # La trace de K_B suit la branche de 6.5.6.5 et du tableau 6.16 (revue de fin de phase 1, #180) :
+    # jamais « (333 + 9.525) / 333 = 1.00 », qui serait une égalité fausse.
+    # Conditions a) et b) non remplies (par défaut) : K_B = 1.00, la formule le dit
+    r = verifier_compression_oblique_embrevement(**CAS)
+    assert "non remplies" in r.etape("K_B").formule
+    assert r.etape("K_B").substitution == "1.00"
+    # Conditions remplies, L_b = 333 mm >= 150 mm : K_B = 1.00 par la note du tableau 6.16
+    r = verifier_compression_oblique_embrevement(
+        **CAS, loin_de_l_extremite=True, hors_fortes_contraintes_de_flexion=True
+    )
+    assert r"\geq 150" in r.etape("K_B").formule
+    assert "9.525" not in r.etape("K_B").substitution
+    # Conditions remplies, L_b = 100 mm < 150 mm : formule de la note du tableau 6.16
+    r = verifier_compression_oblique_embrevement(
+        **{**CAS, "L_b": 100}, loin_de_l_extremite=True, hors_fortes_contraintes_de_flexion=True
+    )
+    assert "9.525" in r.etape("K_B").substitution
+    assert _valeur(r, "K_B") == pytest.approx(1.09525)  # (100 mm + 9.525 mm) / 100 mm
+
+
 def test_embrevement_K_Zcp_piece_plus_large_que_haute():
     # Pièce principale à plat : b = 241 mm, d = 140 mm -> 241 / 140 = 1.7214
     # K_Zcp = 1 + 0.15 x (1.7214 - 1) = 1.10821 (interpolation du tableau 6.15)
