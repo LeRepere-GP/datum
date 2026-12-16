@@ -125,3 +125,11 @@ def test_registre():
         identifiants.index("6.5.3") < identifiants.index("6.5.4.3")
         < identifiants.index("6.5.4.4") < identifiants.index("6.5.5")
     )
+
+
+def test_verifier_cisaillement_refuse_une_section_nette_sous_75_pour_cent():
+    # 5.3.8.2 : d_n = 60 mm sur d = 235 mm : A_n = 38 mm × 175 mm = 6650 mm² < 0,75 × 8930 mm² = 6697.5 mm²
+    with pytest.raises(ValueError, match="5.3.8.2"):
+        verifier_cisaillement(b=38, d=235, f_v=1.5, d_n=60)
+    # d_n = 58.75 mm = 0,25 d exactement : A_n = 0,75 A_g, permis (« inférieure à »)
+    verifier_cisaillement(b=38, d=235, f_v=1.5, d_n=58.75)

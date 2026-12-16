@@ -17,6 +17,9 @@ from moteur.normes.csa_o86_19 import NORME
 from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats_limites import (
     verifier_etat_limite_ultime,
 )
+from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_3_conditions_et_coefficients_influant_sur_la_resistance import (  # noqa: E501
+    verifier_section_nette,
+)
 
 EDITION = "csa_o86_19"
 PHI = 0.9  # 6.5.4.3 et 6.5.4.4.1
@@ -191,7 +194,14 @@ def verifier_cisaillement(
 
     Returns:
         Resultat: Trace du calcul. V_r en N ; vérification en kN.
+
+    Raises:
+        ValueError: Si l'aire nette A_n = b (d - d_n) est inférieure à 75 % de l'aire brute b d
+            (5.3.8.2) ou dépasse l'aire brute (d_n négative).
     """
+    # 5.3.8.2 (p. 44) : « La section nette ne doit en aucun cas être inférieure à 75 % de la section
+    # brute. » La page limite déjà d_n à 0,25 d ; le moteur le vérifie aussi, pour tout appelant (API).
+    verifier_section_nette(b * (d - d_n), b * d)
     r = Resultat(NORME, "6.5.4.3", "Résistance au cisaillement", "poutre")
     for donnee in (
         Donnee("b", "Largeur de l'élément", b, "mm", "dimension"),
