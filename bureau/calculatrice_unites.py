@@ -19,12 +19,31 @@ import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import font as tkfont
-from tkinter import ttk
 
 # Racine du dépôt dans le chemin d'importation, pour lancer aussi le fichier directement
 # (python bureau/calculatrice_unites.py) : le moteur est importé depuis la racine.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from bureau.animation import melanger, secousse  # noqa: E402
+from bureau.composants import (  # noqa: E402
+    BLANC,
+    BORDURE,
+    CHARBON,
+    CREME_SURVOL,
+    GRIS,
+    ORANGE,
+    ORANGE_PALE,
+    ROUGE,
+    SABLE,
+    TEXTE_SECONDAIRE,
+    VERT_FORET,
+    VERT_PALE,
+    Animateur,
+    Bouton,
+    Champ,
+    Compteur,
+    Interrupteur,
+)
 from bureau.historique import Historique, valeur_a_copier  # noqa: E402
 from moteur import VERSION  # noqa: E402
 from moteur.commun.calculatrice import (  # noqa: E402
@@ -36,13 +55,6 @@ from moteur.commun.calculatrice import (  # noqa: E402
 )
 
 TITRE = "Datum - Calculatrice d'unités"
-
-# Couleurs de la marque (marque/couleurs.md), les mêmes que l'application en ligne
-VERT_FORET = "#233614"  # résultat principal
-CHARBON = "#333333"  # texte
-GRIS = "#8F8F8F"  # texte secondaire (exemples, version)
-SABLE = "#F4F1EA"  # fond
-ROUGE = "#A4262C"  # message d'erreur (contraste de 6.5 sur le sable, lisible)
 
 # Expression de la vérification automatique (--verification) et résultat attendu, calculé à la main
 # (issue #100) : 8 po x 600 mm = 203.2 mm x 600 mm = 121 920 mm² = 0.121 92 m², donc « 0.122 m² »
@@ -83,19 +95,51 @@ def _ecran_net_sous_windows() -> None:
         pass  # ancienne version de Windows : la fenêtre reste utilisable, seulement moins nette
 
 
+def _animations_du_systeme() -> bool:
+    """
+    Sous Windows, respecte le réglage d'accessibilité « Afficher les animations dans Windows » : s'il est
+    désactivé, la fenêtre passe directement à l'état final de chaque animation. Ailleurs : True.
+
+    Returns:
+        bool: True si les animations sont permises.
+    """
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+
+        permises = ctypes.c_bool(True)
+        # SPI_GETCLIENTAREAANIMATION (0x1042) : réglage des animations de Windows
+        ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(permises), 0)
+        return bool(permises.value)
+    except (AttributeError, OSError):
+        return True
+
+
 class Fenetre:
     """
-    Fenêtre de la calculatrice : champ de saisie, résultat, conversions, options et historique.
+    Fenêtre de la calculatrice : petite, de taille fixe et au premier plan par défaut, pour rester à
+    portée de main au-dessus des autres logiciels (demande de Gabriel).
+
+    De haut en bas : en-tête (titre et interrupteur « Premier plan »), champ de saisie, boutons et
+    chiffres significatifs, carte du résultat, historique de la séance.
+
+    Animations courtes et discrètes (bureau/composants.py) : fondu des boutons au survol, bordure du
+    champ orange au focus, résultat qui apparaît en fondu en montant légèrement, confirmation « Copié »,
+    petite secousse du champ et bordure rouge après une erreur, éclat de la nouvelle ligne de l'historique.
 
     Raccourcis : Entrée calcule ; Échap vide le champ ; flèches haut et bas dans le champ : reprendre les
-    expressions de l'historique ; double-clic (ou Entrée) sur une ligne de l'historique : la reprendre.
+    expressions de l'historique ; double-clic sur une ligne de l'historique : la reprendre ; Ctrl+Maj+C :
+    copier la valeur.
 
     Args:
         racine (tk.Tk): Fenêtre principale de Tkinter.
+        animations (bool, optional): False : aucune animation (état final tout de suite). Default to True.
     """
 
-    def __init__(self, racine: tk.Tk):
+    def __init__(self, racine: tk.Tk, animations: bool = True):
         self.racine = racine
+        self.animateur = Animateur(racine, actives=animations)
         self.historique = Historique()
         # Calcul affiché (le plus récent réussi), réaffiché quand les chiffres significatifs changent.
         # None : rien de calculé ou dernière saisie en erreur.
@@ -104,144 +148,218 @@ class Fenetre:
         self.position_dans_l_historique = -1
         # Texte entré avant de parcourir l'historique, remis par la flèche bas
         self.saisie_en_cours = ""
+        # Ligne de l'historique sous la souris (fond pâle), ou None
+        self._ligne_survolee = None
 
         racine.title(TITRE)
         racine.configure(background=SABLE)
-        racine.minsize(340, 380)
-        racine.geometry("440x520")
+        racine.resizable(False, False)  # taille fixe : petite fenêtre qui reste au même endroit
         try:
             self._icone = tk.PhotoImage(file=str(_fichier_inclus("icone.png")))  # gardée : sinon effacée
             racine.iconphoto(True, self._icone)
         except tk.TclError:
-            pass  # icône absente : la fenêtre garde l'icône par défaut
+            self._icone = None  # icône absente : la fenêtre garde l'icône par défaut
 
-        self._styles()
+        self._polices()
         self._construire()
-        self.champ.focus_set()
+        # Premier plan par défaut : la fenêtre reste visible au-dessus des autres logiciels
+        self._appliquer_premier_plan()
+        racine.bind_all("<Control-Shift-C>", lambda _e: self.copier())
+        racine.bind_all("<Control-Shift-c>", lambda _e: self.copier())
+        self.champ.entree.focus_set()
 
     # ---- apparence ----
-    def _styles(self) -> None:
-        """Thème ttk aux couleurs de la marque, avec la police du système (Segoe UI sous Windows)."""
-        style = ttk.Style(self.racine)
-        if "clam" in style.theme_names():
-            style.theme_use("clam")  # thème qui accepte les couleurs de fond sur tous les systèmes
-        # Segoe UI : police de Windows. Ailleurs (essais), la famille de la police par défaut de Tk : le
-        # nom « TkDefaultFont » ne peut pas servir dans un tuple (police, taille), il serait remplacé
-        # par une police à chasse fixe.
+    def _polices(self) -> None:
+        """
+        Polices de la fenêtre. Segoe UI : police de Windows (Segoe UI Semibold pour les titres). Ailleurs
+        (essais), la famille de la police par défaut de Tk.
+        """
         if sys.platform == "win32":
-            police = "Segoe UI"
+            famille, famille_grasse, poids = "Segoe UI", "Segoe UI Semibold", "normal"
         else:
-            police = tkfont.nametofont("TkDefaultFont").actual("family")
-        self.police = police
-        style.configure(".", background=SABLE, foreground=CHARBON, font=(police, 10))
-        style.configure("TFrame", background=SABLE)
-        style.configure("TLabel", background=SABLE, foreground=CHARBON)
-        style.configure("Titre.TLabel", font=(police, 12, "bold"), foreground=VERT_FORET)
-        style.configure("Petit.TLabel", font=(police, 9), foreground=GRIS)
-        style.configure("Resultat.TLabel", font=(police, 16, "bold"), foreground=VERT_FORET)
-        style.configure("Erreur.TLabel", font=(police, 11), foreground=ROUGE)
-        style.configure("TCheckbutton", background=SABLE)
-        style.configure("TButton", padding=(10, 4))
+            famille = tkfont.nametofont("TkDefaultFont").actual("family")
+            famille_grasse, poids = famille, "bold"
+        self.police = tkfont.Font(family=famille, size=10)
+        self.police_petite = tkfont.Font(family=famille, size=9)
+        self.police_titre = tkfont.Font(family=famille_grasse, size=11, weight=poids)
+        self.police_champ = tkfont.Font(family=famille, size=13)
+        self.police_resultat = tkfont.Font(family=famille_grasse, size=19, weight=poids)
+        self.police_historique = tkfont.Font(family=famille, size=10)
+        # Unité de mesure de la fenêtre : la hauteur d'une ligne de texte, qui suit la mise à l'échelle de
+        # Windows. Toutes les marges et les largeurs en sont des multiples.
+        self.ligne = self.police.metrics("linespace")
 
     def _construire(self) -> None:
         """Place les éléments de la fenêtre, de haut en bas."""
-        cadre = ttk.Frame(self.racine, padding=12)
-        cadre.pack(fill="both", expand=True)
-        cadre.columnconfigure(0, weight=1)
+        ligne = self.ligne
+        marge = round(ligne * 0.9)
+        largeur = round(ligne * 22)  # largeur du contenu : environ 360 px à l'échelle 100 %
+        self.largeur = largeur
+        cadre = tk.Frame(self.racine, background=SABLE, padx=marge, pady=round(marge * 0.8))
+        cadre.pack()
 
-        ttk.Label(cadre, text="Calculatrice d'unités", style="Titre.TLabel").grid(row=0, column=0, sticky="w")
+        # En-tête : symbole et titre à gauche, interrupteur « Premier plan » à droite
+        entete = tk.Frame(cadre, background=SABLE, width=largeur)
+        entete.pack(fill="x")
+        if self._icone is not None:
+            # Symbole de Datum réduit à la hauteur du titre (icône de 64 px)
+            facteur = max(1, round(64 / (ligne * 1.3)))
+            self._petite_icone = self._icone.subsample(facteur)
+            tk.Label(entete, image=self._petite_icone, background=SABLE).pack(side="left", padx=(0, 6))
+        tk.Label(entete, text="Calculatrice d'unités", font=self.police_titre, background=SABLE,
+                 foreground=VERT_FORET).pack(side="left")
+        self.au_premier_plan = tk.BooleanVar(value=True)
+        self.interrupteur = Interrupteur(entete, self.au_premier_plan, self._appliquer_premier_plan,
+                                         self.animateur, self.police)
+        self.interrupteur.pack(side="right")
+        etiquette = tk.Label(entete, text="Premier plan", font=self.police_petite, background=SABLE,
+                             foreground=TEXTE_SECONDAIRE, cursor="hand2")
+        etiquette.pack(side="right", padx=(0, 6))
+        etiquette.bind("<Button-1>", lambda _e: self.interrupteur.basculer())
 
         # Champ de saisie : Entrée calcule, Échap vide, flèches haut et bas : historique
         self.saisie = tk.StringVar()
-        self.champ = ttk.Entry(cadre, textvariable=self.saisie, font=(self.police, 13))
-        self.champ.grid(row=1, column=0, sticky="ew", pady=(8, 2))
-        self.champ.bind("<Return>", lambda _evenement: self.calculer())
-        self.champ.bind("<KP_Enter>", lambda _evenement: self.calculer())
-        self.champ.bind("<Escape>", lambda _evenement: self.vider())
-        self.champ.bind("<Up>", lambda _evenement: self._parcourir(+1))
-        self.champ.bind("<Down>", lambda _evenement: self._parcourir(-1))
+        self.zone_du_champ = tk.Frame(cadre, background=SABLE)
+        self.zone_du_champ.pack(fill="x", pady=(round(ligne * 0.7), 0))
+        self.champ = Champ(self.zone_du_champ, self.saisie, self.animateur, self.police_champ, largeur)
+        self.champ.pack(padx=(0, 0))
+        entree = self.champ.entree
+        entree.bind("<Return>", lambda _e: self.calculer())
+        entree.bind("<KP_Enter>", lambda _e: self.calculer())
+        entree.bind("<Escape>", lambda _e: self.vider())
+        entree.bind("<Up>", lambda _e: self._parcourir(+1))
+        entree.bind("<Down>", lambda _e: self._parcourir(-1))
+        # Aide sous le champ, comme les exemples de la page en ligne
+        tk.Label(cadre, text=f"Ex. : {EXEMPLES[0]}  ·  « en » ou « -> » : unité voulue",
+                 font=self.police_petite, background=SABLE, foreground=TEXTE_SECONDAIRE,
+                 anchor="w").pack(fill="x", pady=(3, 0))
 
-        # Exemples, comme la page en ligne ; « en » ou « -> » à la fin donne l'unité voulue
-        self.exemples = ttk.Label(
-            cadre,
-            text="Ex. : " + " ; ".join(EXEMPLES) + ". Unité voulue à la fin : «\u00a0en kPa\u00a0» ou «\u00a0-> kPa\u00a0».",
-            style="Petit.TLabel",
-            justify="left",
-        )
-        self.exemples.grid(row=2, column=0, sticky="ew")
-
-        boutons = ttk.Frame(cadre)
-        boutons.grid(row=3, column=0, sticky="w", pady=(8, 4))
-        ttk.Button(boutons, text="Calculer", command=self.calculer).pack(side="left")
-        self.bouton_copier = ttk.Button(boutons, text="Copier la valeur", command=self.copier, state="disabled")
+        # Boutons à gauche, chiffres significatifs à droite
+        actions = tk.Frame(cadre, background=SABLE)
+        actions.pack(fill="x", pady=(round(ligne * 0.6), 0))
+        self.bouton_calculer = Bouton(actions, "Calculer", self.calculer, self.animateur, self.police,
+                                      principal=True)
+        self.bouton_calculer.pack(side="left")
+        self.bouton_copier = Bouton(actions, "Copier la valeur", self.copier, self.animateur, self.police)
         self.bouton_copier.pack(side="left", padx=(6, 0))
-
-        # Résultat principal (ou message d'erreur) et conversions dans les autres unités
-        self.resultat = ttk.Label(cadre, text="", style="Resultat.TLabel", justify="left")
-        self.resultat.grid(row=4, column=0, sticky="ew", pady=(6, 0))
-        self.conversions = ttk.Label(cadre, text="", justify="left")
-        self.conversions.grid(row=5, column=0, sticky="ew")
-
-        # Options : chiffres significatifs (1 à 10, comme la page en ligne) et fenêtre toujours visible
-        options = ttk.Frame(cadre)
-        options.grid(row=6, column=0, sticky="ew", pady=(10, 4))
-        ttk.Label(options, text="Chiffres significatifs").pack(side="left")
+        self.bouton_copier.configurer(False)
         self.chiffres = tk.IntVar(value=CHIFFRES_PAR_DEFAUT)
-        ttk.Spinbox(
-            options,
-            from_=CHIFFRES_MINIMUM,
-            to=CHIFFRES_MAXIMUM,
-            textvariable=self.chiffres,
-            width=4,
-            state="readonly",  # flèches seulement : jamais de valeur hors de 1 à 10
-            command=self.reafficher,
-        ).pack(side="left", padx=(6, 0))
-        self.au_premier_plan = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
-            options,
-            text="Toujours visible",
-            variable=self.au_premier_plan,
-            command=self._appliquer_premier_plan,
-        ).pack(side="right")
+        self.compteur = Compteur(actions, self.chiffres, CHIFFRES_MINIMUM, CHIFFRES_MAXIMUM, self.reafficher,
+                                 self.animateur, self.police)
+        self.compteur.pack(side="right")
+        tk.Label(actions, text="Chiffres", font=self.police_petite, background=SABLE,
+                 foreground=TEXTE_SECONDAIRE).pack(side="right", padx=(0, 4))
 
-        # Historique de la séance : double-clic ou Entrée sur une ligne la reprend dans le champ
-        ttk.Label(cadre, text="Historique de la séance", style="Titre.TLabel").grid(
-            row=7, column=0, sticky="w", pady=(10, 2))
-        liste_et_barre = ttk.Frame(cadre)
-        liste_et_barre.grid(row=8, column=0, sticky="nsew")
-        cadre.rowconfigure(8, weight=1)
+        # Carte du résultat : hauteur fixe (la fenêtre ne change pas de taille d'un résultat à l'autre)
+        self.carte = tk.Frame(cadre, background=BLANC, highlightthickness=1, highlightbackground=BORDURE,
+                              width=largeur, height=round(ligne * 5.4))
+        self.carte.pack(pady=(round(ligne * 0.7), 0))
+        self.carte.pack_propagate(False)
+        interieur = round(ligne * 0.75)
+        self.resultat = tk.Label(self.carte, text="", font=self.police_resultat, background=BLANC,
+                                 foreground=VERT_FORET, anchor="w", justify="left",
+                                 wraplength=largeur - 2 * interieur)
+        self.resultat.pack(fill="x", padx=interieur, pady=(interieur, 0))
+        self.conversions = tk.Label(self.carte, text="", font=self.police_petite, background=BLANC,
+                                    foreground=TEXTE_SECONDAIRE, anchor="w", justify="left",
+                                    wraplength=largeur - 2 * interieur)
+        self.conversions.pack(fill="x", padx=interieur, pady=(2, 0))
+        self._marge_du_resultat = interieur
+        self._afficher_l_accueil()
+
+        # Historique de la séance : double-clic sur une ligne la reprend dans le champ
+        titre_historique = tk.Frame(cadre, background=SABLE)
+        titre_historique.pack(fill="x", pady=(round(ligne * 0.8), 3))
+        tk.Label(titre_historique, text="Historique", font=self.police_titre, background=SABLE,
+                 foreground=VERT_FORET).pack(side="left")
+        self.lien_effacer = tk.Label(titre_historique, text="Effacer", font=self.police_petite, background=SABLE,
+                                     foreground=ORANGE, cursor="hand2")
+        self.lien_effacer.pack(side="right")
+        self.lien_effacer.bind("<Button-1>", lambda _e: self.effacer_l_historique())
+        self.lien_effacer.bind("<Enter>", lambda _e: self.lien_effacer.configure(font=self._souligne()))
+        self.lien_effacer.bind("<Leave>", lambda _e: self.lien_effacer.configure(font=self.police_petite))
+
+        boite = tk.Frame(cadre, background=BLANC, highlightthickness=1, highlightbackground=BORDURE)
+        boite.pack(fill="x")
         self.liste = tk.Listbox(
-            liste_et_barre,
-            activestyle="none",
-            font=(self.police, 10),
-            background="white",
-            foreground=CHARBON,
-            selectbackground=VERT_FORET,
-            selectforeground="white",
-            highlightthickness=1,
-            highlightcolor=GRIS,
-            borderwidth=0,
+            boite, height=5, activestyle="none", font=self.police_historique, background=BLANC,
+            foreground=CHARBON, selectbackground=VERT_PALE, selectforeground=CHARBON, highlightthickness=0,
+            borderwidth=0, relief="flat", cursor="hand2", width=1,
         )
-        barre = ttk.Scrollbar(liste_et_barre, orient="vertical", command=self.liste.yview)
-        self.liste.configure(yscrollcommand=barre.set)
-        self.liste.pack(side="left", fill="both", expand=True)
-        barre.pack(side="right", fill="y")
-        self.liste.bind("<Double-Button-1>", lambda _evenement: self._reprendre())
-        self.liste.bind("<Return>", lambda _evenement: self._reprendre())
+        self.liste.pack(fill="x", padx=round(ligne * 0.4), pady=round(ligne * 0.3))
+        self.liste.bind("<Double-Button-1>", lambda _e: self._reprendre())
+        self.liste.bind("<Return>", lambda _e: self._reprendre())
+        self.liste.bind("<Motion>", self._survoler_la_liste)
+        self.liste.bind("<Leave>", lambda _e: self._survoler_la_liste(None))
 
-        bas = ttk.Frame(cadre)
-        bas.grid(row=9, column=0, sticky="ew", pady=(6, 0))
-        ttk.Button(bas, text="Effacer l'historique", command=self.effacer_l_historique).pack(side="left")
-        ttk.Label(bas, text=f"Datum {VERSION}", style="Petit.TLabel").pack(side="right")
+        tk.Label(cadre, text=f"Datum {VERSION}", font=self.police_petite, background=SABLE,
+                 foreground=GRIS, anchor="e").pack(fill="x", pady=(round(ligne * 0.4), 0))
 
-        # Textes longs : renvoyés à la ligne selon la largeur de la fenêtre
-        cadre.bind("<Configure>", self._ajuster_la_largeur_du_texte)
+    def _souligne(self) -> tkfont.Font:
+        """Police du lien « Effacer » survolé (soulignée)."""
+        police = self.police_petite.copy()
+        police.configure(underline=True)
+        self._police_soulignee = police  # gardée : sinon effacée
+        return police
 
-    def _ajuster_la_largeur_du_texte(self, evenement: tk.Event) -> None:
-        """Renvoie les textes longs à la ligne selon la largeur de la fenêtre (marges de 12 px déduites)."""
-        largeur = max(evenement.width - 24, 100)
-        for etiquette in (self.exemples, self.resultat, self.conversions):
-            etiquette.configure(wraplength=largeur)
+    def _afficher_l_accueil(self) -> None:
+        """Carte du résultat avant le premier calcul : une invitation discrète."""
+        self.resultat.configure(text="—", foreground=BORDURE)
+        self.conversions.configure(text="Écrire une expression, puis Entrée.", foreground=TEXTE_SECONDAIRE)
+
+    # ---- animations ----
+    def _apparaitre(self, couleur: str) -> None:
+        """
+        Le résultat apparaît en fondu (du blanc de la carte à sa couleur) en montant de quelques pixels ;
+        les conversions suivent un peu plus lentement.
+        """
+        haut = self._marge_du_resultat
+        descente = round(self.ligne * 0.35)
+
+        def etape(t: float) -> None:
+            self.resultat.configure(foreground=melanger(BLANC, couleur, t))
+            self.resultat.pack_configure(pady=(haut + round(descente * (1 - t)), 0))
+
+        def etape_des_conversions(t: float) -> None:
+            self.conversions.configure(foreground=melanger(BLANC, TEXTE_SECONDAIRE, t))
+
+        self.animateur.lancer("resultat", 220, etape)
+        self.animateur.lancer("conversions", 360, etape_des_conversions)
+
+    def _secouer(self) -> None:
+        """Petite secousse horizontale du champ après une erreur (quelques pixels, amortie)."""
+        amplitude = self.ligne * 0.35
+
+        def etape(t: float) -> None:
+            decalage = round(secousse(t, amplitude))
+            self.champ.pack_configure(padx=(max(decalage, 0), max(-decalage, 0)))
+
+        self.animateur.lancer("secousse", 320, etape, courbe=lambda t: t)
+
+    def _eclat_de_la_nouvelle_ligne(self) -> None:
+        """La nouvelle ligne de l'historique s'éclaire brièvement (orange pâle vers blanc)."""
+        def etape(t: float) -> None:
+            if self.liste.size():
+                self.liste.itemconfigure(0, background=melanger(ORANGE_PALE, BLANC, t))
+
+        self.animateur.lancer("eclat", 700, etape)
+
+    def _survoler_la_liste(self, evenement: tk.Event | None) -> None:
+        """Fond pâle sous la ligne de l'historique survolée par la souris."""
+        index = None
+        if evenement is not None and self.liste.size():
+            index = self.liste.nearest(evenement.y)
+            boite = self.liste.bbox(index)
+            if boite is None or not (boite[1] <= evenement.y <= boite[1] + boite[3]):
+                index = None
+        if index == self._ligne_survolee:
+            return
+        if self._ligne_survolee is not None and self._ligne_survolee < self.liste.size():
+            self.liste.itemconfigure(self._ligne_survolee, background=BLANC)
+        if index is not None:
+            self.animateur.arreter("eclat")  # le survol remplace l'éclat de la nouvelle ligne
+            self.liste.itemconfigure(index, background=CREME_SURVOL)
+        self._ligne_survolee = index
 
     # ---- actions ----
     def calculer(self) -> None:
@@ -255,20 +373,28 @@ class Fenetre:
         except ValueError as erreur:
             # Le moteur donne la raison en quelques mots (ex. « addition d'unités incompatibles »)
             self.calcul_affiche = None
-            self.resultat.configure(text=f"Calcul impossible : {erreur}", style="Erreur.TLabel")
-            self.conversions.configure(text="")
-            self.bouton_copier.configure(state="disabled")
+            self.resultat.configure(text="Calcul impossible", font=self.police_titre)
+            self.conversions.configure(text=str(erreur).capitalize())
+            self.bouton_copier.configurer(False)
+            self._apparaitre(ROUGE)
+            self.champ.colorer(ROUGE)
+            self._secouer()
             return
+        self.resultat.configure(font=self.police_resultat)
+        self.champ.colorer(ORANGE)
         self.reafficher()
+        self._apparaitre(VERT_FORET)
+        self._eclat_de_la_nouvelle_ligne()
 
     def reafficher(self) -> None:
         """Réaffiche le résultat et l'historique avec le nombre de chiffres significatifs choisi."""
         chiffres = self.chiffres.get()
         if self.calcul_affiche is not None:
             principal, conversions = textes_du_resultat(self.calcul_affiche, chiffres)
-            self.resultat.configure(text=f"= {principal}", style="Resultat.TLabel")
-            self.conversions.configure(text=" = ".join(conversions))
-            self.bouton_copier.configure(state="normal")
+            self.resultat.configure(text=f"= {principal}", foreground=VERT_FORET)
+            self.conversions.configure(text=" = ".join(conversions), foreground=TEXTE_SECONDAIRE)
+            self.bouton_copier.configurer(True)
+        self._ligne_survolee = None
         self.liste.delete(0, "end")
         for ligne in self.historique.lignes(chiffres):
             self.liste.insert("end", ligne)
@@ -285,6 +411,7 @@ class Fenetre:
             return
         self.racine.clipboard_clear()
         self.racine.clipboard_append(valeur_a_copier(self.texte_du_resultat()))
+        self.bouton_copier.confirmer("Copié ✓")
 
     def vider(self) -> None:
         """Vide le champ de saisie (touche Échap)."""
@@ -295,6 +422,7 @@ class Fenetre:
         """Vide l'historique de la séance (le résultat affiché reste)."""
         self.historique.effacer()
         self.position_dans_l_historique = -1
+        self._ligne_survolee = None
         self.liste.delete(0, "end")
 
     def _reprendre(self) -> None:
@@ -329,11 +457,11 @@ class Fenetre:
 
     def _mettre_dans_le_champ(self, expression: str) -> None:
         self.saisie.set(expression)
-        self.champ.icursor("end")
-        self.champ.focus_set()
+        self.champ.entree.icursor("end")
+        self.champ.entree.focus_set()
 
     def _appliquer_premier_plan(self) -> None:
-        """« Toujours visible » : la fenêtre reste au-dessus des autres (ex. au-dessus d'un tableur)."""
+        """« Premier plan » : la fenêtre reste au-dessus des autres (ex. au-dessus d'un tableur)."""
         self.racine.attributes("-topmost", self.au_premier_plan.get())
 
 
@@ -368,7 +496,7 @@ def principal(arguments: list[str]) -> int:
     """
     _ecran_net_sous_windows()
     racine = tk.Tk()
-    fenetre = Fenetre(racine)
+    fenetre = Fenetre(racine, animations=_animations_du_systeme())
     if "--verification" in arguments:
         reussi = {"valeur": False}
 
