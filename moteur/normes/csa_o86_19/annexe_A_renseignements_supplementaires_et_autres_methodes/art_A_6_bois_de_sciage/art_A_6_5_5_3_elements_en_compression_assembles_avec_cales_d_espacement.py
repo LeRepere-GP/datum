@@ -566,7 +566,8 @@ def verifier_compression_element_avec_cales_d_espacement(
         nombre_de_pieces (int): Nombre de pièces, au moins 2 (A.6.5.5.3.1). Pas de symbole.
         d (float): Grande face d'une pièce (hauteur de l'élément), mm.
         epaisseur_des_cales (float): Épaisseur des cales (vide entre deux pièces), mm. Pas de symbole.
-        L (float): Longueur de l'élément, mm (K_Zc ; L / 20 et L / 10 de A.6.5.5.3.3).
+        L (float): Longueur de l'élément, mm (pour K_Zc). Les limites L / 20 et L / 10 de A.6.5.5.3.3
+            se calculent avec L_selon_b (L de la figure A.2), pas avec L.
         L_selon_b (float): Distance réelle entre les points de support latéral pour le flambage selon b
             (A.6.5.5.3.5.3), mm. Symbole affiché : L_(b).
         L_selon_d (float): Distance réelle entre les points de support latéral pour le flambage selon d
@@ -631,7 +632,8 @@ def verifier_compression_element_avec_cales_d_espacement(
     ):
         r.ajouter_donnee(donnee)
 
-    # F_c sans K_H (A.6.5.5.3.5.2), utilisé pour l'élément assemblé et pour les pièces seules
+    # F_c sans K_H (A.6.5.5.3.5.2), pour l'élément assemblé seulement : les pièces seules
+    # (A.6.5.5.3.5.5) prennent plus bas le F_c de 6.5.5.2.4, avec K_H (question 5 de #115)
     f_c_corrige = r.ajouter_etape(Etape(
         "A.6.5.5.3.5.2", "Résistance corrigée en compression parallèle au fil", "F_c",
         r"F_c = f_c \, (K_D \, K_{Sc} \, K_T)",

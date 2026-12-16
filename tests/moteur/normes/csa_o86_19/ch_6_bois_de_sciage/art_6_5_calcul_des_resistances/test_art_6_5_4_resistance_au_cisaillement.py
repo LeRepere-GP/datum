@@ -125,3 +125,20 @@ def test_registre():
         identifiants.index("6.5.3") < identifiants.index("6.5.4.3")
         < identifiants.index("6.5.4.4") < identifiants.index("6.5.5")
     )
+
+
+def test_verifier_cisaillement_refuse_une_section_nette_sous_75_pour_cent():
+    # 5.3.8.2 : d_n = 60 mm sur d = 235 mm : A_n = 38 mm × 175 mm = 6650 mm² < 0,75 × 8930 mm² = 6697.5 mm²
+    with pytest.raises(ValueError, match="5.3.8.2"):
+        verifier_cisaillement(b=38, d=235, f_v=1.5, d_n=60)
+    # d_n = 58.75 mm = 0,25 d exactement : A_n = 0,75 A_g, permis (« inférieure à »)
+    verifier_cisaillement(b=38, d=235, f_v=1.5, d_n=58.75)
+
+
+def test_verifier_cisaillement_entaille_maximale_en_dimensions_non_entieres():
+    # d = 203.2 mm (8 po brut), d_n = 0,25 d = 50.8 mm exactement : permis (5.3.8.2), sans erreur
+    # d'arrondi des nombres à virgule (revue de code de la PR #181)
+    verifier_cisaillement(b=38, d=203.2, f_v=1.5, d_n=0.25 * 203.2)
+    # d_n négative : refusée
+    with pytest.raises(ValueError, match="positive"):
+        verifier_cisaillement(b=38, d=203.2, f_v=1.5, d_n=-1)
