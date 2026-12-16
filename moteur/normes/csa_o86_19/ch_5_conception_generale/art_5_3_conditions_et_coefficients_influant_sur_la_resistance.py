@@ -9,7 +9,8 @@ CSA O86:19 - 5.3 Conditions et coefficients influant sur la résistance (p. 41-4
     5.3.8 Réduction de la section transversale (p. 44)
         5.3.8.2 Limite : section nette >= 75 % de la section brute
 
-Points d'interprétation en attente (issue #58) : comportement de l'ancien code conservé.
+Interprétations validées avec l'utilisateur (issue #58, CLAUDE.md) : P_s = max(S ; L ; S + 0,5 L ;
+0,5 S + L) et K_D = 1,00 si P_L <= P_s (voir K_D_selon_les_charges()).
 """
 
 import math
