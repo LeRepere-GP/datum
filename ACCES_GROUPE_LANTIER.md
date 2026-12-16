@@ -33,7 +33,7 @@ Coche-la quand elle est testée convenablement.
 - [ ] `compression_parallele`
 - [ ] `compression_perpendiculaire`
 - [ ] `compression_oblique`
-- [ ] `traction`
+- [x] `traction`
 - [ ] `flexion_et_charge_axiale`
 - [x] `note_pdf`
 - [ ] `calculatrice_unites`
