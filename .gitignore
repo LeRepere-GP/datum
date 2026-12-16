@@ -14,3 +14,7 @@ graphify-out/
 # Exécutable de la calculatrice de bureau (bureau/construire_exe.py) : jamais dans git
 build/
 dist/
+
+# Couverture des tests (pytest --cov)
+.coverage
+htmlcov/

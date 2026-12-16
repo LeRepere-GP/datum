@@ -156,6 +156,10 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   position des connecteurs** entrée (A si <= L/20, B si <= L/10, refus au-delà ; L de la figure A.2 = L_(b)) ;
   d de K_Zc (A.6.5.5.3.5.2) = **dimension hors tout, cales comprises** ; pièces seules (A.6.5.5.3.5.5) avec le
   K_H du tableau 6.12 ; cales et connecteurs non vérifiés (exigences en notes, constante du tableau A.5 affichée).
+- **Clous et pointes (12.9)** (PR #184) : assemblages de **2 ou 3 éléments seulement** (les seuls que donne
+  12.9.3.2) ; plus de 3 éléments : calcul refusé. Le clou est choisi dans une **liste de clous de la base de
+  données**, conçue pour recevoir plus tard les clous d'autres fabricants ; si le clou voulu n'y est pas,
+  l'utilisateur peut entrer ses caractéristiques à la main.
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 
