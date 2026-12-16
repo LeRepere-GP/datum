@@ -1,0 +1,58 @@
+# Calculatrice d'unités de bureau : construit l'exécutable Windows (Datum-Calculatrice.exe), vérifie qu'il
+# s'ouvre et calcule juste, puis le publie en artefact téléchargeable (onglet Actions de GitHub, en bas de
+# la page de l'exécution : « Datum-Calculatrice-windows »).
+# Roule seulement quand la calculatrice change (bureau/, moteur/commun/, ce fichier), à chaque merge dans
+# main et sur demande (bouton « Run workflow » de l'onglet Actions).
+name: Calculatrice de bureau
+
+on:
+  pull_request:
+    paths:
+      - "bureau/**"
+      - "moteur/__init__.py"
+      - "moteur/commun/**"
+      - "requirements-bureau.txt"
+      - ".github/workflows/calculatrice-bureau.yml"
+  push:
+    branches: [main]
+    paths:
+      - "bureau/**"
+      - "moteur/__init__.py"
+      - "moteur/commun/**"
+      - "requirements-bureau.txt"
+      - ".github/workflows/calculatrice-bureau.yml"
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Ne pas télécharger le dossier pdf/ (environ 260 Mo) : l'exécutable n'en a pas besoin.
+          sparse-checkout: |
+            /*
+            !/pdf/
+          sparse-checkout-cone-mode: false
+      # Python 3.14 : même version que l'application en ligne ; Tkinter est inclus dans Python pour Windows.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-bureau.txt
+      - run: pip install -r requirements-bureau.txt
+      - run: python bureau/construire_exe.py
+      # Vérification de l'exécutable construit : il ouvre la fenêtre, calcule « 8" x 600 mm en m² » comme
+      # la touche Entrée, compare le résultat à 0.122 m² (calculé à la main) et se ferme. Code de sortie
+      # 0 si le résultat est juste. Start-Process -Wait : attendre la fin (l'exécutable est sans console).
+      - name: Vérifier l'exécutable
+        shell: pwsh
+        run: |
+          $processus = Start-Process -FilePath dist\Datum-Calculatrice.exe -ArgumentList "--verification" -Wait -PassThru
+          if ($processus.ExitCode -ne 0) { throw "Vérification échouée (code $($processus.ExitCode))" }
+          Write-Host "Vérification réussie : 8 po x 600 mm = 0.122 m²"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Datum-Calculatrice-windows
+          path: dist/Datum-Calculatrice.exe
+          retention-days: 90
