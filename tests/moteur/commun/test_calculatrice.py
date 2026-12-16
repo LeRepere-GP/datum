@@ -139,3 +139,31 @@ def test_dans_une_unite_inconnue_ou_incompatible():
         calcul.dans("truc")
     with pytest.raises(ValueError, match="N ne peut pas être affiché en m"):
         calcul.dans("m")
+
+
+# ---- Textes du résultat (partagés par la page Streamlit et l'application de bureau) ----
+# Déplacés de pages/2_Calculatrice d unites.py vers le moteur pour que la calculatrice de bureau
+# (bureau/calculatrice_unites.py) affiche exactement le même résultat. 3 chiffres significatifs par défaut.
+
+
+def test_textes_du_resultat_unite_demandee_en_premier():
+    from moteur.commun.calculatrice import textes_du_resultat
+
+    # 8 po x 600 mm = 203.2 mm x 600 mm = 121 920 mm² = 0.121 92 m² = 189.0 po² = 1.312 pi²
+    # (121 920 mm² / 645.16 mm²/po² = 188.98 po² ; / 92 903.04 mm²/pi² = 1.3123 pi²)
+    principal, conversions = textes_du_resultat(calculer('8" x 600 mm en m²'))
+    assert principal == "0.122 m²"
+    assert conversions == ["122000 mm²", "189 po²", "1.31 pi²"]  # m² n'est pas répété
+
+
+def test_textes_du_resultat_sans_unite_demandee_et_chiffres():
+    from moteur.commun.calculatrice import textes_du_resultat
+
+    # 5 kN x 2 m = 10 kN·m = 10 000 000 N·mm ; 10 000 000 N·mm / (4.448 22 N x 25.4 mm = 112.985 N·mm/lb·po)
+    # = 88 507 lb·po = 7375.6 lb·pi = 7.3756 kip·pi ; avec 5 chiffres : 88 507 lb·po (88 507.46)
+    principal, conversions = textes_du_resultat(calculer("5 kN * 2 m"))
+    assert principal == "10.0 kN·m"  # première unité proposée (métrique)
+    assert conversions == ["10000000 N·mm", "88500 lb·po", "7380 lb·pi", "7.38 kip·pi"]
+    assert textes_du_resultat(calculer("5 kN * 2 m"), 5)[1][1] == "88507 lb·po"
+    # Nombre sans unité : le nombre seul, sans conversion (3 x 4 = 12)
+    assert textes_du_resultat(calculer("3*4")) == ("12.0", [])

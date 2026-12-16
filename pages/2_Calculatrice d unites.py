@@ -7,84 +7,25 @@ afficher le résultat dans les unités proposées pour sa dimension et garder l'
 Aucune formule de la norme ici, seulement des conversions d'unités.
 """
 
-import math
-
 import streamlit as st
 
 import acces
 import config
-from moteur.commun.calculatrice import Calcul, calculer
-from moteur.commun.nombres import cs
+# Calcul et textes du résultat : dans le moteur, partagés avec l'application de bureau
+# (bureau/calculatrice_unites.py), pour que les deux affichent exactement le même résultat.
+from moteur.commun.calculatrice import (
+    CHIFFRES_MAXIMUM,
+    CHIFFRES_MINIMUM,
+    CHIFFRES_PAR_DEFAUT,
+    EXEMPLES,
+    Calcul,
+    calculer,
+    textes_du_resultat,
+)
 
-# Chiffres significatifs affichés : 3 par défaut (retour de l'utilisateur, datum-retours #24), comme le
-# reste de Datum (moteur.commun.nombres.CHIFFRES_SIGNIFICATIFS ; ex. 121 920 mm² = 0.122 m²).
-# L'utilisateur peut les changer (PR #127), de 1 à 10.
-CHIFFRES_PAR_DEFAUT = 3
-CHIFFRES_MINIMUM = 1
-CHIFFRES_MAXIMUM = 10
 # Nombre de calculs gardés dans l'historique de la séance (les plus récents d'abord)
 TAILLE_DE_L_HISTORIQUE = 20
 CLE_DE_L_HISTORIQUE = "historique_de_la_calculatrice"
-
-EXEMPLES = (
-    '8" x 600 mm en m²',
-    '400 lb sur 3 po x 3 1/4" en kPa',
-    "100 psf x 12 pi en plf",
-    "5 kN * 2 m",
-    "2000 lb en kg",
-)
-
-
-def texte_de_la_valeur(calcul: Calcul, unite: str, chiffres: int = CHIFFRES_PAR_DEFAUT) -> str:
-    """
-    Valeur du résultat dans une unité, formatée pour l'affichage (ex. « 0.122 m² »).
-
-    Args:
-        calcul (Calcul): Résultat de la calculatrice.
-        unite (str): Unité d'affichage, de la même dimension que le résultat (ex. « m² »).
-        chiffres (int, optional): Chiffres significatifs. Default to CHIFFRES_PAR_DEFAUT (3).
-
-    Returns:
-        str: Valeur avec le nombre de chiffres significatifs demandé et un point décimal, suivie de
-            l'unité.
-    """
-    return f"{cs(calcul.dans(unite), chiffres)} {unite}"
-
-
-def textes_du_resultat(calcul: Calcul, chiffres: int = CHIFFRES_PAR_DEFAUT) -> tuple[str, list[str]]:
-    """
-    Résultat principal et conversions à afficher.
-
-    - Unité demandée (« en m² ») : c'est le résultat principal ; les autres unités proposées pour la
-      dimension suivent.
-    - Sans unité demandée : la première unité proposée (métrique) est le résultat principal.
-    - Nombre sans unité (ex. « 3*4 ») : le nombre seul.
-    - Dimension sans unité proposée (ex. N/mm⁴) : la valeur dans l'unité de base (mm et N).
-
-    Args:
-        calcul (Calcul): Résultat de la calculatrice.
-        chiffres (int, optional): Chiffres significatifs. Default to CHIFFRES_PAR_DEFAUT (3).
-
-    Returns:
-        tuple[str, list[str]]: Résultat principal, puis les conversions dans les autres unités proposées.
-    """
-    proposees = list(calcul.unites_proposees)
-    if calcul.unite_demandee is not None:
-        principal = texte_de_la_valeur(calcul, calcul.unite_demandee, chiffres)
-        # L'unité demandée (même écrite autrement, ex. « m2 » pour « m² ») est retirée de la liste des
-        # conversions pour ne pas l'afficher deux fois : même valeur = même unité (même dimension).
-        valeur_demandee = calcul.dans(calcul.unite_demandee)
-        autres = [u for u in proposees if not math.isclose(calcul.dans(u), valeur_demandee, rel_tol=1e-12)]
-        return principal, [texte_de_la_valeur(calcul, u, chiffres) for u in autres]
-    if calcul.dimension == (0, 0):
-        return cs(calcul.valeur, chiffres), []
-    if not proposees:
-        # calcul.nom est alors l'unité de base de la dimension (ex. « N/mm⁴ »)
-        return f"{cs(calcul.valeur, chiffres)} {calcul.nom}", []
-    return (
-        texte_de_la_valeur(calcul, proposees[0], chiffres),
-        [texte_de_la_valeur(calcul, u, chiffres) for u in proposees[1:]],
-    )
 
 
 # ---- en-tête ----
