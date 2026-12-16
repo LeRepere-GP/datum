@@ -18,7 +18,7 @@ nouvelle fonction intégrée, **non cochée** ; c'est toi qui décides de la coc
 - [x] `compression_perpendiculaire` : Compression perpendiculaire au fil (6.5.6), y compris f_cp à partir de la densité G (A.6.5.6).
 - [ ] `compression_oblique` : Compression oblique par rapport au fil (6.5.7), appliquée à la pièce principale d'un embrèvement simple ou double (modèle de l'issue #122). Limites : pièce principale d'un seul pli ; K_H = 1.00 ; cisaillement de la longueur d'extrémité, section réduite et pièce secondaire non vérifiés (notes).
 - [x] `traction` : Traction parallèle au fil (6.5.8), avec réduction de la section en option (section résiduelle, 5.3.8). Limites : MSR, f_t de la colonne « 64 à 184 mm » du tableau 6.8 au-delà de 184 mm (#31) ; MSR de moins de 64 mm de hauteur refusé (tableau 6.8).
-- [ ] `flexion_et_charge_axiale` : Flexion et charge axiale combinées (6.5.9) : compression ou traction, axe fort ou faible (selon l'onglet Flexion), éléments composés selon 6.5.5.4 ; équation détaillée de l'annexe A.6.5.9 en option (Δ_L entrée). Charges et résistances reprises des onglets Flexion, Compression parallèle et Traction. Limite : éléments avec cales d'espacement non offerts.
+- [x] `flexion_et_charge_axiale` : Flexion et charge axiale combinées (6.5.9) : compression ou traction, axe fort ou faible (selon l'onglet Flexion), éléments composés selon 6.5.5.4 ; équation détaillée de l'annexe A.6.5.9 en option (Δ_L entrée). Charges et résistances reprises des onglets Flexion, Compression parallèle et Traction. Limite : éléments avec cales d'espacement non offerts.
 - [x] `note_pdf` : Note de calcul PDF (vérifications offertes seulement). Limite : figures schématiques à venir.
 - [x] `calculatrice_unites` : Calculatrice d'unités (issue #100), page à part, indépendante des calculs de la norme : longueurs, aires, volumes, moments d'inertie, forces, moments, charges réparties, pressions et contraintes, poids volumiques.
 
@@ -29,14 +29,14 @@ utiliser dans un dossier », dans la page et dans sa page de la note PDF, pour *
 Coche-la quand elle est testée convenablement.
 
 - [ ] `flexion`
-- [ ] `cisaillement`
+- [x] `cisaillement`
 - [ ] `compression_parallele`
 - [ ] `compression_perpendiculaire`
 - [ ] `compression_oblique`
-- [ ] `traction`
-- [ ] `flexion_et_charge_axiale`
+- [x] `traction`
+- [x] `flexion_et_charge_axiale`
 - [x] `note_pdf`
-- [ ] `calculatrice_unites`
+- [x] `calculatrice_unites`
 
 ## Pas encore intégrées au nouveau moteur (non offertes)
 
