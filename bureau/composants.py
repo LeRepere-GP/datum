@@ -1,5 +1,5 @@
 """
-Composants dessinés de la calculatrice de bureau : boutons arrondis, interrupteur, champ de saisie et
+Composants dessinés de la calculatrice de bureau : boutons arrondis, case à cocher, champ de saisie et
 compteur, avec des animations courtes et discrètes (survol, appui, focus, confirmation).
 
 Tkinter n'offre que des boutons rectangulaires sans animation : ces composants sont dessinés sur un
@@ -38,11 +38,11 @@ TEXTE_DISCRET = "#77736A"  # version (grand contraste non nécessaire)
 ORANGE_SURVOL = "#B5690A"
 ORANGE_APPUI = "#7F4800"
 ORANGE_CLAIR = "#E39A3B"  # liens, focus, titres de section (orange de la marque éclairci)
-VERT_CLAIR = "#86AD62"  # interrupteur allumé, confirmation (vert de la marque éclairci)
+VERT_CLAIR = "#86AD62"  # confirmation « Copié » (vert de la marque éclairci)
 ROUGE_CLAIR = "#F2766B"  # erreur
 DESACTIVE_FOND = "#262626"
 DESACTIVE_TEXTE = "#5F5B54"
-RAIL_ETEINT = "#4A4A4A"  # rail de l'interrupteur éteint
+RAIL_ETEINT = "#4A4A4A"  # bordure de la case à cocher vide
 SELECTION = "#33402A"  # ligne choisie de l'historique (vert forêt éclairci)
 ECLAT = "#4A3418"  # éclat de la nouvelle ligne de l'historique (orange assombri)
 
@@ -294,30 +294,29 @@ class Bouton(tk.Canvas):
         self.animateur.attendre(f"{self._cle}-confirmation", duree_ms, retour)
 
 
-class Interrupteur(tk.Canvas):
+class CaseACocher(tk.Canvas):
     """
-    Interrupteur (bascule) dessiné : la pastille glisse et le rail passe du gris au vert clair en fondu.
+    Case à cocher dessinée (demande de Gabriel : un crochet orange) : cochée, la case passe en fondu au
+    fond orange brûlé et un crochet blanc apparaît ; décochée, elle redevient une case vide bordée.
 
     Args:
-        parent (tk.Misc): Élément qui contient l'interrupteur.
-        variable (tk.BooleanVar): État (True : allumé).
+        parent (tk.Misc): Élément qui contient la case.
+        variable (tk.BooleanVar): État (True : cochée).
         commande (Callable[[], None]): Action après chaque changement.
         animateur (Animateur): Animations de la fenêtre.
         police (tkfont.Font): Police de référence pour la taille.
-        fond (str, optional): Couleur derrière l'interrupteur. Default to FOND.
+        fond (str, optional): Couleur derrière la case. Default to FOND.
     """
 
     def __init__(self, parent: tk.Misc, variable: tk.BooleanVar, commande: Callable[[], None],
                  animateur: Animateur, police: tkfont.Font, fond: str = FOND):
-        ligne = police.metrics("linespace")
-        self.hauteur = round(ligne * 1.05)
-        self.largeur = round(self.hauteur * 1.85)
-        super().__init__(parent, width=self.largeur, height=self.hauteur, background=fond,
-                         highlightthickness=0, borderwidth=0, takefocus=1, cursor="hand2")
+        self.cote = round(police.metrics("linespace") * 1.05)
+        super().__init__(parent, width=self.cote, height=self.cote, background=fond, highlightthickness=0,
+                         borderwidth=0, takefocus=1, cursor="hand2")
         self.variable, self.commande, self.animateur = variable, commande, animateur
-        self._cle = f"interrupteur-{id(self)}"
+        self._cle = f"case-{id(self)}"
         self._focus = False
-        self._position = 1.0 if variable.get() else 0.0  # 0 : éteint (à gauche) ; 1 : allumé (à droite)
+        self._avancement = 1.0 if variable.get() else 0.0  # 0 : vide ; 1 : cochée
         self._dessiner()
         self.bind("<ButtonRelease-1>", lambda _e: self.basculer())
         self.bind("<space>", lambda _e: self.basculer())
@@ -331,25 +330,27 @@ class Interrupteur(tk.Canvas):
 
     def _dessiner(self) -> None:
         self.delete("all")
-        h, l, p = self.hauteur, self.largeur, self._position
-        rectangle_arrondi(self, 1, 1, l - 1, h - 1, h / 2, fill=melanger(RAIL_ETEINT, VERT_CLAIR, p),
-                          outline=ORANGE_CLAIR if self._focus else melanger(RAIL_ETEINT, VERT_CLAIR, p),
+        c, a = self.cote, self._avancement
+        fond = melanger(SURFACE, ORANGE, a)
+        bordure = ORANGE_CLAIR if self._focus else melanger(RAIL_ETEINT, ORANGE, a)
+        rectangle_arrondi(self, 1, 1, c - 1, c - 1, c * 0.28, fill=fond, outline=bordure,
                           width=1.5 if self._focus else 1)
-        marge = max(2, round(h * 0.14))
-        diametre = h - 2 * marge
-        x = marge + p * (l - 2 * marge - diametre)
-        self.create_oval(x, marge, x + diametre, marge + diametre, fill=TEXTE, outline="")
+        if a > 0:
+            # Crochet blanc qui apparaît en fondu : deux segments (bas à gauche, puis haut à droite)
+            self.create_line(c * 0.26, c * 0.52, c * 0.43, c * 0.70, c * 0.75, c * 0.32,
+                             fill=melanger(fond, "#FFFFFF", a), width=max(2, c * 0.12),
+                             capstyle="round", joinstyle="round")
 
     def basculer(self) -> str:
-        """Change l'état, anime la pastille et lance la commande."""
+        """Change l'état, anime la case et lance la commande."""
         self.variable.set(not self.variable.get())
-        depart, arrivee = self._position, 1.0 if self.variable.get() else 0.0
+        depart, arrivee = self._avancement, 1.0 if self.variable.get() else 0.0
 
         def etape(t: float) -> None:
-            self._position = depart + (arrivee - depart) * t
+            self._avancement = depart + (arrivee - depart) * t
             self._dessiner()
 
-        self.animateur.lancer(self._cle, 140, etape)
+        self.animateur.lancer(self._cle, 120, etape)
         self.commande()
         return "break"
 

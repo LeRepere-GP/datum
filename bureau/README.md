@@ -23,13 +23,14 @@ pas signé) : **Informations complémentaires**, puis **Exécuter quand même**.
 ## Utilisation
 
 Petite fenêtre sombre de taille fixe, au **premier plan** par défaut (elle reste visible au-dessus des
-autres logiciels ; l'interrupteur « Premier plan » en haut à droite l'enlève).
+autres logiciels ; la case « Premier plan » en haut à droite l'enlève).
 
 - Écrire l'expression (ex. `8" x 600 mm en m²`) : le résultat s'affiche **pendant la frappe**, atténué.
   **Entrée** le confirme (couleur pleine) et l'ajoute à l'historique ; une erreur n'est affichée qu'à
   Entrée. L'unité voulue s'écrit à la fin avec « en » ou « -> ».
-- **Copier la valeur** (ou Ctrl+Maj+C) : copie le nombre seul du résultat principal (ex. `0.122`).
-- **Chiffres** : chiffres significatifs, de 1 à 10 (3 par défaut), appliqués au résultat et à l'historique.
+- **Copier la valeur** (ou **Ctrl+C**, si aucun texte n'est sélectionné dans le champ) : copie le nombre
+  seul du résultat principal (ex. `0.122`).
+- **Ch. significatifs** : chiffres significatifs, de 1 à 10 (3 par défaut), appliqués au résultat et à l'historique.
 - Historique de la séance (20 calculs) : double-clic sur une ligne pour la reprendre. Dans le champ, les
   flèches haut et bas parcourent l'historique ; **Échap** vide le champ.
 - Animations courtes et discrètes (survol des boutons, apparition du résultat, confirmation « Copié »,
@@ -45,7 +46,7 @@ pip install -r requirements-bureau.txt               # PyInstaller
 python bureau/construire_exe.py                      # construit dist/Datum-Calculatrice.exe
 ```
 
-Fichiers : `calculatrice_unites.py` (fenêtre, Tkinter), `composants.py` (boutons arrondis, interrupteur,
+Fichiers : `calculatrice_unites.py` (fenêtre, Tkinter), `composants.py` (boutons arrondis, case à cocher,
 champ et compteur dessinés, avec leurs animations), `animation.py` (calculs des animations : fondus de
 couleur, adoucissement, secousse) et `historique.py` (logique sans fenêtre) ; ces deux derniers sont
 testés dans `tests/bureau/` ; `construire_exe.py` (PyInstaller) ; `icone.ico` et `icone.png` (symbole de Datum,

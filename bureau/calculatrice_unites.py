@@ -41,8 +41,8 @@ from bureau.composants import (  # noqa: E402
     Bouton,
     Carte,
     Champ,
+    CaseACocher,
     Compteur,
-    Interrupteur,
 )
 from bureau.historique import Historique, valeur_a_copier  # noqa: E402
 from moteur import VERSION  # noqa: E402
@@ -148,7 +148,7 @@ class Fenetre:
     Fenêtre de la calculatrice : petite, de taille fixe, sombre et au premier plan par défaut, pour rester
     à portée de main au-dessus des autres logiciels (demandes de Gabriel).
 
-    De haut en bas : en-tête (titre et interrupteur « Premier plan »), champ de saisie, boutons et
+    De haut en bas : en-tête (titre et case « Premier plan »), champ de saisie, boutons et
     chiffres significatifs, carte du résultat, historique de la séance.
 
     Rapidité : le résultat s'affiche **pendant la frappe** (aperçu, en sable atténué) ; Entrée le confirme
@@ -160,8 +160,8 @@ class Fenetre:
     champ et bordure rouge après une erreur, éclat de la nouvelle ligne de l'historique.
 
     Raccourcis : Entrée calcule ; Échap vide le champ ; flèches haut et bas dans le champ : reprendre les
-    expressions de l'historique ; double-clic sur une ligne de l'historique : la reprendre ; Ctrl+Maj+C :
-    copier la valeur.
+    expressions de l'historique ; double-clic sur une ligne de l'historique : la reprendre ; Ctrl+C :
+    copier la valeur (sauf si du texte est sélectionné dans le champ).
 
     Args:
         racine (tk.Tk): Fenêtre principale de Tkinter.
@@ -192,19 +192,17 @@ class Fenetre:
             racine.iconphoto(True, self._icone)
         except tk.TclError:
             pass  # icône absente : la fenêtre garde l'icône par défaut
-        try:
-            # Symbole aux lignes claires et à l'onde orange (marque/logos), lisible sur le fond sombre
-            self._icone_entete = tk.PhotoImage(file=str(_fichier_inclus("icone_entete.png")))
-        except tk.TclError:
-            self._icone_entete = None
 
         self._polices()
         self._construire()
         # Premier plan par défaut : la fenêtre reste visible au-dessus des autres logiciels
         self._appliquer_premier_plan()
         _barre_de_titre_sombre(racine)
-        racine.bind_all("<Control-Shift-C>", lambda _e: self.copier())
-        racine.bind_all("<Control-Shift-c>", lambda _e: self.copier())
+        # Ctrl+C copie la valeur du résultat (demande de Gabriel), sauf si du texte est sélectionné dans
+        # le champ : Ctrl+C copie alors ce texte, comme partout ailleurs. Majuscule : verrouillage des
+        # majuscules ou Maj enfoncée.
+        for touche in ("<Control-c>", "<Control-C>"):
+            racine.bind_all(touche, self._ctrl_c)
         self.champ.entree.focus_set()
 
     # ---- apparence ----
@@ -233,30 +231,26 @@ class Fenetre:
         """Place les éléments de la fenêtre, de haut en bas."""
         ligne = self.ligne
         marge = round(ligne * 0.9)
-        largeur = round(ligne * 22)  # largeur du contenu : environ 360 px à l'échelle 100 %
+        largeur = round(ligne * 25)  # largeur du contenu : environ 400 px à l'échelle 100 %
         self.largeur = largeur
         rayon = ligne * 0.75  # coins des cartes
         cadre = tk.Frame(self.racine, background=FOND, padx=marge, pady=round(marge * 0.8))
         cadre.pack()
 
-        # En-tête : symbole et titre à gauche, interrupteur « Premier plan » à droite
+        # En-tête : titre à gauche, case « Premier plan » à droite. Pas de symbole ici (demande
+        # de Gabriel : il ressort mal en petit) ; il reste l'icône de la barre de titre.
         entete = tk.Frame(cadre, background=FOND)
         entete.pack(fill="x")
-        if self._icone_entete is not None:
-            # Symbole réduit à environ la hauteur du titre (image de 64 px)
-            facteur = max(1, round(64 / (ligne * 1.3)))
-            self._petite_icone = self._icone_entete.subsample(facteur)
-            tk.Label(entete, image=self._petite_icone, background=FOND).pack(side="left", padx=(0, 7))
         tk.Label(entete, text="Calculatrice d'unités", font=self.police_titre, background=FOND,
                  foreground=TEXTE).pack(side="left")
         self.au_premier_plan = tk.BooleanVar(value=True)
-        self.interrupteur = Interrupteur(entete, self.au_premier_plan, self._appliquer_premier_plan,
+        self.case_premier_plan = CaseACocher(entete, self.au_premier_plan, self._appliquer_premier_plan,
                                          self.animateur, self.police)
-        self.interrupteur.pack(side="right")
+        self.case_premier_plan.pack(side="right")
         etiquette = tk.Label(entete, text="Premier plan", font=self.police_petite, background=FOND,
                              foreground=TEXTE_SECONDAIRE, cursor="hand2")
         etiquette.pack(side="right", padx=(0, 7))
-        etiquette.bind("<Button-1>", lambda _e: self.interrupteur.basculer())
+        etiquette.bind("<Button-1>", lambda _e: self.case_premier_plan.basculer())
 
         # Champ de saisie, dans une zone de taille fixe : la secousse après une erreur déplace le champ
         # dans cette zone (place), sans changer la taille de la fenêtre
@@ -292,7 +286,7 @@ class Fenetre:
         self.compteur = Compteur(actions, self.chiffres, CHIFFRES_MINIMUM, CHIFFRES_MAXIMUM, self.reafficher,
                                  self.animateur, self.police)
         self.compteur.pack(side="right")
-        tk.Label(actions, text="Chiffres", font=self.police_petite, background=FOND,
+        tk.Label(actions, text="Ch. significatifs", font=self.police_petite, background=FOND,
                  foreground=TEXTE_SECONDAIRE).pack(side="right", padx=(0, 5))
 
         # Carte du résultat. Hauteur prévue pour le pire cas : une ligne de résultat et 4 lignes de
@@ -514,6 +508,16 @@ class Fenetre:
         self.racine.clipboard_clear()
         self.racine.clipboard_append(valeur_a_copier(self.texte_du_resultat()))
         self.bouton_copier.confirmer("Copié ✓")
+
+    def _ctrl_c(self, _evenement: tk.Event) -> str | None:
+        """
+        Ctrl+C : copie la valeur du résultat, sauf si du texte est sélectionné dans le champ (le copier
+        normal du champ s'en est alors déjà occupé : on ne remplace pas le presse-papiers).
+        """
+        if self.champ.entree.selection_present():
+            return None
+        self.copier()
+        return "break"
 
     def vider(self) -> None:
         """Vide le champ de saisie (touche Échap)."""

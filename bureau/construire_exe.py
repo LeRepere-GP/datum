@@ -29,10 +29,9 @@ def arguments_de_pyinstaller() -> list[str]:
       lancement, ce qui prend une ou deux secondes).
     - --windowed : pas de console noire derrière la fenêtre.
     - --paths : racine du dépôt, pour trouver le moteur (moteur.commun.calculatrice) et bureau/.
-    - --add-data : icônes de la fenêtre (icone.png) et de l'en-tête (icone_entete.png), lues par
-      _fichier_inclus() ; --icon : icône du fichier .exe dans l'Explorateur et la barre des tâches
-      (icone.ico). Le séparateur source et destination de --add-data est celui du système (os.pathsep :
-      « ; » sous Windows, « : » ailleurs).
+    - --add-data : icône de la fenêtre (icone.png), lue par _fichier_inclus() ; --icon : icône du
+      fichier .exe dans l'Explorateur et la barre des tâches (icone.ico). Le séparateur source et
+      destination de --add-data est celui du système (os.pathsep : « ; » sous Windows, « : » ailleurs).
     - --distpath, --workpath, --specpath : fichiers produits dans dist/ et build/ à la racine (ignorés par
       git).
 
@@ -49,7 +48,6 @@ def arguments_de_pyinstaller() -> list[str]:
         "--paths", str(RACINE),
         "--icon", str(BUREAU / "icone.ico"),
         "--add-data", f"{BUREAU / 'icone.png'}{os.pathsep}.",
-        "--add-data", f"{BUREAU / 'icone_entete.png'}{os.pathsep}.",
         "--distpath", str(RACINE / "dist"),
         "--workpath", str(RACINE / "build"),
         "--specpath", str(RACINE / "build"),
