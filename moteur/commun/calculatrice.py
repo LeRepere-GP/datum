@@ -158,7 +158,11 @@ class _Lecteur:
         """Unité simple qui suit, avec son exposant (« m² », « m2 », « m^2 ») : (_Quantite, pieds) ou None."""
         self._espaces()
         for motif in _SYMBOLES + _LETTRES:
-            m = re.compile(rf"(?:{motif})(?![a-z])").match(self.s, self.i)
+            # Une unité en lettres ne doit pas être le début d'un mot plus long (« m » dans « mpa »).
+            # Les symboles " et ' ne sont le début d'aucun mot : une lettre peut les suivre tout de suite,
+            # ex. le « x » de « 3"x3" » (3 po x 3 po), écrit sans espaces.
+            fin_du_mot = "" if motif in _SYMBOLES else r"(?![a-z])"
+            m = re.compile(rf"(?:{motif}){fin_du_mot}").match(self.s, self.i)
             if not m:
                 continue
             self.i = m.end()
