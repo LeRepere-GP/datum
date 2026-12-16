@@ -167,3 +167,18 @@ def test_textes_du_resultat_sans_unite_demandee_et_chiffres():
     assert textes_du_resultat(calculer("5 kN * 2 m"), 5)[1][1] == "88507 lb·po"
     # Nombre sans unité : le nombre seul, sans conversion (3 x 4 = 12)
     assert textes_du_resultat(calculer("3*4")) == ("12.0", [])
+
+
+def test_symboles_de_pouce_et_de_pied_colles_au_x():
+    # Retour de Gabriel (16 déc.) : « 30 lb sur 3"x3" en kpa » était refusé, alors que « 3" x 3" »
+    # fonctionnait. Les symboles " et ' acceptent maintenant une lettre collée (le « x »).
+    # 3 po x 3 po = 76.2 mm x 76.2 mm = 5806.44 mm²
+    assert calculer('3"x3"').dans("mm²") == pytest.approx(5806.44)
+    # 30 lb / 9 po² = 133.447 N / 5806.44 mm² = 0.022 982 MPa = 22.98 kPa
+    assert calculer('30 lb sur 3"x3" en kpa').dans("kPa") == pytest.approx(30 * LB / 5806.44 * 1000)
+    # 8 pi x 10 pi = 2438.4 mm x 3048 mm = 7 432 243 mm² = 80 pi²
+    assert calculer("8'x10'").dans("pi²") == pytest.approx(80)
+    # 8 pi 2 po x 1 pi = 2489.2 mm x 304.8 mm = 758 708 mm² (pieds et pouces juxtaposés gardés)
+    assert calculer("8'2\"x1'").dans("mm²") == pytest.approx(2489.2 * 304.8)
+    # 3 po x 3 po x 2 po = 18 po³
+    assert calculer('3"x3"x2"').dans("po³") == pytest.approx(18)
