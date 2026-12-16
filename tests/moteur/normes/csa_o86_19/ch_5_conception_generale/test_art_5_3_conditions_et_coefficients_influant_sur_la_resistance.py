@@ -7,6 +7,7 @@ import pytest
 from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_3_conditions_et_coefficients_influant_sur_la_resistance import (  # noqa: E501
     K_D,
     K_D_charge_continue,
+    K_D_selon_les_charges,
     P_s,
     verifier_section_nette,
 )
@@ -62,6 +63,52 @@ def test_P_s_maximum_des_quatre_combinaisons():
 def test_K_D_avec_P_s_calcule():
     # P_L = 3 kPa, S = 2 kPa, L = 1 kPa : P_s = 2.5 kPa ; K_D = 1 - 0.5 log(1.2) = 0.96041
     assert K_D_charge_continue(3.0, P_s(2.0, 1.0)) == pytest.approx(0.96041, abs=1e-5)
+
+
+
+# --- K_D de l'élément : tableau 5.1, ou 5.3.2.2 avec les charges entrées (issue #58)
+
+@pytest.mark.parametrize(("duree", "attendu"), [("courte", 1.15), ("normale", 1.00), ("continue", 0.65)])
+def test_K_D_selon_les_charges_sans_charges(duree, attendu):
+    # Aucune charge entrée : tableau 5.1
+    assert K_D_selon_les_charges(duree) == attendu
+
+
+@pytest.mark.parametrize("duree", ["courte", "normale"])
+def test_K_D_selon_les_charges_ignore_les_charges_hors_continue(duree):
+    # 5.3.2.2 vise seulement la charge continue : P_L = 10 kPa, S = 1 kPa ne changent rien
+    assert K_D_selon_les_charges(duree, P_L=10.0, S=1.0) == K_D(duree)
+
+
+def test_K_D_selon_les_charges_continue_calcule():
+    # P_L = 1 kPa, S = 0.1 kPa, L = 0.5 kPa : P_s = max(0.1 ; 0.5 ; 0.35 ; 0.55) = 0.55 kPa
+    # K_D = 1.0 - 0.50 log10(1 / 0.55) = 1.0 - 0.50 x 0.259637 = 0.870181
+    # (même valeur que l'ancien test de general_design.load_duration : 0.8701813447471219)
+    assert K_D_selon_les_charges("continue", P_L=1.0, S=0.1, L=0.5) == pytest.approx(0.870181, abs=1e-6)
+
+
+def test_K_D_selon_les_charges_continue_minimum():
+    # P_L / P_s = 10 kPa / 1 kPa : 1.0 - 0.50 x 1 = 0.50 < 0.65 -> 0.65 (5.3.2.2)
+    assert K_D_selon_les_charges("continue", P_L=10.0, S=1.0) == 0.65
+
+
+def test_K_D_selon_les_charges_continue_ne_domine_pas():
+    # P_L = P_s = 2 kPa (seuil exact) : 5.3.2.2 ne s'applique pas, durée normale : K_D = 1.00
+    assert K_D_selon_les_charges("continue", P_L=2.0, S=2.0) == 1.00
+    # P_L = 1 kPa < P_s = 2.5 kPa (S = 2 kPa, L = 1 kPa) : K_D = 1.00
+    assert K_D_selon_les_charges("continue", P_L=1.0, S=2.0, L=1.0) == 1.00
+    # P_L = 0 kPa (non entrée) avec S = 1 kPa : K_D = 1.00 (comportement de l'ancien code)
+    assert K_D_selon_les_charges("continue", S=1.0) == 1.00
+
+
+def test_K_D_selon_les_charges_continue_sans_S_ni_L():
+    # P_s = 0 kPa : 5.3.2.2 ne se calcule pas, K_D = 0.65 du tableau 5.1
+    assert K_D_selon_les_charges("continue", P_L=5.0) == 0.65
+
+
+def test_K_D_selon_les_charges_duree_inconnue():
+    with pytest.raises(ValueError, match="tableau 5.1"):
+        K_D_selon_les_charges("permanente", P_L=1.0, S=1.0)
 
 
 # --- 5.3.8.2 Limite de la section nette (p. 44) : A_n >= 0,75 A_g

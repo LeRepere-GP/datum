@@ -6,8 +6,6 @@ CSA O86:19: Règles de calcul des charpentes en bois.
 
 5.3 Conditions et coefficients influant sur la résistance.
 
-    5.3.2 Coefficient de durée d'application de la charge, Kd.
-
     5.3.8 Réduction de la section transversale.
 
 5.4 Exigences relatives à la tenue en service.
@@ -17,6 +15,8 @@ CSA O86:19: Règles de calcul des charpentes en bois.
 5.6 Résistance au feu.
 
 Déjà dans le nouveau moteur (moteur/normes/csa_o86_19/ch_5_conception_generale/) et retirés d'ici :
+5.1.2 (états limites ultimes, art_5_1 : ancienne limit_states_design),
+5.3.2 (K_D, art_5_3 : ancienne load_duration),
 5.4.1 à 5.4.4 (module d'élasticité, flèche élastique, déformation permanente, accumulation d'eau),
 5.5 (effort de contreventement latéral).
 5.4.6 : dans l'annexe A (A.5.4.6), moteur/normes/csa_o86_19/annexe_A_renseignements_supplementaires_et_autres_methodes/
@@ -30,9 +30,6 @@ ________________________________________________________________________________
 """
 
 # IMPORTS
-from moteur.normes.csa_o86_19.ch_5_conception_generale import (
-    art_5_3_conditions_et_coefficients_influant_sur_la_resistance as _art_5_3,
-)
 from dataclasses import dataclass
 from sqlalchemy import orm, create_engine, Column, TEXT, REAL, INTEGER
 from moteur.normes.csa_o86_19.base_de_donnees import CHEMIN as _CHEMIN_BD
@@ -60,54 +57,6 @@ class SubfloorProperties(orm.declarative_base()):
 
 
 # CODE
-def limit_states_design(load: float | None, resistance: float) -> str:
-    """
-    5.1.2 États limites ultimes.
-
-    L'effet de charge pondéré ne doit pas dépasser la résistance pondérée correspondante
-    (5.1.2 b)). Le ratio charge/résistance est comparé à 1,00 avant d'être arrondi : un ratio
-    exactement égal à 1,00 respecte l'état limite.
-
-    Args:
-        load (float|None): Effet de charge pondéré. None si aucune charge n'est spécifiée.
-        resistance (float): Résistance pondérée correspondante.
-
-    Returns:
-        str: Message de validation de la résistance (ratio en %, 2 décimales).
-
-    """
-    if load is None:
-        return "Spécifiez une charge pour vérifier l'état limite"
-
-    if resistance <= 0:
-        return "État limite dépassé: résistance pondérée nulle ou négative"
-
-    ratio = load / resistance
-    if ratio <= 1:
-        return f"État limite respecté: {ratio * 100:.2f}%"
-
-    return f"État limite dépassé: {ratio * 100:.2f}%"
-
-
-def load_duration(
-    duration: str, dead: float = 0, live: float = 0, snow: float = 0
-) -> float:
-    """
-    5.3.2 Coefficient de durée d'application de la charge, Kd. Déplacé dans le nouveau moteur
-    (art_5_3 : K_D, K_D_charge_continue). Comportement conservé : P_s = max(S, L, S + 0.5L, 0.5S + L) ;
-    « continue » avec P_L <= P_s donne 1.00 (issue #58).
-
-    Raises:
-        ValueError: Si la durée d'application de la charge n'est pas reconnue.
-    """
-    kd = _art_5_3.K_D(duration)
-    if duration == "continue":
-        ps = _art_5_3.P_s(snow, live)
-        if ps > 0:
-            kd = _art_5_3.K_D_charge_continue(dead, ps) if dead > ps else 1
-    return kd
-
-
 def cross_section(net: float, gross: float) -> str:
     """
     5.3.8 Réduction de la section transversale.
@@ -577,32 +526,6 @@ def _tests():
     Tests pour les calculs de conception générale.
 
     """
-    # Test limit_states_design
-    # (charge, résistance, résultat attendu) - ratios calculés à la main
-    limit_states_cases = [
-        (12.3, 27, "État limite respecté: 45.56%"),  # 12,3 / 27 = 0,45556
-        (26.9, 27, "État limite respecté: 99.63%"),  # 0,99630 : < 1, respecté
-        (27, 27, "État limite respecté: 100.00%"),  # ratio = 1,00 : ne dépasse pas (5.1.2 b))
-        (27.0001, 27, "État limite dépassé: 100.00%"),  # 1,0000037 > 1 : dépassé
-        (30, 27, "État limite dépassé: 111.11%"),  # 30 / 27 = 1,11111
-        (0, 27, "État limite respecté: 0.00%"),  # charge nulle
-        (None, 27, "Spécifiez une charge pour vérifier l'état limite"),
-        (5, 0, "État limite dépassé: résistance pondérée nulle ou négative"),
-        (0, 0, "État limite dépassé: résistance pondérée nulle ou négative"),
-    ]
-    for load, resistance, expected_result in limit_states_cases:
-        test_limit_states_design = limit_states_design(load=load, resistance=resistance)
-        assert (
-            test_limit_states_design == expected_result
-        ), f"limit_states_design({load}, {resistance}) -> FAILED\n {expected_result = }\n {test_limit_states_design = }"
-
-    # Test load_duration
-    test_load_duration = load_duration(duration="continue", dead=1, live=0.5, snow=0.1)
-    expected_result = 0.8701813447471219
-    assert (
-        test_load_duration == expected_result
-    ), f"load_duration -> FAILED\n {expected_result = }\n {test_load_duration = }"
-
     # Test cross_section
     test_section = cross_section(net=25, gross=30)
     expected_result = "Section nette valide: 25 > 22.5 (75% de la section brute)."
