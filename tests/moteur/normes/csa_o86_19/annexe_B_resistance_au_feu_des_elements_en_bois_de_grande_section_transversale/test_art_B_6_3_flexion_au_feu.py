@@ -48,7 +48,15 @@ def test_flexion_au_feu_trois_faces_60_min():
     # M_r = 1,0 × 16,905 MPa × 758 281,5 mm³ × 1,1 × 1 = 14 100 624 N·mm (14.10 kN·m)
     assert r.etape("M_r").valeur == pytest.approx(14_100_623.6, rel=1e-6)
     assert r.verification is None
-    assert any("B.3.6" in note for note in r.notes)
+    # Support aux appuis seulement : pas intermédiaire, donc pas de note de B.3.6
+    assert not any("B.3.6" in note for note in r.notes)
+
+
+def test_note_B_3_6_supports_intermediaires():
+    # Pannes (6.5.3.2.3 b) : d/b = 2,93 <= 5, K_L = 1, mais les pannes doivent avoir le même degré (B.3.6)
+    r = _poutre_trois_faces(pannes_ou_tirants=True)
+    assert r.etape("K_L").valeur == 1.0
+    assert any("B.3.6" in note and "intermédiaire" in note for note in r.notes)
 
 
 def test_flexion_au_feu_dessous_seulement_x_c_0():

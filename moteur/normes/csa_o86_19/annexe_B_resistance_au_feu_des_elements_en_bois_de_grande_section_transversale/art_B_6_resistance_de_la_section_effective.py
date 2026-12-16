@@ -306,8 +306,8 @@ def verifier_flexion_au_feu(
     - phi = 1,0 (B.3.2), K_D de durée courte = 1,15 (B.3.3), K_H = 1,0 (B.3.4), K_fi = 1,5 (tableau B.1,
       bois de sciage) multiplié à f_b (B.3.1) ;
     - K_Zb selon la section **d'origine** (B.3.5) : reçu en entrée, calculé par l'appelant avec b et d ;
-    - S et K_L selon la section **effective** (B.6.2 et B.3.6). Les supports latéraux ne comptent que
-      s'ils ont au moins le même degré de résistance au feu que la poutre (B.3.6, en note).
+    - S et K_L selon la section **effective** (B.6.2 et B.3.6). Les supports latéraux intermédiaires ne
+      comptent que s'ils ont au moins le même degré de résistance au feu que la poutre (B.3.6, en note).
     Élément d'un seul pli : les poutres composées peuvent ne pas être visées par l'annexe B (B.1.5).
     K_S et K_T restent ceux des conditions d'utilisation et du traitement (« articles pertinents », B.3.1).
 
@@ -446,10 +446,15 @@ def verifier_flexion_au_feu(
         art_6_5_3.M_r(f_b_corrige, module, K_Zb, k_l, phi), "N·mm",
     ))
 
-    if support_lateral_aux_appuis:
+    # B.3.6 vise les supports latéraux **intermédiaires** (pannes, platelage, entretoises...), ceux des
+    # cas b) à e) de 6.5.3.2.3 ; le support aux appuis (cas a) n'est pas intermédiaire.
+    supports_intermediaires = (
+        pannes_ou_tirants or rive_comprimee_maintenue or entretoises_ou_entremises or rive_tendue_maintenue
+    )
+    if supports_intermediaires:
         r.ajouter_note(
-            "B.3.6 : les éléments qui offrent un support latéral ne comptent que s'ils ont au moins le "
-            "même degré de résistance au feu que la poutre."
+            "B.3.6 : les éléments offrant un support latéral intermédiaire ne peuvent être pris en "
+            "considération que s'ils ont au moins le même degré de résistance au feu que la poutre."
         )
     if moment_du_aux_charges_specifiees is not None:
         r.verification = B7.verifier_degre_de_resistance_au_feu(
