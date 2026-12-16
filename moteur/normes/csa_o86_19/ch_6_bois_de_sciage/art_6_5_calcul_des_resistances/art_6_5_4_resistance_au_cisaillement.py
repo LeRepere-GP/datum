@@ -201,7 +201,14 @@ def verifier_cisaillement(
     """
     # 5.3.8.2 (p. 44) : « La section nette ne doit en aucun cas être inférieure à 75 % de la section
     # brute. » La page limite déjà d_n à 0,25 d ; le moteur le vérifie aussi, pour tout appelant (API).
-    verifier_section_nette(b * (d - d_n), b * d)
+    # L'entaille enlève toute la largeur b : A_n = b (d - d_n) >= 0,75 b d revient à d_n <= 0,25 d.
+    # On compare d_n à 0,25 d (comme alpha()) et non les aires : b (d - d_n) calculé en nombres à
+    # virgule peut tomber un cheveu sous 0,75 b d quand d_n = 0,25 d exactement (ex. d = 203.2 mm,
+    # dimensions brutes), ce qui refuserait à tort la profondeur maximale permise (revue de code).
+    if d_n > PROFONDEUR_MAXIMALE_ENTAILLE * d:
+        verifier_section_nette(b * (d - d_n), b * d)  # lève l'erreur de 5.3.8.2 avec les aires
+    if d_n < 0:
+        raise ValueError("La profondeur de l'entaille d_n doit être positive ou nulle (5.3.8.1).")
     r = Resultat(NORME, "6.5.4.3", "Résistance au cisaillement", "poutre")
     for donnee in (
         Donnee("b", "Largeur de l'élément", b, "mm", "dimension"),
