@@ -61,6 +61,9 @@ TITRE = "Datum - Calculatrice d'unités"
 # pour le distinguer d'un résultat confirmé par Entrée
 PROPORTION_DE_L_APERCU = 0.65
 
+# Raccourcis clavier affichés en petit au bas de la fenêtre (touche, puis action)
+RACCOURCIS = "Entrée garder · Ctrl+C copier · ↑↓ historique · Échap vider"
+
 # Expression de la vérification automatique (--verification) et résultat attendu, calculé à la main
 # (issue #100) : 8 po x 600 mm = 203.2 mm x 600 mm = 121 920 mm² = 0.121 92 m², donc « 0.122 m² »
 # avec 3 chiffres significatifs.
@@ -336,8 +339,14 @@ class Fenetre:
         self.liste.bind("<Motion>", self._survoler_la_liste)
         self.liste.bind("<Leave>", lambda _e: self._survoler_la_liste(None))
 
-        tk.Label(cadre, text=f"Datum {VERSION}", font=self.police_petite, background=FOND,
-                 foreground=TEXTE_DISCRET, anchor="e").pack(fill="x", pady=(round(ligne * 0.45), 0))
+        # Pied : raccourcis clavier en petit et discrets à gauche (demande de Gabriel), version à droite.
+        # Chaque touche est suivie de son action, en mots simples.
+        pied = tk.Frame(cadre, background=FOND)
+        pied.pack(fill="x", pady=(round(ligne * 0.45), 0))
+        tk.Label(pied, text=f"Datum {VERSION}", font=self.police_petite, background=FOND,
+                 foreground=TEXTE_DISCRET).pack(side="right")
+        tk.Label(pied, text=RACCOURCIS, font=self.police_petite, background=FOND, foreground=TEXTE_DISCRET,
+                 anchor="w").pack(side="left")
 
     def _souligne(self) -> tkfont.Font:
         """Police du lien « Effacer » survolé (soulignée)."""
