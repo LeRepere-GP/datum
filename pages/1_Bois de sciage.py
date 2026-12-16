@@ -61,7 +61,6 @@ from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_
     tableau_A_3_dimensions_minimales_apres_rabotage_du_bois_d_oeuvre as tableau_A_3,
     tableau_A_11_valeurs_de_densite as tableau_A_11,
 )
-import general_design
 
 
 # CODE
@@ -102,6 +101,11 @@ def K_S_K_T_K_H(
     )
 
 
+# Message affiché quand aucune charge pondérée n'est entrée (même texte que l'ancien
+# general_design.limit_states_design)
+MESSAGE_SANS_CHARGE = "Spécifiez une charge pour vérifier l'état limite"
+
+
 def show_verification(message: str) -> None:
     """Affiche le résultat de la vérification à l'état limite avec la bonne couleur."""
     if message.startswith("État limite respecté"):
@@ -112,6 +116,17 @@ def show_verification(message: str) -> None:
         st.info(message, width=650, icon=":material/info:")
 
 
+def afficher_verification(resultat) -> None:
+    """
+    Affiche la vérification à l'état limite (5.1.2) tirée de la trace du nouveau moteur. Sans charge
+    pondérée entrée, le moteur ne fait pas de vérification : un message invite à entrer la charge.
+    """
+    if resultat.verification is None:
+        show_verification(MESSAGE_SANS_CHARGE)
+    else:
+        show_verification(resultat.verification.message())
+
+
 def afficher_resistance_et_verification(resultat, symbole: str) -> None:
     """
     Affiche la résistance pondérée (en N dans la trace, affichée en kN) et la vérification, tirées de la
@@ -120,10 +135,7 @@ def afficher_resistance_et_verification(resultat, symbole: str) -> None:
     etape = resultat.etape(symbole)
     assert etape.unite == "N", f"{symbole} : unité {etape.unite!r} inattendue (N attendu)"
     st.write(f"${symbole} = {iu.latex_significatif(etape.valeur / 1000, 'force')}$")
-    if resultat.verification is None:
-        show_verification(general_design.limit_states_design(None, etape.valeur))
-    else:
-        show_verification(resultat.verification.message())
+    afficher_verification(resultat)
 
 
 def valeur_de_l_etape(etape) -> str:
@@ -530,10 +542,11 @@ with st.container(horizontal_alignment="center"):
                         icon=":material/info:",
                     )
                 else:
-                    CHARGES = {"dead": p_l, "snow": neige or 0.0, "live": surcharge or 0.0}
+                    # Charges spécifiées pour 5.3.2.2 (symboles de la norme : P_L, S et L)
+                    CHARGES = {"P_L": p_l, "S": neige or 0.0, "L": surcharge or 0.0}
                     SOURCE_KD = "5.3.2.2"
-                    p_s = art_5_3.P_s(CHARGES["snow"], CHARGES["live"])
-                    kd_charges = general_design.load_duration("continue", **CHARGES)
+                    p_s = art_5_3.P_s(CHARGES["S"], CHARGES["L"])
+                    kd_charges = art_5_3.K_D_selon_les_charges("continue", **CHARGES)
                     st.write(f"$P_s = {p_s:.2f}$ {PRESSION} ; $K_D = {kd_charges:.3f}$")
                     if p_l <= p_s:
                         st.warning(
@@ -549,7 +562,7 @@ with st.container(horizontal_alignment="center"):
     # --- coefficients de correction : appels directs au nouveau moteur (étape 7) ---
     # K_D (5.3.2) : le même pour toutes les propriétés ; tableau 5.1, ou 5.3.2.2 si les charges sont
     # entrées (CHARGES, issue #58).
-    K_D_DE_LA_PIECE = general_design.load_duration(duration[DURATION], **(CHARGES or {}))
+    K_D_DE_LA_PIECE = art_5_3.K_D_selon_les_charges(duration[DURATION], **(CHARGES or {}))
     # Cas du tableau 6.12 (6.4.4) : le même pour toutes les propriétés. Une pièce de 2 plis ou plus
     # prend toujours la colonne « Poutres composées » (6.4.4.3, issue #7).
     CAS_DE_SYSTEME = art_6_4.cas_de_systeme(group, subfloor, PLIS)
@@ -863,7 +876,8 @@ if "flexion" in ONGLETS:
                         # M_r en N·mm dans la trace, affiché en kN·m (1 kN·m = 1 000 000 N·mm)
                         mr = NOTE["Flexion (6.5.3)"].etape("M_r").valeur / 1e6
                         st.write(f"$M_r = {iu.latex_significatif(mr, 'moment')}$")
-                        show_verification(general_design.limit_states_design(mf, mr))
+                        # Vérification 5.1.2 du moteur : M_f / M_r, avec M_r = m_r / 1e6 kN·m
+                        afficher_verification(NOTE["Flexion (6.5.3)"])
         with st.container(horizontal_alignment="center"):
             afficher_figures("Flexion (6.5.3)")
 
