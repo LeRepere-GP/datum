@@ -101,8 +101,8 @@ def K_S_K_T_K_H(
     )
 
 
-# Message affiché quand aucune charge pondérée n'est entrée (même texte que l'ancien
-# general_design.limit_states_design)
+# Message affiché quand aucune charge pondérée n'est entrée (même texte que l'ancienne fonction
+# limit_states_design, retirée avec general_design.py)
 MESSAGE_SANS_CHARGE = "Spécifiez une charge pour vérifier l'état limite"
 
 

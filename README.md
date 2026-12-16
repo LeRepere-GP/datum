@@ -75,8 +75,7 @@ streamlit run Accueil.py
 Tests (les valeurs attendues sont calculées à la main à partir de la norme) :
 
 ```bash
-python general_design.py   # chapitre 5
-pytest                     # nouveau moteur (dont le chapitre 6) et anciens modules
+pytest                     # tous les tests du moteur et de l'application
 ```
 
 ---

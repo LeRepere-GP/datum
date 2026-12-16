@@ -244,7 +244,7 @@ Commandes :
 
 ```bash
 pip install -r requirements-dev.txt   # outils de développement (pytest et pytest-xdist)
-pytest                                # tous les tests (nouveau moteur et anciens modules)
+pytest                                # tous les tests (moteur et application)
 pytest -n auto                        # les mêmes tests, en parallèle sur tous les processeurs (plus rapide)
 streamlit run Accueil.py              # lancer l'application
 ```
@@ -266,15 +266,13 @@ Python 3.14 et 3.15, en parallèle (`pytest -n auto`) et sans télécharger le d
 ## Structure
 
 Migration en cours vers la structure de `ARCHITECTURE.md` (feuille de route : section 14, suivi dans
-l'issue #30). Nouveau moteur : `moteur/` (tests dans `tests/`). Anciens modules, encore utilisés par
-l'interface :
+l'issue #30). Moteur : `moteur/` (tests dans `tests/`). Les anciens modules `sawn_lumber.py` (PR #173)
+et `general_design.py` sont retirés : les pages appellent directement le moteur.
 
-- `general_design.py` : chapitre 5, conception générale (`sawn_lumber.py`, chapitre 6, est retiré :
-  la page Bois de sciage appelle directement le nouveau moteur)
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
-  `base_de_donnees.lire()` (lecture seule) ; les anciens modules y accèdent encore avec SQLAlchemy
+  `base_de_donnees.lire()` (lecture seule)
 
 ## Graphe du code (graphify, essai)
 
