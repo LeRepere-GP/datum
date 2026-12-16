@@ -17,9 +17,13 @@ Ce fichier couvre seulement les sections rectangulaires (bois de sciage, bois la
 charpente composite). La section effective du bois lamellé-croisé (axe neutre à trouver, note de B.6.2)
 viendra avec le chapitre 8.
 
-Le choix de la profondeur de la couche carbonisée (x_c,0 de B.4.3 ou x_c,n de B.4.4, selon B.4.1) n'est
-pas fait ici : la fonction reçoit x_c en chiffre (comme K_e pour les poteaux). Ce choix dépend des
-faces exposées et reste à valider avec l'utilisateur.
+Choix de la profondeur de la couche carbonisée (B.4.1, p. 348 et 349), décision de l'utilisateur
+(PR #176, 16 déc. 2026) :
+- aucun coin exposé (ex. dessous seulement, ou deux faces opposées seulement) : le transfert de chaleur
+  est unidimensionnel, donc x_c,0 (B.4.3) ;
+- au moins un coin exposé (deux faces voisines exposées) : x_c,n (B.4.4). La vitesse fictive β_n tient
+  compte des arrondis de coins (note de B.4.1), que la section rectangulaire calculée ici ne retire pas.
+Ce choix n'est pas fait ici : la fonction reçoit x_c en chiffre (comme K_e pour les poteaux).
 
 Les dimensions effectives n'ont pas de symbole dans la norme (figure B.3 : « Section transversale
 effective ») : noms en toutes lettres dans le code.
@@ -40,10 +44,10 @@ def perte_par_face_exposee(x_c: float, x_t: float) -> float:
     rigidité » (B.6.1) : les deux sont retirées de chaque face exposée. Pas de symbole dans la norme.
 
     Args:
-        x_c (float): Profondeur de la couche carbonisée, mm : x_c,n (B.4.4) pour une section
-            rectangulaire. x_c,0 (B.4.3) seulement dans les cas permis par B.4.1 (transfert de chaleur
-            unidimensionnel) : la section rectangulaire calculée ici ne retire pas les arrondis de
-            coins de B.4.5, ce qui serait non conservateur avec x_c,0 sur des coins exposés.
+        x_c (float): Profondeur de la couche carbonisée, mm (B.4.1) : x_c,0 (B.4.3) si aucun coin de
+            la section n'est exposé (transfert de chaleur unidimensionnel) ; x_c,n (B.4.4) dès qu'un coin
+            est exposé. La section rectangulaire calculée ici ne retire pas les arrondis de coins de B.4.5 :
+            x_c,0 avec un coin exposé serait non conservateur.
         x_t (float): Profondeur de la couche de résistance nulle (B.5), mm.
 
     Returns:
@@ -77,10 +81,10 @@ def dimension_effective(dimension_initiale: float, nombre_de_faces_exposees: int
         dimension_initiale (float): Largeur ou hauteur de la section initiale, mm.
         nombre_de_faces_exposees (int): Faces exposées parmi les deux faces opposées qui bornent cette
             dimension : 0, 1 ou 2.
-        x_c (float): Profondeur de la couche carbonisée, mm : x_c,n (B.4.4) pour une section
-            rectangulaire. x_c,0 (B.4.3) seulement dans les cas permis par B.4.1 (transfert de chaleur
-            unidimensionnel) : la section rectangulaire calculée ici ne retire pas les arrondis de
-            coins de B.4.5, ce qui serait non conservateur avec x_c,0 sur des coins exposés.
+        x_c (float): Profondeur de la couche carbonisée, mm (B.4.1) : x_c,0 (B.4.3) si aucun coin de
+            la section n'est exposé (transfert de chaleur unidimensionnel) ; x_c,n (B.4.4) dès qu'un coin
+            est exposé. La section rectangulaire calculée ici ne retire pas les arrondis de coins de B.4.5 :
+            x_c,0 avec un coin exposé serait non conservateur.
         x_t (float): Profondeur de la couche de résistance nulle (B.5), mm.
 
     Returns:
