@@ -10,3 +10,7 @@ marque/comptes/*/polices/
 
 # Graphe du code de graphify (reconstruit à chaque séance) : jamais dans git
 graphify-out/
+
+# Exécutable de la calculatrice de bureau (bureau/construire_exe.py) : jamais dans git
+build/
+dist/

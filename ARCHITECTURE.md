@@ -59,6 +59,7 @@ web/                        ← interface web (section 10)
 tests/                      ← pytest, même arborescence que moteur/ et api/
   donnees/cwc/              ← tableaux du manuel CWC transcrits à la main (valeurs attendues des tests)
 Accueil.py, pages/          ← interface Streamlit actuelle, conservée jusqu'au remplacement
+bureau/                     ← calculatrice d'unités de bureau (Tkinter, exécutable Windows par PyInstaller)
 ARCHITECTURE.md, CLAUDE.md, README.md, REVIEW.md   ← REVIEW.md : consignes de revue de code des PR
 ```
 
@@ -402,8 +403,14 @@ la charge P_f, la longueur L et la section b × d.
   (« 3 pi * 4 pi » = 12 pi²), « sur » divise par tout le produit qui suit (« 400 lb sur 3 po x 3 1/4 po »),
   l'unité de sortie s'écrit à la fin (« en kPa », « -> m² ») et sa dimension est vérifiée. Les champs des
   calculs gardent `lire_grandeur()` et ses vérifications. Page Streamlit : `pages/2_Calculatrice d unites.py`
-  (résultat dans les unités proposées pour la dimension, avec 5 chiffres significatifs par défaut, au choix
+  (résultat dans les unités proposées pour la dimension, avec 3 chiffres significatifs par défaut (datum-retours #24), au choix
   de 1 à 10 ; historique de la séance), au menu seulement pour un compte qui y a accès (`calculatrice_unites`, ACCES_GROUPE_LANTIER.md).
+  Les textes du résultat (`textes_du_resultat()`) sont dans le moteur, partagés avec la **calculatrice de
+  bureau** (`bureau/calculatrice_unites.py`) : petite fenêtre Tkinter à garder ouverte pendant le travail,
+  avec les mêmes calculs et le même affichage que la page. Logique sans fenêtre (historique) dans
+  `bureau/historique.py`, testée seule. L'exécutable Windows (`Datum-Calculatrice.exe`) est construit par
+  PyInstaller (`bureau/construire_exe.py`, `requirements-bureau.txt`) sur GitHub
+  (`.github/workflows/calculatrice-bureau.yml`), vérifié (`--verification`) et publié en artefact.
 - **Page d'accueil** (issue #128) : `pages/0_Accueil des outils.py`, page d'ouverture de l'application
   (`default=True` dans `Accueil.py`). La connexion s'y fait ; une fois connecté, une présentation de Datum,
   l'avertissement du README et **une tuile par outil offert au compte** (liste `OUTILS` de la page : un

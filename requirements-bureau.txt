@@ -1,0 +1,4 @@
+# Construction de l'exécutable de la calculatrice d'unités de bureau (bureau/construire_exe.py).
+# Pas nécessaire à l'application en ligne ni aux tests. Version exacte, comme les autres requirements ;
+# Dependabot propose les mises à jour.
+pyinstaller==6.22.3
