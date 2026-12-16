@@ -26,20 +26,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from bureau.animation import melanger, secousse  # noqa: E402
 from bureau.composants import (  # noqa: E402
-    BLANC,
     BORDURE,
-    CHARBON,
-    CREME_SURVOL,
-    GRIS,
-    ORANGE,
-    ORANGE_PALE,
-    ROUGE,
-    SABLE,
+    CARTE,
+    ECLAT,
+    FOND,
+    ORANGE_CLAIR,
+    ROUGE_CLAIR,
+    SELECTION,
+    SURFACE,
+    TEXTE,
+    TEXTE_DISCRET,
     TEXTE_SECONDAIRE,
-    VERT_FORET,
-    VERT_PALE,
     Animateur,
     Bouton,
+    Carte,
     Champ,
     Compteur,
     Interrupteur,
@@ -51,10 +51,15 @@ from moteur.commun.calculatrice import (  # noqa: E402
     CHIFFRES_MINIMUM,
     CHIFFRES_PAR_DEFAUT,
     EXEMPLES,
+    calculer,
     textes_du_resultat,
 )
 
 TITRE = "Datum - Calculatrice d'unités"
+
+# Aperçu pendant la frappe : le résultat est affiché à 65 % de sa couleur (mélangé au fond de la carte),
+# pour le distinguer d'un résultat confirmé par Entrée
+PROPORTION_DE_L_APERCU = 0.65
 
 # Expression de la vérification automatique (--verification) et résultat attendu, calculé à la main
 # (issue #100) : 8 po x 600 mm = 203.2 mm x 600 mm = 121 920 mm² = 0.121 92 m², donc « 0.122 m² »
@@ -116,17 +121,43 @@ def _animations_du_systeme() -> bool:
         return True
 
 
+def _barre_de_titre_sombre(racine: tk.Tk) -> None:
+    """
+    Sous Windows 10 (2004 et plus) et 11, barre de titre sombre, assortie à la fenêtre
+    (DWMWA_USE_IMMERSIVE_DARK_MODE = 20). Sans effet ailleurs ou sur une version plus ancienne.
+
+    Args:
+        racine (tk.Tk): Fenêtre principale, déjà affichée ou non.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        racine.update_idletasks()  # la fenêtre de Windows doit exister
+        fenetre_windows = ctypes.windll.user32.GetParent(racine.winfo_id())
+        sombre = ctypes.c_int(1)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(fenetre_windows, 20, ctypes.byref(sombre),
+                                                   ctypes.sizeof(sombre))
+    except (AttributeError, OSError):
+        pass  # barre de titre claire : seulement moins assortie
+
+
 class Fenetre:
     """
-    Fenêtre de la calculatrice : petite, de taille fixe et au premier plan par défaut, pour rester à
-    portée de main au-dessus des autres logiciels (demande de Gabriel).
+    Fenêtre de la calculatrice : petite, de taille fixe, sombre et au premier plan par défaut, pour rester
+    à portée de main au-dessus des autres logiciels (demandes de Gabriel).
 
     De haut en bas : en-tête (titre et interrupteur « Premier plan »), champ de saisie, boutons et
     chiffres significatifs, carte du résultat, historique de la séance.
 
+    Rapidité : le résultat s'affiche **pendant la frappe** (aperçu, en sable atténué) ; Entrée le confirme
+    (couleur pleine) et l'ajoute à l'historique. Une saisie incomplète (ex. « 8" x ») ne montre pas
+    d'erreur pendant la frappe : l'erreur n'est affichée qu'à Entrée.
+
     Animations courtes et discrètes (bureau/composants.py) : fondu des boutons au survol, bordure du
-    champ orange au focus, résultat qui apparaît en fondu en montant légèrement, confirmation « Copié »,
-    petite secousse du champ et bordure rouge après une erreur, éclat de la nouvelle ligne de l'historique.
+    champ orange au focus, résultat confirmé qui s'illumine, confirmation « Copié », petite secousse du
+    champ et bordure rouge après une erreur, éclat de la nouvelle ligne de l'historique.
 
     Raccourcis : Entrée calcule ; Échap vide le champ ; flèches haut et bas dans le champ : reprendre les
     expressions de l'historique ; double-clic sur une ligne de l'historique : la reprendre ; Ctrl+Maj+C :
@@ -141,29 +172,37 @@ class Fenetre:
         self.racine = racine
         self.animateur = Animateur(racine, actives=animations)
         self.historique = Historique()
-        # Calcul affiché (le plus récent réussi), réaffiché quand les chiffres significatifs changent.
-        # None : rien de calculé ou dernière saisie en erreur.
+        # Calcul affiché (aperçu pendant la frappe ou calcul confirmé), réaffiché quand les chiffres
+        # significatifs changent. None : rien d'affiché ou erreur.
         self.calcul_affiche = None
+        # True si le calcul affiché est un aperçu (pas encore confirmé par Entrée)
+        self.apercu = False
         # Position dans l'historique pendant qu'on le parcourt avec les flèches (-1 : saisie libre)
         self.position_dans_l_historique = -1
         # Texte entré avant de parcourir l'historique, remis par la flèche bas
         self.saisie_en_cours = ""
-        # Ligne de l'historique sous la souris (fond pâle), ou None
+        # Ligne de l'historique sous la souris (fond plus clair), ou None
         self._ligne_survolee = None
 
         racine.title(TITRE)
-        racine.configure(background=SABLE)
+        racine.configure(background=FOND)
         racine.resizable(False, False)  # taille fixe : petite fenêtre qui reste au même endroit
         try:
             self._icone = tk.PhotoImage(file=str(_fichier_inclus("icone.png")))  # gardée : sinon effacée
             racine.iconphoto(True, self._icone)
         except tk.TclError:
-            self._icone = None  # icône absente : la fenêtre garde l'icône par défaut
+            pass  # icône absente : la fenêtre garde l'icône par défaut
+        try:
+            # Symbole aux lignes claires et à l'onde orange (marque/logos), lisible sur le fond sombre
+            self._icone_entete = tk.PhotoImage(file=str(_fichier_inclus("icone_entete.png")))
+        except tk.TclError:
+            self._icone_entete = None
 
         self._polices()
         self._construire()
         # Premier plan par défaut : la fenêtre reste visible au-dessus des autres logiciels
         self._appliquer_premier_plan()
+        _barre_de_titre_sombre(racine)
         racine.bind_all("<Control-Shift-C>", lambda _e: self.copier())
         racine.bind_all("<Control-Shift-c>", lambda _e: self.copier())
         self.champ.entree.focus_set()
@@ -171,8 +210,8 @@ class Fenetre:
     # ---- apparence ----
     def _polices(self) -> None:
         """
-        Polices de la fenêtre. Segoe UI : police de Windows (Segoe UI Semibold pour les titres). Ailleurs
-        (essais), la famille de la police par défaut de Tk.
+        Polices de la fenêtre. Segoe UI : police de Windows (Segoe UI Semibold pour les titres et le
+        résultat). Ailleurs (essais), la famille de la police par défaut de Tk.
         """
         if sys.platform == "win32":
             famille, famille_grasse, poids = "Segoe UI", "Segoe UI Semibold", "normal"
@@ -182,8 +221,9 @@ class Fenetre:
         self.police = tkfont.Font(family=famille, size=10)
         self.police_petite = tkfont.Font(family=famille, size=9)
         self.police_titre = tkfont.Font(family=famille_grasse, size=11, weight=poids)
+        self.police_section = tkfont.Font(family=famille_grasse, size=9, weight=poids)
         self.police_champ = tkfont.Font(family=famille, size=13)
-        self.police_resultat = tkfont.Font(family=famille_grasse, size=19, weight=poids)
+        self.police_resultat = tkfont.Font(family=famille_grasse, size=20, weight=poids)
         self.police_historique = tkfont.Font(family=famille, size=10)
         # Unité de mesure de la fenêtre : la hauteur d'une ligne de texte, qui suit la mise à l'échelle de
         # Windows. Toutes les marges et les largeurs en sont des multiples.
@@ -195,34 +235,34 @@ class Fenetre:
         marge = round(ligne * 0.9)
         largeur = round(ligne * 22)  # largeur du contenu : environ 360 px à l'échelle 100 %
         self.largeur = largeur
-        cadre = tk.Frame(self.racine, background=SABLE, padx=marge, pady=round(marge * 0.8))
+        rayon = ligne * 0.75  # coins des cartes
+        cadre = tk.Frame(self.racine, background=FOND, padx=marge, pady=round(marge * 0.8))
         cadre.pack()
 
         # En-tête : symbole et titre à gauche, interrupteur « Premier plan » à droite
-        entete = tk.Frame(cadre, background=SABLE, width=largeur)
+        entete = tk.Frame(cadre, background=FOND)
         entete.pack(fill="x")
-        if self._icone is not None:
-            # Symbole de Datum réduit à la hauteur du titre (icône de 64 px)
+        if self._icone_entete is not None:
+            # Symbole réduit à environ la hauteur du titre (image de 64 px)
             facteur = max(1, round(64 / (ligne * 1.3)))
-            self._petite_icone = self._icone.subsample(facteur)
-            tk.Label(entete, image=self._petite_icone, background=SABLE).pack(side="left", padx=(0, 6))
-        tk.Label(entete, text="Calculatrice d'unités", font=self.police_titre, background=SABLE,
-                 foreground=VERT_FORET).pack(side="left")
+            self._petite_icone = self._icone_entete.subsample(facteur)
+            tk.Label(entete, image=self._petite_icone, background=FOND).pack(side="left", padx=(0, 7))
+        tk.Label(entete, text="Calculatrice d'unités", font=self.police_titre, background=FOND,
+                 foreground=TEXTE).pack(side="left")
         self.au_premier_plan = tk.BooleanVar(value=True)
         self.interrupteur = Interrupteur(entete, self.au_premier_plan, self._appliquer_premier_plan,
                                          self.animateur, self.police)
         self.interrupteur.pack(side="right")
-        etiquette = tk.Label(entete, text="Premier plan", font=self.police_petite, background=SABLE,
+        etiquette = tk.Label(entete, text="Premier plan", font=self.police_petite, background=FOND,
                              foreground=TEXTE_SECONDAIRE, cursor="hand2")
-        etiquette.pack(side="right", padx=(0, 6))
+        etiquette.pack(side="right", padx=(0, 7))
         etiquette.bind("<Button-1>", lambda _e: self.interrupteur.basculer())
 
-        # Champ de saisie : Entrée calcule, Échap vide, flèches haut et bas : historique
+        # Champ de saisie, dans une zone de taille fixe : la secousse après une erreur déplace le champ
+        # dans cette zone (place), sans changer la taille de la fenêtre
         self.saisie = tk.StringVar()
-        # Zone de taille fixe : la secousse après une erreur déplace le champ dans cette zone (place),
-        # sans changer la taille de la fenêtre
-        self.zone_du_champ = tk.Frame(cadre, background=SABLE)
-        self.zone_du_champ.pack(fill="x", pady=(round(ligne * 0.7), 0))
+        self.zone_du_champ = tk.Frame(cadre, background=FOND)
+        self.zone_du_champ.pack(fill="x", pady=(round(ligne * 0.8), 0))
         self.champ = Champ(self.zone_du_champ, self.saisie, self.animateur, self.police_champ, largeur)
         self.zone_du_champ.configure(width=largeur, height=self.champ.hauteur)
         self.zone_du_champ.pack_propagate(False)
@@ -233,76 +273,77 @@ class Fenetre:
         entree.bind("<Escape>", lambda _e: self.vider())
         entree.bind("<Up>", lambda _e: self._parcourir(+1))
         entree.bind("<Down>", lambda _e: self._parcourir(-1))
-        # Aide sous le champ, comme les exemples de la page en ligne
+        # Aperçu pendant la frappe : chaque changement du texte relance le calcul
+        self.saisie.trace_add("write", lambda *_arguments: self._programmer_l_apercu())
         tk.Label(cadre, text=f"Ex. : {EXEMPLES[0]}  ·  « en » ou « -> » : unité voulue",
-                 font=self.police_petite, background=SABLE, foreground=TEXTE_SECONDAIRE,
-                 anchor="w").pack(fill="x", pady=(3, 0))
+                 font=self.police_petite, background=FOND, foreground=TEXTE_SECONDAIRE,
+                 anchor="w").pack(fill="x", pady=(4, 0))
 
         # Boutons à gauche, chiffres significatifs à droite
-        actions = tk.Frame(cadre, background=SABLE)
-        actions.pack(fill="x", pady=(round(ligne * 0.6), 0))
+        actions = tk.Frame(cadre, background=FOND)
+        actions.pack(fill="x", pady=(round(ligne * 0.7), 0))
         self.bouton_calculer = Bouton(actions, "Calculer", self.calculer, self.animateur, self.police,
                                       principal=True)
         self.bouton_calculer.pack(side="left")
         self.bouton_copier = Bouton(actions, "Copier la valeur", self.copier, self.animateur, self.police)
-        self.bouton_copier.pack(side="left", padx=(6, 0))
+        self.bouton_copier.pack(side="left", padx=(7, 0))
         self.bouton_copier.configurer(False)
         self.chiffres = tk.IntVar(value=CHIFFRES_PAR_DEFAUT)
         self.compteur = Compteur(actions, self.chiffres, CHIFFRES_MINIMUM, CHIFFRES_MAXIMUM, self.reafficher,
                                  self.animateur, self.police)
         self.compteur.pack(side="right")
-        tk.Label(actions, text="Chiffres", font=self.police_petite, background=SABLE,
-                 foreground=TEXTE_SECONDAIRE).pack(side="right", padx=(0, 4))
+        tk.Label(actions, text="Chiffres", font=self.police_petite, background=FOND,
+                 foreground=TEXTE_SECONDAIRE).pack(side="right", padx=(0, 5))
 
-        # Carte du résultat : hauteur fixe (la fenêtre ne change pas de taille d'un résultat à l'autre)
-        # Hauteur prévue pour le pire cas : une ligne de résultat et 4 lignes de conversions (ex. un
-        # moment avec 10 chiffres significatifs). Un texte plus long agrandit la carte
+        # Carte du résultat. Hauteur prévue pour le pire cas : une ligne de résultat et 4 lignes de
+        # conversions (ex. un moment avec 10 chiffres significatifs). Un texte plus long agrandit la carte
         # (_ajuster_la_carte) : rien n'est jamais coupé.
-        interieur = round(ligne * 0.75)
+        interieur = round(ligne * 0.85)
+        self._marge_du_resultat = interieur
         self._hauteur_de_la_carte = (2 * interieur + self.police_resultat.metrics("linespace") + 2
                                      + 4 * self.police_petite.metrics("linespace"))
-        self.carte = tk.Frame(cadre, background=BLANC, highlightthickness=1, highlightbackground=BORDURE,
-                              width=largeur, height=self._hauteur_de_la_carte)
-        self.carte.pack(pady=(round(ligne * 0.7), 0))
-        self.carte.pack_propagate(False)
-        self.resultat = tk.Label(self.carte, text="", font=self.police_resultat, background=BLANC,
-                                 foreground=VERT_FORET, anchor="w", justify="left",
-                                 wraplength=largeur - 2 * interieur)
-        self.resultat.pack(fill="x", padx=interieur, pady=(interieur, 0))
-        self.conversions = tk.Label(self.carte, text="", font=self.police_petite, background=BLANC,
+        self.carte = Carte(cadre, largeur, self._hauteur_de_la_carte, rayon, interieur)
+        self.carte.pack(pady=(round(ligne * 0.8), 0))
+        largeur_du_texte = largeur - 2 * interieur
+        self.resultat = tk.Label(self.carte.interieur, text="", font=self.police_resultat, background=CARTE,
+                                 foreground=TEXTE, anchor="w", justify="left", wraplength=largeur_du_texte)
+        self.resultat.pack(fill="x")
+        self.conversions = tk.Label(self.carte.interieur, text="", font=self.police_petite, background=CARTE,
                                     foreground=TEXTE_SECONDAIRE, anchor="w", justify="left",
-                                    wraplength=largeur - 2 * interieur)
-        self.conversions.pack(fill="x", padx=interieur, pady=(2, 0))
-        self._marge_du_resultat = interieur
+                                    wraplength=largeur_du_texte)
+        self.conversions.pack(fill="x", pady=(2, 0))
         self._afficher_l_accueil()
 
         # Historique de la séance : double-clic sur une ligne la reprend dans le champ
-        titre_historique = tk.Frame(cadre, background=SABLE)
-        titre_historique.pack(fill="x", pady=(round(ligne * 0.8), 3))
-        tk.Label(titre_historique, text="Historique", font=self.police_titre, background=SABLE,
-                 foreground=VERT_FORET).pack(side="left")
-        self.lien_effacer = tk.Label(titre_historique, text="Effacer", font=self.police_petite, background=SABLE,
-                                     foreground=ORANGE, cursor="hand2")
+        titre_historique = tk.Frame(cadre, background=FOND)
+        titre_historique.pack(fill="x", pady=(round(ligne * 0.9), 4))
+        tk.Label(titre_historique, text="HISTORIQUE", font=self.police_section, background=FOND,
+                 foreground=TEXTE_SECONDAIRE).pack(side="left")
+        self.lien_effacer = tk.Label(titre_historique, text="Effacer", font=self.police_petite, background=FOND,
+                                     foreground=ORANGE_CLAIR, cursor="hand2")
         self.lien_effacer.pack(side="right")
         self.lien_effacer.bind("<Button-1>", lambda _e: self.effacer_l_historique())
         self.lien_effacer.bind("<Enter>", lambda _e: self.lien_effacer.configure(font=self._souligne()))
         self.lien_effacer.bind("<Leave>", lambda _e: self.lien_effacer.configure(font=self.police_petite))
 
-        boite = tk.Frame(cadre, background=BLANC, highlightthickness=1, highlightbackground=BORDURE)
-        boite.pack(fill="x")
+        hauteur_d_une_ligne = self.police_historique.metrics("linespace") + 2
+        marge_de_la_liste = round(ligne * 0.45)
+        boite = Carte(cadre, largeur, 5 * hauteur_d_une_ligne + 2 * marge_de_la_liste + 4, rayon,
+                      marge_de_la_liste)
+        boite.pack()
         self.liste = tk.Listbox(
-            boite, height=5, activestyle="none", font=self.police_historique, background=BLANC,
-            foreground=CHARBON, selectbackground=VERT_PALE, selectforeground=CHARBON, highlightthickness=0,
+            boite.interieur, height=5, activestyle="none", font=self.police_historique, background=CARTE,
+            foreground=TEXTE, selectbackground=SELECTION, selectforeground=TEXTE, highlightthickness=0,
             borderwidth=0, relief="flat", cursor="hand2", width=1,
         )
-        self.liste.pack(fill="x", padx=round(ligne * 0.4), pady=round(ligne * 0.3))
+        self.liste.pack(fill="both", expand=True)
         self.liste.bind("<Double-Button-1>", lambda _e: self._reprendre())
         self.liste.bind("<Return>", lambda _e: self._reprendre())
         self.liste.bind("<Motion>", self._survoler_la_liste)
         self.liste.bind("<Leave>", lambda _e: self._survoler_la_liste(None))
 
-        tk.Label(cadre, text=f"Datum {VERSION}", font=self.police_petite, background=SABLE,
-                 foreground=GRIS, anchor="e").pack(fill="x", pady=(round(ligne * 0.4), 0))
+        tk.Label(cadre, text=f"Datum {VERSION}", font=self.police_petite, background=FOND,
+                 foreground=TEXTE_DISCRET, anchor="e").pack(fill="x", pady=(round(ligne * 0.45), 0))
 
     def _souligne(self) -> tkfont.Font:
         """Police du lien « Effacer » survolé (soulignée)."""
@@ -312,9 +353,10 @@ class Fenetre:
         return police
 
     def _afficher_l_accueil(self) -> None:
-        """Carte du résultat avant le premier calcul : une invitation discrète."""
-        self.resultat.configure(text="—", foreground=BORDURE)
-        self.conversions.configure(text="Écrire une expression, puis Entrée.", foreground=TEXTE_SECONDAIRE)
+        """Carte du résultat sans calcul : une invitation discrète."""
+        self.resultat.configure(text="—", font=self.police_resultat, foreground=BORDURE)
+        self.conversions.configure(text="Le résultat s'affiche pendant la frappe ; Entrée le garde.",
+                                   foreground=TEXTE_SECONDAIRE)
 
     def _ajuster_la_carte(self) -> None:
         """
@@ -324,26 +366,20 @@ class Fenetre:
         self.carte.update_idletasks()
         requise = (2 * self._marge_du_resultat + self.resultat.winfo_reqheight() + 2
                    + self.conversions.winfo_reqheight())
-        self.carte.configure(height=max(self._hauteur_de_la_carte, requise))
+        self.carte.changer_la_hauteur(max(self._hauteur_de_la_carte, requise))
 
     # ---- animations ----
-    def _apparaitre(self, couleur: str) -> None:
+    def _illuminer(self, couleur: str) -> None:
         """
-        Le résultat apparaît en fondu (du blanc de la carte à sa couleur) en montant de quelques pixels ;
-        les conversions suivent un peu plus lentement.
+        Le résultat passe en fondu de la teinte de l'aperçu (atténuée) à sa couleur pleine : Entrée
+        « confirme » le résultat déjà affiché, sans attente.
         """
-        haut = self._marge_du_resultat
-        descente = round(self.ligne * 0.35)
+        depart = melanger(CARTE, couleur, PROPORTION_DE_L_APERCU)
 
         def etape(t: float) -> None:
-            self.resultat.configure(foreground=melanger(BLANC, couleur, t))
-            self.resultat.pack_configure(pady=(haut + round(descente * (1 - t)), 0))
+            self.resultat.configure(foreground=melanger(depart, couleur, t))
 
-        def etape_des_conversions(t: float) -> None:
-            self.conversions.configure(foreground=melanger(BLANC, TEXTE_SECONDAIRE, t))
-
-        self.animateur.lancer("resultat", 220, etape)
-        self.animateur.lancer("conversions", 360, etape_des_conversions)
+        self.animateur.lancer("resultat", 160, etape)
 
     def _secouer(self) -> None:
         """
@@ -355,18 +391,18 @@ class Fenetre:
         def etape(t: float) -> None:
             self.champ.place_configure(x=round(secousse(t, amplitude)))
 
-        self.animateur.lancer("secousse", 320, etape, courbe=lambda t: t)
+        self.animateur.lancer("secousse", 260, etape, courbe=lambda t: t)
 
     def _eclat_de_la_nouvelle_ligne(self) -> None:
-        """La nouvelle ligne de l'historique s'éclaire brièvement (orange pâle vers blanc)."""
+        """La nouvelle ligne de l'historique s'éclaire brièvement (orange sombre vers le fond de la carte)."""
         def etape(t: float) -> None:
             if self.liste.size():
-                self.liste.itemconfigure(0, background=melanger(ORANGE_PALE, BLANC, t))
+                self.liste.itemconfigure(0, background=melanger(ECLAT, CARTE, t))
 
-        self.animateur.lancer("eclat", 700, etape)
+        self.animateur.lancer("eclat", 600, etape)
 
     def _survoler_la_liste(self, evenement: tk.Event | None) -> None:
-        """Fond pâle sous la ligne de l'historique survolée par la souris."""
+        """Fond plus clair sous la ligne de l'historique survolée par la souris."""
         index = None
         if evenement is not None and self.liste.size():
             index = self.liste.nearest(evenement.y)
@@ -376,57 +412,97 @@ class Fenetre:
         if index == self._ligne_survolee:
             return
         if self._ligne_survolee is not None and self._ligne_survolee < self.liste.size():
-            self.liste.itemconfigure(self._ligne_survolee, background=BLANC)
+            self.liste.itemconfigure(self._ligne_survolee, background=CARTE)
         if index is not None:
             self.animateur.arreter("eclat")  # le survol remplace l'éclat de la nouvelle ligne
-            self.liste.itemconfigure(index, background=CREME_SURVOL)
+            self.liste.itemconfigure(index, background=SURFACE)
         self._ligne_survolee = index
+
+    # ---- aperçu pendant la frappe ----
+    def _programmer_l_apercu(self) -> None:
+        """
+        Relance l'aperçu peu après la dernière touche (40 ms) : assez court pour paraître instantané,
+        assez long pour ne pas recalculer à chaque touche d'une saisie rapide.
+        """
+        self.animateur.attendre("apercu", 40, self._apercu)
+
+    def _apercu(self) -> None:
+        """
+        Calcule le texte du champ sans l'ajouter à l'historique et affiche le résultat atténué. Une saisie
+        vide remet l'accueil ; une saisie incomplète ou erronée garde le dernier aperçu (aucune erreur
+        affichée pendant la frappe).
+        """
+        texte = self.saisie.get().strip()
+        self.champ.colorer(ORANGE_CLAIR if self.champ.entree == self.racine.focus_get() else BORDURE)
+        if not texte:
+            self.calcul_affiche, self.apercu = None, False
+            self.bouton_copier.configurer(False)
+            self._afficher_l_accueil()
+            return
+        try:
+            calcul = calculer(texte)
+        except ValueError:
+            # Saisie incomplète (ex. « 8" x ») : l'ancien aperçu reste, encore plus atténué
+            if self.apercu and self.calcul_affiche is not None:
+                self.resultat.configure(foreground=melanger(CARTE, TEXTE, PROPORTION_DE_L_APERCU / 2))
+            return
+        self.calcul_affiche, self.apercu = calcul, True
+        self.animateur.arreter("resultat")
+        self._afficher_le_calcul()
+
+    def _afficher_le_calcul(self) -> None:
+        """Affiche le calcul (aperçu atténué ou résultat confirmé) avec les chiffres significatifs choisis."""
+        principal, conversions = textes_du_resultat(self.calcul_affiche, self.chiffres.get())
+        plein = melanger(CARTE, TEXTE, PROPORTION_DE_L_APERCU) if self.apercu else TEXTE
+        self.resultat.configure(text=f"= {principal}", font=self.police_resultat, foreground=plein)
+        self.conversions.configure(text=" = ".join(conversions), foreground=TEXTE_SECONDAIRE)
+        self.bouton_copier.configurer(True)
+        self._ajuster_la_carte()
 
     # ---- actions ----
     def calculer(self) -> None:
-        """Calcule le texte du champ, affiche le résultat (ou la raison de l'erreur) et met à jour l'historique."""
+        """
+        Confirme le calcul du champ (Entrée) : l'affiche en couleur pleine et l'ajoute à l'historique, ou
+        affiche la raison de l'erreur.
+        """
         expression = self.saisie.get()
         if not expression.strip():
             return
+        self.animateur.arreter("apercu")  # Entrée remplace l'aperçu en attente
         self.position_dans_l_historique = -1
         try:
             self.calcul_affiche = self.historique.calculer(expression)
         except ValueError as erreur:
             # Le moteur donne la raison en quelques mots (ex. « addition d'unités incompatibles »)
-            self.calcul_affiche = None
-            self.resultat.configure(text="Calcul impossible", font=self.police_titre)
+            self.calcul_affiche, self.apercu = None, False
+            self.animateur.arreter("resultat")
+            self.resultat.configure(text="Calcul impossible", font=self.police_titre, foreground=ROUGE_CLAIR)
             # Majuscule à la première lettre seulement : capitalize() mettrait aussi les unités en
             # minuscules (« kPa » deviendrait « kpa »)
             message = str(erreur)
-            self.conversions.configure(text=message[:1].upper() + message[1:])
+            self.conversions.configure(text=message[:1].upper() + message[1:], foreground=TEXTE_SECONDAIRE)
             self.bouton_copier.configurer(False)
             self._ajuster_la_carte()
-            self._apparaitre(ROUGE)
-            self.champ.colorer(ROUGE)
+            self.champ.colorer(ROUGE_CLAIR)
             self._secouer()
             return
-        self.resultat.configure(font=self.police_resultat)
-        self.champ.colorer(ORANGE)
+        self.apercu = False
+        self.champ.colorer(ORANGE_CLAIR)
         self.reafficher()
-        self._apparaitre(VERT_FORET)
+        self._illuminer(TEXTE)
         self._eclat_de_la_nouvelle_ligne()
 
     def reafficher(self) -> None:
         """Réaffiche le résultat et l'historique avec le nombre de chiffres significatifs choisi."""
-        chiffres = self.chiffres.get()
         if self.calcul_affiche is not None:
-            principal, conversions = textes_du_resultat(self.calcul_affiche, chiffres)
-            self.resultat.configure(text=f"= {principal}", foreground=VERT_FORET)
-            self.conversions.configure(text=" = ".join(conversions), foreground=TEXTE_SECONDAIRE)
-            self.bouton_copier.configurer(True)
-            self._ajuster_la_carte()
+            self._afficher_le_calcul()
         self._ligne_survolee = None
         self.liste.delete(0, "end")
-        for ligne in self.historique.lignes(chiffres):
+        for ligne in self.historique.lignes(self.chiffres.get()):
             self.liste.insert("end", ligne)
 
     def texte_du_resultat(self) -> str:
-        """Résultat principal affiché, sans le « = » du début (vide si rien n'est calculé)."""
+        """Résultat principal affiché, sans le « = » du début (vide si rien n'est affiché)."""
         if self.calcul_affiche is None:
             return ""
         return textes_du_resultat(self.calcul_affiche, self.chiffres.get())[0]

@@ -14,26 +14,37 @@ from tkinter import font as tkfont
 
 from bureau.animation import INTERVALLE_MS, adoucir, melanger, nombre_d_images
 
-# ---- Couleurs de la marque (marque/couleurs.md), les mêmes que l'application en ligne ----
-VERT_FORET = "#233614"  # résultat, interrupteur actif
-ORANGE = "#9E5A00"  # bouton principal, focus
-CHARBON = "#333333"  # texte
-GRIS = "#8F8F8F"  # texte secondaire en grand format, bordures
-SABLE = "#F4F1EA"  # fond de la fenêtre
-BLANC = "#FFFFFF"  # fond des cartes et du champ
-# Teintes dérivées, pour les états (survol, appui, désactivé) et le texte secondaire
+# ---- Couleurs : thème sombre aux couleurs de la marque (marque/couleurs.md) ----
+# Demande de Gabriel : interface sombre, inspirée des belles interfaces (cartes arrondies, contrastes doux,
+# accents de couleur), en gardant les couleurs de Datum. L'orange brûlé de la marque reste la couleur
+# d'action (bouton « Calculer ») et le sable, la couleur du texte. Les teintes sombres sont des gris
+# neutres proches du charbon de la marque (#333333). Le vert forêt et l'orange de la marque sont trop
+# foncés pour être lus sur un fond sombre : leurs versions claires servent au texte et aux accents.
+# Contrastes (norme WCAG, texte normal : au moins 4.5) : sable sur carte 14.6 ; texte secondaire sur
+# carte 6.1 ; blanc sur orange brûlé 5.4 ; orange clair sur fond 7.6 ; vert clair sur carte 5.9 ;
+# rouge clair sur carte 5.6.
+SABLE = "#F4F1EA"  # texte principal (couleur de la marque)
+ORANGE = "#9E5A00"  # bouton principal (orange brûlé de la marque)
+VERT_FORET = "#233614"  # vert forêt de la marque (fond de la confirmation « Copié »)
+FOND = "#1B1B1B"  # fond de la fenêtre
+CARTE = "#252525"  # fond des cartes (résultat, historique)
+SURFACE = "#2F2F2F"  # boutons secondaires, champ de saisie
+SURFACE_SURVOL = "#393939"
+SURFACE_APPUI = "#444444"
+BORDURE = "#3A3A3A"  # bordure des cartes et du champ
+TEXTE = SABLE
+TEXTE_SECONDAIRE = "#A9A396"  # sable assombri : conversions, aide
+TEXTE_DISCRET = "#77736A"  # version (grand contraste non nécessaire)
 ORANGE_SURVOL = "#B5690A"
 ORANGE_APPUI = "#7F4800"
-CREME_SURVOL = "#F3EEE3"  # bouton secondaire survolé
-CREME_APPUI = "#E7E0D1"
-BORDURE = "#DDD6C8"  # bordure des cartes, du champ et des boutons secondaires
-DESACTIVE_FOND = "#ECE8DF"
-DESACTIVE_TEXTE = "#A9A499"
-TEXTE_SECONDAIRE = "#5E5E5E"  # contraste de 6.4 sur le blanc : lisible en petit
-ROUGE = "#A4262C"  # erreur (contraste de 6.5 sur le sable)
-VERT_PALE = "#E4EBDD"  # ligne choisie de l'historique ; bouton « Copié »
-ORANGE_PALE = "#F6E3C8"  # éclat de la nouvelle ligne de l'historique
-RAIL_ETEINT = "#CFC8BA"  # rail de l'interrupteur éteint
+ORANGE_CLAIR = "#E39A3B"  # liens, focus, titres de section (orange de la marque éclairci)
+VERT_CLAIR = "#86AD62"  # interrupteur allumé, confirmation (vert de la marque éclairci)
+ROUGE_CLAIR = "#F2766B"  # erreur
+DESACTIVE_FOND = "#262626"
+DESACTIVE_TEXTE = "#5F5B54"
+RAIL_ETEINT = "#4A4A4A"  # rail de l'interrupteur éteint
+SELECTION = "#33402A"  # ligne choisie de l'historique (vert forêt éclairci)
+ECLAT = "#4A3418"  # éclat de la nouvelle ligne de l'historique (orange assombri)
 
 
 class Animateur:
@@ -145,12 +156,12 @@ class Bouton(tk.Canvas):
         police (tkfont.Font): Police du texte.
         principal (bool, optional): True : bouton plein orange (action principale) ; False : bouton
             blanc bordé. Default to False.
-        fond (str, optional): Couleur derrière le bouton (coins). Default to SABLE.
+        fond (str, optional): Couleur derrière le bouton (coins). Default to FOND.
         carre (bool, optional): True : aussi large que haut (ex. « − » et « + »). Default to False.
     """
 
     def __init__(self, parent: tk.Misc, texte: str, commande: Callable[[], None], animateur: Animateur,
-                 police: tkfont.Font, principal: bool = False, fond: str = SABLE, carre: bool = False):
+                 police: tkfont.Font, principal: bool = False, fond: str = FOND, carre: bool = False):
         ligne = police.metrics("linespace")
         self.hauteur = round(ligne * 1.9)
         self.largeur_min = self.hauteur if carre else round(police.measure(texte) + 2.2 * ligne)
@@ -165,9 +176,9 @@ class Bouton(tk.Canvas):
         self._confirmation = None
         # Couleurs selon l'état : (repos, survol, appui, texte)
         if principal:
-            self._couleurs = (ORANGE, ORANGE_SURVOL, ORANGE_APPUI, BLANC)
+            self._couleurs = (ORANGE, ORANGE_SURVOL, ORANGE_APPUI, "#FFFFFF")
         else:
-            self._couleurs = (BLANC, CREME_SURVOL, CREME_APPUI, CHARBON)
+            self._couleurs = (SURFACE, SURFACE_SURVOL, SURFACE_APPUI, TEXTE)
         self._couleur_actuelle = self._couleurs[0]
         self._dessiner()
         self.bind("<Enter>", lambda _e: self._changer_survol(True))
@@ -189,20 +200,20 @@ class Bouton(tk.Canvas):
         if not self.actif:
             fond_du_bouton, couleur_du_texte_par_defaut, bordure = DESACTIVE_FOND, DESACTIVE_TEXTE, DESACTIVE_FOND
         elif self._confirmation is not None:
-            fond_du_bouton, couleur_du_texte_par_defaut, bordure = VERT_PALE, VERT_FORET, VERT_PALE
+            fond_du_bouton, couleur_du_texte_par_defaut, bordure = VERT_FORET, VERT_CLAIR, VERT_FORET
             texte = self._confirmation
         else:
             fond_du_bouton = self._couleur_actuelle
             couleur_du_texte_par_defaut = self._couleurs[3]
-            bordure = fond_du_bouton if self.principal else BORDURE
+            bordure = fond_du_bouton  # pas de bordure : les surfaces se distinguent par leur teinte
         if self._focus and self.actif:
-            bordure = ORANGE_APPUI if self.principal else ORANGE  # contour visible au clavier
+            bordure = ORANGE_CLAIR  # contour visible au clavier
         rectangle_arrondi(self, 1, 1 + decalage, largeur - 1, hauteur - 1, hauteur * 0.34,
                           fill=fond_du_bouton, outline=bordure, width=1.5 if self._focus else 1)
         self.create_text(largeur / 2, hauteur / 2 + decalage, text=texte, font=self.police,
                          fill=couleur_du_texte_par_defaut)
 
-    def _fondre_vers(self, couleur: str, duree_ms: int = 140) -> None:
+    def _fondre_vers(self, couleur: str, duree_ms: int = 90) -> None:
         """Fondu de la couleur actuelle vers une autre couleur."""
         depart = self._couleur_actuelle
 
@@ -238,7 +249,7 @@ class Bouton(tk.Canvas):
         self._enfonce = False
         # Clic seulement si la souris est encore sur le bouton (on peut annuler en glissant hors du bouton)
         dedans = 0 <= evenement.x <= self.largeur_min and 0 <= evenement.y <= self.hauteur
-        self._fondre_vers(self._couleurs[1] if dedans else self._couleurs[0], 180)
+        self._fondre_vers(self._couleurs[1] if dedans else self._couleurs[0], 120)
         if dedans:
             self.commande()
 
@@ -247,7 +258,7 @@ class Bouton(tk.Canvas):
         if self.actif:
             self._couleur_actuelle = self._couleurs[2]
             self._dessiner()
-            self._fondre_vers(self._couleurs[1] if self._survol else self._couleurs[0], 220)
+            self._fondre_vers(self._couleurs[1] if self._survol else self._couleurs[0], 150)
             self.commande()
         return "break"
 
@@ -262,8 +273,8 @@ class Bouton(tk.Canvas):
 
     def confirmer(self, texte: str, duree_ms: int = 1300) -> None:
         """
-        Confirmation brève dans le bouton (ex. « Copié ✓ » après « Copier la valeur ») : fond vert pâle
-        et texte vert pendant duree_ms, puis retour en fondu à l'apparence normale.
+        Confirmation brève dans le bouton (ex. « Copié ✓ » après « Copier la valeur ») : fond vert forêt
+        et texte vert clair pendant duree_ms, puis retour en fondu à l'apparence normale.
 
         Args:
             texte (str): Texte de confirmation.
@@ -275,9 +286,9 @@ class Bouton(tk.Canvas):
 
         def retour() -> None:
             self._confirmation = None
-            # Fondu du vert pâle vers la couleur de l'état actuel (survolé ou non)
-            self._couleur_actuelle = VERT_PALE
-            self._fondre_vers(self._couleurs[1] if self._survol else self._couleurs[0], 260)
+            # Fondu du vert forêt vers la couleur de l'état actuel (survolé ou non)
+            self._couleur_actuelle = VERT_FORET
+            self._fondre_vers(self._couleurs[1] if self._survol else self._couleurs[0], 200)
 
         # Clé à part : le fondu de survol (self._cle) n'annule pas le retour prévu
         self.animateur.attendre(f"{self._cle}-confirmation", duree_ms, retour)
@@ -285,7 +296,7 @@ class Bouton(tk.Canvas):
 
 class Interrupteur(tk.Canvas):
     """
-    Interrupteur (bascule) dessiné : la pastille glisse et le rail passe du gris au vert en fondu.
+    Interrupteur (bascule) dessiné : la pastille glisse et le rail passe du gris au vert clair en fondu.
 
     Args:
         parent (tk.Misc): Élément qui contient l'interrupteur.
@@ -293,11 +304,11 @@ class Interrupteur(tk.Canvas):
         commande (Callable[[], None]): Action après chaque changement.
         animateur (Animateur): Animations de la fenêtre.
         police (tkfont.Font): Police de référence pour la taille.
-        fond (str, optional): Couleur derrière l'interrupteur. Default to SABLE.
+        fond (str, optional): Couleur derrière l'interrupteur. Default to FOND.
     """
 
     def __init__(self, parent: tk.Misc, variable: tk.BooleanVar, commande: Callable[[], None],
-                 animateur: Animateur, police: tkfont.Font, fond: str = SABLE):
+                 animateur: Animateur, police: tkfont.Font, fond: str = FOND):
         ligne = police.metrics("linespace")
         self.hauteur = round(ligne * 1.05)
         self.largeur = round(self.hauteur * 1.85)
@@ -321,13 +332,13 @@ class Interrupteur(tk.Canvas):
     def _dessiner(self) -> None:
         self.delete("all")
         h, l, p = self.hauteur, self.largeur, self._position
-        rectangle_arrondi(self, 1, 1, l - 1, h - 1, h / 2, fill=melanger(RAIL_ETEINT, VERT_FORET, p),
-                          outline=ORANGE if self._focus else melanger(RAIL_ETEINT, VERT_FORET, p),
+        rectangle_arrondi(self, 1, 1, l - 1, h - 1, h / 2, fill=melanger(RAIL_ETEINT, VERT_CLAIR, p),
+                          outline=ORANGE_CLAIR if self._focus else melanger(RAIL_ETEINT, VERT_CLAIR, p),
                           width=1.5 if self._focus else 1)
         marge = max(2, round(h * 0.14))
         diametre = h - 2 * marge
         x = marge + p * (l - 2 * marge - diametre)
-        self.create_oval(x, marge, x + diametre, marge + diametre, fill=BLANC, outline="")
+        self.create_oval(x, marge, x + diametre, marge + diametre, fill=TEXTE, outline="")
 
     def basculer(self) -> str:
         """Change l'état, anime la pastille et lance la commande."""
@@ -338,15 +349,15 @@ class Interrupteur(tk.Canvas):
             self._position = depart + (arrivee - depart) * t
             self._dessiner()
 
-        self.animateur.lancer(self._cle, 180, etape)
+        self.animateur.lancer(self._cle, 140, etape)
         self.commande()
         return "break"
 
 
 class Champ(tk.Canvas):
     """
-    Champ de saisie aux coins arrondis : la bordure passe en fondu à l'orange quand le champ a le focus
-    et au rouge après une erreur.
+    Champ de saisie aux coins arrondis : la bordure passe en fondu à l'orange clair quand le champ a le
+    focus et au rouge clair après une erreur.
 
     Args:
         parent (tk.Misc): Élément qui contient le champ.
@@ -354,11 +365,11 @@ class Champ(tk.Canvas):
         animateur (Animateur): Animations de la fenêtre.
         police (tkfont.Font): Police du texte entré.
         largeur (int): Largeur, en pixels.
-        fond (str, optional): Couleur derrière le champ (coins). Default to SABLE.
+        fond (str, optional): Couleur derrière le champ (coins). Default to FOND.
     """
 
     def __init__(self, parent: tk.Misc, variable: tk.StringVar, animateur: Animateur, police: tkfont.Font,
-                 largeur: int, fond: str = SABLE):
+                 largeur: int, fond: str = FOND):
         ligne = police.metrics("linespace")
         self.hauteur = round(ligne * 1.85)
         self.largeur = largeur
@@ -369,25 +380,25 @@ class Champ(tk.Canvas):
         self._bordure = BORDURE
         self._forme = None
         self.entree = tk.Entry(self, textvariable=variable, font=police, relief="flat", borderwidth=0,
-                               highlightthickness=0, background=BLANC, foreground=CHARBON,
-                               insertbackground=CHARBON, insertwidth=2, selectbackground=VERT_PALE,
-                               selectforeground=CHARBON)
+                               highlightthickness=0, background=SURFACE, foreground=TEXTE,
+                               insertbackground=ORANGE_CLAIR, insertwidth=2, selectbackground=ORANGE,
+                               selectforeground="#FFFFFF")
         self._dessiner()
         marge = round(ligne * 0.6)
         self.create_window(marge, self.hauteur / 2, window=self.entree, anchor="w",
                            width=largeur - 2 * marge, height=ligne + 4)
         self.bind("<Button-1>", lambda _e: self.entree.focus_set())
-        self.entree.bind("<FocusIn>", lambda _e: self.colorer(ORANGE), add="+")
+        self.entree.bind("<FocusIn>", lambda _e: self.colorer(ORANGE_CLAIR), add="+")
         self.entree.bind("<FocusOut>", lambda _e: self.colorer(BORDURE), add="+")
 
     def _dessiner(self) -> None:
         if self._forme is not None:
             self.delete(self._forme)
         self._forme = rectangle_arrondi(self, 1, 1, self.largeur - 1, self.hauteur - 1, self.hauteur * 0.3,
-                                        fill=BLANC, outline=self._bordure, width=1.6)
+                                        fill=SURFACE, outline=self._bordure, width=1.6)
         self.tag_lower(self._forme)
 
-    def colorer(self, couleur: str, duree_ms: int = 160) -> None:
+    def colorer(self, couleur: str, duree_ms: int = 120) -> None:
         """Fondu de la bordure vers une couleur (orange au focus, rouge après une erreur)."""
         depart = self._bordure
 
@@ -410,15 +421,15 @@ class Compteur(tk.Frame):
         commande (Callable[[], None]): Action après chaque changement.
         animateur (Animateur): Animations de la fenêtre.
         police (tkfont.Font): Police des boutons et de la valeur.
-        fond (str, optional): Couleur de fond. Default to SABLE.
+        fond (str, optional): Couleur de fond. Default to FOND.
     """
 
     def __init__(self, parent: tk.Misc, variable: tk.IntVar, minimum: int, maximum: int,
-                 commande: Callable[[], None], animateur: Animateur, police: tkfont.Font, fond: str = SABLE):
+                 commande: Callable[[], None], animateur: Animateur, police: tkfont.Font, fond: str = FOND):
         super().__init__(parent, background=fond)
         self.variable, self.minimum, self.maximum, self.commande = variable, minimum, maximum, commande
         self.moins = Bouton(self, "−", lambda: self.changer(-1), animateur, police, fond=fond, carre=True)
-        self.valeur = tk.Label(self, textvariable=variable, font=police, background=fond, foreground=CHARBON,
+        self.valeur = tk.Label(self, textvariable=variable, font=police, background=fond, foreground=TEXTE,
                                width=2)
         self.plus = Bouton(self, "+", lambda: self.changer(+1), animateur, police, fond=fond, carre=True)
         self.moins.pack(side="left")
@@ -437,3 +448,45 @@ class Compteur(tk.Frame):
     def _actualiser(self) -> None:
         self.moins.configurer(self.variable.get() > self.minimum)
         self.plus.configurer(self.variable.get() < self.maximum)
+
+
+class Carte(tk.Canvas):
+    """
+    Carte aux coins arrondis (fond plus clair que la fenêtre, fine bordure), qui contient un cadre
+    (self.interieur) où placer des éléments.
+
+    Args:
+        parent (tk.Misc): Élément qui contient la carte.
+        largeur (int): Largeur, en pixels.
+        hauteur (int): Hauteur, en pixels.
+        rayon (float): Rayon des coins, en pixels.
+        marge (int): Marge intérieure, en pixels.
+        fond (str, optional): Couleur derrière la carte (coins). Default to FOND.
+    """
+
+    def __init__(self, parent: tk.Misc, largeur: int, hauteur: int, rayon: float, marge: int,
+                 fond: str = FOND):
+        super().__init__(parent, width=largeur, height=hauteur, background=fond, highlightthickness=0,
+                         borderwidth=0)
+        self.largeur, self.hauteur, self.rayon, self.marge = largeur, hauteur, rayon, marge
+        self.interieur = tk.Frame(self, background=CARTE)
+        self._fenetre = self.create_window(marge, marge, window=self.interieur, anchor="nw",
+                                           width=largeur - 2 * marge, height=hauteur - 2 * marge)
+        self._forme = None
+        self._dessiner()
+
+    def _dessiner(self) -> None:
+        if self._forme is not None:
+            self.delete(self._forme)
+        self._forme = rectangle_arrondi(self, 1, 1, self.largeur - 1, self.hauteur - 1, self.rayon,
+                                        fill=CARTE, outline=BORDURE, width=1)
+        self.tag_lower(self._forme)
+
+    def changer_la_hauteur(self, hauteur: int) -> None:
+        """Change la hauteur de la carte (et de son cadre intérieur), en pixels."""
+        if hauteur == self.hauteur:
+            return
+        self.hauteur = hauteur
+        self.configure(height=hauteur)
+        self.itemconfigure(self._fenetre, height=hauteur - 2 * self.marge)
+        self._dessiner()

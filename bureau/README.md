@@ -4,7 +4,7 @@ Petite fenêtre de la calculatrice d'unités de Datum, à garder ouverte pendant
 même affichage que la page « Calculatrice d'unités » de l'application en ligne : le calcul vient du
 moteur (`moteur/commun/calculatrice.py`). Aucune connexion ni Internet nécessaire.
 
-<img src="apercu/resultat.png" width="360" alt="Calculatrice d'unités de bureau"> <img src="apercu/erreur.png" width="360" alt="Message d'erreur">
+<img src="apercu/resultat.png" width="300" alt="Résultat confirmé"> <img src="apercu/apercu.png" width="300" alt="Aperçu pendant la frappe"> <img src="apercu/erreur.png" width="300" alt="Message d'erreur">
 
 ## Obtenir l'exécutable (Windows)
 
@@ -22,11 +22,12 @@ pas signé) : **Informations complémentaires**, puis **Exécuter quand même**.
 
 ## Utilisation
 
-Petite fenêtre de taille fixe, au **premier plan** par défaut (elle reste visible au-dessus des autres
-logiciels ; l'interrupteur « Premier plan » en haut à droite l'enlève).
+Petite fenêtre sombre de taille fixe, au **premier plan** par défaut (elle reste visible au-dessus des
+autres logiciels ; l'interrupteur « Premier plan » en haut à droite l'enlève).
 
-- Écrire l'expression, puis **Entrée** (ex. `8" x 600 mm en m²`). L'unité voulue s'écrit à la fin avec
-  « en » ou « -> ».
+- Écrire l'expression (ex. `8" x 600 mm en m²`) : le résultat s'affiche **pendant la frappe**, atténué.
+  **Entrée** le confirme (couleur pleine) et l'ajoute à l'historique ; une erreur n'est affichée qu'à
+  Entrée. L'unité voulue s'écrit à la fin avec « en » ou « -> ».
 - **Copier la valeur** (ou Ctrl+Maj+C) : copie le nombre seul du résultat principal (ex. `0.122`).
 - **Chiffres** : chiffres significatifs, de 1 à 10 (3 par défaut), appliqués au résultat et à l'historique.
 - Historique de la séance (20 calculs) : double-clic sur une ligne pour la reprendre. Dans le champ, les
