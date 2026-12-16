@@ -270,6 +270,7 @@ l'issue #30). Moteur : `moteur/` (tests dans `tests/`). Les anciens modules `saw
 et `general_design.py` sont retirés : les pages appellent directement le moteur.
 
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
+- `bureau/` : calculatrice d'unités de bureau (fenêtre Tkinter, exécutable Windows construit sur GitHub ; voir `bureau/README.md`)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
   `base_de_donnees.lire()` (lecture seule)
