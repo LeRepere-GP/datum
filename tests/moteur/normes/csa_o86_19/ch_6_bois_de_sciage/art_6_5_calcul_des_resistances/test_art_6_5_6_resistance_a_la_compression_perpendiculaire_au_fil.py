@@ -249,3 +249,21 @@ def test_exemple_2_du_manuel_cwc_lisse_basse_Q_r_prime():
     assert Q_r_prime == pytest.approx(2 / 3 * 0.8 * 7.0 * 7980 * (66.525 / 57) * 1.15)
     # Avec le K_B arrondi du manuel (1.17), on retrouve ses 40.1 kN
     assert Q_r_prime / 1000 * 1.17 / (66.525 / 57) == pytest.approx(40.1, abs=0.05)
+
+
+def test_nombre_de_plis_dans_les_donnees_seulement_s_il_y_en_a_plusieurs():
+    # plis sert à la note et à la figure seulement : la donnée « Nombre de plis » (sans symbole) n'est
+    # ajoutée que pour 2 plis ou plus, et le calcul ne change pas (largeur_element = largeur totale).
+    def nombre_de_plis(r):
+        return [d.valeur for d in r.donnees if d.description == "Nombre de plis"]
+
+    seul = art.verifier_compression_perpendiculaire_au_fil(114, 140, 89, 5.3, largeur_element=114)
+    trois = art.verifier_compression_perpendiculaire_au_fil(114, 140, 89, 5.3, largeur_element=114, plis=3)
+    assert nombre_de_plis(seul) == []
+    assert nombre_de_plis(trois) == [3]
+    assert trois.etape("Q_r").valeur == pytest.approx(seul.etape("Q_r").valeur)
+    pres_seul = art.verifier_compression_perpendiculaire_pres_d_un_appui(114, 140, 89, 38, 5.3)
+    pres_trois = art.verifier_compression_perpendiculaire_pres_d_un_appui(114, 140, 89, 38, 5.3, plis=3)
+    assert nombre_de_plis(pres_seul) == []
+    assert nombre_de_plis(pres_trois) == [3]
+    assert pres_trois.etape("Q'_r").valeur == pytest.approx(pres_seul.etape("Q'_r").valeur)

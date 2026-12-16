@@ -600,7 +600,8 @@ les tests le prouvent. L'application en ligne doit fonctionner après chaque PR.
    nouveau moteur.
 
 **Fin de la phase 1 : revue complète du code** (demande de l'utilisateur, 25 novembre 2026), une fois
-toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 :
+toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et **avant le chapitre 12**
+(décision de l'utilisateur, 16 décembre 2026). Plan en 10 blocs et suivi dans l'issue #180 :
 - refaire une vérification complète du code et le réviser en détail ;
 - valider que tout est bien documenté (docstrings, commentaires, noms clairs), bien présenté et bien
   formaté et que l'ensemble se tient comme un code professionnel ;

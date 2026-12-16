@@ -18,6 +18,8 @@ l'ingénieur, qui l'entre (réponse de l'utilisateur, 28 novembre 2026, PR #119)
 symbole à 5.4.2 (Δ est défini seulement dans 5.4.4) : elle n'en a pas ici (règle de la PR #87). La note de 5.4.2 renvoie à A.5.4.2 (systèmes à ossature en bois).
 """
 
+# cs() : même nombre de chiffres significatifs que les autres calculs affichés (PR #55)
+from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat, Verification
 from moteur.normes.csa_o86_19 import NORME
@@ -96,7 +98,7 @@ def verifier_fleche_elastique(l_portee: float, fleche: float) -> Resultat:
     r.ajouter_donnee(Donnee("", "Flèche élastique (combinaisons de charges de tenue en service)", fleche,
                             "mm", "dimension"))  # pas de symbole à 5.4.2
     maximale = r.ajouter_etape(Etape(
-        "5.4.2", "Flèche élastique maximale", "", r"\ell / 180", rf"{l_portee:g} / 180",
+        "5.4.2", "Flèche élastique maximale", "", r"\ell / 180", rf"{cs(l_portee)} / 180",
         fleche_elastique_maximale(l_portee), "mm", "dimension",
     ))
     r.verification = verifier_fleche_contre_la_limite(fleche, maximale, "5.4.2")

@@ -12,6 +12,8 @@ service load combinations. »)
 La portée ℓ (3.2, p. 37) est écrite `l_portee` dans le code (voir art_5_4_2_fleche_elastique.py).
 """
 
+# cs() : même nombre de chiffres significatifs que les autres calculs affichés (PR #55)
+from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
 from moteur.normes.csa_o86_19 import NORME
@@ -65,7 +67,7 @@ def verifier_deformation_permanente(l_portee: float, fleche: float) -> Resultat:
     r.ajouter_donnee(Donnee("", "Flèche élastique (charges de durée d'application continue)", fleche,
                             "mm", "dimension"))  # pas de symbole à 5.4.3
     maximale = r.ajouter_etape(Etape(
-        "5.4.3", "Flèche élastique maximale (charges continues)", "", r"\ell / 360", rf"{l_portee:g} / 360",
+        "5.4.3", "Flèche élastique maximale (charges continues)", "", r"\ell / 360", rf"{cs(l_portee)} / 360",
         fleche_elastique_maximale_charges_continues(l_portee), "mm", "dimension",
     ))
     r.verification = verifier_fleche_contre_la_limite(fleche, maximale, "5.4.3")
