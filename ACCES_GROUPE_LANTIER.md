@@ -29,7 +29,7 @@ utiliser dans un dossier », dans la page et dans sa page de la note PDF, pour *
 Coche-la quand elle est testée convenablement.
 
 - [ ] `flexion`
-- [ ] `cisaillement`
+- [x] `cisaillement`
 - [ ] `compression_parallele`
 - [ ] `compression_perpendiculaire`
 - [ ] `compression_oblique`
