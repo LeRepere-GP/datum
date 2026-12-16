@@ -5,6 +5,7 @@ CSA O86:19 - 5.3 Conditions et coefficients influant sur la résistance (p. 41-4
         5.3.2.1 Généralités : K_D selon le tableau 5.1, sans dépasser 1,15
         5.3.2.2 Coefficient de durée d'application continue de la charge :
             K_D = 1,0 - 0,50 log(P_L / P_s) >= 0,65, si P_L > P_s
+        K_D de l'élément : tableau 5.1, ou 5.3.2.2 si les charges sont entrées (issue #58)
     5.3.8 Réduction de la section transversale (p. 44)
         5.3.8.2 Limite : section nette >= 75 % de la section brute
 
@@ -83,6 +84,50 @@ def K_D_charge_continue(P_L: float, P_s: float) -> float:
     if P_L <= P_s:
         raise ValueError("5.3.2.2 s'applique seulement si P_L > P_s.")
     return min(max(1.0 - 0.50 * math.log10(P_L / P_s), K_D_MINIMAL_CONTINUE), K_D_MAXIMAL)
+
+
+def K_D_selon_les_charges(duree: str, P_L: float = 0.0, S: float = 0.0, L: float = 0.0) -> float:
+    """
+    5.3.2 Coefficient de durée d'application de la charge, K_D, de l'élément (p. 41-42) : tableau 5.1
+    (5.3.2.1), ou 5.3.2.2 pour une charge continue dont les charges spécifiées sont entrées.
+
+    5.3.2.2 : « Si la charge spécifiée de durée d'application continue, P_L, est plus grande que la charge
+    spécifiée de durée d'application normale, P_s, un coefficient de durée d'application de la charge de
+    0,65 peut être utilisé, ou K_D peut être calculé de la façon suivante » (« If the specified long-term
+    load, P_L, is greater than the specified standard load, P_s, [...] »).
+
+    Combine les fonctions simples K_D, P_s et K_D_charge_continue (comportement de l'ancienne fonction
+    general_design.load_duration, conservé tel quel ; décisions de l'utilisateur, issue #58) :
+    - durée « courte » ou « normale » : K_D du tableau 5.1 ; les charges entrées ne servent pas ;
+    - durée « continue » sans S ni L (P_s = 0) : K_D = 0,65 du tableau 5.1 ;
+    - durée « continue » avec P_L > P_s : K_D = 1,0 - 0,50 log(P_L / P_s) >= 0,65 (5.3.2.2) ;
+    - durée « continue » avec P_L <= P_s : K_D = 1,00 ; la charge continue ne domine pas, donc la durée
+      normale (tableau 5.1) s'applique.
+
+    Args:
+        duree (str): Durée d'application de la charge : « courte », « normale » ou « continue ».
+        P_L (float, optional): Charge spécifiée de durée d'application continue (même unité que S et L,
+            ex. kPa). Default to 0.
+        S (float, optional): Charge de neige spécifiée (ex. kPa). Default to 0.
+        L (float, optional): Surcharge spécifiée (ex. kPa). Default to 0.
+
+    Returns:
+        float: K_D de l'élément (sans unité).
+
+    Raises:
+        ValueError: Si la durée est inconnue (tableau 5.1).
+    """
+    k_d_du_tableau_5_1 = K_D(duree)
+    if duree != "continue":
+        return k_d_du_tableau_5_1
+    p_s = P_s(S, L)
+    if p_s <= 0:
+        # Ni S ni L entrées : 5.3.2.2 ne peut pas être calculé, K_D = 0,65 du tableau 5.1
+        return k_d_du_tableau_5_1
+    if P_L > p_s:
+        return K_D_charge_continue(P_L, p_s)
+    # P_L <= P_s : la charge continue ne domine pas ; durée normale du tableau 5.1 (K_D = 1,00)
+    return TABLEAU_5_1["normale"]
 
 
 def verifier_section_nette(A_n: float, A_g: float) -> None:

@@ -548,8 +548,8 @@ vrais comptes :
 
 | Code actuel | Nouvel emplacement (dans `moteur/normes/csa_o86_19/`) | Nouveau nom |
 |---|---|---|
-| `general_design.limit_states_design` | `ch_5/art_5_1` (règle de 5.1.2) + `Verification` dans `commun/resultat.py` | `verifier_etat_limite_ultime()` |
-| `general_design.load_duration` | `ch_5/art_5_3` | `K_D()` (tableau 5.1) et `K_D_charge_continue()` (5.3.2.2) ; déplacé (questions : #58) |
+| `general_design.limit_states_design` | `ch_5/art_5_1` (règle de 5.1.2) + `Verification` dans `commun/resultat.py` | `verifier_etat_limite_ultime()` ; ancienne fonction retirée, la page lit la vérification du moteur |
+| `general_design.load_duration` | `ch_5/art_5_3` | `K_D()` (tableau 5.1), `K_D_charge_continue()` (5.3.2.2) et `K_D_selon_les_charges()` (K_D de l'élément, appelé par la page) ; ancienne fonction retirée (questions : #58) |
 | `general_design.cross_section` | `ch_5/art_5_3` | 5.3.8 |
 | `general_design.elasticity`, `elastic_deflection`, `permanent_deformation`, `ponding` | `ch_5/art_5_4_…/art_5_4_1` à `art_5_4_4` | déplacés : `E_S()`, `fleche_elastique_maximale()` (ℓ / 180), `fleche_elastique_maximale_charges_continues()` (ℓ / 360), `somme_Delta_sur_w()` et `accumulation_d_eau_sans_analyse_rationnelle()` (ΣΔ / w < 65) ; anciennes fonctions retirées (PR #153) |
 | `general_design.moisture` | `annexe_A/art_A_5_…/art_A_5_4_6` (5.4.6 n'a pas de formule ; elle est à A.5.4.6) | `M_i()`, `c()`, `S()` (valeur absolue) et `sens_du_mouvement()` ; ancienne fonction retirée (elle plafonnait aussi M_f à 28 % par erreur, PR #140) |
