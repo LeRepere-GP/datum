@@ -102,6 +102,8 @@ class Fenetre:
         self.calcul_affiche = None
         # Position dans l'historique pendant qu'on le parcourt avec les flèches (-1 : saisie libre)
         self.position_dans_l_historique = -1
+        # Texte entré avant de parcourir l'historique, remis par la flèche bas
+        self.saisie_en_cours = ""
 
         racine.title(TITRE)
         racine.configure(background=SABLE)
@@ -305,17 +307,25 @@ class Fenetre:
     def _parcourir(self, pas: int) -> str:
         """
         Flèche haut (pas = +1) : expression précédente de l'historique ; flèche bas (pas = -1) : suivante.
-        Après la plus récente, la flèche bas vide le champ.
+
+        Le texte en cours de saisie est gardé à la première flèche haut et remis quand la flèche bas
+        dépasse le calcul le plus récent. Hors du parcours, la flèche bas ne fait rien : le texte entré
+        n'est jamais effacé par erreur.
+
+        Returns:
+            str: « break » : Tkinter ne déplace pas aussi le curseur.
         """
         nouvelle = self.position_dans_l_historique + pas
-        if nouvelle >= len(self.historique.calculs):
-            return "break"  # déjà au plus ancien calcul
-        if nouvelle < 0:
-            self.vider()
-            return "break"
+        if nouvelle >= len(self.historique.calculs) or nouvelle < -1:
+            return "break"  # déjà au plus ancien calcul, ou flèche bas hors du parcours
+        if self.position_dans_l_historique == -1:
+            self.saisie_en_cours = self.saisie.get()  # début du parcours : texte entré gardé
         self.position_dans_l_historique = nouvelle
-        self._mettre_dans_le_champ(self.historique.expression(nouvelle))
-        return "break"  # « break » : Tkinter ne déplace pas aussi le curseur
+        if nouvelle == -1:
+            self._mettre_dans_le_champ(self.saisie_en_cours)  # retour au texte entré
+        else:
+            self._mettre_dans_le_champ(self.historique.expression(nouvelle))
+        return "break"
 
     def _mettre_dans_le_champ(self, expression: str) -> None:
         self.saisie.set(expression)
