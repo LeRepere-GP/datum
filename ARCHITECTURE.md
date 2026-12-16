@@ -550,12 +550,12 @@ vrais comptes :
 |---|---|---|
 | `general_design.limit_states_design` | `ch_5/art_5_1` (règle de 5.1.2) + `Verification` dans `commun/resultat.py` | `verifier_etat_limite_ultime()` ; ancienne fonction retirée, la page lit la vérification du moteur |
 | `general_design.load_duration` | `ch_5/art_5_3` | `K_D()` (tableau 5.1), `K_D_charge_continue()` (5.3.2.2) et `K_D_selon_les_charges()` (K_D de l'élément, appelé par la page) ; ancienne fonction retirée (questions : #58) |
-| `general_design.cross_section` | `ch_5/art_5_3` | 5.3.8 |
+| `general_design.cross_section` | `ch_5/art_5_3` | `verifier_section_nette()` (5.3.8.2) ; ancienne fonction retirée avec `general_design.py` |
 | `general_design.elasticity`, `elastic_deflection`, `permanent_deformation`, `ponding` | `ch_5/art_5_4_…/art_5_4_1` à `art_5_4_4` | déplacés : `E_S()`, `fleche_elastique_maximale()` (ℓ / 180), `fleche_elastique_maximale_charges_continues()` (ℓ / 360), `somme_Delta_sur_w()` et `accumulation_d_eau_sans_analyse_rationnelle()` (ΣΔ / w < 65) ; anciennes fonctions retirées (PR #153) |
 | `general_design.moisture` | `annexe_A/art_A_5_…/art_A_5_4_6` (5.4.6 n'a pas de formule ; elle est à A.5.4.6) | `M_i()`, `c()`, `S()` (valeur absolue) et `sens_du_mouvement()` ; ancienne fonction retirée (elle plafonnait aussi M_f à 28 % par erreur, PR #140) |
-| `general_design.Vibration` | `annexe_A/art_A_5_…/art_A_5_4_5_…` + `annexe_A/tableaux/tableau_A_1_et_A_2_…` (5.4.5 n'a pas de formule ; elle est à A.5.4.5 ; A.8.5.3 à venir) | fonctions simples de A.5.4.5 (PR #148) : `l_v()`, `EI_eff()`, `K_tss()`, `m_L()`, etc. ; tableaux A.1 et A.2 |
+| `general_design.Vibration` | `annexe_A/art_A_5_…/art_A_5_4_5_…` + `annexe_A/tableaux/tableau_A_1_et_A_2_…` (5.4.5 n'a pas de formule ; elle est à A.5.4.5) | fonctions simples de A.5.4.5 (PR #148) : `l_v()`, `EI_eff()`, `K_tss()`, `m_L()`, etc. ; tableaux A.1 et A.2 ; ancienne classe retirée avec `general_design.py` (sa partie bois lamellé-croisé, A.8.5.3, sera écrite à partir de la norme avec le chapitre 8) |
 | `general_design.lateral_brace` | `ch_5/art_5_5` | déplacé : `effort_de_contreventement_lateral()` (1,25 % de la force de compression axiale, sans symbole à 5.5) ; ancienne fonction retirée (PR #153) |
-| `general_design.FireResistance` | `ch_5/art_5_6` + `annexe_B` | |
+| `general_design.FireResistance` | `annexe_B` (5.6 n'a pas de formule ; elle renvoie à l'annexe B) | B.3 (`phi()`, `K_D()`, `K_H()`, `K_fi()`), B.4 (`beta_o()`, `beta_n()`, `x_c_0()`, `x_c_n()`), B.5 (`x_t()`) et B.6.2 (`dimension_effective()`, PR #176) ; ancienne classe retirée avec `general_design.py` |
 | `sawn_lumber.lumber_category` | `ch_6/art_6_2` | `categorie_de_bois()` |
 | `sawn_lumber.specified_strengths` | `ch_6/art_6_3` | `resistances_prevues()` → `ResistancesPrevues` (`f_b`, `f_v`, `f_c`, `f_cp`, `f_t`, `E`, `E_05`), `classes()` |
 | `sawn_lumber.modification_factors` | `ch_6/art_6_4` | découpé : `K_S()`, `K_T()`, `cas_de_systeme()`, `K_H()`, `K_Z()` (tableaux 6.10 à 6.13) ; la page les appelle directement et `sawn_lumber.py` est retiré (PR #173) |
@@ -587,7 +587,7 @@ les tests le prouvent. L'application en ligne doit fonctionner après chaque PR.
 4. 6.4 : découper `modification_factors` et valider.
 5. 6.5.3 et 6.5.4 : découper en fonctions simples et valider avec la norme.
 6. Chapitre 5 et annexes A et B.
-7. Retirer `sawn_lumber.py` (fait, PR #173) et `general_design.py`, devenus vides. Streamlit utilise alors le
+7. Retirer `sawn_lumber.py` (fait, PR #173) et `general_design.py` (fait), devenus vides. Streamlit utilise alors le
    nouveau moteur.
 
 **Fin de la phase 1 : revue complète du code** (demande de l'utilisateur, 25 novembre 2026), une fois
