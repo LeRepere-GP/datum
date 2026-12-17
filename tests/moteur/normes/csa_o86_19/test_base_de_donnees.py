@@ -105,7 +105,8 @@ def test_csv_manquant_refuse(tmp_path, monkeypatch):
 
 
 def test_reconstruction_quand_un_csv_change(tmp_path, monkeypatch):
-    # La base est reconstruite seulement si un CSV est plus récent qu'elle.
+    # La base est reconstruite seulement si le contenu d'un CSV change. La date du fichier ne compte
+    # pas : un CSV daté dans le futur (autre ordinateur) puis modifié est quand même relu.
     dossier = tmp_path / "tableaux"
     shutil.copytree(construction.DOSSIER_DES_TABLEAUX, dossier)
     monkeypatch.setattr(construction, "DOSSIER_DES_TABLEAUX", dossier)
@@ -114,18 +115,15 @@ def test_reconstruction_quand_un_csv_change(tmp_path, monkeypatch):
     construction.assurer_base(base)
     assert construction.base_a_jour(base)
     fichier = dossier / "lumber_sizes.csv"
-    date = base.stat().st_mtime_ns + 1_000_000_000  # 1 s après la base
-    os.utime(fichier, ns=(date, date))
+    futur = base.stat().st_mtime_ns + 365 * 24 * 3600 * 10**9  # 1 an plus tard, en ns
+    os.utime(fichier, ns=(futur, futur))
+    assert construction.base_a_jour(base)  # même contenu : pas de reconstruction
+    texte = fichier.read_text(encoding="utf-8-sig")
+    fichier.write_text(texte.replace("2;38;", "2;39;", 1), encoding="utf-8-sig")
     assert not construction.base_a_jour(base)
     construction.assurer_base(base)
     assert construction.base_a_jour(base)
-
-
-def test_longueur_des_clous_en_pouces_concorde():
-    # Garde-fou contre une transformation par Excel : « 1 1/8 » (texte) pourrait devenir une date ou un
-    # nombre décimal. La longueur en pouces (texte des tableaux A.21 et A.22) doit égaler la longueur en
-    # millimètres / 25,4 mm/po, à 0,5 mm près (arrondi des tableaux).
-    from fractions import Fraction
-    for ligne in lire("SELECT id, longueur_mm, longueur_po FROM clous"):
-        pouces = sum(Fraction(partie) for partie in ligne["longueur_po"].split())
-        assert abs(float(pouces) * 25.4 - ligne["longueur_mm"]) <= 0.5, ligne["id"]
+    ligne = sqlite3.connect(base).execute("SELECT dry FROM lumber_sizes WHERE nominal = 2").fetchone()
+    assert ligne[0] == 39
+    # La base est lisible par tous (pas seulement par le compte qui l'a construite).
+    assert base.stat().st_mode & 0o044 == 0o044

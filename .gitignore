@@ -21,4 +21,5 @@ htmlcov/
 
 # Base SQLite des tableaux de la norme : générée à partir des CSV (base_de_donnees/construction.py)
 moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db
+moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db.empreinte
 moteur/normes/csa_o86_19/base_de_donnees/*.db.tmp

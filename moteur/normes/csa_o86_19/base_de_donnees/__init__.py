@@ -19,7 +19,7 @@ def lire(requete: str, parametres: tuple = ()) -> list[sqlite3.Row]:
     """
     Exécute une requête de lecture et retourne les lignes.
 
-    La base est d'abord reconstruite à partir des CSV si elle manque ou si un CSV est plus récent
+    La base est d'abord reconstruite à partir des CSV si elle manque ou si le contenu d'un CSV a changé
     (assurer_base(), construction.py).
 
     Args:

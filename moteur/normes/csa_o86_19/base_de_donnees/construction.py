@@ -4,8 +4,8 @@ CSA O86:19 - Construction de la base de données SQLite à partir des fichiers C
 Les tableaux de la norme sont gardés dans des fichiers CSV, un par table (dossier tableaux/). Ce sont les
 SEULES sources des valeurs : on les modifie dans Excel et GitHub montre chaque ligne changée dans une PR.
 Le fichier csa_o86_19.db (SQLite, lu par lire() dans __init__.py) est GÉNÉRÉ par ce module : il n'est
-pas dans git (.gitignore) et il est reconstruit automatiquement dès qu'un CSV ou structure.sql est plus
-récent que lui (voir base_a_jour()). Il ne faut donc jamais modifier le .db à la main : la modification
+pas dans git (.gitignore) et il est reconstruit automatiquement dès que le contenu d'un CSV ou de
+structure.sql change (voir base_a_jour()). Il ne faut donc jamais modifier le .db à la main : la modification
 serait perdue à la prochaine reconstruction.
 
 Format des CSV (choisi pour qu'Excel en français, sous Windows, les ouvre et les réenregistre tels quels) :
@@ -24,10 +24,12 @@ Utilisation manuelle (facultative, la reconstruction est automatique) :
 """
 
 import csv
+import hashlib
 import os
 import sqlite3
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 DOSSIER = Path(__file__).resolve().parent
@@ -40,6 +42,10 @@ DOSSIER_DES_TABLEAUX = DOSSIER / "tableaux"
 
 # Base générée (ignorée par git).
 BASE = DOSSIER / "csa_o86_19.db"
+
+# Fichier écrit à côté de la base (ignoré par git) : empreinte du contenu des sources lues pour la
+# construire (voir empreinte_des_sources()).
+SUFFIXE_DE_L_EMPREINTE = ".empreinte"
 
 # Séparateurs écrits dans les CSV. Réglage par défaut d'Excel avec Windows en français (fr-CA) :
 # point-virgule entre les colonnes et virgule décimale. La lecture accepte aussi le format anglais
@@ -68,23 +74,46 @@ def fichiers_sources() -> list[Path]:
     return [STRUCTURE, *sorted(DOSSIER_DES_TABLEAUX.glob("*.csv"))]
 
 
+def empreinte_des_sources() -> str:
+    """
+    Empreinte du contenu des fichiers sources (structure.sql et CSV) : SHA-256 de leurs noms et octets.
+
+    On compare le contenu et non la date de modification des fichiers : une date fausse (horloge d'un
+    autre ordinateur, fichier copié) ne peut donc jamais faire lire d'anciennes valeurs. Les fichiers
+    sont petits (quelques Ko) : les lire à chaque appel de lire() reste rapide.
+
+    Returns:
+        str: Empreinte hexadécimale.
+    """
+    empreinte = hashlib.sha256()
+    for source in fichiers_sources():
+        empreinte.update(source.name.encode("utf-8") + b"\0")
+        empreinte.update(source.read_bytes() + b"\0")
+    return empreinte.hexdigest()
+
+
+def _fichier_de_l_empreinte(base: Path) -> Path:
+    """Chemin du fichier qui garde l'empreinte des sources de la base (ex. csa_o86_19.db.empreinte)."""
+    return base.with_name(base.name + SUFFIXE_DE_L_EMPREINTE)
+
+
 def base_a_jour(base: Path = BASE) -> bool:
     """
-    Indique si la base générée existe et est plus récente que tous ses fichiers sources.
+    Indique si la base générée existe et a été construite à partir des sources actuelles.
 
-    Un git pull (merge d'une PR) ou un enregistrement dans Excel donne au fichier modifié une date de
-    modification plus récente que celle de la base : elle est alors reconstruite.
+    Un git pull (merge d'une PR) ou un enregistrement dans Excel change le contenu d'un CSV, donc son
+    empreinte : la base est alors reconstruite.
 
     Args:
         base (Path): Chemin de la base générée.
 
     Returns:
-        bool: True si la base existe et qu'aucune source n'a été modifiée après elle.
+        bool: True si la base existe et que l'empreinte gardée à côté d'elle est celle des sources.
     """
-    if not base.exists():
+    fichier = _fichier_de_l_empreinte(base)
+    if not (base.exists() and fichier.exists()):
         return False
-    date_de_la_base = base.stat().st_mtime_ns
-    return all(source.stat().st_mtime_ns <= date_de_la_base for source in fichiers_sources())
+    return fichier.read_text(encoding="utf-8") == empreinte_des_sources()
 
 
 def _colonnes(connexion: sqlite3.Connection, table: str) -> list[tuple[str, str]]:
@@ -193,11 +222,21 @@ def construire(base: Path = BASE) -> Path:
     Raises:
         ErreurDeTableau: Si un CSV manque, est en trop ou contient une valeur invalide.
     """
+    # Empreinte prise AVANT de lire les sources : si un CSV est enregistré pendant la construction,
+    # l'empreinte gardée ne sera pas la sienne et la base sera reconstruite à la lecture suivante.
+    empreinte = empreinte_des_sources()
     descripteur, chemin_temporaire = tempfile.mkstemp(dir=base.parent, suffix=".db.tmp")
     os.close(descripteur)
+    # mkstemp crée un fichier lisible par son seul propriétaire : la base doit être lisible par tous
+    # (ex. l'app lancée par un autre compte), comme un fichier ordinaire.
+    os.chmod(chemin_temporaire, 0o644)
     temporaire = Path(chemin_temporaire)
+    connexion = sqlite3.connect(temporaire)
     try:
-        with sqlite3.connect(temporaire) as connexion:
+        # « with connexion » valide la transaction ; le close() du finally ferme le fichier même en cas
+        # d'erreur (sinon, sous Windows, le fichier temporaire ouvert ne pourrait pas être supprimé et
+        # cette erreur cacherait le message clair d'ErreurDeTableau).
+        with connexion:
             connexion.executescript(STRUCTURE.read_text(encoding="utf-8"))
             tables = [nom for (nom,) in connexion.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence' "
@@ -209,19 +248,37 @@ def construire(base: Path = BASE) -> Path:
             for table in tables:
                 _remplir_table(connexion, table, fichiers[table])
         connexion.close()
-        os.replace(temporaire, base)
-        # Date de la base : au moins celle de la source la plus récente. Sinon, une source datée dans
-        # le futur (horloge d'un autre ordinateur) ferait reconstruire la base à chaque lecture.
-        date = max([base.stat().st_mtime_ns] + [source.stat().st_mtime_ns for source in fichiers_sources()])
-        os.utime(base, ns=(date, date))
+        _remplacer(temporaire, base)
+        # L'empreinte est écrite après la base : si le programme s'arrête entre les deux, l'empreinte
+        # manque ou est l'ancienne, et la base est simplement reconstruite à la lecture suivante.
+        _fichier_de_l_empreinte(base).write_text(empreinte, encoding="utf-8")
     finally:
+        connexion.close()
         temporaire.unlink(missing_ok=True)
     return base
 
 
+def _remplacer(temporaire: Path, base: Path, essais: int = 20) -> None:
+    """
+    Met la base neuve en place (os.replace), en réessayant si le fichier est occupé.
+
+    Sous Windows, un fichier ouvert par un lecteur (lire() d'une autre séance de l'app) ne peut pas être
+    remplacé (PermissionError). La lecture dure quelques millisecondes : on réessaie jusqu'à `essais`
+    fois, aux 0.05 s (1 s au total), avant d'abandonner.
+    """
+    for essai in range(essais):
+        try:
+            os.replace(temporaire, base)
+            return
+        except PermissionError:
+            if essai == essais - 1:
+                raise
+            time.sleep(0.05)
+
+
 def assurer_base(base: Path = BASE) -> Path:
     """
-    Reconstruit la base si elle manque ou si une source est plus récente (appelée par lire()).
+    Reconstruit la base si elle manque ou si le contenu d'une source a changé (appelée par lire()).
 
     Args:
         base (Path): Chemin de la base générée.
