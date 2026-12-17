@@ -12,7 +12,13 @@ assemblage (trace, note de calcul et figure) viendra dans une PR suivante, avec 
 Symboles : d_F = diamètre de l'attache (3.2) ; S_P, S_Q, a et e sont définis au tableau 12.25 ;
 S_R, S_C, a, a_L, e_P et e_Q au tableau 12.26 (le « a » des deux tableaux n'a pas le même sens). Les
 épaisseurs et les pénétrations minimales de la figure 12.17 n'ont pas de symbole.
+
+disposition_des_clous() propose une disposition des clous sur la face (rangées et longueur de chevauchement)
+qui respecte les minimums du tableau 12.25, puis vérifie si le nombre de clous entre dans les éléments.
 """
+
+import math
+from dataclasses import dataclass
 
 # --- Les deux catégories d'essences du tableau 12.25 (p. 253), une par colonne
 # Décision de Gabriel (PR #186, 17 déc. 2026) : l'espacement minimum des clous dépend de la densité du
@@ -227,3 +233,118 @@ def categorie_d_essences_par_defaut(groupe_d_essences: str) -> str:
     if groupe_d_essences in ("df", "hf", "ns"):
         return ESSENCES_DOUGLAS_PRUCHE_ET_THUYA
     return ESSENCES_EPS_ET_NORDIQUES
+
+
+# --- Disposition proposée sur la face (12.9.2.1, tableau 12.25 et figure 12.16)
+
+
+@dataclass(frozen=True)
+class Disposition:
+    """
+    Disposition des clous sur la face d'un assemblage bois sur bois (figure 12.16, p. 254), proposée par
+    disposition_des_clous(). Une rangée est une file de clous parallèle au fil ; les rangées sont
+    espacées de S_Q (perpendiculaire au fil) et les clous d'une rangée, de S_P (parallèle au fil).
+
+    Attributes:
+        rangees (int): Nombre de rangées (0 si la face est trop étroite pour une seule rangée).
+        clous_par_rangee (int): Nombre de clous de la rangée la plus longue.
+        rangees_maximales (int): Nombre de rangées qui entrent dans la largeur de la face.
+        distance_de_rive (float): Distance de la rangée extérieure à la rive, mm (rangées centrées sur
+            la face, espacées de S_Q ; au moins e).
+        longueur_minimale (float): Longueur de chevauchement minimale des éléments, mm : a à chaque
+            extrémité, plus les espacements S_P (2 a + (clous par rangée - 1) S_P).
+        longueur_de_chevauchement (float | None): Longueur entrée par l'utilisateur, mm (None : aucune).
+        nombre_maximal (int | None): Nombre de clous qui entrent dans la longueur entrée (None : aucune
+            longueur entrée).
+        possible (bool): True si les n_F clous entrent dans la face (et dans la longueur entrée).
+    """
+
+    rangees: int
+    clous_par_rangee: int
+    rangees_maximales: int
+    distance_de_rive: float
+    longueur_minimale: float
+    longueur_de_chevauchement: float | None
+    nombre_maximal: int | None
+    possible: bool
+
+
+def disposition_des_clous(
+    n_F: int,
+    largeur_de_la_face: float,
+    d_F: float,
+    categorie_d_essences: str,
+    longueur_de_chevauchement: float | None = None,
+) -> Disposition:
+    """
+    12.9.2.1, tableau 12.25 et figure 12.16 (p. 253-254) : disposition proposée des n_F clous sur la face
+    d'un assemblage bois sur bois, puis vérification qu'ils entrent dans les éléments.
+
+    La norme donne les minimums (tableau 12.25) mais pas de disposition : celle-ci est une proposition
+    qui les respecte tous, comme la figure 12.16 (clous alignés en rangées parallèles au fil) :
+
+    - rangées : autant que la largeur de la face en permet, sans dépasser le nombre de clous. Une rangée
+      a e de chaque côté ; deux rangées voisines sont espacées de S_Q, donc
+      rangées maximales = plancher((largeur - 2 e) / S_Q) + 1 ;
+    - clous par rangée = plafond(n_F / rangées), puis le nombre de rangées est réduit au minimum qui les
+      contient (ex. 5 clous et 4 rangées possibles : 2 clous par rangée, donc 3 rangées de 2, 2 et 1 clous) ;
+    - longueur de chevauchement minimale = 2 a + (clous par rangée - 1) S_P : la distance d'extrémité a
+      vaut pour l'extrémité de chaque élément, aux deux bouts du chevauchement (figure 12.16).
+
+    Le plus de rangées possible donne le chevauchement le plus court. Les clous en quinconce (clous
+    décalés aux intersections des diagonales, figure 12.16) ne sont pas proposés.
+
+    Args:
+        n_F (int): Nombre de clous de l'assemblage.
+        largeur_de_la_face (float): Largeur de la face clouée (perpendiculaire au fil), la plus petite des
+            éléments, mm.
+        d_F (float): Diamètre de l'attache, mm.
+        categorie_d_essences (str): Colonne du tableau 12.25 (voir espacements_minimaux_sur_la_face()).
+        longueur_de_chevauchement (float | None, optional): Longueur où les éléments se chevauchent, mm.
+            Default to None (aucune : seule la longueur minimale est proposée).
+
+    Returns:
+        Disposition: Disposition proposée et vérification.
+
+    Raises:
+        ValueError: Si n_F < 1, si la largeur est nulle ou négative, ou si la longueur entrée est négative.
+    """
+    if n_F < 1:
+        raise ValueError(f"12.9.2.1 : il faut au moins un clou (n_F = {n_F}).")
+    if largeur_de_la_face <= 0:
+        raise ValueError(f"12.9.2.1 : la largeur de la face doit être positive ({largeur_de_la_face:g} mm).")
+    if longueur_de_chevauchement is not None and longueur_de_chevauchement < 0:
+        raise ValueError(
+            f"12.9.2.1 : la longueur de chevauchement ne peut pas être négative ({longueur_de_chevauchement:g} mm)."
+        )
+    minimums = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
+    S_P, S_Q, a, e = minimums["S_P"], minimums["S_Q"], minimums["a"], minimums["e"]
+    # Tolérance de 1e-9 mm : une face d'exactement 2 e (ou 2 e + S_Q) garde sa rangée malgré l'arrondi
+    tolerance = 1e-9
+    rangees_maximales = (
+        0 if largeur_de_la_face < 2 * e - tolerance
+        else math.floor((largeur_de_la_face - 2 * e) / S_Q + tolerance) + 1
+    )
+    if rangees_maximales == 0:
+        # Face trop étroite pour une seule rangée (largeur < 2 e) : aucun clou ne peut être posé
+        return Disposition(0, 0, 0, 0.0, 0.0, longueur_de_chevauchement,
+                           0 if longueur_de_chevauchement is not None else None, False)
+
+    clous_par_rangee = math.ceil(n_F / min(rangees_maximales, n_F))
+    rangees = math.ceil(n_F / clous_par_rangee)  # le moins de rangées pour ce nombre de clous par rangée
+    # Rangées centrées sur la face, espacées de S_Q : il reste au moins e de chaque côté
+    distance_de_rive = (largeur_de_la_face - (rangees - 1) * S_Q) / 2
+    longueur_minimale = 2 * a + (clous_par_rangee - 1) * S_P
+
+    nombre_maximal = None
+    possible = True
+    if longueur_de_chevauchement is not None:
+        # Clous par rangée qui entrent dans la longueur : a à chaque bout, puis un clou tous les S_P
+        clous_par_rangee_maximal = (
+            0 if longueur_de_chevauchement < 2 * a - tolerance
+            else math.floor((longueur_de_chevauchement - 2 * a) / S_P + tolerance) + 1
+        )
+        nombre_maximal = rangees_maximales * clous_par_rangee_maximal
+        possible = n_F <= nombre_maximal
+    return Disposition(rangees, clous_par_rangee, rangees_maximales, distance_de_rive, longueur_minimale,
+                       longueur_de_chevauchement, nombre_maximal, possible)

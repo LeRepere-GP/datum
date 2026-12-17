@@ -121,7 +121,7 @@ def test_epaisseur_illisible_aucun_calcul():
     at = _page(clous_t_tete="64 mmm")
     onglet = next(t for t in at.tabs if t.label == "Clous")
     assert not [m for m in onglet.markdown if m.value.startswith("$N_r = ")]
-    assert any("Corrigez l'épaisseur" in i.value for i in at.info)
+    assert any("Corrigez la dimension" in i.value for i in at.info)
 
 
 def test_epaisseur_entree():
@@ -155,3 +155,30 @@ def test_bois_traite_avertissement():
     at = _connecte("admin", "mot-admin")
     [c for c in at.checkbox if c.key == "coef_bois_traite"][0].check().run()
     assert any("12.2.1.7.3" in w.value for w in at.warning)
+
+
+def test_disposition_proposee_a_l_ouverture():
+    """
+    Disposition proposée (12.9.2.1, tableau 12.25), sans tableau des espacements : face = d = 140 mm
+    (2x6), É-P-S, d_F = 3.66 mm : e = 14.64 mm, S_Q = 29.28 mm ; rangées maximales =
+    plancher((140 - 29.28) / 29.28) + 1 = 4 ; 4 clous : 4 rangées de 1 clou ; chevauchement minimal
+    = 2 a = 2 x 43.92 = 87.84 mm. La figure de l'assemblage et celle des modes sont affichées.
+    """
+    at = _page()
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    assert any(m.value.startswith("Disposition proposée : 4 rangées de 1 clou") for m in onglet.success)
+    assert not [m for m in onglet.markdown if "Espacements minimaux" in m.value]
+    assert any("Modes de rupture de 12.9.3.2" in c.value for c in onglet.caption)
+
+
+def test_clous_qui_n_entrent_pas_dans_le_chevauchement():
+    """
+    6 clous, chevauchement de 100 mm : plancher((100 - 87.84) / 58.56) + 1 = 1 clou par rangée, 4 rangées,
+    donc 4 clous au plus. Proposé : plafond(6 / 4) = 2 clous par rangée, 3 rangées ;
+    chevauchement minimal = 87.84 + 58.56 = 146.4 mm. N_r reste affichée.
+    """
+    at = _page(clous_n_F=6, clous_chevauchement="100 mm")
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    erreur = next(e.value for e in onglet.error if "n'entrent pas" in e.value)
+    assert "4 clous au plus" in erreur and "3 rangées de 2 clous" in erreur
+    assert _N_r(at) == 4.24

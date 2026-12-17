@@ -191,3 +191,25 @@ def test_premier_clou_accepte():
     assert clou is CLOU_VRILLE_4_PO
     assert trace.etape("N_r").valeur == pytest.approx(6688.5, abs=0.1)
     assert premier_clou_accepte([CLOU_3_PO], **entrees) is None
+
+
+def test_disposition_dans_la_trace():
+    """
+    Largeur de la face de 140 mm, 10 clous, É-P-S (d_F = 3.66 mm) : 4 rangées possibles ;
+    plafond(10 / 4) = 3 clous par rangée, plafond(10 / 3) = 4 rangées ; rive = (140 - 3 x 29.28) / 2
+    = 26.08 mm ; chevauchement minimal = 2 x 43.92 + 2 x 58.56 = 204.96 mm. Chevauchement de 150 mm :
+    plancher((150 - 87.84) / 58.56) + 1 = 2 clous par rangée, 4 x 2 = 8 clous au plus (note).
+    """
+    r = _deux_elements(n_F=10, largeur_de_la_face=140, longueur_de_chevauchement=150)
+    valeurs = {e.description: e.valeur for e in r.etapes}
+    assert valeurs["Rangées de clous parallèles au fil (proposées, figure 12.16)"] == 4
+    assert valeurs["Clous par rangée"] == 3
+    assert valeurs["Distance de rive des rangées centrées sur la face"] == pytest.approx(26.08)
+    assert valeurs["Longueur de chevauchement minimale"] == pytest.approx(204.96)
+    assert valeurs["Nombre maximal de clous dans la longueur de chevauchement"] == 8
+    assert any("au plus 8 clous" in note for note in r.notes)
+
+
+def test_sans_largeur_de_la_face_aucune_disposition():
+    r = _deux_elements()
+    assert not [e for e in r.etapes if e.description.startswith("Rangées de clous")]

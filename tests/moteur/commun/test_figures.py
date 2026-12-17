@@ -295,10 +295,13 @@ from moteur.commun.figures import DOSSIER_ICONES, icone, icone_de_l_article  # n
 
 @pytest.mark.parametrize("nom", sorted(p.stem for p in DOSSIER_ICONES.glob("*.svg")))
 def test_icone_couleurs_du_compte(nom):
-    """Chaque icône prend les deux couleurs du compte ; il ne reste aucune couleur de la marque."""
+    """
+    Chaque icône prend les couleurs du compte ; il ne reste aucune couleur de la marque. L'icône des clous
+    a des traits noirs (règle de Gabriel, 17 déc. 2026) : seule la couleur d'accent change.
+    """
     svg = icone(nom, principale="#112233", accent="#AA5500")
     assert svg.lstrip().startswith("<svg")
-    assert "#112233" in svg and "#AA5500" in svg
+    assert ("#000000" if nom == "clous" else "#112233") in svg and "#AA5500" in svg
     assert "#233614" not in svg.upper() and "#9E5A00" not in svg.upper()
 
 

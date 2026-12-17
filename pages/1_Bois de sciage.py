@@ -12,6 +12,7 @@ from moteur.commun.figures import (
     figure_avant_le_calcul,
     icone_de_l_article,
     icones_des_degres_de_retenue,
+    modes_de_rupture_des_clous,
     largeur_de_la_vue,
     section_de_l_element,
 )
@@ -694,6 +695,47 @@ def afficher_titre_de_l_onglet(titre: str, article: str) -> None:
         if svg:
             st.image(svg, width=44)
         st.markdown(f"**{titre}**")
+
+
+def afficher_la_disposition_des_clous(resultat) -> None:
+    """
+    Disposition proposée des clous (12.9.2.1, tableau 12.25), tirée de la trace : une phrase claire au lieu
+    d'un tableau des espacements (demande de Gabriel, 17 déc. 2026). En erreur si les n_F clous n'entrent
+    pas dans la face ou dans la longueur de chevauchement entrée, avec le nombre maximal de clous.
+    """
+    def valeur(debut: str):
+        return next((e.valeur for e in resultat.etapes if e.description.startswith(debut)), None)
+
+    def texte(symbole: str) -> str:
+        return iu.texte(resultat.etape(symbole).valeur, "dimension")
+
+    rangees, par_rangee = valeur("Rangées de clous"), valeur("Clous par rangée")
+    n_F = int(next(d.valeur for d in resultat.donnees if d.symbole == "n_F"))
+    if rangees is None:
+        # Face plus étroite que 2 e : aucune rangée possible
+        st.error(f"Face trop étroite : il faut au moins 2 $e$ = {iu.texte(2 * resultat.etape('e').valeur, 'dimension')} "
+                 "pour une rangée de clous (tableau 12.25).", icon=":material/error:", width=550)
+        return
+    longueur = iu.texte(valeur("Longueur de chevauchement minimale"), "dimension")
+    disposition = (
+        f"{int(rangees)} rangée{'s' if rangees > 1 else ''} de {int(par_rangee)} clou{'s' if par_rangee > 1 else ''}"
+        + (f" ({n_F} clous)" if rangees * par_rangee != n_F else "")
+    )
+    espacements = (
+        f"$S_P$ = {texte('S_P')}, $S_Q$ = {texte('S_Q')}, $a$ = {texte('a')}, $e$ = {texte('e')} "
+        "minimum (tableau 12.25)"
+    )
+    maximum = valeur("Nombre maximal de clous")
+    if maximum is not None and n_F > maximum:
+        st.error(
+            f"Les {n_F} clous n'entrent pas dans le chevauchement : "
+            f"{f'{int(maximum)} clous au plus' if maximum else 'aucun clou ne respecte a aux deux bouts'}. "
+            f"Il faut un chevauchement d'au moins {longueur} ({disposition}).", icon=":material/error:", width=550,
+        )
+    else:
+        st.success(f"Disposition proposée : {disposition}, chevauchement d'au moins {longueur}.",
+                   icon=":material/grid_on:", width=550)
+    st.caption(espacements, width=550)
 
 
 def _choisir(cle: str, valeur: int | None) -> None:
@@ -2067,6 +2109,31 @@ if "clous" in ONGLETS:
                         EPAISSEUR_INVALIDE = True
                     epaisseurs.append(epaisseur)
 
+                # Face clouée et chevauchement : la disposition des clous est proposée selon la largeur de
+                # la face (vide : d de la pièce) ; la longueur de chevauchement, si elle est entrée, vérifie
+                # que les n_F clous y entrent (12.9.2.1, tableau 12.25)
+                c1, c2 = st.columns(2)
+                largeur_de_la_face = iu.champ(
+                    "Largeur de la face ({unite})", "dimension", key="clous_largeur_de_la_face", conteneur=c1,
+                    min_value=0.0, placeholder=iu.texte(depth, "dimension"),
+                    help="Largeur de la face clouée, perpendiculaire au fil (la plus petite des éléments). "
+                    "Vide : d de la pièce (« Matériaux »).",
+                )
+                if not str(st.session_state.get("clous_largeur_de_la_face", "")).strip():
+                    largeur_de_la_face = depth
+                elif not largeur_de_la_face:
+                    EPAISSEUR_INVALIDE = True  # texte illisible : aucun calcul (comme une épaisseur)
+                longueur_de_chevauchement = iu.champ(
+                    "Chevauchement ({unite})", "dimension", key="clous_chevauchement", conteneur=c2,
+                    min_value=0.0, placeholder="Proposé",
+                    help="Longueur où les éléments se chevauchent, le long du fil. Vide : Datum propose la "
+                    "longueur minimale pour les n_F clous.",
+                )
+                if not str(st.session_state.get("clous_chevauchement", "")).strip():
+                    longueur_de_chevauchement = None
+                elif not longueur_de_chevauchement:
+                    EPAISSEUR_INVALIDE = True
+
                 # --- 4. Conditions moins courantes, repliées : bois vert, espacements et coefficients J
                 with st.expander("Conditions de clouage", icon=":material/tune:"):
                     vert_a_la_fabrication = st.checkbox(
@@ -2118,6 +2185,8 @@ if "clous" in ONGLETS:
                 diaphragme_ou_mur_de_refend=diaphragme,
                 N_f=N_f_clous,
                 source_K_D=SOURCE_KD,
+                largeur_de_la_face=largeur_de_la_face,
+                longueur_de_chevauchement=longueur_de_chevauchement,
             )
             if not A_LA_MAIN:
                 # Clou proposé : le clou de 3 po s'il convient, sinon le premier qui convient (None : aucun).
@@ -2147,7 +2216,7 @@ if "clous" in ONGLETS:
             clous_verifies = None
             with st.container(width=550):
                 if EPAISSEUR_INVALIDE:
-                    st.info("Corrigez l'épaisseur entrée pour calculer $N_r$.", icon=":material/info:")
+                    st.info("Corrigez la dimension entrée pour calculer $N_r$.", icon=":material/info:")
                 elif CLOU is None and not A_LA_MAIN:
                     st.error(
                         "Aucun clou de la liste ne respecte les épaisseurs et la pénétration minimales de "
@@ -2198,24 +2267,17 @@ if "clous" in ONGLETS:
                             f"Mode de rupture qui gouverne : {mode} (12.9.3.2). "
                             f"$K_D = {cs(K_D_DE_LA_PIECE)}$, $K_{{SF}} = {cs(K_SF_clous)}$."
                         )
+                        afficher_la_disposition_des_clous(clous_verifies)
 
             if clous_verifies is not None:
-                # Espacements minimaux pour la pose (tableau 12.25), toujours visibles : utiles au dessin
+                # Figure de l'assemblage (élévation et disposition proposée) et modes de rupture de 12.9.3.2
+                afficher_figures(NOM_CLOUS)
+                apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
+                svg_des_modes = modes_de_rupture_des_clous(clous_verifies, accent=apparence.accent)
                 with st.container(width=550):
-                    # Petit tableau (4 colonnes courtes) : lisible aussi sur un cellulaire
-                    espacements = ("S_P", "S_Q", "a", "e")
-                    st.markdown(
-                        "Espacements minimaux (tableau 12.25) :\n\n"
-                        + "| " + " | ".join(f"${symbole}$" for symbole in espacements) + " |\n"
-                        + "|" + "---|" * len(espacements) + "\n"
-                        + "| " + " | ".join(
-                            iu.texte(clous_verifies.etape(symbole).valeur, "dimension") for symbole in espacements
-                        ) + " |"
-                    )
-                    st.caption(
-                        "$S_P$ et $S_Q$ : espacements parallèle et perpendiculaire au fil ; $a$ : distance "
-                        "d'extrémité parallèle au fil ; $e$ : distance de rive perpendiculaire au fil (figure 12.16)."
-                    )
+                    st.caption("Modes de rupture de 12.9.3.2 : celui qui gouverne est encadré (rotules "
+                               "plastiques en points, bois écrasé en gris).")
+                st.image(svg_des_modes, width=round(440 / 360 * largeur_de_la_vue(svg_des_modes) * 0.8))
                 with st.expander("Voir plus:", width=650):
                     # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
                     for etape in clous_verifies.etapes:
@@ -2225,8 +2287,6 @@ if "clous" in ONGLETS:
                         )
                     for note in clous_verifies.notes:
                         st.caption(note)
-        # Icône de l'onglet et figure de l'assemblage cloué : à venir, d'après les exemples concrets que
-        # Gabriel fournira (17 déc. 2026)
 
 # --- note de calcul PDF (issue #50) ---
 # Vérifications de la page, dans l'ordre des onglets : (nom dans NOTE, onglet, vérification prévue).

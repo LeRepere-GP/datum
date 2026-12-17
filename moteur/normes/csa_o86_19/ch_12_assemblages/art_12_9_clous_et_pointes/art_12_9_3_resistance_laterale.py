@@ -33,6 +33,7 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats
     verifier_etat_limite_ultime,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (  # noqa: E501
+    disposition_des_clous,
     epaisseur_minimale_element_central,
     epaisseur_minimale_element_cote_tete,
     espacements_minimaux_sur_la_face,
@@ -663,6 +664,8 @@ def verifier_resistance_laterale(
     N_f: float | None = None,
     source_G: str = "Tableau A.11",
     source_K_D: str = "Tableau 5.1",
+    largeur_de_la_face: float | None = None,
+    longueur_de_chevauchement: float | None = None,
 ) -> Resultat:
     """
     12.9.3 Résistance latérale pondérée d'un assemblage bois sur bois cloué (clous et pointes), à deux ou
@@ -679,7 +682,11 @@ def verifier_resistance_laterale(
     3. 12.9.3.1 (p. 256-257) : N_u = n_u (K_D K_SF K_T), J_F = J_E J_A J_B J_D et
        N_r = phi N_u n_F n_S J_F, phi = 0,8.
     4. 12.9.2.1, tableau 12.25 (p. 253) : espacements minimaux S_P, S_Q, a et e, affichés pour la pose
-       (aucune entrée à comparer : l'ingénieur s'y conforme).
+       (aucune entrée à comparer : l'ingénieur s'y conforme). Si la largeur de la face est donnée : la
+       disposition proposée (disposition_des_clous() de 12.9.2 : rangées, distance de rive et longueur
+       de chevauchement minimale) et, si la longueur de chevauchement est donnée, le nombre maximal de
+       clous qui y entrent. Les n_F clous qui n'entrent pas ne refusent pas le calcul de N_r : une note
+       de la trace le dit (l'interface l'affiche en erreur).
     5. Vérification : N_f <= N_r (12.9.3.1 : N_r « doit être égale ou supérieure à l'effet des charges
        pondérées »). N_f = « charge pondérée sur l'assemblage », symbole défini en 12.4.4.2 a) (p. 201),
        choisi par Gabriel pour 12.9 (17 déc. 2026) : 12.9.3.1 ne donne pas de symbole.
@@ -725,6 +732,10 @@ def verifier_resistance_laterale(
             vérification).
         source_G (str, optional): Source de G pour la note. Default to "Tableau A.11".
         source_K_D (str, optional): Source de K_D pour la note. Default to "Tableau 5.1".
+        largeur_de_la_face (float | None, optional): Largeur de la face clouée, perpendiculaire au fil
+            (la plus petite des éléments), mm. Default to None (aucune disposition proposée).
+        longueur_de_chevauchement (float | None, optional): Longueur où les éléments se chevauchent, mm.
+            Default to None (seule la longueur minimale est proposée).
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -945,6 +956,8 @@ def verifier_resistance_laterale(
             rf"{symbole} = {multiple:g} \, d_F", rf"{multiple:g} \times {cs(d_F)}",
             espacements[symbole], "mm", "dimension",
         ))
+    if largeur_de_la_face is not None:
+        _ajouter_la_disposition(r, n_F, largeur_de_la_face, d_F, categorie_d_essences, longueur_de_chevauchement)
 
     # Notes de la norme, sans valeur calculée
     r.ajouter_note(
@@ -962,6 +975,63 @@ def verifier_resistance_laterale(
     if N_f is not None:
         r.verification = verifier_etat_limite_ultime(N_f, N_r_valeur / 1000, "N_f", "N_r", "kN", "force")
     return r
+
+
+def _ajouter_la_disposition(r: Resultat, n_F: int, largeur_de_la_face: float, d_F: float,
+                            categorie_d_essences: str, longueur_de_chevauchement: float | None) -> None:
+    """
+    Disposition proposée des clous sur la face (12.9.2.1, tableau 12.25, figure 12.16), ajoutée à la trace :
+    données (largeur de la face, longueur de chevauchement), étapes (rangées, clous par rangée, distance
+    de rive, longueur minimale, nombre maximal) et une note si les n_F clous n'entrent pas. Grandeurs sans
+    symbole dans la norme : colonne Symbole vide. La figure de l'assemblage lit ces étapes.
+    """
+    disposition = disposition_des_clous(n_F, largeur_de_la_face, d_F, categorie_d_essences,
+                                        longueur_de_chevauchement)
+    r.ajouter_donnee(Donnee("", "Largeur de la face clouée", largeur_de_la_face, "mm", "dimension"))
+    if longueur_de_chevauchement is not None:
+        r.ajouter_donnee(Donnee("", "Longueur de chevauchement", longueur_de_chevauchement, "mm", "dimension"))
+    if disposition.rangees_maximales == 0:
+        r.ajouter_note(
+            f"12.9.2.1 : la face de {largeur_de_la_face:g} mm est plus étroite que 2 e : aucune rangée de clous "
+            "ne respecte la distance de rive du tableau 12.25."
+        )
+        return
+    r.ajouter_etape(Etape(
+        "12.9.2.1", "Rangées de clous parallèles au fil (proposées, figure 12.16)", "",
+        r"\min\left(\left\lfloor \frac{\text{largeur} - 2 e}{S_Q} \right\rfloor + 1 ; n_F\right)",
+        rf"\min\left(\left\lfloor \frac{{{cs(largeur_de_la_face)} - 2 \times {cs(r.etape('e').valeur)}}}"
+        rf"{{{cs(r.etape('S_Q').valeur)}}} \right\rfloor + 1 ; {n_F}\right)",
+        disposition.rangees,
+    ))
+    r.ajouter_etape(Etape(
+        "12.9.2.1", "Clous par rangée", "", r"\left\lceil \frac{n_F}{\text{rangées}} \right\rceil",
+        rf"\left\lceil \frac{{{n_F}}}{{{disposition.rangees}}} \right\rceil", disposition.clous_par_rangee,
+    ))
+    r.ajouter_etape(Etape(
+        "12.9.2.1", "Distance de rive des rangées centrées sur la face", "",
+        r"\frac{\text{largeur} - (\text{rangées} - 1) \, S_Q}{2}",
+        rf"\frac{{{cs(largeur_de_la_face)} - {disposition.rangees - 1} \times {cs(r.etape('S_Q').valeur)}}}{{2}}",
+        disposition.distance_de_rive, "mm", "dimension",
+    ))
+    r.ajouter_etape(Etape(
+        "12.9.2.1", "Longueur de chevauchement minimale", "",
+        r"2 \, a + (\text{clous par rangée} - 1) \, S_P",
+        rf"2 \times {cs(r.etape('a').valeur)} + {disposition.clous_par_rangee - 1} \times {cs(r.etape('S_P').valeur)}",
+        disposition.longueur_minimale, "mm", "dimension",
+    ))
+    if disposition.nombre_maximal is not None:
+        r.ajouter_etape(Etape(
+            "12.9.2.1", "Nombre maximal de clous dans la longueur de chevauchement", "",
+            r"\text{rangées max.} \times \left( \left\lfloor \frac{\text{longueur} - 2 a}{S_P} \right\rfloor + 1 \right)",
+            rf"{disposition.rangees_maximales} \times \left( \left\lfloor \frac{{{cs(longueur_de_chevauchement)}"
+            rf" - 2 \times {cs(r.etape('a').valeur)}}}{{{cs(r.etape('S_P').valeur)}}} \right\rfloor + 1 \right)",
+            disposition.nombre_maximal,
+        ))
+    if not disposition.possible:
+        r.ajouter_note(
+            f"12.9.2.1 : les {n_F} clous n'entrent pas dans l'assemblage en respectant le tableau 12.25 "
+            f"(au plus {disposition.nombre_maximal} clous dans {longueur_de_chevauchement:g} mm de chevauchement)."
+        )
 
 
 def premier_clou_accepte(clous: list[Clou], **entrees) -> tuple[Clou, Resultat] | None:
