@@ -53,6 +53,9 @@ def test_empreinte_stable_sans_changement(projet):
         lambda p: _modifier(p / "faux_moteur_datum" / "__init__.py", "VERSION = '2'\n"),  # fichier modifié
         lambda p: (p / "faux_moteur_datum" / "nouveau.py").write_text(""),  # fichier ajouté
         lambda p: (p / "ACCES.md").unlink(),  # fichier supprimé
+        # Tableau de la norme modifié (CSV, PR #188) : le module base_de_donnees doit être relu pour
+        # vérifier et reconstruire la base.
+        lambda p: (p / "faux_moteur_datum" / "tableau.csv").write_text("a;b\n"),
     ],
 )
 def test_empreinte_change(projet, changement):

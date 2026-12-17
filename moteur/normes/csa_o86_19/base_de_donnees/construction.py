@@ -59,11 +59,6 @@ ENCODAGE = "utf-8-sig"
 # Un seul fil d'exécution à la fois reconstruit la base (l'app Streamlit a un fil par séance).
 _verrou = threading.Lock()
 
-# Signature des fichiers (sources et base) à la dernière vérification réussie, gardée en mémoire par
-# base : {chemin de la base : signature}. Tant qu'aucun fichier n'a changé (même date et même taille),
-# assurer_base() n'a pas à relire les CSV pour calculer leur empreinte (voir _signature()).
-_signatures_verifiees: dict[Path, tuple] = {}
-
 
 class ErreurDeTableau(ValueError):
     """Valeur ou en-tête invalide dans un CSV des tableaux de la norme."""
@@ -100,26 +95,6 @@ def empreinte_des_sources() -> str:
 def _fichier_de_l_empreinte(base: Path) -> Path:
     """Chemin du fichier qui garde l'empreinte des sources de la base (ex. csa_o86_19.db.empreinte)."""
     return base.with_name(base.name + SUFFIXE_DE_L_EMPREINTE)
-
-
-def _signature(base: Path) -> tuple:
-    """
-    Signature rapide des fichiers : (nom, date de modification en ns, taille en octets) de chaque source,
-    de la base et de son empreinte. Lire ces renseignements du système de fichiers (sans ouvrir les
-    fichiers) prend quelques microsecondes, alors que l'empreinte SHA-256 doit lire tous les CSV.
-
-    Elle sert seulement à éviter de recalculer l'empreinte : on compare l'égalité, jamais l'ordre des
-    dates, donc une date fausse ou dans le futur ne peut pas cacher une modification.
-    """
-    fichiers = [*fichiers_sources(), base, _fichier_de_l_empreinte(base)]
-    signature = []
-    for fichier in fichiers:
-        try:
-            etat = fichier.stat()
-            signature.append((fichier.name, etat.st_mtime_ns, etat.st_size))
-        except FileNotFoundError:
-            signature.append((fichier.name, None, None))
-    return tuple(signature)
 
 
 def base_a_jour(base: Path = BASE) -> bool:
@@ -303,7 +278,8 @@ def _remplacer(temporaire: Path, base: Path, essais: int = 20) -> None:
 
 def assurer_base(base: Path = BASE) -> Path:
     """
-    Reconstruit la base si elle manque ou si le contenu d'une source a changé (appelée par lire()).
+    Reconstruit la base si elle manque ou si le contenu d'une source a changé (appelée par lire(), une
+    fois par chargement du module base_de_donnees).
 
     Args:
         base (Path): Chemin de la base générée.
@@ -311,13 +287,9 @@ def assurer_base(base: Path = BASE) -> Path:
     Returns:
         Path: Chemin de la base, à jour.
     """
-    # Chemin rapide (presque tous les appels) : aucun fichier n'a changé depuis la dernière vérification.
-    if _signatures_verifiees.get(base) == _signature(base):
-        return base
     with _verrou:
-        if not base_a_jour(base):  # un autre fil a peut-être reconstruit la base pendant l'attente
+        if not base_a_jour(base):
             construire(base)
-        _signatures_verifiees[base] = _signature(base)
     return base
 
 

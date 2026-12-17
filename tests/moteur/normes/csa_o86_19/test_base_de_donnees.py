@@ -127,3 +127,11 @@ def test_reconstruction_quand_un_csv_change(tmp_path, monkeypatch):
     assert ligne[0] == 39
     # La base est lisible par tous (pas seulement par le compte qui l'a construite).
     assert base.stat().st_mode & 0o044 == 0o044
+
+
+def test_lire_reutilise_la_connexion_du_fil():
+    # Rapidité : la base est vérifiée une seule fois, puis chaque fil garde sa connexion ouverte.
+    from moteur.normes.csa_o86_19 import base_de_donnees
+    lire("SELECT 1")
+    assert base_de_donnees._base_verifiee
+    assert base_de_donnees._connexion() is base_de_donnees._connexion()
