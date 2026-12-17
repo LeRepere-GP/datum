@@ -1958,7 +1958,7 @@ if "clous" in ONGLETS:
     with ONGLETS["clous"]:
         afficher_titre_de_l_onglet("Clous et pointes : résistance latérale (12.9.3)", "12.9.3")
         acces.avertir_si_en_test("clous")
-        # Liste des clous (tableaux A.21 et A.22, et clous d'autres fabricants ajoutés à la base) : lue
+        # Liste des clous (tableaux A.21 et A.22 ; clous d'autres fabricants ajoutés à la base) : lue
         # dans la base SQLite, vérifiée une seule fois au démarrage (rapide)
         LISTE_DES_CLOUS = {clou.identifiant: clou for clou in tableau_A_21_A_22.clous()}
         # Ordre des essais du clou proposé : le clou de 3 po d'abord, puis la liste dans son ordre
