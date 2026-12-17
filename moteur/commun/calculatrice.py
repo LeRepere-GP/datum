@@ -364,6 +364,9 @@ class _Lecteur:
             if self._voir() != fermeture:
                 self._erreur()
             self.i += 1
+            # Une racine sans parenthèses lue à l'intérieur (« 2/(√4) po ») est fermée par la
+            # parenthèse : l'unité à la toute fin ne lui appartient plus.
+            self.fin_par_une_racine_sans_parentheses = False
         else:
             valeur = self._nombre()
             if valeur is None:

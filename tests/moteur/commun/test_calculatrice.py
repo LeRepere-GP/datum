@@ -217,6 +217,10 @@ def test_symboles_de_pouce_et_de_pied_colles_au_x():
         ("racine de (2+2)", None, 2),
         # La règle de l'unité à la toute fin reste valable avec des parenthèses : racine(2+2) po = 2 po
         ("racine(2+2) po", "po", 2),
+        # Racine sans parenthèses à l'intérieur de parenthèses : la règle de l'unité à la fin s'applique
+        # au résultat, comme pour « (2)/(2) po » : 2 / (√4) = 1 -> 1 po (revue de la PR #185)
+        ("2/(√4) po", "po", 1),
+        ("4/(racine de 4) po", "po", 2),
         # Racine, puis puissance et signe : (√4)² = 4 ; -√4 = -2
         ("√(4)^2", None, 4),
         ("-√4", None, -2),
