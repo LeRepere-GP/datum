@@ -102,6 +102,11 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - L'architecture reste rapide même avec beaucoup de données et de fonctions : aucune vérification ou
   lecture de fichier répétée à chaque appel (vérifier une fois, garder en mémoire), index SQLite sur les
   colonnes cherchées, mesurer avant et après un changement qui touche un chemin souvent appelé.
+- **Une application proactive** (principe de Gabriel, 17 déc. 2026) : les résultats vont à la rencontre
+  de l'utilisateur, pas l'inverse. L'approche est « qu'est-ce que tu veux calculer ? » puis « voici ce
+  qu'on peut faire », et non « donne-moi tous les intrants avant que je fasse quoi que ce soit ». Dès
+  qu'un calcul est choisi, un résultat est **déjà affiché avec des valeurs par défaut sensées** (ex. un
+  assemblage cloué courant) ; l'utilisateur ajuste seulement ce qui diffère (ex. le nombre de clous).
 
 ## Fonctions simples d'abord
 
