@@ -14,14 +14,15 @@ S_R, S_C, a, a_L, e_P et e_Q au tableau 12.26 (le « a » des deux tableaux n'a 
 épaisseurs et les pénétrations minimales de la figure 12.17 n'ont pas de symbole.
 """
 
-# --- Groupes d'essences des colonnes du tableau 12.25 (p. 253)
-# Codes de la base de données (tableau 6.1 : "df", "hf", "spf", "ns"), plus le thuya géant (western red
-# cedar), que le tableau 12.25 nomme à part : il est dans la colonne du sapin de Douglas-mélèze et de la
-# pruche-sapin, alors que le groupe des essences nordiques (« toute essence canadienne classée selon les
-# règles NLGA », tableau 6.1, p. 47) est dans l'autre colonne.
-THUYA_GEANT = "thuya_geant"
-GROUPES_DOUGLAS_PRUCHE_THUYA = ("df", "hf", THUYA_GEANT)  # « Sapin de Douglas-mélèze, pruche-sapin et thuya géant »
-GROUPES_EPS_ET_NORDIQUES = ("spf", "ns")  # « Épinette-pin-sapin et essences nordiques »
+# --- Les deux catégories d'essences du tableau 12.25 (p. 253), une par colonne
+# Décision de Gabriel (PR #186, 17 déc. 2026) : l'espacement minimum des clous dépend de la densité du
+# bois (un bois plus dur demande de plus grands espacements), pas des groupes d'essences des propriétés
+# du bois (tableau 6.1). Le calcul des clous offre donc ces deux catégories seulement, avec le nom exact
+# des colonnes du tableau (ex. le thuya géant prend la 1re colonne, même s'il a les propriétés des
+# essences nordiques dans un calcul de bois).
+ESSENCES_DOUGLAS_PRUCHE_ET_THUYA = "Sapin de Douglas-mélèze, pruche-sapin et thuya géant"
+ESSENCES_EPS_ET_NORDIQUES = "Épinette-pin-sapin et essences nordiques"
+CATEGORIES_D_ESSENCES = (ESSENCES_DOUGLAS_PRUCHE_ET_THUYA, ESSENCES_EPS_ET_NORDIQUES)  # ordre des colonnes
 
 # Tableau 12.25 (p. 253) : espacement minimum = multiple de d_F, selon la colonne
 _TABLEAU_12_25 = {
@@ -60,7 +61,7 @@ def _verifier_d_F(d_F: float) -> None:
 
 # --- 12.9.2.1 Disposition des clous et des pointes sur la face
 
-def espacements_minimaux_sur_la_face(d_F: float, groupe_d_essences: str) -> dict[str, float]:
+def espacements_minimaux_sur_la_face(d_F: float, categorie_d_essences: str) -> dict[str, float]:
     """
     12.9.2.1 Disposition des clous et des pointes sur la face : tableau 12.25 (p. 253).
 
@@ -88,25 +89,22 @@ def espacements_minimaux_sur_la_face(d_F: float, groupe_d_essences: str) -> dict
 
     Args:
         d_F (float): Diamètre nominal de l'attache, mm.
-        groupe_d_essences (str): "df", "hf" ou "thuya_geant" (première colonne) ; "spf" ou "ns"
-            (deuxième colonne).
+        categorie_d_essences (str): Colonne du tableau : ESSENCES_DOUGLAS_PRUCHE_ET_THUYA ou
+            ESSENCES_EPS_ET_NORDIQUES (deux catégories seulement, voir CATEGORIES_D_ESSENCES).
 
     Returns:
         dict[str, float]: "S_P", "S_Q", "a" et "e" -> espacement ou distance minimum, mm.
 
     Raises:
-        ValueError: Si d_F est nul ou négatif, ou si le groupe d'essences est inconnu.
+        ValueError: Si d_F est nul ou négatif, ou si la catégorie d'essences est inconnue.
     """
     _verifier_d_F(d_F)
-    if groupe_d_essences in GROUPES_DOUGLAS_PRUCHE_THUYA:
-        colonne = 0
-    elif groupe_d_essences in GROUPES_EPS_ET_NORDIQUES:
-        colonne = 1
-    else:
+    if categorie_d_essences not in CATEGORIES_D_ESSENCES:
         raise ValueError(
-            f"Tableau 12.25 : groupe d'essences inconnu ({groupe_d_essences!r}) ; valeurs permises : "
-            f"{', '.join(GROUPES_DOUGLAS_PRUCHE_THUYA + GROUPES_EPS_ET_NORDIQUES)}."
+            f"Tableau 12.25 : catégorie d'essences inconnue ({categorie_d_essences!r}) ; valeurs permises : "
+            f"« {ESSENCES_DOUGLAS_PRUCHE_ET_THUYA} » ou « {ESSENCES_EPS_ET_NORDIQUES} »."
         )
+    colonne = CATEGORIES_D_ESSENCES.index(categorie_d_essences)
     return {dimension: multiples[colonne] * d_F for dimension, multiples in _TABLEAU_12_25.items()}
 
 

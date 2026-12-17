@@ -7,9 +7,11 @@ tableau 12.26 (écrites en clair dans chaque commentaire), sans appeler les fonc
 import pytest
 
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (
+    CATEGORIES_D_ESSENCES,
     EPAISSEUR_MINIMALE_PLAQUE_D_ACIER,
+    ESSENCES_DOUGLAS_PRUCHE_ET_THUYA,
+    ESSENCES_EPS_ET_NORDIQUES,
     TENEUR_EN_HUMIDITE_MINIMALE_AU_CLOUAGE,
-    THUYA_GEANT,
     epaisseur_minimale_element_central,
     epaisseur_minimale_element_cote_tete,
     espacements_minimaux_dans_la_rive_bois_lamelle_croise,
@@ -23,29 +25,37 @@ D_F = 3.66
 
 # --- 12.9.2.1, tableau 12.25 (p. 253)
 
-@pytest.mark.parametrize("groupe", ["df", "hf", THUYA_GEANT])
-def test_tableau_12_25_douglas_pruche_et_thuya(groupe):
+def test_tableau_12_25_douglas_pruche_et_thuya():
     # Première colonne : S_P = 20 x 3.66 mm = 73.2 mm ; S_Q = 10 x 3.66 mm = 36.6 mm ;
     # a = 15 x 3.66 mm = 54.9 mm ; e = 5 x 3.66 mm = 18.3 mm
-    resultat = espacements_minimaux_sur_la_face(D_F, groupe)
+    resultat = espacements_minimaux_sur_la_face(D_F, ESSENCES_DOUGLAS_PRUCHE_ET_THUYA)
     assert resultat == pytest.approx({"S_P": 73.2, "S_Q": 36.6, "a": 54.9, "e": 18.3})
 
 
-@pytest.mark.parametrize("groupe", ["spf", "ns"])
-def test_tableau_12_25_eps_et_essences_nordiques(groupe):
+def test_tableau_12_25_eps_et_essences_nordiques():
     # Deuxième colonne : S_P = 16 x 3.66 mm = 58.56 mm ; S_Q = 8 x 3.66 mm = 29.28 mm ;
     # a = 12 x 3.66 mm = 43.92 mm ; e = 4 x 3.66 mm = 14.64 mm
-    resultat = espacements_minimaux_sur_la_face(D_F, groupe)
+    resultat = espacements_minimaux_sur_la_face(D_F, ESSENCES_EPS_ET_NORDIQUES)
     assert resultat == pytest.approx({"S_P": 58.56, "S_Q": 29.28, "a": 43.92, "e": 14.64})
 
 
 def test_tableau_12_25_dans_l_ordre_du_tableau():
-    assert list(espacements_minimaux_sur_la_face(D_F, "spf")) == ["S_P", "S_Q", "a", "e"]
+    assert list(espacements_minimaux_sur_la_face(D_F, ESSENCES_EPS_ET_NORDIQUES)) == ["S_P", "S_Q", "a", "e"]
 
 
-def test_tableau_12_25_groupe_inconnu_refuse():
-    with pytest.raises(ValueError, match="groupe d'essences inconnu"):
-        espacements_minimaux_sur_la_face(D_F, "msr")
+def test_tableau_12_25_deux_categories_seulement():
+    # Décision de Gabriel (PR #186) : deux catégories, dans l'ordre des colonnes du tableau
+    assert CATEGORIES_D_ESSENCES == (
+        "Sapin de Douglas-mélèze, pruche-sapin et thuya géant",
+        "Épinette-pin-sapin et essences nordiques",
+    )
+
+
+@pytest.mark.parametrize("categorie", ["df", "spf", "ns", "thuya_geant"])
+def test_tableau_12_25_groupe_du_tableau_6_1_refuse(categorie):
+    # Les groupes d'essences des propriétés du bois (tableau 6.1) ne servent pas ici
+    with pytest.raises(ValueError, match="catégorie d'essences inconnue"):
+        espacements_minimaux_sur_la_face(D_F, categorie)
 
 
 def test_teneur_en_humidite_minimale():
@@ -118,7 +128,7 @@ def test_tableau_12_26():
 @pytest.mark.parametrize(
     "fonction",
     [
-        lambda d: espacements_minimaux_sur_la_face(d, "df"),
+        lambda d: espacements_minimaux_sur_la_face(d, ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),
         lambda d: epaisseur_minimale_element_cote_tete(d, False),
         lambda d: epaisseur_minimale_element_central(d, True),
         penetration_minimale_element_cote_pointe,
