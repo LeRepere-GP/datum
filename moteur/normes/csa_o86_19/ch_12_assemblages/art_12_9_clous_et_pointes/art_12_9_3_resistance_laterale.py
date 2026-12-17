@@ -4,6 +4,8 @@ CSA O86:19 - 12.9.3 Résistance latérale (p. 256 à 259).
     12.9.3.1 Généralités : N_r = phi N_u n_F n_S J_F, N_u = n_u (K_D K_SF K_T), J_F = J_E J_A J_B J_D
     12.9.3.2 Résistance latérale unitaire : n_u = la valeur moindre des modes de rupture a) à g), avec
              f_1, f_2, f_3 (bois, panneaux structuraux, acier) et f_y
+    12.9.3.3 Déformation des assemblages : renvoie à A.12.9.3.3 (annexe A, fichier
+             annexe_A_.../art_A_12_assemblages/art_A_12_9_3_3_...py), sans formule ici
 
 Fonctions simples seulement (une équation ou un coefficient chacune). La vérification d'un assemblage
 (trace, note de calcul et figure) viendra dans une PR suivante : t_1 et t_2 de 12.9.3.2 renvoient à
