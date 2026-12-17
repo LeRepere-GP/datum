@@ -46,3 +46,19 @@ CREATE TABLE "lumber_sizes" (
     "reference"    TEXT,
     PRIMARY KEY("nominal")
 );
+
+CREATE TABLE "clous" (
+    "id"    INTEGER NOT NULL UNIQUE,
+    "fabricant"    TEXT NOT NULL,
+    "norme_de_fabrication"    TEXT NOT NULL CHECK("norme_de_fabrication" IN ('CSA B111', 'ASTM F1667')),
+    "type"    TEXT NOT NULL,
+    "calibre"    TEXT,
+    "pennyweight"    TEXT,
+    "longueur_mm"    REAL NOT NULL CHECK("longueur_mm" > 0),
+    "longueur_po"    TEXT NOT NULL,
+    "d_F_mm"    REAL NOT NULL CHECK("d_F_mm" > 0),
+    "d_F_po"    REAL,
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("id" AUTOINCREMENT),
+    UNIQUE("fabricant", "norme_de_fabrication", "type", "longueur_mm", "d_F_mm")
+);

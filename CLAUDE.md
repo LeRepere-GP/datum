@@ -164,6 +164,8 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
   « Épinette-pin-sapin et essences nordiques ». Ne pas proposer les 4 groupes d'essences.
+- **Déformation des clous (12.9.3.3, A.12.9.3.3)** (PR #187) : la formule ne vaut que pour P <= n_u / 3 ;
+  au-delà, **calcul refusé** (ni estimation ni avertissement).
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 
@@ -285,7 +287,8 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
   et virgule décimale) ; `structure.sql` donne les colonnes, leur type et leurs contraintes (aucune
   donnée). La base SQLite `csa_o86_19.db` est **générée** par `construction.py` (pas dans git) :
   `base_de_donnees.lire()` la reconstruit seule quand un CSV change. Ne jamais modifier le .db à la main.
-  Une valeur ajoutée ou modifiée dans un tableau se révise dans le diff du CSV de la PR.
+  Une valeur ajoutée ou modifiée dans un tableau se révise dans le diff du CSV de la PR (décision de
+  l'utilisateur, 17 déc. 2026 ; remplace le .db seule source de la PR #187).
 
 ## Graphe du code (graphify, essai)
 

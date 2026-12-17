@@ -627,7 +627,9 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
 
 **Après le chapitre 6** (issue #61), écrit directement dans la nouvelle structure
 (`ch_12_assemblages/...`), avant la phase 2 :
-- 12.9 Clous et pointes (commencé : 12.9.2 configuration et 12.9.3 résistance latérale, fonctions simples) ;
+- 12.9 Clous et pointes (fonctions simples terminées : 12.9.2 configuration, 12.9.3 résistance latérale,
+  12.9.3.3 déformation (A.12.9.3.3, tableau A.23), 12.9.4 arrachement et liste de clous des tableaux A.21
+  et A.22 dans la base de données ; à venir : vérification avec trace et onglet de la page) ;
 - 12.11 Vis à bois ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;
 - 12.6 Tire-fond ;

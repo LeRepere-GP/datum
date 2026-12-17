@@ -119,3 +119,13 @@ def test_reconstruction_quand_un_csv_change(tmp_path, monkeypatch):
     assert not construction.base_a_jour(base)
     construction.assurer_base(base)
     assert construction.base_a_jour(base)
+
+
+def test_longueur_des_clous_en_pouces_concorde():
+    # Garde-fou contre une transformation par Excel : « 1 1/8 » (texte) pourrait devenir une date ou un
+    # nombre décimal. La longueur en pouces (texte des tableaux A.21 et A.22) doit égaler la longueur en
+    # millimètres / 25,4 mm/po, à 0,5 mm près (arrondi des tableaux).
+    from fractions import Fraction
+    for ligne in lire("SELECT id, longueur_mm, longueur_po FROM clous"):
+        pouces = sum(Fraction(partie) for partie in ligne["longueur_po"].split())
+        assert abs(float(pouces) * 25.4 - ligne["longueur_mm"]) <= 0.5, ligne["id"]
