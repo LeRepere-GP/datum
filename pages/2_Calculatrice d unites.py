@@ -41,7 +41,8 @@ st.header(
     anchor=False,
     help="""Outil indépendant des calculs de la norme. Unités : mm, cm, m, po ("), pi ('), N, kN, lb,
     kip, kg et t (poids, avec g = 9.80665 m/s²), Pa, kPa, MPa, psi, ksi, psf, ksf, plf, klf, pcf et les unités composées (kN/m, kN·m, lb/pi²).
-    Opérations : + - * / x ^ % ( ) ; « sur » divise par tout le produit qui suit. Unité de sortie à la
+    Opérations : + - * / x ^ % ( ) ; « sur » divise par tout le produit qui suit ; racine carrée :
+    « racine de 8 », « racine(2 m²) », « sqrt(...) » ou « √(...) ». Unité de sortie à la
     fin : « en m² » ou « -> m² ».""",
 )
 acces.avertir_si_en_test("calculatrice_unites")

@@ -182,3 +182,73 @@ def test_symboles_de_pouce_et_de_pied_colles_au_x():
     assert calculer("8'2\"x1'").dans("mm²") == pytest.approx(2489.2 * 304.8)
     # 3 po x 3 po x 2 po = 18 po³
     assert calculer('3"x3"x2"').dans("po³") == pytest.approx(18)
+
+
+# Racine carrée (datum-retours #29) : racine(...), sqrt(...), √(...) et « racine de 8 »
+# (écritures décidées par l'utilisateur le 17 déc. 2026). Les exposants des unités sont divisés par 2.
+@pytest.mark.parametrize(
+    "texte, unite, attendu",
+    [
+        # racine de 8 = 2.828 427 (sans unité)
+        ("racine de 8", None, 2.8284271),
+        ("√8", None, 2.8284271),
+        ("sqrt(16)", None, 4),
+        ("SQRT(16)", None, 4),  # majuscules acceptées
+        # racine(2 m²) = 1.414 214 m = 1414.214 mm
+        ("racine(2 m²)", "mm", 1414.2136),
+        ("racine(2 m²) en m", None, 1.4142136),
+        # √(144 po²) = 12 po = 304.8 mm
+        ("√(144 po²)", "po", 12),
+        ("sqrt(144 po²)", "mm", 304.8),
+        # Sans parenthèses, l'unité appartient à la racine : racine de 144 po² = 12 po (pas 12 po²)
+        ("racine de 144 po²", "po", 12),
+        ("√144 po²", "po", 12),
+        # √(9 mm⁴) = 3 mm²
+        ("√(9 mm⁴)", "mm²", 3),
+        # √(25 kPa x 4000 kPa) = √(100 000 kPa²) = 316.228 kPa
+        ("√(25 kPa x 4 MPa)", "kPa", 316.22777),
+        # Sans parenthèses, la racine ne porte que sur une valeur : (racine de 8) x 2 = 5.656 854
+        ("racine de 8 x 2", None, 5.6568542),
+        ("racine de 4 + 1", None, 3),
+        # 2 x racine de 9 po² = 2 x 3 po = 6 po
+        ("2 x racine de 9 po²", "po", 6),
+        ("2 x √9", None, 6),
+        # Parenthèses après « racine de » : racine de (2 + 2) = 2
+        ("racine de (2+2)", None, 2),
+        # La règle de l'unité à la toute fin reste valable avec des parenthèses : racine(2+2) po = 2 po
+        ("racine(2+2) po", "po", 2),
+        # Racine sans parenthèses à l'intérieur de parenthèses : la règle de l'unité à la fin s'applique
+        # au résultat, comme pour « (2)/(2) po » : 2 / (√4) = 1 -> 1 po (revue de la PR #185)
+        ("2/(√4) po", "po", 1),
+        ("4/(racine de 4) po", "po", 2),
+        # Racine, puis puissance et signe : (√4)² = 4 ; -√4 = -2
+        ("√(4)^2", None, 4),
+        ("-√4", None, -2),
+        # Pourcentage : racine de 50 % = √0.5 = 0.707 107
+        ("racine de 50%", None, 0.7071068),
+    ],
+)
+def test_racine_carree(texte, unite, attendu):
+    calcul = calculer(texte)
+    unite = unite or calcul.unite_demandee  # unité du test, sinon celle écrite après « en »
+    valeur = calcul.dans(unite) if unite else calcul.valeur  # sans unité : le nombre seul
+    assert valeur == pytest.approx(attendu, rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    "texte, message",
+    [
+        ("√(-4)", "racine d'un nombre négatif"),
+        ("racine de 5 kN", "exposant impair"),  # √kN : pas d'unité connue
+        ("√(8 m³)", "exposant impair"),
+        ("racine(5 kN*m)", "exposant impair"),
+        # Sans parenthèses, seule la première valeur est sous la racine : l'indice le dit
+        ("racine de 2 pi x 10 po", "sans parenthèses"),
+        ("racine 8", "illisible"),  # « racine » sans parenthèses exige « de »
+        ("sqrt 8", "illisible"),  # « sqrt » exige des parenthèses
+        ("racine de", "illisible"),
+    ],
+)
+def test_racine_carree_refus(texte, message):
+    with pytest.raises(ValueError, match=message):
+        calculer(texte)
