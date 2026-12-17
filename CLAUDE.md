@@ -164,6 +164,8 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
   « Épinette-pin-sapin et essences nordiques ». Ne pas proposer les 4 groupes d'essences.
+- **Déformation des clous (12.9.3.3, A.12.9.3.3)** (PR #187) : la formule ne vaut que pour P <= n_u / 3 ;
+  au-delà, **calcul refusé** (ni estimation ni avertissement).
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 
