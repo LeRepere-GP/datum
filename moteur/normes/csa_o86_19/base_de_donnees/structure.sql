@@ -61,3 +61,7 @@ CREATE TABLE "clous" (
     PRIMARY KEY("id" AUTOINCREMENT),
     UNIQUE("fabricant", "norme_de_fabrication", "type", "longueur_mm", "d_F_mm")
 );
+
+-- Index : la table est cherchée par catégorie, essence et classe (art_6_3_...py). Un index garde la
+-- recherche rapide quand la table grossit (sans index, SQLite lit toutes les lignes).
+CREATE INDEX "sawn_lumber_strengths_recherche" ON "sawn_lumber_strengths" ("category", "specie", "grade");
