@@ -105,28 +105,31 @@ def test_csv_manquant_refuse(tmp_path, monkeypatch):
 
 
 def test_reconstruction_quand_un_csv_change(tmp_path, monkeypatch):
-    # La base est reconstruite seulement si le contenu d'un CSV change. La date du fichier ne compte
-    # pas : un CSV daté dans le futur (autre ordinateur) puis modifié est quand même relu.
+    # Une nouvelle base (nouveau nom) est construite seulement si le contenu d'un CSV change. La date du
+    # fichier ne compte pas : un CSV daté dans le futur puis modifié est quand même relu.
     dossier = tmp_path / "tableaux"
     shutil.copytree(construction.DOSSIER_DES_TABLEAUX, dossier)
     monkeypatch.setattr(construction, "DOSSIER_DES_TABLEAUX", dossier)
-    base = tmp_path / "essai.db"
-    assert not construction.base_a_jour(base)
-    construction.assurer_base(base)
-    assert construction.base_a_jour(base)
+    base = construction.assurer_base(tmp_path)
+    assert base.exists() and base.name.startswith("csa_o86_19.")
     fichier = dossier / "lumber_sizes.csv"
     futur = base.stat().st_mtime_ns + 365 * 24 * 3600 * 10**9  # 1 an plus tard, en ns
     os.utime(fichier, ns=(futur, futur))
-    assert construction.base_a_jour(base)  # même contenu : pas de reconstruction
+    assert construction.assurer_base(tmp_path) == base  # même contenu : même base
+    # Une connexion reste ouverte sur l'ancienne base (comme une séance de l'app) pendant le changement.
+    ancienne_connexion = sqlite3.connect(base)
     texte = fichier.read_text(encoding="utf-8-sig")
     fichier.write_text(texte.replace("2;38;", "2;39;", 1), encoding="utf-8-sig")
-    assert not construction.base_a_jour(base)
-    construction.assurer_base(base)
-    assert construction.base_a_jour(base)
-    ligne = sqlite3.connect(base).execute("SELECT dry FROM lumber_sizes WHERE nominal = 2").fetchone()
+    nouvelle = construction.assurer_base(tmp_path)
+    assert nouvelle != base
+    ligne = sqlite3.connect(nouvelle).execute("SELECT dry FROM lumber_sizes WHERE nominal = 2").fetchone()
     assert ligne[0] == 39
+    ancienne_connexion.close()
+    # Une seule base reste dans le dossier (l'ancienne est supprimée si elle n'est plus ouverte).
+    construction.assurer_base(tmp_path)
+    assert list(tmp_path.glob("csa_o86_19.*.db")) == [nouvelle]
     # La base est lisible par tous (pas seulement par le compte qui l'a construite).
-    assert base.stat().st_mode & 0o044 == 0o044
+    assert nouvelle.stat().st_mode & 0o044 == 0o044
 
 
 def test_lire_reutilise_la_connexion_du_fil():

@@ -94,6 +94,15 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - Une modification de la structure doit d'abord être discutée avec l'utilisateur, puis notée dans
   `ARCHITECTURE.md`.
 
+## Rapidité
+
+- **L'application doit réagir très rapidement** pour l'utilisateur (règle générale de Gabriel, 17 déc.
+  2026). Streamlit limite cette rapidité pour l'instant ; la **future interface web** doit ouvrir très
+  vite et donner le sentiment le plus rapide possible.
+- L'architecture reste rapide même avec beaucoup de données et de fonctions : aucune vérification ou
+  lecture de fichier répétée à chaque appel (vérifier une fois, garder en mémoire), index SQLite sur les
+  colonnes cherchées, mesurer avant et après un changement qui touche un chemin souvent appelé.
+
 ## Fonctions simples d'abord
 
 - Écrire des **fonctions simples** qui font **un seul calcul de la norme** (une équation, un coefficient,
@@ -289,8 +298,9 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
 - `moteur/normes/csa_o86_19/base_de_donnees/` : tableaux de la norme. **Les CSV de `tableaux/` sont la
   seule source des valeurs** (un fichier par table, modifiable dans Excel ; UTF-8 avec BOM, point-virgule
   et virgule décimale) ; `structure.sql` donne les colonnes, leur type et leurs contraintes (aucune
-  donnée). La base SQLite `csa_o86_19.db` est **générée** par `construction.py` (pas dans git) :
-  `base_de_donnees.lire()` la reconstruit seule quand un CSV change. Ne jamais modifier le .db à la main.
+  donnée). La base SQLite (`csa_o86_19.<empreinte>.db`) est **générée** par `construction.py` (pas dans
+  git) : `base_de_donnees.lire()` la vérifie une fois au démarrage et en construit une nouvelle quand un
+  CSV change ; l'app lit toujours la base SQLite directement (`structure.sql` ne sert qu'à la construire). Ne jamais modifier le .db à la main.
   Une valeur ajoutée ou modifiée dans un tableau se révise dans le diff du CSV de la PR (décision de
   l'utilisateur, 17 déc. 2026 ; remplace le .db seule source de la PR #187).
 

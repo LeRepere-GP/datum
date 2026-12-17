@@ -120,7 +120,7 @@ moteur/normes/csa_o86_19/
   base_de_donnees/                             ← tableaux de la norme (section 6, règle 7)
     tableaux/<table>.csv                       ← seule source des valeurs (un CSV par table, Excel)
     structure.sql                              ← colonnes, types et contraintes (aucune donnée)
-    construction.py                            ← génère csa_o86_19.db (pas dans git) à partir des CSV
+    construction.py                            ← génère csa_o86_19.<empreinte>.db (pas dans git)
   element.py                                   ← structure partagée d'un élément (section 7)
 
   ch_3_definitions_symboles_espacements_et_dimensions/

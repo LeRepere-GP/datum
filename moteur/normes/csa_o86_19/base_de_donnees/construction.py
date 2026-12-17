@@ -3,10 +3,14 @@ CSA O86:19 - Construction de la base de données SQLite à partir des fichiers C
 
 Les tableaux de la norme sont gardés dans des fichiers CSV, un par table (dossier tableaux/). Ce sont les
 SEULES sources des valeurs : on les modifie dans Excel et GitHub montre chaque ligne changée dans une PR.
-Le fichier csa_o86_19.db (SQLite, lu par lire() dans __init__.py) est GÉNÉRÉ par ce module : il n'est
-pas dans git (.gitignore) et il est reconstruit automatiquement dès que le contenu d'un CSV ou de
-structure.sql change (voir base_a_jour()). Il ne faut donc jamais modifier le .db à la main : la modification
-serait perdue à la prochaine reconstruction.
+La base SQLite lue par lire() (__init__.py) est GÉNÉRÉE par ce module : elle n'est pas dans git
+(.gitignore). Son nom contient l'empreinte du contenu des sources (ex. csa_o86_19.3f9a0c1d2e4b5a67.db,
+voir assurer_base()) : dès que le contenu d'un CSV ou de structure.sql change, une nouvelle base est
+construite sous un nouveau nom. Une base déjà ouverte par une séance de l'app n'est donc jamais remplacée
+(ce que Windows refuse). Il ne faut jamais modifier le .db à la main : la modification serait perdue.
+
+structure.sql sert seulement à construire la base (types et contraintes des colonnes, index de
+recherche) ; l'app lit toujours la base SQLite directement.
 
 Format des CSV (choisi pour qu'Excel en français, sous Windows, les ouvre et les réenregistre tels quels) :
 - encodage UTF-8 avec BOM (le BOM indique à Excel que le fichier est en UTF-8, pour les accents) ;
@@ -40,12 +44,12 @@ STRUCTURE = DOSSIER / "structure.sql"
 # Dossier des CSV : un fichier <nom de la table>.csv par table de structure.sql.
 DOSSIER_DES_TABLEAUX = DOSSIER / "tableaux"
 
-# Base générée (ignorée par git).
-BASE = DOSSIER / "csa_o86_19.db"
+# Début du nom de la base générée (ignorée par git) : csa_o86_19.<empreinte>.db.
+NOM_DE_LA_BASE = "csa_o86_19"
 
-# Fichier écrit à côté de la base (ignoré par git) : empreinte du contenu des sources lues pour la
-# construire (voir empreinte_des_sources()).
-SUFFIXE_DE_L_EMPREINTE = ".empreinte"
+# Nombre de caractères de l'empreinte gardés dans le nom de la base (16 caractères hexadécimaux, 64 bits :
+# deux contenus différents n'ont pratiquement aucune chance d'avoir le même nom).
+LONGUEUR_DE_L_EMPREINTE = 16
 
 # Séparateurs écrits dans les CSV. Réglage par défaut d'Excel avec Windows en français (fr-CA) :
 # point-virgule entre les colonnes et virgule décimale. La lecture accepte aussi le format anglais
@@ -92,28 +96,18 @@ def empreinte_des_sources() -> str:
     return empreinte.hexdigest()
 
 
-def _fichier_de_l_empreinte(base: Path) -> Path:
-    """Chemin du fichier qui garde l'empreinte des sources de la base (ex. csa_o86_19.db.empreinte)."""
-    return base.with_name(base.name + SUFFIXE_DE_L_EMPREINTE)
-
-
-def base_a_jour(base: Path = BASE) -> bool:
+def chemin_de_la_base(empreinte: str, dossier: Path = DOSSIER) -> Path:
     """
-    Indique si la base générée existe et a été construite à partir des sources actuelles.
-
-    Un git pull (merge d'une PR) ou un enregistrement dans Excel change le contenu d'un CSV, donc son
-    empreinte : la base est alors reconstruite.
+    Chemin de la base construite à partir des sources dont l'empreinte est donnée.
 
     Args:
-        base (Path): Chemin de la base générée.
+        empreinte (str): Empreinte des sources (empreinte_des_sources()).
+        dossier (Path): Dossier de la base.
 
     Returns:
-        bool: True si la base existe et que l'empreinte gardée à côté d'elle est celle des sources.
+        Path: Ex. <dossier>/csa_o86_19.3f9a0c1d2e4b5a67.db.
     """
-    fichier = _fichier_de_l_empreinte(base)
-    if not (base.exists() and fichier.exists()):
-        return False
-    return fichier.read_text(encoding="utf-8") == empreinte_des_sources()
+    return dossier / f"{NOM_DE_LA_BASE}.{empreinte[:LONGUEUR_DE_L_EMPREINTE]}.db"
 
 
 def _colonnes(connexion: sqlite3.Connection, table: str) -> list[tuple[str, str]]:
@@ -205,7 +199,7 @@ def _remplir_table(connexion: sqlite3.Connection, table: str, fichier: Path) -> 
                 raise ErreurDeTableau(f"{fichier.name}, ligne {numero} : {erreur}") from None
 
 
-def construire(base: Path = BASE) -> Path:
+def construire(base: Path) -> Path:
     """
     Construit la base SQLite à partir de structure.sql et des CSV de tableaux/.
 
@@ -222,9 +216,6 @@ def construire(base: Path = BASE) -> Path:
     Raises:
         ErreurDeTableau: Si un CSV manque, est en trop ou contient une valeur invalide.
     """
-    # Empreinte prise AVANT de lire les sources : si un CSV est enregistré pendant la construction,
-    # l'empreinte gardée ne sera pas la sienne et la base sera reconstruite à la lecture suivante.
-    empreinte = empreinte_des_sources()
     descripteur, chemin_temporaire = tempfile.mkstemp(dir=base.parent, suffix=".db.tmp")
     os.close(descripteur)
     # mkstemp crée un fichier lisible par son seul propriétaire : la base doit être lisible par tous
@@ -249,9 +240,6 @@ def construire(base: Path = BASE) -> Path:
                 _remplir_table(connexion, table, fichiers[table])
         connexion.close()
         _remplacer(temporaire, base)
-        # L'empreinte est écrite après la base : si le programme s'arrête entre les deux, l'empreinte
-        # manque ou est l'ancienne, et la base est simplement reconstruite à la lecture suivante.
-        _fichier_de_l_empreinte(base).write_text(empreinte, encoding="utf-8")
     finally:
         connexion.close()
         temporaire.unlink(missing_ok=True)
@@ -262,9 +250,10 @@ def _remplacer(temporaire: Path, base: Path, essais: int = 20) -> None:
     """
     Met la base neuve en place (os.replace), en réessayant si le fichier est occupé.
 
-    Sous Windows, un fichier ouvert par un lecteur (lire() d'une autre séance de l'app) ne peut pas être
-    remplacé (PermissionError). La lecture dure quelques millisecondes : on réessaie jusqu'à `essais`
-    fois, aux 0.05 s (1 s au total), avant d'abandonner.
+    Le nom de la base change avec son contenu : en usage normal, aucun fichier ouvert n'est remplacé.
+    Seul cas possible : deux processus (ex. tests en parallèle) construisent la même base en même temps ;
+    sous Windows, le second remplacement est refusé (PermissionError) si le premier fichier est déjà
+    ouvert. On réessaie jusqu'à `essais` fois, aux 0.05 s (1 s au total), avant d'abandonner.
     """
     for essai in range(essais):
         try:
@@ -276,20 +265,32 @@ def _remplacer(temporaire: Path, base: Path, essais: int = 20) -> None:
             time.sleep(0.05)
 
 
-def assurer_base(base: Path = BASE) -> Path:
+def assurer_base(dossier: Path = DOSSIER) -> Path:
     """
-    Reconstruit la base si elle manque ou si le contenu d'une source a changé (appelée par lire(), une
-    fois par chargement du module base_de_donnees).
+    Retourne la base qui correspond au contenu actuel des sources, en la construisant au besoin.
+
+    Appelée par lire() une seule fois par chargement du module base_de_donnees. L'empreinte est prise
+    AVANT la construction : si un CSV est enregistré pendant celle-ci, la base porte l'ancienne
+    empreinte et la vérification suivante, qui calcule la nouvelle, construit une nouvelle base.
+    Les anciennes bases du dossier sont ensuite supprimées si possible (une base encore ouverte par une
+    autre séance, sous Windows, est laissée là et supprimée à une prochaine reconstruction).
 
     Args:
-        base (Path): Chemin de la base générée.
+        dossier (Path): Dossier de la base.
 
     Returns:
-        Path: Chemin de la base, à jour.
+        Path: Chemin de la base à jour.
     """
     with _verrou:
-        if not base_a_jour(base):
+        base = chemin_de_la_base(empreinte_des_sources(), dossier)
+        if not base.exists():
             construire(base)
+        for ancienne in dossier.glob(f"{NOM_DE_LA_BASE}.*.db"):
+            if ancienne != base:
+                try:
+                    ancienne.unlink()
+                except OSError:
+                    pass  # encore ouverte (Windows) : elle sera supprimée une autre fois
     return base
 
 
@@ -326,4 +327,4 @@ def ecrire_csv(lignes: list[sqlite3.Row] | list[tuple], colonnes: list[tuple[str
 
 
 if __name__ == "__main__":
-    print(f"Base reconstruite : {construire()}")
+    print(f"Base à jour : {assurer_base()}")
