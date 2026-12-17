@@ -206,6 +206,10 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
    sur la PR. Le réviseur suit [`REVIEW.md`](./REVIEW.md) (quoi vérifier pour Datum). Corriger les vrais
    problèmes trouvés avant de signaler la PR prête à Gabriel et résumer la revue dans la section
    « Revue de code » de la description de la PR.
+   **Les commentaires non résolus bloquent le merge** : chaque commentaire de la revue qui ne demande pas
+   l'intervention de Gabriel est corrigé, reçoit une réponse (ce qui a été fait, avec le commit) et est
+   **résolu** avant de dire que la PR est prête. Seule une question ou un choix pour Gabriel reste ouvert,
+   et il lui est posé directement (demande de Gabriel, PR #188).
 
 ## Être proactif
 
