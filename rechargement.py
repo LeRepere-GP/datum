@@ -33,9 +33,11 @@ import streamlit as st
 # Dossier du projet (celui d'Accueil.py et de ce fichier).
 RACINE = Path(__file__).resolve().parent
 
-# Fichiers surveillés : le code Python, la base de données des tableaux de la norme (lue par le moteur)
-# et les fichiers Markdown lus par l'application (ex. ACCES_GROUPE_LANTIER.md, lu à l'import d'acces.py).
-EXTENSIONS_SURVEILLEES = {".py", ".db", ".md"}
+# Fichiers surveillés : le code Python, les sources des tableaux de la norme (CSV et structure.sql, d'où
+# la base SQLite est générée ; un module base_de_donnees relu vérifie la base de nouveau) et les fichiers
+# Markdown lus par l'application (ex. ACCES_GROUPE_LANTIER.md, lu à l'import d'acces.py). La base .db
+# elle-même n'est plus surveillée : elle est générée par l'app (PR #188).
+EXTENSIONS_SURVEILLEES = {".py", ".csv", ".sql", ".md"}
 
 # Dossiers ignorés : les tests (jamais importés par l'app), git, la norme en PDF, les caches Python et
 # un éventuel environnement virtuel local (paquets installés, qui ne changent pas avec un merge).

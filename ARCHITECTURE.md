@@ -117,7 +117,10 @@ fichier par sous-article. Les chapitres 1, 2 et 4 ne contiennent pas de formule 
 
 ```
 moteur/normes/csa_o86_19/
-  base_de_donnees/csa_o86_19.db
+  base_de_donnees/                             ← tableaux de la norme (section 6, règle 7)
+    tableaux/<table>.csv                       ← seule source des valeurs (un CSV par table, Excel)
+    structure.sql                              ← colonnes, types et contraintes (aucune donnée)
+    construction.py                            ← génère csa_o86_19.<empreinte>.db (pas dans git)
   element.py                                   ← structure partagée d'un élément (section 7)
 
   ch_3_definitions_symboles_espacements_et_dimensions/
@@ -253,6 +256,9 @@ def C_C(L_e: float, d: float) -> float:
 6. Une valeur invalide lève `ValueError` avec un message clair qui cite l'article.
 7. Les **tableaux** sont lus dans la base de données de l'édition par une fonction du fichier de
    l'article (ou de l'annexe) qui contient le tableau.
+   Les valeurs sont gardées dans un CSV par table (`base_de_donnees/tableaux/`), seule source ; la base
+   SQLite lue par `lire()` en est générée automatiquement (`construction.py`, décision de Gabriel, 17 déc.
+   2026) : chaque changement de valeur est révisable ligne par ligne dans GitHub.
 
 ---
 

@@ -6,15 +6,17 @@ CSA O86:19 - Tableaux A.21 et A.22 Dimensions des clous et des pointes (annexe A
 
 La note de 12.9.1 (p. 253) renvoie à ces tableaux : « Voir les tableaux A.21 et A.22 pour connaître les
 dimensions courantes des clous et des pointes. » Ils forment la première liste de clous offerte dans le
-calcul de 12.9 (table « clous » de csa_o86_19.db, la seule source : Gabriel la modifie dans une
-application SQLite).
+calcul de 12.9 (table « clous », lue dans base_de_donnees/tableaux/clous.csv, la seule source : Gabriel
+la modifie dans Excel).
 
 Colonnes de la table « clous » :
     fabricant            : « Générique » pour les tableaux A.21 et A.22 ; le nom du fabricant sinon
     norme_de_fabrication : CSA B111 ou ASTM F1667 (12.9.1)
     type                 : type de clou, tel qu'écrit dans le tableau de la norme ou du fabricant
-    calibre              : calibre du tableau A.21 (vide pour ASTM F1667)
-    pennyweight          : pennyweight du tableau A.22 (vide pour CSA B111)
+    designation          : désignation du clou dans l'industrie, telle qu'on la dit sur un chantier ou
+                           dans une commande : « calibre 9 » (calibre du tableau A.21, CSA B111) ou
+                           « 16d » (pennyweight du tableau A.22, ASTM F1667). Une seule colonne, car on
+                           désigne un clou par l'un ou l'autre selon sa norme (demande de Gabriel, PR #188)
     longueur_mm          : longueur du clou, mm (tableau A.22 : po x 25.4 mm/po, valeurs exactes)
     longueur_po          : longueur du clou, po, telle qu'écrite dans le tableau (ex. « 2 1/2 »)
     d_F_mm               : d_F, mm ; pour les clous vrillés, le diamètre effectif (note * du tableau A.21)
@@ -49,8 +51,8 @@ class Clou:
         fabricant (str): Fabricant (« Générique » pour les tableaux A.21 et A.22).
         norme_de_fabrication (str | None): CSA B111 ou ASTM F1667 (None s'il est entré à la main).
         type (str): Type de clou (ex. « Clous ordinaires en fil d'acier », « Pointes ordinaires »).
-        calibre (str | None): Calibre (tableau A.21 seulement).
-        pennyweight (str | None): Pennyweight (tableau A.22 seulement, ex. « 16d »).
+        designation (str | None): Désignation du clou, ex. « calibre 9 » (tableau A.21) ou « 16d »
+            (tableau A.22) ; None si le clou est entré à la main.
         longueur (float): Longueur du clou, mm.
         longueur_po (str): Longueur du clou, po, telle qu'écrite dans le tableau (ex. « 2 1/2 »).
         d_F (float): Diamètre de l'attache, mm (diamètre effectif pour les clous vrillés, note * du
@@ -62,8 +64,7 @@ class Clou:
     fabricant: str
     norme_de_fabrication: str | None
     type: str
-    calibre: str | None
-    pennyweight: str | None
+    designation: str | None
     longueur: float
     longueur_po: str
     d_F: float
@@ -77,12 +78,7 @@ class Clou:
         Returns:
             str: Nom du clou.
         """
-        if self.calibre:
-            designation = f" (calibre {self.calibre})"
-        elif self.pennyweight:
-            designation = f" ({self.pennyweight})"
-        else:
-            designation = ""
+        designation = f" ({self.designation})" if self.designation else ""
         fabricant = "" if self.fabricant == FABRICANT_GENERIQUE else f"{self.fabricant} : "
         norme = f", {self.norme_de_fabrication}" if self.norme_de_fabrication else ""
         return (
@@ -98,8 +94,7 @@ def _clou(ligne) -> Clou:
         fabricant=ligne["fabricant"],
         norme_de_fabrication=ligne["norme_de_fabrication"],
         type=ligne["type"],
-        calibre=ligne["calibre"],
-        pennyweight=ligne["pennyweight"],
+        designation=ligne["designation"],
         longueur=ligne["longueur_mm"],
         longueur_po=ligne["longueur_po"],
         d_F=ligne["d_F_mm"],
@@ -199,8 +194,7 @@ def clou_entre_a_la_main(d_F: float, longueur: float, type: str = "Clou entré �
         fabricant=ENTRE_A_LA_MAIN,
         norme_de_fabrication=None,
         type=type,
-        calibre=None,
-        pennyweight=None,
+        designation=None,
         longueur=longueur,
         longueur_po=f"{longueur / 25.4:.2f}",  # mm / 25.4 mm/po = po
         d_F=d_F,

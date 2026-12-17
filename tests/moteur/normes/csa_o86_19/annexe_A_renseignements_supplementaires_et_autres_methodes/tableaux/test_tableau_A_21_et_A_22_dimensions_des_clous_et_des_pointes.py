@@ -36,33 +36,33 @@ def test_fabricants():
 def test_ordre_csa_b111_puis_astm_f1667():
     liste = clous()
     assert liste[0].norme_de_fabrication == "CSA B111" and liste[0].longueur_po == "1"
-    assert liste[-1].norme_de_fabrication == "ASTM F1667" and liste[-1].pennyweight == "60d"
+    assert liste[-1].norme_de_fabrication == "ASTM F1667" and liste[-1].designation == "60d"
 
 
 @pytest.mark.parametrize(
-    ("norme", "type_de_clou", "longueur_po", "longueur", "d_F", "calibre", "pennyweight"),
+    ("norme", "type_de_clou", "longueur_po", "longueur", "d_F", "designation"),
     [
         # Tableau A.21 (CSA B111) : premières, dernières et quelques lignes du milieu
-        ("CSA B111", "Clous ordinaires en fil d'acier", "1", 25.40, 1.83, "15", None),
-        ("CSA B111", "Clous ordinaires en fil d'acier", "1 1/8", 28.58, 1.83, "15", None),
-        ("CSA B111", "Clous ordinaires en fil d'acier", "2", 50.80, 2.84, "11 3/4", None),
-        ("CSA B111", "Clous ordinaires en fil d'acier", "3", 76.20, 3.66, "9", None),
-        ("CSA B111", "Clous ordinaires en fil d'acier", "6", 152.4, 7.01, "2", None),
-        ("CSA B111", "Pointes ordinaires", "4", 101.6, 6.40, "3", None),
-        ("CSA B111", "Pointes ordinaires", "12", 304.8, 8.84, "0", None),
-        ("CSA B111", "Clous ordinaires vrillés", "2 1/2", 63.50, 2.77, "10 1/2", None),
-        ("CSA B111", "Clous ordinaires vrillés", "5", 127.0, 4.88, "5", None),
+        ("CSA B111", "Clous ordinaires en fil d'acier", "1", 25.40, 1.83, "calibre 15"),
+        ("CSA B111", "Clous ordinaires en fil d'acier", "1 1/8", 28.58, 1.83, "calibre 15"),
+        ("CSA B111", "Clous ordinaires en fil d'acier", "2", 50.80, 2.84, "calibre 11 3/4"),
+        ("CSA B111", "Clous ordinaires en fil d'acier", "3", 76.20, 3.66, "calibre 9"),
+        ("CSA B111", "Clous ordinaires en fil d'acier", "6", 152.4, 7.01, "calibre 2"),
+        ("CSA B111", "Pointes ordinaires", "4", 101.6, 6.40, "calibre 3"),
+        ("CSA B111", "Pointes ordinaires", "12", 304.8, 8.84, "calibre 0"),
+        ("CSA B111", "Clous ordinaires vrillés", "2 1/2", 63.50, 2.77, "calibre 10 1/2"),
+        ("CSA B111", "Clous ordinaires vrillés", "5", 127.0, 4.88, "calibre 5"),
         # Tableau A.22 (ASTM F1667) : longueur en mm = po x 25.4 mm/po
-        ("ASTM F1667", "Ordinaire", "2", 50.80, 2.87, None, "6d"),
-        ("ASTM F1667", "Ordinaire", "3 1/2", 88.90, 4.11, None, "16d"),
-        ("ASTM F1667", "Ordinaire", "6", 152.4, 6.68, None, "60d"),
+        ("ASTM F1667", "Ordinaire", "2", 50.80, 2.87, "6d"),
+        ("ASTM F1667", "Ordinaire", "3 1/2", 88.90, 4.11, "16d"),
+        ("ASTM F1667", "Ordinaire", "6", 152.4, 6.68, "60d"),
     ],
 )
-def test_lignes_des_tableaux(norme, type_de_clou, longueur_po, longueur, d_F, calibre, pennyweight):
+def test_lignes_des_tableaux(norme, type_de_clou, longueur_po, longueur, d_F, designation):
     trouves = [c for c in _par_type(norme, type_de_clou) if c.longueur_po == longueur_po]
     assert len(trouves) == 1
     c = trouves[0]
-    assert (c.longueur, c.d_F, c.calibre, c.pennyweight) == (longueur, d_F, calibre, pennyweight)
+    assert (c.longueur, c.d_F, c.designation) == (longueur, d_F, designation)
     assert c.fabricant == FABRICANT_GENERIQUE
     assert c.reference.startswith("CSA O86:19, tableau A.2")
 

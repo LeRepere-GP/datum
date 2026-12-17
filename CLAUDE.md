@@ -94,6 +94,20 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - Une modification de la structure doit d'abord être discutée avec l'utilisateur, puis notée dans
   `ARCHITECTURE.md`.
 
+## Rapidité
+
+- **L'application doit réagir très rapidement** pour l'utilisateur (règle générale de Gabriel, 17 déc.
+  2026). Streamlit limite cette rapidité pour l'instant ; la **future interface web** doit ouvrir très
+  vite et donner le sentiment le plus rapide possible.
+- L'architecture reste rapide même avec beaucoup de données et de fonctions : aucune vérification ou
+  lecture de fichier répétée à chaque appel (vérifier une fois, garder en mémoire), index SQLite sur les
+  colonnes cherchées, mesurer avant et après un changement qui touche un chemin souvent appelé.
+- **Une application proactive** (principe de Gabriel, 17 déc. 2026) : les résultats vont à la rencontre
+  de l'utilisateur, pas l'inverse. L'approche est « qu'est-ce que tu veux calculer ? » puis « voici ce
+  qu'on peut faire », et non « donne-moi tous les intrants avant que je fasse quoi que ce soit ». Dès
+  qu'un calcul est choisi, un résultat est **déjà affiché avec des valeurs par défaut sensées** (ex. un
+  assemblage cloué courant) ; l'utilisateur ajuste seulement ce qui diffère (ex. le nombre de clous).
+
 ## Fonctions simples d'abord
 
 - Écrire des **fonctions simples** qui font **un seul calcul de la norme** (une équation, un coefficient,
@@ -206,6 +220,10 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
    sur la PR. Le réviseur suit [`REVIEW.md`](./REVIEW.md) (quoi vérifier pour Datum). Corriger les vrais
    problèmes trouvés avant de signaler la PR prête à Gabriel et résumer la revue dans la section
    « Revue de code » de la description de la PR.
+   **Les commentaires non résolus bloquent le merge** : chaque commentaire de la revue qui ne demande pas
+   l'intervention de Gabriel est corrigé, reçoit une réponse (ce qui a été fait, avec le commit) et est
+   **résolu** avant de dire que la PR est prête. Seule une question ou un choix pour Gabriel reste ouvert,
+   et il lui est posé directement (demande de Gabriel, PR #188).
 
 ## Être proactif
 
@@ -282,10 +300,14 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
 - `bureau/` : calculatrice d'unités de bureau (fenêtre Tkinter, exécutable Windows construit sur GitHub ; voir `bureau/README.md`)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
-- `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
-  `base_de_donnees.lire()` (lecture seule). Le .db est la **seule source** (l'utilisateur le modifie dans
-  une application SQLite) : pas de copie .sql ni JSON des tables dans le dépôt. Une PR qui ajoute ou
-  modifie des lignes les montre dans sa description, tirées du .db (décision de l'utilisateur, PR #187)
+- `moteur/normes/csa_o86_19/base_de_donnees/` : tableaux de la norme. **Les CSV de `tableaux/` sont la
+  seule source des valeurs** (un fichier par table, modifiable dans Excel ; UTF-8 avec BOM, point-virgule
+  et virgule décimale) ; `structure.sql` donne les colonnes, leur type et leurs contraintes (aucune
+  donnée). La base SQLite (`csa_o86_19.<empreinte>.db`) est **générée** par `construction.py` (pas dans
+  git) : `base_de_donnees.lire()` la vérifie une fois au démarrage et en construit une nouvelle quand un
+  CSV change ; l'app lit toujours la base SQLite directement (`structure.sql` ne sert qu'à la construire). Ne jamais modifier le .db à la main.
+  Une valeur ajoutée ou modifiée dans un tableau se révise dans le diff du CSV de la PR (décision de
+  l'utilisateur, 17 déc. 2026 ; remplace le .db seule source de la PR #187).
 
 ## Graphe du code (graphify, essai)
 
