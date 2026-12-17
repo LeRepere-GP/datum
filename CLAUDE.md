@@ -281,7 +281,9 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
 - `bureau/` : calculatrice d'unités de bureau (fenêtre Tkinter, exécutable Windows construit sur GitHub ; voir `bureau/README.md`)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
-  `base_de_donnees.lire()` (lecture seule)
+  `base_de_donnees.lire()` (lecture seule). Le .db est la **seule source** (l'utilisateur le modifie dans
+  une application SQLite) : pas de copie .sql ni JSON des tables dans le dépôt. Une PR qui ajoute ou
+  modifie des lignes les montre dans sa description, tirées du .db (décision de l'utilisateur, PR #187)
 
 ## Graphe du code (graphify, essai)
 

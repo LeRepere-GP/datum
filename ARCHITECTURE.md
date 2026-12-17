@@ -118,8 +118,6 @@ fichier par sous-article. Les chapitres 1, 2 et 4 ne contiennent pas de formule 
 ```
 moteur/normes/csa_o86_19/
   base_de_donnees/csa_o86_19.db
-  base_de_donnees/tables/<table>.sql           ← source lisible d'une table (ex. clous.sql) ; un test
-                                                 vérifie que csa_o86_19.db contient exactement ses lignes
   element.py                                   ← structure partagée d'un élément (section 7)
 
   ch_3_definitions_symboles_espacements_et_dimensions/

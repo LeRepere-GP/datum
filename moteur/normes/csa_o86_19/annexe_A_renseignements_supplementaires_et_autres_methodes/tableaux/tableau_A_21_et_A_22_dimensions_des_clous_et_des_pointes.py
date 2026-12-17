@@ -6,7 +6,21 @@ CSA O86:19 - Tableaux A.21 et A.22 Dimensions des clous et des pointes (annexe A
 
 La note de 12.9.1 (p. 253) renvoie à ces tableaux : « Voir les tableaux A.21 et A.22 pour connaître les
 dimensions courantes des clous et des pointes. » Ils forment la première liste de clous offerte dans le
-calcul de 12.9 (table « clous » de la base de données ; source lisible : base_de_donnees/tables/clous.sql).
+calcul de 12.9 (table « clous » de csa_o86_19.db, la seule source : Gabriel la modifie dans une
+application SQLite).
+
+Colonnes de la table « clous » :
+    fabricant            : « Générique » pour les tableaux A.21 et A.22 ; le nom du fabricant sinon
+    norme_de_fabrication : CSA B111 ou ASTM F1667 (12.9.1)
+    type                 : type de clou, tel qu'écrit dans le tableau de la norme ou du fabricant
+    calibre              : calibre du tableau A.21 (vide pour ASTM F1667)
+    pennyweight          : pennyweight du tableau A.22 (vide pour CSA B111)
+    longueur_mm          : longueur du clou, mm (tableau A.22 : po x 25.4 mm/po, valeurs exactes)
+    longueur_po          : longueur du clou, po, telle qu'écrite dans le tableau (ex. « 2 1/2 »)
+    d_F_mm               : d_F, mm ; pour les clous vrillés, le diamètre effectif (note * du tableau A.21)
+    d_F_po               : d_F, po, tel qu'écrit au tableau A.21 (vide pour le tableau A.22 ; la pointe
+                           de 9 po donne 0.325 po au tableau, contre 0.324 po à celle de 8 po)
+    reference            : source de la ligne (tableau et page)
 
 Liste prête pour d'autres fabricants (demande de Gabriel, PR #184) : chaque clou a un fabricant
 (« Générique » pour les tableaux de la norme). Un clou ajouté plus tard doit respecter 12.9.1 : clous et
