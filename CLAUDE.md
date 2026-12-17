@@ -160,6 +160,10 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   12.9.3.2) ; plus de 3 éléments : calcul refusé. Le clou est choisi dans une **liste de clous de la base de
   données**, conçue pour recevoir plus tard les clous d'autres fabricants ; si le clou voulu n'y est pas,
   l'utilisateur peut entrer ses caractéristiques à la main.
+- **Espacement des clous (12.9.2.1, tableau 12.25)** (PR #186) : l'espacement dépend de la densité du bois,
+  pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
+  seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
+  « Épinette-pin-sapin et essences nordiques ». Ne pas proposer les 4 groupes d'essences.
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 

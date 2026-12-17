@@ -6,8 +6,8 @@ CSA O86:19 - 12.9.3 Résistance latérale (p. 256 à 259).
              f_1, f_2, f_3 (bois, panneaux structuraux, acier) et f_y
 
 Fonctions simples seulement (une équation ou un coefficient chacune). La vérification d'un assemblage
-(trace, note de calcul et figure) viendra dans une PR suivante, avec 12.9.2 (disposition et
-pénétration) : t_1 et t_2 de 12.9.3.2 renvoient à 12.9.2.2.
+(trace, note de calcul et figure) viendra dans une PR suivante : t_1 et t_2 de 12.9.3.2 renvoient à
+12.9.2.2 (épaisseurs et pénétrations minimales, dans art_12_9_2_configuration_des_assemblages.py).
 
 Symboles de 3.2 (p. 35 à 38) : d_F = diamètre de l'attache ; N_r = « résistance latérale pondérée de
 l'assemblage » (3.2 donne aussi N_r de 6.5.7, la compression oblique : même symbole, autre article) ;
