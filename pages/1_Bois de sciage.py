@@ -1970,9 +1970,17 @@ if "clous" in ONGLETS:
         st.session_state.setdefault("clous_clou", CLOU_PROPOSE)
         st.session_state.setdefault("clous_n_F", NOMBRE_DE_CLOUS_PAR_DEFAUT)
         st.session_state.setdefault("clous_nombre_d_elements", 2)
-        st.session_state.setdefault(
-            "clous_categorie_d_essences", art_12_9_2.categorie_d_essences_par_defaut(specie[SPECIE])
-        )
+        # Colonne du tableau 12.25 et bois vert à la fabrication : ils suivent la pièce de « Matériaux »
+        # (groupe d'essences, « vert ») tant que l'utilisateur ne les a pas changés à la main (même
+        # principe que le titre de la note). Sinon, un changement d'essence garderait l'ancienne colonne
+        # (ex. 16 d_F au lieu de 20 d_F pour le sapin de Douglas : non conservateur).
+        for cle, propose_par_la_piece in (
+            ("clous_categorie_d_essences", art_12_9_2.categorie_d_essences_par_defaut(specie[SPECIE])),
+            ("clous_vert", DIMENSIONS.vert),
+        ):
+            if st.session_state.get(cle) in (None, st.session_state.get(f"{cle}_defaut")):
+                st.session_state[cle] = propose_par_la_piece
+            st.session_state[f"{cle}_defaut"] = propose_par_la_piece
         # Épaisseur proposée de chaque élément : un pli de la pièce choisie dans « Matériaux » (mm)
         EPAISSEUR_PAR_DEFAUT = width
 
@@ -2042,21 +2050,28 @@ if "clous" in ONGLETS:
                     if TROIS else [("clous_t_tete", "côté tête"), ("clous_t_principal", "principal (côté pointe)")]
                 )
                 epaisseurs = []
+                EPAISSEUR_INVALIDE = False
                 for colonne, (cle, nom) in zip(st.columns(len(noms_des_epaisseurs)), noms_des_epaisseurs):
-                    # Champ vide : un pli de la pièce (la valeur proposée est écrite dans le champ vide)
-                    epaisseurs.append(iu.champ(
+                    epaisseur = iu.champ(
                         f"Élément {nom} ({{unite}})", "dimension", key=cle, conteneur=colonne, min_value=0.0,
                         placeholder=iu.texte(EPAISSEUR_PAR_DEFAUT, "dimension"),
                         help="Épaisseur de l'élément, dans le sens du clou. Vide : un pli de la pièce "
                         "(« Matériaux »).",
-                    ) or EPAISSEUR_PAR_DEFAUT)
+                    )
+                    if not str(st.session_state.get(cle, "")).strip():
+                        # Champ vide : un pli de la pièce (la valeur proposée, écrite en gris dans le champ)
+                        epaisseur = EPAISSEUR_PAR_DEFAUT
+                    elif not epaisseur:
+                        # Texte illisible, hors des bornes ou 0 : message sous le champ (iu.champ) et aucun
+                        # calcul (jamais l'épaisseur par défaut à la place d'une valeur entrée)
+                        EPAISSEUR_INVALIDE = True
+                    epaisseurs.append(epaisseur)
 
                 # --- 4. Conditions moins courantes, repliées : bois vert, espacements et coefficients J
                 with st.expander("Conditions de clouage", icon=":material/tune:"):
                     vert_a_la_fabrication = st.checkbox(
                         "Bois vert à la fabrication de l'assemblage (> 19 %)",
-                        value=DIMENSIONS.vert,  # proposé : bois vert si la pièce est entrée « vert »
-                        key="clous_vert",
+                        key="clous_vert",  # proposé : bois vert si la pièce est entrée « vert » (plus haut)
                         help="Tableau 12.1 (K_SF). Le milieu humide est celui des « Coefficients de "
                         "correction ».",
                     )
@@ -2105,14 +2120,19 @@ if "clous" in ONGLETS:
                 source_K_D=SOURCE_KD,
             )
             if not A_LA_MAIN:
-                # Clou proposé : le clou de 3 po s'il convient, sinon le premier qui convient (None : aucun)
-                propose = art_12_9_3.premier_clou_accepte(CLOUS_A_PROPOSER, **entrees_des_clous)
+                # Clou proposé : le clou de 3 po s'il convient, sinon le premier qui convient (None : aucun).
+                # Une épaisseur entrée illisible : rien n'est calculé, ni clou proposé ni N_r.
+                propose = (
+                    None if EPAISSEUR_INVALIDE
+                    else art_12_9_3.premier_clou_accepte(CLOUS_A_PROPOSER, **entrees_des_clous)
+                )
                 with PLACE_DE_LA_LISTE:
                     identifiant = st.selectbox(
                         "Clou",
                         options=[CLOU_PROPOSE, *LISTE_DES_CLOUS],
                         format_func=lambda i: (
-                            (f"Proposé : {propose[0].nom}" if propose else "Proposé : aucun clou ne convient")
+                            (f"Proposé : {propose[0].nom}" if propose
+                             else "Proposé" if EPAISSEUR_INVALIDE else "Proposé : aucun clou ne convient")
                             if i == CLOU_PROPOSE else LISTE_DES_CLOUS[i].nom
                         ),
                         key="clous_clou",
@@ -2126,7 +2146,9 @@ if "clous" in ONGLETS:
                     CLOU = propose[0]
             clous_verifies = None
             with st.container(width=550):
-                if CLOU is None and not A_LA_MAIN:
+                if EPAISSEUR_INVALIDE:
+                    st.info("Corrigez l'épaisseur entrée pour calculer $N_r$.", icon=":material/info:")
+                elif CLOU is None and not A_LA_MAIN:
                     st.error(
                         "Aucun clou de la liste ne respecte les épaisseurs et la pénétration minimales de "
                         "12.9.2.2 pour cet assemblage.", icon=":material/error:",
@@ -2155,6 +2177,16 @@ if "clous" in ONGLETS:
                             )
                     else:
                         NOTE[NOM_CLOUS] = clous_verifies
+                        if treated:
+                            # 12.2.1.7.3 : pas de K_T pour les assemblages ; les éléments traités par
+                            # ignifugation ou avec un produit qui réduit la résistance demandent des essais
+                            # (avertissement visible ; refuser le calcul ou non : question à Gabriel, PR #190)
+                            st.warning(
+                                "Bois traité : 12.2.1.7.3 ne donne pas de $K_T$ pour les assemblages. Si le "
+                                "traitement est ignifuge ou réduit la résistance, la résistance doit venir "
+                                "d'essais documentés (4.3.2) : $N_r$ ci-dessous ne s'applique pas.",
+                                icon=":material/warning:",
+                            )
                         afficher_resistance_et_verification(clous_verifies, "N_r")
                         # Mode de rupture qui gouverne : celui dont la valeur est n_u (12.9.3.2)
                         n_u_clous = clous_verifies.etape("n_u").valeur

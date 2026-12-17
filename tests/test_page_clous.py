@@ -114,3 +114,44 @@ def test_note_pdf_avec_les_clous():
 
 
 NOM = "Clous : résistance latérale (12.9.3)"
+
+
+def test_epaisseur_illisible_aucun_calcul():
+    """Texte illisible dans une épaisseur : aucun N_r (jamais l'épaisseur par défaut à sa place)."""
+    at = _page(clous_t_tete="64 mmm")
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    assert not [m for m in onglet.markdown if m.value.startswith("$N_r = ")]
+    assert any("Corrigez l'épaisseur" in i.value for i in at.info)
+
+
+def test_epaisseur_entree():
+    """
+    Élément côté tête de 19 mm (>= 3 x 3.66 = 10.98 mm) : pénétration = min(76.2 - 19 ; 38) = 38 mm ;
+    t_1 = 19 mm : mode d) = f_1 d_F² (R(1/6) + 1/5 x t_1 / d_F) = 20.2314 x 13.3956 x (1.63137 + 1.03825)
+    = 723.48 N, moindre que g) = 884.24 N, a) = 20.2314 x 3.66 x 19 = 1406.9 N et
+    f) = 20.2314 x 13.3956 / 5 x (19 / 3.66 + 38 / 3.66) = 844.0 N ;
+    N_r = 0.8 x 723.48 N x 4 = 2315.1 N = 2.32 kN.
+    """
+    at = _page(clous_t_tete="19 mm")
+    assert _N_r(at) == 2.32
+
+
+def test_colonne_et_bois_vert_suivent_la_piece():
+    """
+    S-P-F : 2e colonne du tableau 12.25 ; sapin de Douglas : 1re colonne (S_P = 20 x 3.66 = 73.2 mm).
+    Pièce « 2x6 vert » : bois vert à la fabrication proposé (K_SF = 0.80, tableau 12.1).
+    """
+    at = _page()
+    assert at.session_state["clous_categorie_d_essences"].startswith("Épinette")
+    [s for s in at.button_group if s.key == "materiau_groupe_d_essences"][0].set_value("D Fir-L (N)").run()
+    assert at.session_state["clous_categorie_d_essences"].startswith("Sapin de Douglas")
+    [t for t in at.text_input if t.key == "piece"][0].set_value("2x6 vert").run()
+    assert not at.exception
+    assert at.session_state["clous_vert"] is True
+    assert any("K_{SF} = 0.800" in c.value for c in at.caption)
+
+
+def test_bois_traite_avertissement():
+    at = _connecte("admin", "mot-admin")
+    [c for c in at.checkbox if c.key == "coef_bois_traite"][0].check().run()
+    assert any("12.2.1.7.3" in w.value for w in at.warning)
