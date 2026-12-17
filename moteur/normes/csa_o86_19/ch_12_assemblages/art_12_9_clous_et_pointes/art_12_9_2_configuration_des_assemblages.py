@@ -37,7 +37,8 @@ _TABLEAU_12_25 = {
 # est égale ou supérieure à 10 % lors du clouage ».
 TENEUR_EN_HUMIDITE_MINIMALE_AU_CLOUAGE = 10  # %
 
-# Figure 12.17 (p. 256) : épaisseur minimale d'une plaque d'acier côté tête
+# Figure 12.17 (p. 256), assemblage acier sur bois : épaisseur minimale de la plaque d'acier côté tête (la
+# seule position de l'acier dans la figure ; le bois côté pointe garde la pénétration de 5 d_F)
 EPAISSEUR_MINIMALE_PLAQUE_D_ACIER = 0.9  # mm
 
 # Tableau 12.26 (p. 255) : espacement minimum = multiple de d_F
@@ -117,6 +118,11 @@ def epaisseur_minimale_element_cote_tete(d_F: float, contreplaque_ou_osb: bool) 
     Épaisseur minimale de l'élément en bois côté tête, dans un assemblage bois sur bois à deux ou à trois
     éléments : « >= 2,5 d_F et au moins 7,5 mm pour le contreplaqué et les panneaux OSB, ou >= 3 d_F pour
     les autres produits en bois ».
+
+    Élément côté tête en acier : cette fonction ne s'applique pas. La figure 12.17 (assemblage acier sur
+    bois, au centre) demande alors une plaque d'acier d'au moins 0.9 mm, sans lien avec d_F (voir
+    EPAISSEUR_MINIMALE_PLAQUE_D_ACIER), et la même pénétration de 5 d_F dans le bois côté pointe (voir
+    penetration_minimale_element_cote_pointe()).
 
     Args:
         d_F (float): Diamètre nominal de l'attache, mm.
