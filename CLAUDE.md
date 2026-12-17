@@ -164,6 +164,8 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
   « Épinette-pin-sapin et essences nordiques ». Ne pas proposer les 4 groupes d'essences.
+- **Déformation des clous (12.9.3.3, A.12.9.3.3)** (PR #187) : la formule ne vaut que pour P <= n_u / 3 ;
+  au-delà, **calcul refusé** (ni estimation ni avertissement).
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 
@@ -281,7 +283,9 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
 - `bureau/` : calculatrice d'unités de bureau (fenêtre Tkinter, exécutable Windows construit sur GitHub ; voir `bureau/README.md`)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
-  `base_de_donnees.lire()` (lecture seule)
+  `base_de_donnees.lire()` (lecture seule). Le .db est la **seule source** (l'utilisateur le modifie dans
+  une application SQLite) : pas de copie .sql ni JSON des tables dans le dépôt. Une PR qui ajoute ou
+  modifie des lignes les montre dans sa description, tirées du .db (décision de l'utilisateur, PR #187)
 
 ## Graphe du code (graphify, essai)
 
