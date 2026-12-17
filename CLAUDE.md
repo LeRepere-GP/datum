@@ -280,8 +280,12 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
 - `bureau/` : calculatrice d'unités de bureau (fenêtre Tkinter, exécutable Windows construit sur GitHub ; voir `bureau/README.md`)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
-- `moteur/normes/csa_o86_19/base_de_donnees/csa_o86_19.db` : tableaux de la norme (SQLite), lus par
-  `base_de_donnees.lire()` (lecture seule)
+- `moteur/normes/csa_o86_19/base_de_donnees/` : tableaux de la norme. **Les CSV de `tableaux/` sont la
+  seule source des valeurs** (un fichier par table, modifiable dans Excel ; UTF-8 avec BOM, point-virgule
+  et virgule décimale) ; `structure.sql` donne les colonnes, leur type et leurs contraintes (aucune
+  donnée). La base SQLite `csa_o86_19.db` est **générée** par `construction.py` (pas dans git) :
+  `base_de_donnees.lire()` la reconstruit seule quand un CSV change. Ne jamais modifier le .db à la main.
+  Une valeur ajoutée ou modifiée dans un tableau se révise dans le diff du CSV de la PR.
 
 ## Graphe du code (graphify, essai)
 
