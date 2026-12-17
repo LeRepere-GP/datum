@@ -56,6 +56,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   pondérée**. Ne pas utiliser « effet ».
 - **Formules en LaTeX** dans la trace des calculs ; chaque vérification a une **figure schématique**
   (SVG, pas à l'échelle). Format de la note de calcul : voir `ARCHITECTURE.md`, section 8.
+- **Lignes des figures en noir** (règle de Gabriel, 17 déc. 2026) : les traits des figures schématiques
+  (éléments, attaches, appuis) sont noirs, pas verts. Une nouvelle figure ou icône est montrée à Gabriel
+  avant d'être commitée ; il peut fournir des exemples concrets à suivre.
 
 ## Décisions sur les données (validées avec l'utilisateur)
 

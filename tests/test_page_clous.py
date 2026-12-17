@@ -1,0 +1,116 @@
+"""
+Page Bois de sciage, onglet Clous (12.9.3) : application proactive (CLAUDE.md, « Rapidité ») et mêmes
+valeurs dans l'onglet, le Résumé et la note PDF.
+
+Valeurs attendues calculées à la main (CSA O86:19, 12.9.3, p. 256 à 259), pour l'onglet à son ouverture
+(2x6 S-P-F, durée normale, milieu sec) : 2 éléments de 38 mm, clou ordinaire de 3 po calibre 9
+(tableau A.21 : d_F = 3.66 mm, longueur 76.2 mm), 4 clous, G = 0.42 (tableau A.11, S-P-F).
+  t_1 = 38 mm ; pénétration = min(76.2 mm - 38 mm ; 38 mm) = 38 mm = t_2 ;
+  f_1 = f_2 = 50 x 0.42 x (1 - 0.01 x 3.66) = 20.2314 MPa ;
+  f_3 = 110 x 0.42^1.8 x (1 - 0.0366) = 110 x 0.209821 x 0.9634 = 22.2356 MPa
+      (0.42^1.8 = exp(1.8 x ln 0.42) = exp(1.8 x -0.867501) = exp(-1.561501) = 0.209821) ;
+  f_y = 50 x (16 - 3.66) = 617 MPa ;
+  racine(2/3 x 22.2356 / (20.2314 + 22.2356) x 617 / 20.2314) = racine(0.349071 x 30.4972)
+      = racine(10.6457) = 3.26274 ;
+  mode g) = 20.2314 MPa x (3.66 mm)² x 3.26274 = 20.2314 x 13.3956 x 3.26274 = 884.24 N ;
+  modes a) = b) = 20.2314 x 3.66 x 38 = 2813.8 N ; d) = e) : racine(1/6 ...) = 3.26274 / 2
+      = 1.63137, + 1/5 x 38 / 3.66 = 2.07650 -> 20.2314 x 13.3956 x 3.70787 = 1004.9 N ;
+  f) = 20.2314 x 13.3956 / 5 x (38 / 3.66 x 2) = 1125.5 N ;
+  n_u = 884.24 N (mode g) ; N_u = 884.24 N (K_D = K_SF = K_T = 1.00) ;
+  N_r = 0.8 x 884.24 N x 4 x 1 x 1.0 = 2829.6 N = 2.83 kN.
+"""
+
+import re
+
+from tests.test_acces import _connecte
+
+
+def _page(**valeurs):
+    at = _connecte("admin", "mot-admin")
+    for cle, valeur in valeurs.items():
+        champs = [c for c in list(at.text_input) + list(at.number_input) if c.key == cle]
+        champs[0].set_value(valeur)
+    at.run()
+    assert not at.exception
+    return at
+
+
+def _N_r(at):
+    """N_r affichée dans l'onglet Clous (l'onglet Compression oblique a aussi un N_r), en kN."""
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    texte = next(m.value for m in onglet.markdown if m.value.startswith("$N_r = "))
+    return float(re.search(r"\\text\{([\d.]+) kN", texte).group(1))
+
+
+def _ligne_du_resume(at):
+    tableau = next(m.value for m in at.markdown if m.value.startswith("| Article"))
+    return next(l for l in tableau.splitlines() if "12.9.3" in l)
+
+
+def test_resultat_deja_affiche_a_l_ouverture():
+    """Principe proactif : N_r est affichée sans rien entrer (valeurs par défaut sensées)."""
+    at = _page()
+    assert _N_r(at) == 2.83  # kN, voir le calcul en tête du fichier
+    assert any("Mode de rupture qui gouverne : g)" in c.value for c in at.caption)
+    assert "Charge manquante" in _ligne_du_resume(at)
+
+
+def test_ajuster_le_nombre_de_clous_et_verifier():
+    """6 clous : N_r = 0.8 x 884.24 N x 6 = 4244.4 N = 4.24 kN ; N_f = 4 kN : 4 / 4.2444 = 94.24 %."""
+    at = _page(clous_n_F=6, clous_nf="4 kN")
+    assert _N_r(at) == 4.24
+    assert any(s.value == "État limite respecté: 94.24%" for s in at.success)
+    assert "Conforme" in _ligne_du_resume(at)
+
+
+def test_trois_elements_clou_propose():
+    """
+    3 éléments de 38 mm : le clou de 3 po ne convient plus (pénétration = 76.2 mm - 38 mm - 38 mm
+    = 0.2 mm < 5 d_F = 18.3 mm, 12.9.2.2). Le choix « Proposé » prend le premier clou de la liste qui
+    convient, sans message d'erreur. Dans l'ordre de la liste (tableau A.21) :
+      - clous ordinaires de 3 1/4 po et moins : pénétration trop petite (ex. 82.55 mm - 76 mm = 6.55 mm) ;
+      - 3 1/2 po calibre 8 (d_F = 4.06 mm) : 88.9 mm - 76 mm = 12.9 mm < 5 x 4.06 mm = 20.3 mm ;
+      - 4 po et plus (d_F >= 4.88 mm) : élément central de 38 mm < 8 d_F = 39.04 mm (et plus) ;
+      - pointes ordinaires (d_F >= 6.4 mm) : même raison ;
+      - clous vrillés 2 1/2 à 3 1/2 po : pénétration trop petite (ex. 88.9 - 76 = 12.9 mm < 5 x 3.86 mm
+        = 19.3 mm) ;
+      - clou vrillé de 4 po calibre 7 (d_F = 4.33 mm) : central 38 mm >= 8 x 4.33 = 34.64 mm et pénétration
+        101.6 - 76 = 25.6 mm >= 5 x 4.33 = 21.65 mm : proposé.
+    N_r = 0.8 x 1045.08 N x 4 x 2 = 6688.5 N = 6.69 kN (calcul à la main dans
+    test_verifier_resistance_laterale.py, test_trois_elements).
+    """
+    at = _connecte("admin", "mot-admin")
+    [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
+    assert not at.exception
+    assert not at.error
+    liste = [s for s in at.selectbox if s.key == "clous_clou"][0]
+    assert "Proposé" in liste.format_func(liste.value) and "4 po (calibre 7)" in liste.format_func(liste.value)
+    assert _N_r(at) == 6.69
+
+
+def test_clou_choisi_trop_court_refuse_puis_clou_propose():
+    """
+    Le clou de 3 po choisi dans la liste pour 3 éléments : calcul refusé (12.9.2.2, voir le test
+    précédent) ; le bouton revient au clou proposé (vrillé de 4 po), N_r = 6.69 kN.
+    """
+    at = _connecte("admin", "mot-admin")
+    [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
+    liste = [s for s in at.selectbox if s.key == "clous_clou"][0]
+    trois_po = next(o for o in liste.options if "3 po (calibre 9)" in o)
+    liste.select(trois_po).run()
+    assert not at.exception
+    assert any("12.9.2.2" in e.value for e in at.error)
+    [b for b in at.button if b.key == "bouton_clous_proposition"][0].click().run()
+    assert not at.exception
+    assert not at.error
+    assert _N_r(at) == 6.69
+
+
+def test_note_pdf_avec_les_clous():
+    """La vérification des clous faite (N_f entrée) est offerte dans la note PDF, sans erreur."""
+    at = _page(clous_nf="2 kN")
+    assert any(c.label == NOM for c in at.checkbox)
+    assert any(b.label == "Télécharger la note de calcul (PDF)" for b in at.get("download_button"))
+
+
+NOM = "Clous : résistance latérale (12.9.3)"

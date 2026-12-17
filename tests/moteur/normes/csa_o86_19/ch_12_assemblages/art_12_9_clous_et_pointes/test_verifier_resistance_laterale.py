@@ -1,0 +1,193 @@
+"""
+Tests de verifier_resistance_laterale() (CSA O86:19, 12.9.2.2 et 12.9.3, p. 254 à 259) : assemblages
+bois sur bois cloués à 2 et à 3 éléments, avec la trace (Resultat).
+
+Valeurs attendues calculées à la main à partir des formules de la norme (écrites dans chaque test).
+Notations des formules (12.9.3.2) : f_1 = f_2 = 50 G (1 - 0,01 d_F) ; f_3 = 110 G^1,8 (1 - 0,01 d_F) ;
+f_y = 50 (16 - d_F) ; R(k) = racine(k x f_3 / (f_1 + f_3) x f_y / f_1).
+"""
+
+import pytest
+
+from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux.tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes import (  # noqa: E501
+    clou_entre_a_la_main,
+)
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (  # noqa: E501
+    ESSENCES_DOUGLAS_PRUCHE_ET_THUYA,
+    ESSENCES_EPS_ET_NORDIQUES,
+)
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (  # noqa: E501
+    premier_clou_accepte,
+    verifier_resistance_laterale,
+)
+
+# Clou ordinaire de 3 po, calibre 9 (tableau A.21) : d_F = 3.66 mm, longueur 76.2 mm
+CLOU_3_PO = clou_entre_a_la_main(3.66, 76.2)
+# Clou vrillé de 4 po, calibre 7 (tableau A.21) : d_F = 4.33 mm, longueur 101.6 mm
+CLOU_VRILLE_4_PO = clou_entre_a_la_main(4.33, 101.6)
+
+
+def _deux_elements(**autres):
+    valeurs = dict(
+        clou=CLOU_3_PO, nombre_d_elements=2, epaisseur_de_l_element_cote_tete=38,
+        epaisseur_de_l_element_principal=38, G=0.42, n_F=4, categorie_d_essences=ESSENCES_EPS_ET_NORDIQUES,
+    )
+    valeurs.update(autres)
+    return verifier_resistance_laterale(**valeurs)
+
+
+def test_deux_elements_s_p_f():
+    """
+    2 éléments de 38 mm, G = 0.42 (S-P-F), clou de 3 po (d_F = 3.66 mm), 4 clous :
+    pénétration = min(76.2 mm - 38 mm ; 38 mm) = 38 mm ; t_1 = 38 mm, t_2 = 38 mm ;
+    f_1 = 50 x 0.42 x 0.9634 = 20.2314 MPa ; f_3 = 110 x 0.42^1.8 x 0.9634 = 110 x 0.209821 x 0.9634
+    = 22.2356 MPa ; f_y = 50 x 12.34 = 617 MPa ;
+    R(2/3) = racine(2/3 x 22.2356 / 42.467 x 617 / 20.2314) = racine(10.6457) = 3.26274 ;
+    g) = 20.2314 MPa x 13.3956 mm² x 3.26274 = 884.24 N : la valeur moindre (a) = b) = 2813.8 N,
+    d) = e) = 1004.9 N, f) = 1125.5 N) ;
+    N_r = 0.8 x 884.24 N x 4 x 1 x 1.0 = 2829.6 N.
+    """
+    r = _deux_elements()
+    assert r.etape("t_1").valeur == 38
+    assert r.etape("t_2").valeur == pytest.approx(38)
+    assert r.etape("f_1").valeur == pytest.approx(20.2314)
+    assert r.etape("f_3").valeur == pytest.approx(22.2356, abs=1e-3)
+    assert r.etape("f_y").valeur == pytest.approx(617)
+    modes = {e.article.split()[-1]: e.valeur for e in r.etapes if e.description.startswith("Mode")}
+    assert list(modes) == ["a)", "b)", "d)", "e)", "f)", "g)"]  # 12.9.3.2 : a), b), d) à g)
+    assert modes["a)"] == pytest.approx(2813.78, abs=0.01)
+    assert modes["f)"] == pytest.approx(1125.51, abs=0.01)
+    assert r.etape("n_u").valeur == pytest.approx(884.24, abs=0.01)
+    assert r.etape("N_r").valeur == pytest.approx(2829.57, abs=0.01)
+    assert r.verification is None  # sans N_f, pas de vérification
+    # n_S = 1 à deux éléments (donnée de la trace)
+    assert next(d.valeur for d in r.donnees if d.symbole == "n_S") == 1
+
+
+def test_coefficients_k_et_j():
+    """
+    K_D = 1.15 (courte), K_SF = 0.80 (vert, milieu sec), clouage en biais (J_A = 0.83) dans un
+    diaphragme (J_D = 1.3), clous rivetés (J_B = 1.6 : le clou de 101.6 mm traverse les 76 mm) :
+    vrillé 4 po, d_F = 4.33 mm : t_2 = min(101.6 - 38 ; 38) = 38 mm ; f_1 = 50 x 0.42 x 0.9567
+    = 20.0907 MPa ; mode g) = 20.0907 x 4.33² x R(2/3), R(2/3) = 3.18402 -> 20.0907 x 18.7489 x 3.18402
+    = 1199.35 N (moindre : a) = 3305.7 N, d) e) avec t = 38 mm : 20.0907 x 18.7489 x (1.59201 + 1.75520)
+    = 1260.8 N, f) = 20.0907 x 18.7489 / 5 x 17.552 = 1322.3 N) ;
+    N_u = 1199.35 x (1.15 x 0.80 x 1.00) = 1103.40 N ; J_F = 1.0 x 0.83 x 1.6 x 1.3 = 1.72640 ;
+    N_r = 0.8 x 1103.40 N x 4 x 1 x 1.7264 = 882.72 N x 4 x 1.7264 = 6095.7 N.
+    """
+    r = _deux_elements(
+        clou=CLOU_VRILLE_4_PO, K_D=1.15, K_SF=0.80, clouage_en_biais=True, clous_rivetes=True,
+        diaphragme_ou_mur_de_refend=True,
+    )
+    assert r.etape("n_u").valeur == pytest.approx(1199.35, abs=0.01)
+    assert r.etape("N_u").valeur == pytest.approx(1103.40, abs=0.01)
+    assert r.etape("J_F").valeur == pytest.approx(1.7264)
+    assert r.etape("N_r").valeur == pytest.approx(6095.7, abs=0.1)
+
+
+def test_fil_de_bout():
+    """J_E = 0.67 : N_r = 0.8 x 884.24 N x 4 x 0.67 = 1895.8 N."""
+    r = _deux_elements(clouage_en_fil_de_bout=True)
+    assert r.etape("J_F").valeur == 0.67
+    assert r.etape("N_r").valeur == pytest.approx(1895.81, abs=0.01)
+
+
+def test_verification_ratio_exactement_1():
+    """N_f = N_r = 2.8295705 kN : ratio de 1.00, état limite respecté (5.1.2)."""
+    n_r = _deux_elements().etape("N_r").valeur
+    r = _deux_elements(N_f=n_r / 1000)
+    assert r.verification.respecte
+    assert r.verification.message() == "État limite respecté: 100.00%"
+    r = _deux_elements(N_f=n_r / 1000 * 1.01)
+    assert not r.verification.respecte
+
+
+def test_trois_elements():
+    """
+    3 éléments de 38 mm, clou vrillé de 4 po (d_F = 4.33 mm), G = 0.42, 4 clous :
+    élément central 38 mm >= 8 x 4.33 = 34.64 mm ; pénétration = min(101.6 - 38 - 38 ; 38) = 25.6 mm
+    >= 5 x 4.33 = 21.65 mm ; t_1 = min(38 ; 25.6) = 25.6 mm ; t_2 = 38 mm (élément central) ;
+    f_1 = f_2 = 20.0907 MPa ; f_3 = 110 x 0.209821 x 0.9567 = 22.0809 MPa ; f_y = 50 x 11.67 = 583.5 MPa ;
+    R(1/6) = 1.59201 ; R(2/3) = 3.18402 ; d_F² = 18.7489 mm² ;
+    a) = 20.0907 x 4.33 x 25.6 = 2227.01 N ; c) = 1/2 x 20.0907 x 4.33 x 38 = 1652.86 N ;
+    d) = 20.0907 x 18.7489 x (1.59201 + 1/5 x 25.6 / 4.33) = 1045.08 N ; g) = 1199.35 N ;
+    n_u = 1045.08 N (mode d) ; n_S = 2 ;
+    N_r = 0.8 x 1045.08 N x 4 x 2 x 1.0 = 6688.5 N.
+    """
+    r = verifier_resistance_laterale(
+        CLOU_VRILLE_4_PO, 3, 38, 38, 0.42, 4, ESSENCES_EPS_ET_NORDIQUES, epaisseur_de_l_element_cote_pointe=38,
+    )
+    assert r.etape("t_1").valeur == pytest.approx(25.6)
+    assert r.etape("t_2").valeur == 38
+    modes = {e.article.split()[-1]: e.valeur for e in r.etapes if e.description.startswith("Mode")}
+    assert list(modes) == ["a)", "c)", "d)", "g)"]  # 12.9.3.2 : a), c), d) et g) seulement
+    assert modes["a)"] == pytest.approx(2227.01, abs=0.01)
+    assert modes["c)"] == pytest.approx(1652.86, abs=0.01)
+    assert modes["g)"] == pytest.approx(1199.35, abs=0.01)
+    assert r.etape("n_u").valeur == pytest.approx(1045.08, abs=0.01)
+    assert next(d.valeur for d in r.donnees if d.symbole == "n_S") == 2
+    assert r.etape("N_r").valeur == pytest.approx(6688.5, abs=0.1)
+
+
+def test_espacements_du_tableau_12_25():
+    """d_F = 3.66 mm, 1re colonne : S_P = 20 x 3.66 = 73.2 mm ; S_Q = 36.6 mm ; a = 54.9 mm ; e = 18.3 mm."""
+    r = _deux_elements(categorie_d_essences=ESSENCES_DOUGLAS_PRUCHE_ET_THUYA)
+    assert r.etape("S_P").valeur == pytest.approx(73.2)
+    assert r.etape("S_Q").valeur == pytest.approx(36.6)
+    assert r.etape("a").valeur == pytest.approx(54.9)
+    assert r.etape("e").valeur == pytest.approx(18.3)
+
+
+def test_penetration_au_seuil_acceptee():
+    """Pénétration exactement 5 d_F = 18.3 mm (clou de 38 + 18.3 = 56.3 mm) : acceptée (« >= 5 d_F »)."""
+    r = _deux_elements(clou=clou_entre_a_la_main(3.66, 56.3))
+    assert r.etape("t_2").valeur == pytest.approx(18.3)
+
+
+@pytest.mark.parametrize(
+    ("autres", "message"),
+    [
+        # Pénétration 56.2 - 38 = 18.2 mm < 5 x 3.66 = 18.3 mm
+        (dict(clou=clou_entre_a_la_main(3.66, 56.2)), "au moins 5 d_F"),
+        # Élément côté tête 10 mm < 3 x 3.66 = 10.98 mm
+        (dict(epaisseur_de_l_element_cote_tete=10), "au moins 3 d_F"),
+        # Clou de 30 mm : n'atteint pas l'élément côté pointe (38 mm traversés)
+        (dict(clou=clou_entre_a_la_main(3.66, 30)), "n'atteint pas"),
+        # Clous rivetés qui ne traversent pas : 76.2 mm <= 38 + 38 = 76 mm ? 76.2 > 76 : traversent ;
+        # avec un élément principal de 50 mm : 76.2 <= 88 mm, ne traversent pas
+        (dict(clous_rivetes=True, epaisseur_de_l_element_principal=50), "traverser"),
+        (dict(nombre_d_elements=4), "deux ou à trois éléments"),
+        (dict(n_F=0), "n_F"),
+        (dict(G=0), "G"),
+    ],
+)
+def test_calculs_refuses(autres, message):
+    with pytest.raises(ValueError, match=message):
+        _deux_elements(**autres)
+
+
+def test_trois_elements_refuses():
+    """Élément central de 30 mm < 8 x 3.66 = 29.28 mm ? Non : 30 >= 29.28. Avec 29 mm : refusé."""
+    with pytest.raises(ValueError, match="au moins 8 d_F"):
+        verifier_resistance_laterale(
+            clou_entre_a_la_main(3.66, 120), 3, 38, 29, 0.42, 4, ESSENCES_EPS_ET_NORDIQUES,
+            epaisseur_de_l_element_cote_pointe=38,
+        )
+    with pytest.raises(ValueError, match="côté pointe"):
+        verifier_resistance_laterale(CLOU_VRILLE_4_PO, 3, 38, 38, 0.42, 4, ESSENCES_EPS_ET_NORDIQUES)
+
+
+def test_premier_clou_accepte():
+    """
+    3 éléments de 38 mm : le clou de 3 po est refusé (pénétration 0.2 mm < 18.3 mm) ; le vrillé de 4 po
+    est accepté (voir test_trois_elements) : c'est lui qui est retourné, avec sa trace.
+    Aucun clou ne convient (liste du seul clou de 3 po) : None.
+    """
+    entrees = dict(
+        nombre_d_elements=3, epaisseur_de_l_element_cote_tete=38, epaisseur_de_l_element_principal=38,
+        epaisseur_de_l_element_cote_pointe=38, G=0.42, n_F=4, categorie_d_essences=ESSENCES_EPS_ET_NORDIQUES,
+    )
+    clou, trace = premier_clou_accepte([CLOU_3_PO, CLOU_VRILLE_4_PO], **entrees)
+    assert clou is CLOU_VRILLE_4_PO
+    assert trace.etape("N_r").valeur == pytest.approx(6688.5, abs=0.1)
+    assert premier_clou_accepte([CLOU_3_PO], **entrees) is None

@@ -7,9 +7,10 @@ CSA O86:19 - 12.9.3 Résistance latérale (p. 256 à 259).
     12.9.3.3 Déformation des assemblages : renvoie à A.12.9.3.3 (annexe A, fichier
              annexe_A_.../art_A_12_assemblages/art_A_12_9_3_3_...py), sans formule ici
 
-Fonctions simples seulement (une équation ou un coefficient chacune). La vérification d'un assemblage
-(trace, note de calcul et figure) viendra dans une PR suivante : t_1 et t_2 de 12.9.3.2 renvoient à
-12.9.2.2 (épaisseurs et pénétrations minimales, dans art_12_9_2_configuration_des_assemblages.py).
+Fonctions simples (une équation ou un coefficient chacune), puis la vérification d'un assemblage bois
+sur bois à la fin (verifier_resistance_laterale(), trace pour l'onglet Clous, la note de calcul et la
+figure) : t_1 et t_2 de 12.9.3.2 renvoient à 12.9.2.2 (épaisseurs et pénétrations minimales, dans
+art_12_9_2_configuration_des_assemblages.py), appelé par la vérification.
 
 Symboles de 3.2 (p. 35 à 38) : d_F = diamètre de l'attache ; N_r = « résistance latérale pondérée de
 l'assemblage » (3.2 donne aussi N_r de 6.5.7, la compression oblique : même symbole, autre article) ;
@@ -21,6 +22,24 @@ autres symboles (n_u, n_S, J_E, J_A, J_B, J_D, J_F, J_x, f_1, f_2, f_3, f_y, G, 
 
 import math
 
+from moteur.commun.nombres import cs
+from moteur.commun.registre import enregistrer
+from moteur.commun.resultat import Donnee, Etape, Resultat
+from moteur.normes.csa_o86_19 import NORME
+from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux.tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes import (  # noqa: E501
+    Clou,
+)
+from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats_limites import (
+    verifier_etat_limite_ultime,
+)
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (  # noqa: E501
+    epaisseur_minimale_element_central,
+    epaisseur_minimale_element_cote_tete,
+    espacements_minimaux_sur_la_face,
+    penetration_minimale_element_cote_pointe,
+)
+
+EDITION = "csa_o86_19"
 PHI = 0.8  # 12.9.3.1 (p. 256)
 
 # 12.9.3.2 (p. 257) : « Pour les assemblages à deux éléments, seuls les alinéas a), b) et d) à g)
@@ -574,3 +593,396 @@ def n_u(
         float: n_u, N.
     """
     return min(modes_de_rupture(nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3, f_y).values())
+
+
+# FONCTION DE VÉRIFICATION
+
+def _sous_le_minimum(valeur: float, minimum: float) -> bool:
+    """
+    Vrai si une épaisseur ou une pénétration (mm) est sous son minimum de 12.9.2.2 (« >= »).
+
+    Une valeur égale au minimum est acceptée, même si l'arrondi des nombres à virgule la rend un peu
+    plus petite (ex. 56.3 mm - 38 mm = 18.299999… mm pour un minimum de 5 x 3.66 mm = 18.3 mm) :
+    l'écart de 1e-9 mm est sans importance physique.
+    """
+    return valeur < minimum - 1e-9
+
+# Formules des modes de rupture de 12.9.3.2 (p. 257-258), en LaTeX, pour la trace
+_FORMULES_DES_MODES = {
+    "a": r"f_1 \, d_F \, t_1",
+    "b": r"f_2 \, d_F \, t_2",
+    "c": r"\frac{1}{2} \, f_2 \, d_F \, t_2",
+    "d": r"f_1 \, d_F^2 \left( \sqrt{\frac{1}{6} \, \frac{f_3}{f_1 + f_3} \, \frac{f_y}{f_1}}"
+         r" + \frac{1}{5} \, \frac{t_1}{d_F} \right)",
+    "e": r"f_1 \, d_F^2 \left( \sqrt{\frac{1}{6} \, \frac{f_3}{f_1 + f_3} \, \frac{f_y}{f_1}}"
+         r" + \frac{1}{5} \, \frac{t_2}{d_F} \right)",
+    "f": r"f_1 \, d_F^2 \, \frac{1}{5} \left( \frac{t_1}{d_F} + \frac{f_2}{f_1} \, \frac{t_2}{d_F} \right)",
+    "g": r"f_1 \, d_F^2 \sqrt{\frac{2}{3} \, \frac{f_3}{f_1 + f_3} \, \frac{f_y}{f_1}}",
+}
+
+
+def _substitution_du_mode(lettre: str, d_F: float, t_1: float, t_2: float, f_1: float, f_2: float,
+                          f_3: float, f_y: float) -> str:
+    """Formule d'un mode de rupture avec les valeurs remplacées, en LaTeX (trace seulement)."""
+    racine = {
+        "1/6": rf"\sqrt{{\frac{{1}}{{6}} \times \frac{{{cs(f_3)}}}{{{cs(f_1)}+{cs(f_3)}}} \times "
+               rf"\frac{{{cs(f_y)}}}{{{cs(f_1)}}}}}",
+        "2/3": rf"\sqrt{{\frac{{2}}{{3}} \times \frac{{{cs(f_3)}}}{{{cs(f_1)}+{cs(f_3)}}} \times "
+               rf"\frac{{{cs(f_y)}}}{{{cs(f_1)}}}}}",
+    }
+    return {
+        "a": rf"{cs(f_1)} \times {cs(d_F)} \times {cs(t_1)}",
+        "b": rf"{cs(f_2)} \times {cs(d_F)} \times {cs(t_2)}",
+        "c": rf"\frac{{1}}{{2}} \times {cs(f_2)} \times {cs(d_F)} \times {cs(t_2)}",
+        "d": rf"{cs(f_1)} \times {cs(d_F)}^2 \left( {racine['1/6']} + \frac{{1}}{{5}} \times "
+             rf"\frac{{{cs(t_1)}}}{{{cs(d_F)}}} \right)",
+        "e": rf"{cs(f_1)} \times {cs(d_F)}^2 \left( {racine['1/6']} + \frac{{1}}{{5}} \times "
+             rf"\frac{{{cs(t_2)}}}{{{cs(d_F)}}} \right)",
+        "f": rf"{cs(f_1)} \times {cs(d_F)}^2 \times \frac{{1}}{{5}} \left( \frac{{{cs(t_1)}}}{{{cs(d_F)}}} + "
+             rf"\frac{{{cs(f_2)}}}{{{cs(f_1)}}} \times \frac{{{cs(t_2)}}}{{{cs(d_F)}}} \right)",
+        "g": rf"{cs(f_1)} \times {cs(d_F)}^2 \times {racine['2/3']}",
+    }[lettre]
+
+
+@enregistrer(EDITION, "12.9.3", "Résistance latérale des clous et des pointes")
+def verifier_resistance_laterale(
+    clou: Clou,
+    nombre_d_elements: int,
+    epaisseur_de_l_element_cote_tete: float,
+    epaisseur_de_l_element_principal: float,
+    G: float,
+    n_F: int,
+    categorie_d_essences: str,
+    epaisseur_de_l_element_cote_pointe: float | None = None,
+    K_D: float = 1,
+    K_SF: float = 1,
+    clouage_en_fil_de_bout: bool = False,
+    clouage_en_biais: bool = False,
+    clous_rivetes: bool = False,
+    diaphragme_ou_mur_de_refend: bool = False,
+    N_f: float | None = None,
+    source_G: str = "Tableau A.11",
+    source_K_D: str = "Tableau 5.1",
+) -> Resultat:
+    """
+    12.9.3 Résistance latérale pondérée d'un assemblage bois sur bois cloué (clous et pointes), à deux ou
+    à trois éléments, avec les exigences de configuration de 12.9.2.
+
+    Étapes, dans l'ordre de la norme :
+
+    1. 12.9.2.2 et figure 12.17 (p. 254 et 256) : épaisseurs et profondeur de pénétration minimales
+       (bois sur bois, autres produits que le contreplaqué et l'OSB) : élément côté tête >= 3 d_F,
+       pénétration dans l'élément côté pointe >= 5 d_F et, à trois éléments, élément central >= 8 d_F.
+       Une exigence non respectée refuse le calcul (« doivent être telles que précisées »).
+    2. 12.9.3.2 (p. 257-259) : t_1, t_2, f_1, f_2, f_3, f_y, les modes de rupture à considérer et n_u, la
+       valeur moindre.
+    3. 12.9.3.1 (p. 256-257) : N_u = n_u (K_D K_SF K_T), J_F = J_E J_A J_B J_D et
+       N_r = phi N_u n_F n_S J_F, phi = 0,8.
+    4. 12.9.2.1, tableau 12.25 (p. 253) : espacements minimaux S_P, S_Q, a et e, affichés pour la pose
+       (aucune entrée à comparer : l'ingénieur s'y conforme).
+    5. Vérification : N_f <= N_r (12.9.3.1 : N_r « doit être égale ou supérieure à l'effet des charges
+       pondérées »). N_f = « charge pondérée sur l'assemblage », symbole défini en 12.4.4.2 a) (p. 201),
+       choisi par Gabriel pour 12.9 (17 déc. 2026) : 12.9.3.1 ne donne pas de symbole.
+
+    Sens de t_1 et t_2 (12.9.3.2, p. 258) :
+
+    - deux éléments : t_1 = épaisseur de l'élément côté tête ; t_2 = profondeur de pénétration dans
+      l'élément côté pointe (élément principal). La pénétration est la longueur du clou moins
+      l'épaisseur de l'élément côté tête, sans dépasser l'épaisseur de l'élément principal (un clou plus
+      long le traverse) ;
+    - trois éléments : t_1 = épaisseur de l'élément côté tête ou profondeur de pénétration dans
+      l'élément côté pointe, « le moindre des deux » ; t_2 = épaisseur de l'élément central. La
+      pénétration est la longueur du clou moins les épaisseurs de l'élément côté tête et de l'élément
+      central, sans dépasser l'épaisseur de l'élément côté pointe.
+
+    n_S (nombre de plans de cisaillement par attache) : 1 à deux éléments, 2 à trois éléments (le clou
+    traverse l'élément central et pénètre dans l'élément côté pointe d'au moins 5 d_F).
+
+    Portée : éléments en bois de sciage (J_x = 1,0, sans bois lamellé-croisé), tous de densité G (même
+    groupe d'essences). Les panneaux structuraux et l'acier (12.9.3.2) ne sont pas offerts ici.
+    K_T = 1,00 : 12.2.1.7.3 ne donne pas de valeur ; les assemblages d'éléments traités par ignifugation
+    ou avec d'autres produits chimiques qui réduisent la résistance demandent des essais (note de la
+    trace).
+
+    Args:
+        clou (Clou): Clou de la liste (tableaux A.21 et A.22) ou entré à la main (clou_entre_a_la_main()).
+        nombre_d_elements (int): 2 ou 3 (12.9.3.2 ; plus de 3 : calcul refusé, PR #184).
+        epaisseur_de_l_element_cote_tete (float): Épaisseur de l'élément côté tête, mm.
+        epaisseur_de_l_element_principal (float): Épaisseur de l'élément côté pointe (deux éléments) ou
+            de l'élément central (trois éléments), mm.
+        G (float): Densité relative moyenne des éléments (tableau A.11).
+        n_F (int): Nombre d'attaches dans l'assemblage.
+        categorie_d_essences (str): Colonne du tableau 12.25 (CATEGORIES_D_ESSENCES de 12.9.2).
+        epaisseur_de_l_element_cote_pointe (float | None, optional): Trois éléments seulement : épaisseur
+            de l'élément côté pointe, mm. Default to None.
+        K_D (float, optional): Coefficient de durée d'application de la charge (12.2.1.7.1, 5.3.2).
+            Default to 1.
+        K_SF (float, optional): Coefficient de conditions d'utilisation (12.2.1.7.2, tableau 12.1).
+            Default to 1.
+        clouage_en_fil_de_bout, clouage_en_biais, clous_rivetes, diaphragme_ou_mur_de_refend (bool,
+            optional): Conditions des coefficients J_E, J_A, J_B et J_D (12.9.3.1). Default to False.
+        N_f (float | None, optional): Charge pondérée sur l'assemblage, kN. Default to None (pas de
+            vérification).
+        source_G (str, optional): Source de G pour la note. Default to "Tableau A.11".
+        source_K_D (str, optional): Source de K_D pour la note. Default to "Tableau 5.1".
+
+    Returns:
+        Resultat: Trace du calcul. Forces en N ; vérification en kN.
+
+    Raises:
+        ValueError: Si le nombre d'éléments n'est pas 2 ou 3, si une valeur est nulle ou négative, si
+            une exigence de 12.9.2.2 n'est pas respectée, si le clou n'atteint pas l'élément côté
+            pointe, ou si des clous rivetés ne traversent pas l'assemblage.
+    """
+    if nombre_d_elements not in (2, 3):
+        raise ValueError(
+            f"12.9.3.2 : la norme donne la résistance des assemblages à deux ou à trois éléments "
+            f"seulement (nombre d'éléments reçu : {nombre_d_elements})."
+        )
+    trois_elements = nombre_d_elements == 3
+    if trois_elements and epaisseur_de_l_element_cote_pointe is None:
+        raise ValueError("12.9.3.2 : entrer l'épaisseur de l'élément côté pointe (trois éléments).")
+    _verifier_positif(
+        epaisseur_de_l_element_cote_tete=epaisseur_de_l_element_cote_tete,
+        epaisseur_de_l_element_principal=epaisseur_de_l_element_principal,
+        G=G,
+        n_F=n_F,
+        **({"epaisseur_de_l_element_cote_pointe": epaisseur_de_l_element_cote_pointe} if trois_elements else {}),
+    )
+    d_F = clou.d_F
+    nom_principal = "central" if trois_elements else "principal"
+
+    r = Resultat(NORME, "12.9.3", "Résistance latérale des clous et des pointes", "clous")
+    # Données : symboles de la norme seulement ; les épaisseurs et la longueur du clou n'ont pas de symbole
+    for donnee in (
+        Donnee("", "Clou", clou.nom, source=clou.reference),
+        Donnee("d_F", "Diamètre de l'attache", d_F, "mm", "dimension", clou.reference),
+        Donnee("", "Longueur du clou", clou.longueur, "mm", "dimension", clou.reference),
+        Donnee("", "Nombre d'éléments", nombre_d_elements),
+        Donnee("", "Épaisseur de l'élément côté tête", epaisseur_de_l_element_cote_tete, "mm", "dimension"),
+        Donnee("", "Épaisseur de l'élément central" if trois_elements
+               else "Épaisseur de l'élément principal (côté pointe)", epaisseur_de_l_element_principal, "mm",
+               "dimension"),
+        *([Donnee("", "Épaisseur de l'élément côté pointe", epaisseur_de_l_element_cote_pointe, "mm",
+                  "dimension")] if trois_elements else []),
+        Donnee("G", "Densité relative moyenne", G, source=source_G),
+        Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F),
+        # n_S : un plan de cisaillement par élément ajouté (2 éléments : 1 ; 3 éléments : 2)
+        Donnee("n_S", "Nombre de plans de cisaillement par attache", 2 if trois_elements else 1,
+               source="12.9.3.1"),
+        Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
+        Donnee("K_{SF}", "Coefficient de conditions d'utilisation", K_SF, source="Tableau 12.1"),
+        Donnee("K_T", "Coefficient de traitement", 1.0, source="12.2.1.7.3"),
+        Donnee("", "Catégorie d'essences (espacements)", categorie_d_essences, source="Tableau 12.25"),
+    ):
+        r.ajouter_donnee(donnee)
+    n_S = 2 if trois_elements else 1
+
+    # --- 1. 12.9.2.2 et figure 12.17 : épaisseurs et pénétration minimales (bois sur bois)
+    minimum_cote_tete = r.ajouter_etape(Etape(
+        "12.9.2.2", "Épaisseur minimale de l'élément côté tête (figure 12.17)", "",
+        r"3 \, d_F", rf"3 \times {cs(d_F)}",
+        epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=False), "mm", "dimension",
+    ))
+    if _sous_le_minimum(epaisseur_de_l_element_cote_tete, minimum_cote_tete):
+        raise ValueError(
+            f"12.9.2.2 (figure 12.17) : l'élément côté tête doit avoir au moins 3 d_F = "
+            f"{minimum_cote_tete:.1f} mm d'épaisseur (épaisseur entrée : {epaisseur_de_l_element_cote_tete:g} mm)."
+        )
+    if trois_elements:
+        minimum_central = r.ajouter_etape(Etape(
+            "12.9.2.2", "Épaisseur minimale de l'élément central (figure 12.17)", "",
+            r"8 \, d_F", rf"8 \times {cs(d_F)}",
+            epaisseur_minimale_element_central(d_F, contreplaque_ou_osb=False), "mm", "dimension",
+        ))
+        if _sous_le_minimum(epaisseur_de_l_element_principal, minimum_central):
+            raise ValueError(
+                f"12.9.2.2 (figure 12.17) : l'élément central doit avoir au moins 8 d_F = "
+                f"{minimum_central:.1f} mm d'épaisseur (épaisseur entrée : "
+                f"{epaisseur_de_l_element_principal:g} mm)."
+            )
+        # Le clou traverse l'élément côté tête et l'élément central, puis pénètre dans l'élément côté
+        # pointe, sans dépasser son épaisseur
+        longueur_restante = clou.longueur - epaisseur_de_l_element_cote_tete - epaisseur_de_l_element_principal
+        epaisseur_cote_pointe = epaisseur_de_l_element_cote_pointe
+        formule_penetration = (
+            r"\min(\text{longueur du clou} - \text{épaisseurs côté tête et centrale} ; "
+            r"\text{épaisseur côté pointe})"
+        )
+        substitution_penetration = (
+            rf"\min({cs(clou.longueur)} - {cs(epaisseur_de_l_element_cote_tete)} - "
+            rf"{cs(epaisseur_de_l_element_principal)} ; {cs(epaisseur_cote_pointe)})"
+        )
+    else:
+        longueur_restante = clou.longueur - epaisseur_de_l_element_cote_tete
+        epaisseur_cote_pointe = epaisseur_de_l_element_principal
+        formule_penetration = (
+            r"\min(\text{longueur du clou} - \text{épaisseur côté tête} ; \text{épaisseur côté pointe})"
+        )
+        substitution_penetration = (
+            rf"\min({cs(clou.longueur)} - {cs(epaisseur_de_l_element_cote_tete)} ; "
+            rf"{cs(epaisseur_cote_pointe)})"
+        )
+    if longueur_restante <= 0:
+        raise ValueError(
+            f"12.9.2.2 : le clou de {clou.longueur:g} mm n'atteint pas l'élément côté pointe "
+            f"(épaisseurs traversées : {clou.longueur - longueur_restante:g} mm)."
+        )
+    # J_B = 1,6 (12.9.3.1) vise les clous « rivetés du côté éloigné » : le clou doit traverser
+    # l'assemblage pour être riveté. À trois éléments, J_B = 1,0 de toute façon (fonction J_B()).
+    if clous_rivetes and not trois_elements and longueur_restante <= epaisseur_cote_pointe:
+        raise ValueError(
+            "12.9.3.1 : des clous rivetés du côté éloigné doivent traverser l'assemblage (longueur du "
+            f"clou de {clou.longueur:g} mm, épaisseurs de {clou.longueur - longueur_restante + epaisseur_cote_pointe:g} mm)."
+        )
+    penetration = r.ajouter_etape(Etape(
+        "12.9.2.2", "Profondeur de pénétration dans l'élément côté pointe", "",
+        formule_penetration, substitution_penetration, min(longueur_restante, epaisseur_cote_pointe),
+        "mm", "dimension",
+    ))
+    minimum_penetration = r.ajouter_etape(Etape(
+        "12.9.2.2", "Profondeur de pénétration minimale (figure 12.17)", "",
+        r"5 \, d_F", rf"5 \times {cs(d_F)}", penetration_minimale_element_cote_pointe(d_F), "mm", "dimension",
+    ))
+    if _sous_le_minimum(penetration, minimum_penetration):
+        raise ValueError(
+            f"12.9.2.2 (figure 12.17) : la pointe doit pénétrer d'au moins 5 d_F = {minimum_penetration:.1f} mm "
+            f"dans l'élément côté pointe (pénétration : {penetration:.1f} mm). Choisir un clou plus long."
+        )
+
+    # --- 2. 12.9.3.2 : t_1, t_2, résistances à l'enfoncement, modes de rupture et n_u
+    if trois_elements:
+        t_1 = r.ajouter_etape(Etape(
+            "12.9.3.2", "Épaisseur de l'élément côté tête ou pénétration côté pointe, le moindre", "t_1",
+            r"t_1 = \min(\text{épaisseur côté tête} ; \text{pénétration côté pointe})",
+            rf"\min({cs(epaisseur_de_l_element_cote_tete)} ; {cs(penetration)})",
+            min(epaisseur_de_l_element_cote_tete, penetration), "mm", "dimension",
+        ))
+        t_2 = r.ajouter_etape(Etape(
+            "12.9.3.2", "Épaisseur de l'élément central", "t_2",
+            r"t_2 = \text{épaisseur centrale}", cs(epaisseur_de_l_element_principal),
+            epaisseur_de_l_element_principal, "mm", "dimension",
+        ))
+    else:
+        t_1 = r.ajouter_etape(Etape(
+            "12.9.3.2", "Épaisseur de l'élément côté tête", "t_1",
+            r"t_1 = \text{épaisseur côté tête}", cs(epaisseur_de_l_element_cote_tete),
+            epaisseur_de_l_element_cote_tete, "mm", "dimension",
+        ))
+        t_2 = r.ajouter_etape(Etape(
+            "12.9.3.2", "Profondeur de pénétration dans l'élément côté pointe", "t_2",
+            r"t_2 = \text{pénétration côté pointe}", cs(penetration), penetration, "mm", "dimension",
+        ))
+    # Éléments en bois : f_1 = f_2 = 50 G (1 - 0,01 d_F) J_x, J_x = 1,0 (bois de sciage). Même G pour
+    # tous les éléments : f_1 (élément latéral) et f_2 (élément côté pointe ou central) sont égales.
+    substitution_f = rf"50 \times {cs(G)} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0"
+    f_1 = r.ajouter_etape(Etape(
+        "12.9.3.2", "Résistance à l'enfoncement de l'élément latéral", "f_1",
+        r"f_1 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f, f_1_bois(G, d_F), "MPa", "contrainte",
+    ))
+    f_2 = r.ajouter_etape(Etape(
+        "12.9.3.2", f"Résistance à l'enfoncement de l'élément {nom_principal}", "f_2",
+        r"f_2 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f, f_1_bois(G, d_F), "MPa", "contrainte",
+    ))
+    f_3_bois = r.ajouter_etape(Etape(
+        "12.9.3.2", f"Résistance à l'enfoncement de l'élément {nom_principal}, modes d), e) et g)", "f_3",
+        r"f_3 = 110 \, G^{1.8} \, (1 - 0.01 \, d_F) \, J_x",
+        rf"110 \times {cs(G)}^{{1.8}} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0",
+        f_3(G, d_F), "MPa", "contrainte",
+    ))
+    f_y_clou = r.ajouter_etape(Etape(
+        "12.9.3.2", "Limite d'élasticité de l'attache en flexion", "f_y",
+        r"f_y = 50 \, (16 - d_F)", rf"50 \times (16 - {cs(d_F)})", f_y(d_F), "MPa", "contrainte",
+    ))
+    modes = modes_de_rupture(nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y_clou)
+    for lettre, valeur in modes.items():
+        r.ajouter_etape(Etape(
+            f"12.9.3.2 {lettre})", f"Mode de rupture {lettre})", "",
+            _FORMULES_DES_MODES[lettre],
+            _substitution_du_mode(lettre, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y_clou), valeur, "N",
+        ))
+    lettres = " ; ".join(f"{lettre})" for lettre in modes)
+    n_u_valeur = r.ajouter_etape(Etape(
+        "12.9.3.2", "Résistance latérale unitaire, par plan de cisaillement (valeur moindre)", "n_u",
+        rf"n_u = \min(\text{{{lettres}}})", rf"\min({' ; '.join(cs(v) for v in modes.values())})",
+        n_u(nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y_clou), "N",
+    ))
+
+    # --- 3. 12.9.3.1 : N_u, J_F et N_r
+    N_u_valeur = r.ajouter_etape(Etape(
+        "12.9.3.1", "Résistance latérale de l'assemblage", "N_u",
+        r"N_u = n_u \, (K_D \, K_{SF} \, K_T)",
+        rf"{cs(n_u_valeur)} \times ({cs(K_D)} \times {cs(K_SF)} \times 1.00)", N_u(n_u_valeur, K_D, K_SF, 1.0), "N",
+    ))
+    j_e = J_E(clouage_en_fil_de_bout)
+    j_a = J_A(clouage_en_biais)
+    j_b = J_B(clous_rivetes, nombre_d_elements)
+    j_d = J_D(diaphragme_ou_mur_de_refend)
+    J_F_valeur = r.ajouter_etape(Etape(
+        "12.9.3.1", "Produit des coefficients J", "J_F",
+        r"J_F = J_E \, J_A \, J_B \, J_D",
+        rf"{cs(j_e)} \times {cs(j_a)} \times {cs(j_b)} \times {cs(j_d)}", J_F(j_e, j_a, j_b, j_d),
+    ))
+    N_r_valeur = r.ajouter_etape(Etape(
+        "12.9.3.1", "Résistance latérale pondérée de l'assemblage", "N_r",
+        r"N_r = \phi \, N_u \, n_F \, n_S \, J_F",
+        rf"{cs(PHI)} \times {cs(N_u_valeur)} \times {n_F} \times {n_S} \times {cs(J_F_valeur)}",
+        N_r(N_u_valeur, n_F, n_S, J_F_valeur), "N",
+    ))
+
+    # --- 4. 12.9.2.1, tableau 12.25 : espacements minimaux pour la pose
+    descriptions = {
+        "S_P": "Espacement parallèle au fil, minimum (tableau 12.25)",
+        "S_Q": "Espacement perpendiculaire au fil, minimum (tableau 12.25)",
+        "a": "Distance d'extrémité parallèle au fil, minimum (tableau 12.25)",
+        "e": "Distance de rive perpendiculaire au fil, minimum (tableau 12.25)",
+    }
+    espacements = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
+    for symbole in descriptions:
+        multiple = espacements[symbole] / d_F
+        r.ajouter_etape(Etape(
+            "12.9.2.1", descriptions[symbole], symbole,
+            rf"{symbole} = {multiple:g} \, d_F", rf"{multiple:g} \times {cs(d_F)}",
+            espacements[symbole], "mm", "dimension",
+        ))
+
+    # Notes de la norme, sans valeur calculée
+    r.ajouter_note(
+        "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres "
+        "produits chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais "
+        "documentés (4.3.2) : ce calcul ne les couvre pas."
+    )
+    r.ajouter_note(
+        "12.9.2.1 : espacements du tableau 12.25 pour une teneur en humidité de 10 % ou plus lors du clouage. "
+        "Note de la norme : sous 10 %, l'espacement devrait être augmenté et les trous pré-percés."
+    )
+    r.ajouter_note("12.9.1 : clous et pointes ronds ordinaires en fil d'acier ou clous ordinaires vrillés "
+                   "de CSA B111 ou ASTM F1667 seulement.")
+
+    if N_f is not None:
+        r.verification = verifier_etat_limite_ultime(N_f, N_r_valeur / 1000, "N_f", "N_r", "kN", "force")
+    return r
+
+
+def premier_clou_accepte(clous: list[Clou], **entrees) -> tuple[Clou, Resultat] | None:
+    """
+    Premier clou d'une liste avec lequel verifier_resistance_laterale() accepte l'assemblage (exigences
+    de 12.9.2.2 respectées). Aucun calcul de plus : chaque clou est simplement vérifié par la norme.
+
+    Sert à l'application proactive (CLAUDE.md, section « Rapidité ») : un clou qui convient est proposé
+    d'emblée, ou après un clou refusé (ex. trop court pour 3 éléments). La liste est vérifiée dans son
+    ordre et la recherche s'arrête au premier clou accepté.
+
+    Args:
+        clous (list[Clou]): Clous à essayer, dans l'ordre voulu.
+        **entrees: Les autres arguments de verifier_resistance_laterale() (tout sauf le clou).
+
+    Returns:
+        tuple[Clou, Resultat] | None: Le clou et sa trace, ou None si aucun clou ne convient.
+    """
+    for clou in clous:
+        try:
+            return clou, verifier_resistance_laterale(clou, **entrees)
+        except ValueError:
+            continue  # clou refusé (12.9.2.2 ou autre) : le suivant
+    return None

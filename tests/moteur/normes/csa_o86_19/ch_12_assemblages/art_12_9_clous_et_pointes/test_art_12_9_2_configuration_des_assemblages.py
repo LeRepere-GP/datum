@@ -11,6 +11,7 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     EPAISSEUR_MINIMALE_PLAQUE_D_ACIER,
     ESSENCES_DOUGLAS_PRUCHE_ET_THUYA,
     ESSENCES_EPS_ET_NORDIQUES,
+    categorie_d_essences_par_defaut,
     TENEUR_EN_HUMIDITE_MINIMALE_AU_CLOUAGE,
     epaisseur_minimale_element_central,
     epaisseur_minimale_element_cote_tete,
@@ -138,3 +139,18 @@ def test_tableau_12_26():
 def test_d_F_nul_ou_negatif_refuse(fonction, d_F):
     with pytest.raises(ValueError, match="d_F doit être plus grand que 0"):
         fonction(d_F)
+
+
+@pytest.mark.parametrize(
+    ("groupe", "attendu"),
+    [
+        ("df", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # sapin de Douglas-mélèze : 1re colonne
+        ("hf", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # pruche-sapin : 1re colonne
+        ("ns", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # essences nordiques : 1re colonne, la plus prudente
+        ("spf", ESSENCES_EPS_ET_NORDIQUES),
+        ("courant", ESSENCES_EPS_ET_NORDIQUES),  # MSR (S-P-F dans la page)
+        ("normal", ESSENCES_EPS_ET_NORDIQUES),  # MEL
+    ],
+)
+def test_categorie_d_essences_par_defaut(groupe, attendu):
+    assert categorie_d_essences_par_defaut(groupe) == attendu

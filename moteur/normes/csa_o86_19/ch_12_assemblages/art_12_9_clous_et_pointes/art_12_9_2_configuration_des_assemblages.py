@@ -202,3 +202,28 @@ def espacements_minimaux_dans_la_rive_bois_lamelle_croise(d_F: float) -> dict[st
     """
     _verifier_d_F(d_F)
     return {dimension: multiple * d_F for dimension, multiple in _TABLEAU_12_26.items()}
+
+
+def categorie_d_essences_par_defaut(groupe_d_essences: str) -> str:
+    """
+    Tableau 12.25 (p. 253) : colonne proposée par défaut selon le groupe d'essences du bois de sciage
+    (6.3, codes de la page : "df", "hf", "spf", "ns" ; MSR et MEL : "courant", "normal", "rare").
+
+    L'utilisateur peut toujours choisir l'autre colonne (décision de Gabriel, PR #186 : l'espacement
+    dépend de la densité du bois, pas des groupes d'essences du tableau 6.1). Proposition :
+
+    - "df" (sapin de Douglas-mélèze) et "hf" (pruche-sapin) : 1re colonne (nommés dans son titre) ;
+    - "spf" (épinette-pin-sapin), le MSR et le MEL (S-P-F dans la page) : 2e colonne ;
+    - "ns" (essences nordiques) : 1re colonne, la plus prudente (espacements plus grands), parce que le
+      thuya géant peut être dans ce groupe d'essences (tableau 6.1, p. 47 : « Toute essence canadienne
+      classée selon les règles NLGA ») mais il est dans la 1re colonne du tableau 12.25.
+
+    Args:
+        groupe_d_essences (str): Code du groupe d'essences.
+
+    Returns:
+        str: ESSENCES_DOUGLAS_PRUCHE_ET_THUYA ou ESSENCES_EPS_ET_NORDIQUES.
+    """
+    if groupe_d_essences in ("df", "hf", "ns"):
+        return ESSENCES_DOUGLAS_PRUCHE_ET_THUYA
+    return ESSENCES_EPS_ET_NORDIQUES
