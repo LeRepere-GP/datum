@@ -44,6 +44,14 @@ def test_Delta_au_seuil():
     assert Delta(3.66, 1.0, 884.3 / 3, 884.3) == pytest.approx(0.2827, abs=0.0001)
 
 
+@pytest.mark.parametrize("n_u", [473.7, 884.3, 1000.0, 1234.5])
+def test_Delta_seuil_exact_toujours_accepte(n_u):
+    # P = n_u / 3 est permis (« non supérieures à n_u/3 ») ; 473.7 N : 3 x (473.7 / 3) > 473.7 en
+    # virgule flottante, d'où la comparaison directe avec n_u / 3 dans Delta()
+    # Delta = 0.5 x 3.66 mm x 1.0 x (1/3)^1.7 = 0.2827 mm, peu importe n_u
+    assert Delta(3.66, 1.0, n_u / 3, n_u) == pytest.approx(0.2827, abs=0.0001)
+
+
 def test_Delta_charge_normale_bois_humide():
     # K_m = 2.0, P = 200 N : 200 / 884.3 = 0.22617 ; 0.22617^1.7 = 0.079886
     # Delta = 0.5 x 3.66 mm x 2.0 x 0.079886 = 0.2924 mm

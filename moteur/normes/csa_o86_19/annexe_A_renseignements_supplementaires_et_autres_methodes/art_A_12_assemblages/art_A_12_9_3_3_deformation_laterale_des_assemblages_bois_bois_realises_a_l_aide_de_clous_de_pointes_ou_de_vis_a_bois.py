@@ -95,8 +95,9 @@ def Delta(d_F: float, K_m: float, P: float, n_u: float) -> float:
     for nom, valeur in {"d_F": d_F, "K_m": K_m, "P": P, "n_u": n_u}.items():
         if not valeur > 0:
             raise ValueError(f"A.12.9.3.3 : {nom} doit être plus grand que 0 (valeur reçue : {valeur:g}).")
-    # Comparaison P <= n_u / 3 écrite 3 P <= n_u : évite l'arrondi de la division au seuil exact.
-    if 3 * P > n_u:
+    # P <= n_u / 3 permis (« non supérieures à n_u/3 ») : comparé directement à n_u / 3, pour qu'une
+    # charge entrée comme n_u / 3 soit toujours acceptée au seuil exact.
+    if P > n_u / 3:
         raise ValueError(
             f"A.12.9.3.3 : la formule ne s'applique qu'aux charges spécifiées P non supérieures à "
             f"n_u / 3 (P = {P:g} N > n_u / 3 = {n_u / 3:g} N)."
