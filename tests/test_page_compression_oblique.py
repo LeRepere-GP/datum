@@ -36,9 +36,17 @@ def _page(piece="2x6", L="3000 mm", profondeur="30 mm", L_b="60 mm", theta=45.0,
     return at
 
 
+def _onglet(at):
+    """
+    Onglet Compression oblique : N_r y est cherchée seulement, car l'onglet Clous affiche aussi un N_r
+    (même symbole en 3.2 pour 6.5.7 et 12.9.3.1).
+    """
+    return next(t for t in at.tabs if t.label == "Compression oblique par rapport au fil")
+
+
 def _N_r(at):
     """N_r affichée dans l'onglet, en kN."""
-    m = next(m.value for m in at.markdown if m.value.startswith("$N_r = "))
+    m = next(m.value for m in _onglet(at).markdown if m.value.startswith("$N_r = "))
     return float(re.search(r"\\text\{([\d.]+) kN", m).group(1))
 
 
@@ -88,7 +96,7 @@ def test_conditions_de_K_B():
 
 def test_champs_manquants():
     at = _page(L_b=None)
-    assert not [m for m in at.markdown if m.value.startswith("$N_r = ")]
+    assert not [m for m in _onglet(at).markdown if m.value.startswith("$N_r = ")]
     assert any("pour calculer $N_r$" in m for m in _messages(at))
     assert "Non calculé" in _ligne_du_resume(at)
 
@@ -96,7 +104,7 @@ def test_champs_manquants():
 def test_entaille_trop_profonde_refusee():
     at = _page(profondeur="140 mm")  # = d : refusé par le moteur
     assert any("profondeur de l'entaille" in m for m in _messages(at))
-    assert not [m for m in at.markdown if m.value.startswith("$N_r = ")]
+    assert not [m for m in _onglet(at).markdown if m.value.startswith("$N_r = ")]
 
 
 def test_K_H_du_cas_1():

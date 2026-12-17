@@ -1,0 +1,184 @@
+"""
+Page Bois de sciage, onglet Clous (12.9.3) : application proactive (CLAUDE.md, « Rapidité ») et mêmes
+valeurs dans l'onglet, le Résumé et la note PDF.
+
+Valeurs attendues calculées à la main (CSA O86:19, 12.9.3, p. 256 à 259), pour l'onglet à son ouverture
+(2x6 S-P-F, durée normale, milieu sec) : 2 éléments de 38 mm, clou ordinaire de 3 po calibre 9
+(tableau A.21 : d_F = 3.66 mm, longueur 76.2 mm), 4 clous, G = 0.42 (tableau A.11, S-P-F).
+  t_1 = 38 mm ; pénétration = min(76.2 mm - 38 mm ; 38 mm) = 38 mm = t_2 ;
+  f_1 = f_2 = 50 x 0.42 x (1 - 0.01 x 3.66) = 20.2314 MPa ;
+  f_3 = 110 x 0.42^1.8 x (1 - 0.0366) = 110 x 0.209821 x 0.9634 = 22.2356 MPa
+      (0.42^1.8 = exp(1.8 x ln 0.42) = exp(1.8 x -0.867501) = exp(-1.561501) = 0.209821) ;
+  f_y = 50 x (16 - 3.66) = 617 MPa ;
+  racine(2/3 x 22.2356 / (20.2314 + 22.2356) x 617 / 20.2314) = racine(0.349071 x 30.4972)
+      = racine(10.6457) = 3.26274 ;
+  mode g) = 20.2314 MPa x (3.66 mm)² x 3.26274 = 20.2314 x 13.3956 x 3.26274 = 884.24 N ;
+  modes a) = b) = 20.2314 x 3.66 x 38 = 2813.8 N ; d) = e) : racine(1/6 ...) = 3.26274 / 2
+      = 1.63137, + 1/5 x 38 / 3.66 = 2.07650 -> 20.2314 x 13.3956 x 3.70787 = 1004.9 N ;
+  f) = 20.2314 x 13.3956 / 5 x (38 / 3.66 x 2) = 1125.5 N ;
+  n_u = 884.24 N (mode g) ; N_u = 884.24 N (K_D = K_SF = K_T = 1.00) ;
+  N_r = 0.8 x 884.24 N x 4 x 1 x 1.0 = 2829.6 N = 2.83 kN.
+"""
+
+import re
+
+from tests.test_acces import _connecte
+
+
+def _page(**valeurs):
+    at = _connecte("admin", "mot-admin")
+    for cle, valeur in valeurs.items():
+        champs = [c for c in list(at.text_input) + list(at.number_input) if c.key == cle]
+        champs[0].set_value(valeur)
+    at.run()
+    assert not at.exception
+    return at
+
+
+def _N_r(at):
+    """N_r affichée dans l'onglet Clous (l'onglet Compression oblique a aussi un N_r), en kN."""
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    texte = next(m.value for m in onglet.markdown if m.value.startswith("$N_r = "))
+    return float(re.search(r"\\text\{([\d.]+) kN", texte).group(1))
+
+
+def _ligne_du_resume(at):
+    tableau = next(m.value for m in at.markdown if m.value.startswith("| Article"))
+    return next(l for l in tableau.splitlines() if "12.9.3" in l)
+
+
+def test_resultat_deja_affiche_a_l_ouverture():
+    """Principe proactif : N_r est affichée sans rien entrer (valeurs par défaut sensées)."""
+    at = _page()
+    assert _N_r(at) == 2.83  # kN, voir le calcul en tête du fichier
+    assert any("Mode de rupture qui gouverne : g)" in c.value for c in at.caption)
+    assert "Charge manquante" in _ligne_du_resume(at)
+
+
+def test_ajuster_le_nombre_de_clous_et_verifier():
+    """6 clous : N_r = 0.8 x 884.24 N x 6 = 4244.4 N = 4.24 kN ; N_f = 4 kN : 4 / 4.2444 = 94.24 %."""
+    at = _page(clous_n_F=6, clous_nf="4 kN")
+    assert _N_r(at) == 4.24
+    assert any(s.value == "État limite respecté: 94.24%" for s in at.success)
+    assert "Conforme" in _ligne_du_resume(at)
+
+
+def test_trois_elements_clou_propose():
+    """
+    3 éléments de 38 mm : le clou de 3 po ne convient plus (pénétration = 76.2 mm - 38 mm - 38 mm
+    = 0.2 mm < 5 d_F = 18.3 mm, 12.9.2.2). Le choix « Proposé » prend le premier clou de la liste qui
+    convient, sans message d'erreur. Dans l'ordre de la liste (tableau A.21) :
+      - clous ordinaires de 3 1/4 po et moins : pénétration trop petite (ex. 82.55 mm - 76 mm = 6.55 mm) ;
+      - 3 1/2 po calibre 8 (d_F = 4.06 mm) : 88.9 mm - 76 mm = 12.9 mm < 5 x 4.06 mm = 20.3 mm ;
+      - 4 po et plus (d_F >= 4.88 mm) : élément central de 38 mm < 8 d_F = 39.04 mm (et plus) ;
+      - pointes ordinaires (d_F >= 6.4 mm) : même raison ;
+      - clous vrillés 2 1/2 à 3 1/2 po : pénétration trop petite (ex. 88.9 - 76 = 12.9 mm < 5 x 3.86 mm
+        = 19.3 mm) ;
+      - clou vrillé de 4 po calibre 7 (d_F = 4.33 mm) : central 38 mm >= 8 x 4.33 = 34.64 mm et pénétration
+        101.6 - 76 = 25.6 mm >= 5 x 4.33 = 21.65 mm : proposé.
+    N_r = 0.8 x 1045.08 N x 4 x 2 = 6688.5 N = 6.69 kN (calcul à la main dans
+    test_verifier_resistance_laterale.py, test_trois_elements).
+    """
+    at = _connecte("admin", "mot-admin")
+    [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
+    assert not at.exception
+    assert not at.error
+    liste = [s for s in at.selectbox if s.key == "clous_clou"][0]
+    assert "Proposé" in liste.format_func(liste.value) and "4 po (calibre 7)" in liste.format_func(liste.value)
+    assert _N_r(at) == 6.69
+
+
+def test_clou_choisi_trop_court_refuse_puis_clou_propose():
+    """
+    Le clou de 3 po choisi dans la liste pour 3 éléments : calcul refusé (12.9.2.2, voir le test
+    précédent) ; le bouton revient au clou proposé (vrillé de 4 po), N_r = 6.69 kN.
+    """
+    at = _connecte("admin", "mot-admin")
+    [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
+    liste = [s for s in at.selectbox if s.key == "clous_clou"][0]
+    trois_po = next(o for o in liste.options if "3 po (calibre 9)" in o)
+    liste.select(trois_po).run()
+    assert not at.exception
+    assert any("12.9.2.2" in e.value for e in at.error)
+    [b for b in at.button if b.key == "bouton_clous_proposition"][0].click().run()
+    assert not at.exception
+    assert not at.error
+    assert _N_r(at) == 6.69
+
+
+def test_note_pdf_avec_les_clous():
+    """La vérification des clous faite (N_f entrée) est offerte dans la note PDF, sans erreur."""
+    at = _page(clous_nf="2 kN")
+    assert any(c.label == NOM for c in at.checkbox)
+    assert any(b.label == "Télécharger la note de calcul (PDF)" for b in at.get("download_button"))
+
+
+NOM = "Clous : résistance latérale (12.9.3)"
+
+
+def test_epaisseur_illisible_aucun_calcul():
+    """Texte illisible dans une épaisseur : aucun N_r (jamais l'épaisseur par défaut à sa place)."""
+    at = _page(clous_t_tete="64 mmm")
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    assert not [m for m in onglet.markdown if m.value.startswith("$N_r = ")]
+    assert any("Corrigez la dimension" in i.value for i in at.info)
+
+
+def test_epaisseur_entree():
+    """
+    Élément côté tête de 19 mm (>= 3 x 3.66 = 10.98 mm) : pénétration = min(76.2 - 19 ; 38) = 38 mm ;
+    t_1 = 19 mm : mode d) = f_1 d_F² (R(1/6) + 1/5 x t_1 / d_F) = 20.2314 x 13.3956 x (1.63137 + 1.03825)
+    = 723.48 N, moindre que g) = 884.24 N, a) = 20.2314 x 3.66 x 19 = 1406.9 N et
+    f) = 20.2314 x 13.3956 / 5 x (19 / 3.66 + 38 / 3.66) = 844.0 N ;
+    N_r = 0.8 x 723.48 N x 4 = 2315.1 N = 2.32 kN.
+    """
+    at = _page(clous_t_tete="19 mm")
+    assert _N_r(at) == 2.32
+
+
+def test_colonne_et_bois_vert_suivent_la_piece():
+    """
+    S-P-F : 2e colonne du tableau 12.25 ; sapin de Douglas : 1re colonne (S_P = 20 x 3.66 = 73.2 mm).
+    Pièce « 2x6 vert » : bois vert à la fabrication proposé (K_SF = 0.80, tableau 12.1).
+    """
+    at = _page()
+    assert at.session_state["clous_categorie_d_essences"].startswith("Épinette")
+    [s for s in at.button_group if s.key == "materiau_groupe_d_essences"][0].set_value("D Fir-L (N)").run()
+    assert at.session_state["clous_categorie_d_essences"].startswith("Sapin de Douglas")
+    [t for t in at.text_input if t.key == "piece"][0].set_value("2x6 vert").run()
+    assert not at.exception
+    assert at.session_state["clous_vert"] is True
+    assert any("K_{SF} = 0.800" in c.value for c in at.caption)
+
+
+def test_bois_traite_avertissement():
+    at = _connecte("admin", "mot-admin")
+    [c for c in at.checkbox if c.key == "coef_bois_traite"][0].check().run()
+    assert any("12.2.1.7.3" in w.value for w in at.warning)
+
+
+def test_disposition_proposee_a_l_ouverture():
+    """
+    Disposition proposée (12.9.2.1, tableau 12.25), sans tableau des espacements : face = d = 140 mm
+    (2x6), É-P-S, d_F = 3.66 mm : e = 14.64 mm, S_Q = 29.28 mm ; rangées maximales =
+    plancher((140 - 29.28) / 29.28) + 1 = 4 ; 4 clous : 4 rangées de 1 clou ; chevauchement minimal
+    = 2 a = 2 x 43.92 = 87.84 mm. La figure de l'assemblage et celle des modes sont affichées.
+    """
+    at = _page()
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    assert any(m.value.startswith("Disposition proposée : 4 rangées de 1 clou") for m in onglet.success)
+    assert not [m for m in onglet.markdown if "Espacements minimaux" in m.value]
+    assert any("Modes de rupture de 12.9.3.2" in c.value for c in onglet.caption)
+
+
+def test_clous_qui_n_entrent_pas_dans_le_chevauchement():
+    """
+    6 clous, chevauchement de 100 mm : plancher((100 - 87.84) / 58.56) + 1 = 1 clou par rangée, 4 rangées,
+    donc 4 clous au plus. Proposé : plafond(6 / 4) = 2 clous par rangée, 3 rangées ;
+    chevauchement minimal = 87.84 + 58.56 = 146.4 mm. N_r reste affichée.
+    """
+    at = _page(clous_n_F=6, clous_chevauchement="100 mm")
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    erreur = next(e.value for e in onglet.error if "n'entrent pas" in e.value)
+    assert "4 clous au plus" in erreur and "3 rangées de 2 clous" in erreur
+    assert _N_r(at) == 4.24

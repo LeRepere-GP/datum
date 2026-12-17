@@ -629,7 +629,9 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
 (`ch_12_assemblages/...`), avant la phase 2 :
 - 12.9 Clous et pointes (fonctions simples terminées : 12.9.2 configuration, 12.9.3 résistance latérale,
   12.9.3.3 déformation (A.12.9.3.3, tableau A.23), 12.9.4 arrachement et liste de clous des tableaux A.21
-  et A.22 dans la base de données ; à venir : vérification avec trace et onglet de la page) ;
+  et A.22 dans la base de données ; vérification bois sur bois avec trace et onglet Clous de la page
+  Bois de sciage, avec K_SF du tableau 12.1 dans art_12_2_exigences_generales.py ; à venir : figure,
+  panneaux structuraux, acier, arrachement et déformation dans l'onglet) ;
 - 12.11 Vis à bois ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;
 - 12.6 Tire-fond ;

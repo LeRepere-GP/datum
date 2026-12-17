@@ -753,6 +753,308 @@ def embrevement(
     return _svg("-36 0 370 166", "-36 0 270 166", avec_section) + f"{pieces}{cotes}{section}</svg>"
 
 
+# --- Clous et pointes (12.9) : traits noirs (règle de Gabriel, 17 déc. 2026 : CLAUDE.md, « Lignes des
+# figures en noir ») ; les charges et les cotes gardent la couleur d'accent du compte.
+NOIR = "#000000"
+
+
+def _etape_sans_symbole(resultat: Resultat, debut: str) -> float | None:
+    """Valeur de la première étape dont la description commence par « debut », ou None si absente."""
+    for etape in resultat.etapes:
+        if etape.description.startswith(debut):
+            return etape.valeur
+    return None
+
+
+def _fleche_horizontale(x: float, y: float, longueur: float, accent: str) -> str:
+    """Flèche de charge horizontale qui part de x, vers la droite (longueur > 0) ou la gauche (< 0)."""
+    bout = x + longueur
+    sens = 1 if longueur > 0 else -1
+    return (f"<path d='M{x:g} {y:g} H{bout:g} M{bout - 7 * sens:g} {y - 5:g} L{bout:g} {y:g} "
+            f"L{bout - 7 * sens:g} {y + 5:g}' stroke='{accent}' stroke-width='2' stroke-linecap='round' "
+            f"stroke-linejoin='round'/>")
+
+
+def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT) -> str:
+    """
+    Figure de 12.9.3 (résistance latérale des clous et des pointes) : assemblage bois sur bois à deux ou
+    à trois éléments, en deux vues alignées (exemple de Gabriel, 17 déc. 2026 ; figures 12.16 et 12.17) :
+
+    - en haut, l'élévation (vue de côté) : les éléments empilés dans le sens du clou, les clous cachés en
+      pointillé, la charge N_f (12.4.4.2) qui fait glisser les éléments l'un sur l'autre, t_1 et t_2
+      (12.9.3.2 : à deux éléments, t_2 = pénétration dans l'élément côté pointe ; à trois éléments,
+      t_2 = épaisseur de l'élément central) ;
+    - en bas, la vue en plan de la face clouée : la disposition des clous (rangées et clous par rangée de
+      la trace, disposition_des_clous() de 12.9.2) et les cotes du tableau 12.25 (a, S_P, e, S_Q ; figure
+      12.16). L'extrémité de l'élément caché est en pointillé.
+
+    Pas à l'échelle ; symboles seulement (les valeurs sont dans la trace). Sans disposition dans la trace
+    (largeur de la face non donnée) : 2 rangées de 2 clous.
+
+    Args:
+        resultat (Resultat): Trace de verifier_resistance_laterale().
+        principale (str, optional): Non utilisée : les traits sont noirs (CLAUDE.md). Gardée pour
+            l'appel commun de figure().
+        accent (str, optional): Couleur des charges et des cotes. Default to celle de la marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    trois = int(_sans_symbole(resultat, "Nombre d'éléments") or 2) == 3
+    rangees = int(_etape_sans_symbole(resultat, "Rangées de clous") or 2)
+    par_rangee = int(_etape_sans_symbole(resultat, "Clous par rangée") or 2)
+    n_F = int(_donnee(resultat, "n_F") or rangees * par_rangee)
+    trait = f"stroke='{NOIR}' stroke-width='2'"
+    cache = f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'"
+    rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+
+    # Le long du fil (x) : l'élément côté tête de 0 à x_fin_1, l'autre élément (central à 3 éléments) de
+    # x_debut_2 au bout ; chevauchement = a + (clous par rangée - 1) S_P + a, dessiné sans échelle
+    A, depasse = 26, 60
+    P = min(30, 180 / max(par_rangee - 1, 1))
+    chevauchement = 2 * A + (par_rangee - 1) * P
+    x_debut_2, x_fin_1 = depasse, depasse + chevauchement
+    x_fin = x_fin_1 + depasse
+    colonnes = [x_debut_2 + A + j * P for j in range(par_rangee)]
+
+    # --- Élévation : épaisseurs dans le sens du clou (vers le bas), éléments empilés
+    y0 = 40
+    epaisseurs = (20, 28, 20) if trois else (22, 28)
+    y = [y0]
+    for t in epaisseurs:
+        y.append(y[-1] + t)
+    etendues = [(0, x_fin_1), (x_debut_2, x_fin)] + ([(0, x_fin_1)] if trois else [])
+    elevation = "".join(
+        f"<rect x='{x1}' y='{y[i]}' width='{x2 - x1}' height='{epaisseurs[i]}' {trait}/>"
+        for i, (x1, x2) in enumerate(etendues)
+    )
+    # Clou caché (pointillé) : de la face côté tête à la pointe, aux 3/4 de l'élément côté pointe
+    y_pointe = y[-2] + 0.75 * epaisseurs[-1]
+    for x in colonnes:
+        elevation += (f"<path d='M{x - 1.5:g} {y0} V{y_pointe - 3:g} L{x:g} {y_pointe:g} L{x + 1.5:g} "
+                      f"{y_pointe - 3:g} V{y0}' {cache}/>"
+                      f"<path d='M{x - 5:g} {y0 - 1.5} H{x + 5:g}' stroke='{NOIR}' stroke-width='3'/>")
+    # Charges : l'élément côté tête (et côté pointe à 3 éléments) vers la gauche, l'autre vers la droite
+    milieu_1 = y0 + epaisseurs[0] / 2
+    milieu_2 = y[1] + epaisseurs[1] / 2
+    # (au-delà des cotes t_1 et t_2, qui sont près des éléments)
+    charges = (_fleche_horizontale(-44, milieu_1, -30, accent) + _etiquette(-62, milieu_1 - 8, "N_f")
+               + _fleche_horizontale(x_fin + 44, milieu_2, 30, accent) + _etiquette(x_fin + 62, milieu_2 - 8, "N_f"))
+    if trois:
+        charges += _fleche_horizontale(-44, y[2] + epaisseurs[2] / 2, -30, accent)
+    # Cotes : t_1 à gauche (élément côté tête) ; t_2 à droite (pénétration ou élément central)
+    bas_t_2 = y[2] if trois else y_pointe
+    cotes = (
+        _cote_verticale(-14, y0, y[1], accent) + _etiquette(-20, (y0 + y[1]) / 2 + 6, "t_1", ancre="end")
+        + (f"<path d='M{colonnes[-1] + 3:g} {y_pointe:g} H{x_fin + 18}' {rappel}/>" if not trois else "")
+        + _cote_verticale(x_fin + 14, y[1], bas_t_2, accent)
+        + _etiquette(x_fin + 22, (y[1] + bas_t_2) / 2 + 6, "t_2", ancre="start")
+    )
+
+    # --- Vue en plan de la face clouée (côté tête), sous l'élévation, mêmes abscisses
+    haut, largeur, E = y[-1] + 60, 84, 16
+    Q = 0 if rangees == 1 else min(24, (largeur - 2 * E) / (rangees - 1))
+    y_rangees = [haut + largeur / 2 + (i - (rangees - 1) / 2) * Q for i in range(rangees)]
+    plan = (
+        f"<rect x='0' y='{haut}' width='{x_fin}' height='{largeur}' {trait}/>"
+        f"<path d='M{x_fin_1:g} {haut} V{haut + largeur}' {trait}/>"  # bout de l'élément côté tête
+        f"<path d='M{x_debut_2} {haut} V{haut + largeur}' {cache}/>"  # bout de l'élément caché
+    )
+    restants = n_F
+    for y_rangee in y_rangees:  # rangées pleines d'abord, la dernière avec le reste
+        for x in colonnes[:max(0, min(par_rangee, restants))]:
+            plan += f"<circle cx='{x:g}' cy='{y_rangee:g}' r='3' stroke='{NOIR}' stroke-width='1.5'/>"
+        restants -= par_rangee
+    # Cotes au-dessus de la face : a, S_P (si 2 clous ou plus par rangée), a
+    y_cote = haut - 14
+    plan += (f"<path d='M{x_debut_2} {haut - 4} V{y_cote - 4} M{x_fin_1:g} {haut - 4} V{y_cote - 4}' {rappel}/>"
+             + "".join(f"<path d='M{x:g} {y_rangees[0] - 5:g} V{y_cote - 4}' {rappel}/>"
+                       for x in {colonnes[0], colonnes[min(1, par_rangee - 1)], colonnes[-1]})
+             + _cote_horizontale(x_debut_2, colonnes[0], y_cote, accent)
+             + _etiquette(x_debut_2 + A / 2, y_cote - 8, "a"))
+    if par_rangee > 1:
+        plan += (_cote_horizontale(colonnes[0], colonnes[1], y_cote, accent)
+                 + _etiquette((colonnes[0] + colonnes[1]) / 2, y_cote - 8, "S_P"))
+    plan += (_cote_horizontale(colonnes[-1], x_fin_1, y_cote, accent)
+             + _etiquette((colonnes[-1] + x_fin_1) / 2, y_cote - 8, "a"))
+    # Cotes à gauche de la face : e (rive à la 1re rangée) et S_Q (entre deux rangées)
+    x_cote = -14
+    plan += (f"<path d='M{colonnes[0] - 5:g} {y_rangees[0]:g} H{x_cote - 4}' {rappel}/>"
+             + _cote_verticale(x_cote, haut, y_rangees[0], accent)
+             + _etiquette(x_cote - 6, (haut + y_rangees[0]) / 2 + 6, "e", ancre="end"))
+    if rangees > 1:
+        plan += (f"<path d='M{colonnes[0] - 5:g} {y_rangees[1]:g} H{x_cote - 4}' {rappel}/>"
+                 + _cote_verticale(x_cote, y_rangees[0], y_rangees[1], accent)
+                 + _etiquette(x_cote - 6, (y_rangees[0] + y_rangees[1]) / 2 + 6, "S_Q", ancre="end"))
+    vue = f"-84 10 {x_fin + 168:g} {haut + largeur - 2:g}"
+    return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{vue}' fill='none'>{elevation}{cotes}{charges}{plan}</svg>"
+
+
+# Modes de rupture de 12.9.3.2 à considérer (12.9.3.2 : « Pour les assemblages à deux éléments, seuls les
+# alinéas a), b) et d) à g) [...] Pour les assemblages à trois éléments, seules les formules a), c), d) et g) »)
+_MODES_DEUX_ELEMENTS = ("a", "b", "d", "e", "f", "g")
+_MODES_TROIS_ELEMENTS = ("a", "c", "d", "g")
+
+
+def _forme_du_clou(mode: str, trois: bool, x_plans: list[float], x_tete: float, x_pointe: float,
+                   y_fixe: float, y_bouge: float) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+    """
+    Ligne du clou déformé (points) et rotules plastiques, pour une petite vue d'un mode de rupture.
+
+    La norme ne dessine pas les modes : ces formes viennent de la théorie de l'écoulement plastique
+    (Johansen), d'où viennent les formules de 12.9.3.2. Un élément dont l'épaisseur entre dans la formule
+    tourne en bloc ou s'écrase ; une rotule plastique se forme dans l'élément dont l'épaisseur n'y est pas.
+
+    À deux éléments, l'élément côté tête (à gauche) glisse de y_fixe à y_bouge ; à trois éléments, c'est
+    l'élément central. Le clou suit l'élément qui ne s'écrase pas :
+    a) f_1 d_F t_1 : écrasement de l'élément côté tête (des éléments extérieurs à trois éléments) ;
+    b) f_2 d_F t_2 : écrasement de l'élément côté pointe ; c) écrasement de l'élément central ;
+    d) t_1 dans la formule : l'élément côté tête tourne en bloc, rotule dans l'autre élément ;
+    e) t_2 dans la formule : l'élément côté pointe tourne en bloc, rotule dans l'élément côté tête ;
+    f) t_1 et t_2 : le clou tourne en bloc dans les deux éléments ;
+    g) aucune épaisseur : deux rotules, une de chaque côté du plan de cisaillement.
+    """
+    h = 9  # distance d'une rotule au plan de cisaillement
+    if not trois:
+        p = x_plans[0]
+        lignes = {
+            "a": [(x_tete, y_fixe), (x_pointe, y_fixe)],
+            "b": [(x_tete, y_bouge), (x_pointe, y_bouge)],
+            "f": [(x_tete, y_bouge + 4), (x_pointe, y_fixe - 4)],
+            "d": [(x_tete, y_bouge + 3), (p + h, y_fixe), (x_pointe, y_fixe)],
+            "e": [(x_tete, y_bouge), (p - h, y_bouge), (x_pointe, y_fixe - 3)],
+            "g": [(x_tete, y_bouge), (p - h, y_bouge), (p + h, y_fixe), (x_pointe, y_fixe)],
+        }
+        rotules = {"d": [(p + h, y_fixe)], "e": [(p - h, y_bouge)], "g": [(p - h, y_bouge), (p + h, y_fixe)]}
+    else:
+        p1, p2 = x_plans
+        lignes = {
+            "a": [(x_tete, y_bouge), (x_pointe, y_bouge)],
+            "c": [(x_tete, y_fixe), (x_pointe, y_fixe)],
+            "d": [(x_tete, y_fixe - 3), (p1 + h, y_bouge), (p2 - h, y_bouge), (x_pointe, y_fixe - 3)],
+            "g": [(x_tete, y_fixe), (p1 - h, y_fixe), (p1 + h, y_bouge), (p2 - h, y_bouge), (p2 + h, y_fixe),
+                  (x_pointe, y_fixe)],
+        }
+        rotules = {"d": [(p1 + h, y_bouge), (p2 - h, y_bouge)],
+                   "g": [(p1 - h, y_fixe), (p1 + h, y_bouge), (p2 - h, y_bouge), (p2 + h, y_fixe)]}
+    return lignes[mode], rotules.get(mode, [])
+
+
+def _decouper(ligne: list[tuple[float, float]], x1: float, x2: float) -> list[tuple[float, float]]:
+    """Partie d'une ligne brisée (x croissants) entre x1 et x2, avec ses points aux deux bouts."""
+    def y_a(x: float) -> float:
+        for (xa, ya), (xb, yb) in zip(ligne, ligne[1:]):
+            if xa <= x <= xb:
+                return ya + (yb - ya) * (x - xa) / (xb - xa) if xb > xa else ya
+        return ligne[-1][1]
+    debut, fin = max(x1, ligne[0][0]), min(x2, ligne[-1][0])
+    if debut >= fin:
+        return []
+    return [(debut, y_a(debut))] + [p for p in ligne if debut < p[0] < fin] + [(fin, y_a(fin))]
+
+
+def modes_de_rupture_des_clous(
+    resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT
+) -> str:
+    """
+    Petites vues des modes de rupture de 12.9.3.2 à considérer (deux éléments : a), b), d) à g) ; trois
+    éléments : a), c), d) et g)), comme la figure 12.17 : éléments verticaux, clou horizontal, tête à
+    gauche. Chaque vue montre le glissement des éléments, le clou déformé, les rotules plastiques (points)
+    et le bois écrasé (gris). Le mode qui gouverne (valeur moindre, n_u) est encadré.
+
+    Args:
+        resultat (Resultat): Trace de verifier_resistance_laterale() (nombre d'éléments et modes).
+        principale (str, optional): Non utilisée : les traits sont noirs (CLAUDE.md).
+        accent (str, optional): Couleur du cadre du mode qui gouverne. Default to celle de la marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    trois = int(_sans_symbole(resultat, "Nombre d'éléments") or 2) == 3
+    modes = _MODES_TROIS_ELEMENTS if trois else _MODES_DEUX_ELEMENTS
+    valeurs = {e.article.split()[-1].rstrip(")"): e.valeur for e in resultat.etapes
+               if e.description.startswith("Mode de rupture")}
+    gouverne = min(valeurs, key=valeurs.get) if valeurs else None
+    epaisseurs = (16, 24, 16) if trois else (22, 26)
+    cellule, haut, hauteur, glissement = 86, 14, 76, 10
+    contenu = ""
+    for k, mode in enumerate(modes):
+        x0 = k * cellule + (cellule - sum(epaisseurs)) / 2
+        x_plans = [x0 + sum(epaisseurs[:i + 1]) for i in range(len(epaisseurs) - 1)]
+        y_fixe = haut + hauteur / 2
+        y_bouge = y_fixe + glissement
+        x_pointe = x0 + sum(epaisseurs[:-1]) + 0.8 * epaisseurs[-1]
+        ligne, rotules = _forme_du_clou(mode, trois, x_plans, x0, x_pointe, y_fixe, y_bouge)
+        x = x0
+        for i, t in enumerate(epaisseurs):
+            # L'élément qui glisse est décalé vers le bas (côté tête à 2 éléments, central à 3)
+            decale = glissement if (i == 1 if trois else i == 0) else 0
+            # Bois écrasé (gris) : entre le trou, qui suit l'élément, et le clou, dans cet élément
+            trou = y_fixe + decale
+            points = _decouper(ligne, x, x + t)
+            if points and any(abs(py - trou) > 0.5 for _, py in points):
+                poly = " ".join(f"{px:g},{py:g}" for px, py in points) + " " + " ".join(
+                    f"{px:g},{trou:g}" for px, _ in reversed(points))
+                contenu += f"<polygon points='{poly}' fill='#BBBBBB' stroke='none'/>"
+            contenu += (f"<rect x='{x:g}' y='{haut + decale}' width='{t}' height='{hauteur}' "
+                        f"stroke='{NOIR}' stroke-width='1.6'/>")
+            x += t
+        chemin = " ".join(f"{'M' if i == 0 else 'L'}{px:g} {py:g}" for i, (px, py) in enumerate(ligne))
+        contenu += (f"<path d='{chemin}' stroke='{NOIR}' stroke-width='3' stroke-linejoin='round'/>"
+                    f"<path d='M{ligne[0][0] - 1:g} {ligne[0][1] - 7:g} V{ligne[0][1] + 7:g}' stroke='{NOIR}' "
+                    f"stroke-width='3'/>")
+        contenu += "".join(f"<circle cx='{px:g}' cy='{py:g}' r='3.2' fill='{NOIR}'/>" for px, py in rotules)
+        gras = " font-weight='bold'" if mode == gouverne else ""
+        contenu += (f"<text x='{k * cellule + cellule / 2:g}' y='{haut + hauteur + glissement + 22}' "
+                    f"text-anchor='middle' font-size='{TAILLE}' fill='{COULEUR_TEXTE}' {POLICE}{gras}>{mode})</text>")
+        if mode == gouverne:
+            contenu += (f"<rect x='{k * cellule + 3:g}' y='4' width='{cellule - 6}' "
+                        f"height='{hauteur + glissement + 36}' rx='6' stroke='{accent}' stroke-width='2'/>")
+    vue = f"0 0 {cellule * len(modes)} {haut + hauteur + glissement + 44}"
+    return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{vue}' fill='none'>{contenu}</svg>"
+
+
+def clou_en_arrachement(
+    resultat: Resultat | None = None, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT
+) -> str:
+    """
+    Figure de 12.9.4.2 (arrachement de la face d'un élément) : un clou planté dans la face, tiré dans son
+    axe. Cote : L_p, la profondeur de pénétration dans l'élément côté pointe (12.9.4.2). Charge : P_f vers
+    le haut (symbole à confirmer avec Gabriel quand l'arrachement entrera dans l'onglet). Traits noirs.
+
+    Args:
+        resultat (Resultat | None, optional): Trace (non utilisée : symboles seulement). Default to None.
+        principale (str, optional): Non utilisée : les traits sont noirs (CLAUDE.md).
+        accent (str, optional): Couleur de la charge et de la cote. Default to celle de la marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    haut, epaisseur_1, epaisseur_2, x = 60, 20, 60, 120
+    y_pointe = haut + epaisseur_1 + 44
+    trait = f"stroke='{NOIR}' stroke-width='2'"
+    return (
+        f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 0 280 {haut + epaisseur_1 + epaisseur_2 + 12}' "
+        f"fill='none'>"
+        # Élément côté tête (mince) et élément côté pointe, vus de côté
+        f"<rect x='40' y='{haut}' width='160' height='{epaisseur_1}' {trait}/>"
+        f"<rect x='0' y='{haut + epaisseur_1}' width='240' height='{epaisseur_2}' {trait}/>"
+        # Clou : tête au-dessus de la face (soulevée), tige jusqu'à la pointe
+        f"<path d='M{x - 2} {haut - 6} V{y_pointe - 6} L{x} {y_pointe} L{x + 2} {y_pointe - 6} V{haut - 6} Z' "
+        f"fill='{NOIR}' stroke='{NOIR}'/>"
+        f"<path d='M{x - 8} {haut - 7} H{x + 8}' stroke='{NOIR}' stroke-width='4'/>"
+        # Charge d'arrachement dans l'axe du clou
+        f"<path d='M{x} {haut - 12} V{haut - 46} M{x - 5} {haut - 39} L{x} {haut - 46} L{x + 5} {haut - 39}' "
+        f"stroke='{accent}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
+        + _etiquette(x + 12, haut - 32, "P_f", ancre="start")
+        # L_p : de la face de l'élément côté pointe à la pointe
+        + f"<path d='M{x + 4} {y_pointe} H{x + 70}' stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'/>"
+        + _cote_verticale(x + 64, haut + epaisseur_1, y_pointe, accent)
+        + _etiquette(x + 72, (haut + epaisseur_1 + y_pointe) / 2 + 6, "L_p", ancre="start")
+        + "</svg>"
+    )
+
+
 # Figure de chaque vérification, selon l'article de la trace
 _FIGURES = {
     "6.5.3": flexion,
@@ -768,6 +1070,7 @@ _FIGURES = {
     "A.6.5.9": flexion_et_charge_axiale,  # équation détaillée de l'annexe (issue #124)
     "A.6.5.5.3": compression_cales_d_espacement,  # cales d'espacement (issue #115)
     "6.5.7": embrevement,  # compression oblique, embrèvement (issue #122)
+    "12.9.3": clous,  # résistance latérale des clous et des pointes (disposition et épaisseurs)
 }
 
 
@@ -894,6 +1197,7 @@ _ICONES = {
     "A.6.5.5.3": "compression_parallele",  # éléments assemblés avec cales d'espacement (issue #115)
     "6.5.9": "flexion_et_charge_axiale",
     "A.6.5.9": "flexion_et_charge_axiale",  # équation détaillée de l'annexe (issue #124)
+    "12.9.3": "clous",  # résistance latérale des clous et des pointes
 }
 
 

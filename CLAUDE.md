@@ -56,6 +56,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   pondérée**. Ne pas utiliser « effet ».
 - **Formules en LaTeX** dans la trace des calculs ; chaque vérification a une **figure schématique**
   (SVG, pas à l'échelle). Format de la note de calcul : voir `ARCHITECTURE.md`, section 8.
+- **Lignes des figures en noir** (règle de Gabriel, 17 déc. 2026) : les traits des figures schématiques
+  (éléments, attaches, appuis) sont noirs, pas verts. Une nouvelle figure ou icône est montrée à Gabriel
+  avant d'être commitée ; il peut fournir des exemples concrets à suivre.
 
 ## Décisions sur les données (validées avec l'utilisateur)
 
@@ -180,6 +183,10 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   « Épinette-pin-sapin et essences nordiques ». Ne pas proposer les 4 groupes d'essences.
 - **Déformation des clous (12.9.3.3, A.12.9.3.3)** (PR #187) : la formule ne vaut que pour P <= n_u / 3 ;
   au-delà, **calcul refusé** (ni estimation ni avertissement).
+- **K_T des assemblages (12.2.1.7.3)** (PR #190) : la norme ne donne pas de valeur ; K_T = 1,00 avec une
+  note dans la trace. Si « Bois traité » est coché, un **avertissement** visible rappelle que les éléments
+  traités par ignifugation ou avec un produit qui réduit la résistance demandent des essais ; le calcul
+  n'est **pas refusé** (décision de Gabriel, 17 déc. 2026).
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 

@@ -111,7 +111,7 @@ def test_page_bois_de_sciage_protegee():
     at.text_input[0].input("mot-admin")
     at.button[0].click().run()
     assert not at.exception
-    assert len(at.tabs) == 7  # onglets de calcul affichés une fois connecté
+    assert len(at.tabs) == 8  # onglets de calcul affichés une fois connecté (7 du chapitre 6 et Clous)
 
 
 # ACCES_GROUPE_LANTIER.md : cases à cocher lues par l'application (issue #56)
@@ -198,7 +198,7 @@ def test_fonction_testee_sans_avertissement():
 
 def test_admin_voit_tout():
     at = _connecte("admin", "mot-admin")
-    assert len(at.tabs) == 7
+    assert len(at.tabs) == 8  # 7 onglets du chapitre 6 et l'onglet Clous (12.9)
 
 
 def test_note_avec_compression_perpendiculaire():

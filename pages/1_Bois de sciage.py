@@ -12,6 +12,7 @@ from moteur.commun.figures import (
     figure_avant_le_calcul,
     icone_de_l_article,
     icones_des_degres_de_retenue,
+    modes_de_rupture_des_clous,
     largeur_de_la_vue,
     section_de_l_element,
 )
@@ -60,6 +61,12 @@ from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux import (  # noqa: E501
     tableau_A_3_dimensions_minimales_apres_rabotage_du_bois_d_oeuvre as tableau_A_3,
     tableau_A_11_valeurs_de_densite as tableau_A_11,
+    tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes as tableau_A_21_A_22,
+)
+from moteur.normes.csa_o86_19.ch_12_assemblages import art_12_2_exigences_generales as art_12_2
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes import (
+    art_12_9_2_configuration_des_assemblages as art_12_9_2,
+    art_12_9_3_resistance_laterale as art_12_9_3,
 )
 
 
@@ -690,6 +697,47 @@ def afficher_titre_de_l_onglet(titre: str, article: str) -> None:
         st.markdown(f"**{titre}**")
 
 
+def afficher_la_disposition_des_clous(resultat) -> None:
+    """
+    Disposition proposée des clous (12.9.2.1, tableau 12.25), tirée de la trace : une phrase claire au lieu
+    d'un tableau des espacements (demande de Gabriel, 17 déc. 2026). En erreur si les n_F clous n'entrent
+    pas dans la face ou dans la longueur de chevauchement entrée, avec le nombre maximal de clous.
+    """
+    def valeur(debut: str):
+        return next((e.valeur for e in resultat.etapes if e.description.startswith(debut)), None)
+
+    def texte(symbole: str) -> str:
+        return iu.texte(resultat.etape(symbole).valeur, "dimension")
+
+    rangees, par_rangee = valeur("Rangées de clous"), valeur("Clous par rangée")
+    n_F = int(next(d.valeur for d in resultat.donnees if d.symbole == "n_F"))
+    if rangees is None:
+        # Face plus étroite que 2 e : aucune rangée possible
+        st.error(f"Face trop étroite : il faut au moins 2 $e$ = {iu.texte(2 * resultat.etape('e').valeur, 'dimension')} "
+                 "pour une rangée de clous (tableau 12.25).", icon=":material/error:", width=550)
+        return
+    longueur = iu.texte(valeur("Longueur de chevauchement minimale"), "dimension")
+    disposition = (
+        f"{int(rangees)} rangée{'s' if rangees > 1 else ''} de {int(par_rangee)} clou{'s' if par_rangee > 1 else ''}"
+        + (f" ({n_F} clous)" if rangees * par_rangee != n_F else "")
+    )
+    espacements = (
+        f"$S_P$ = {texte('S_P')}, $S_Q$ = {texte('S_Q')}, $a$ = {texte('a')}, $e$ = {texte('e')} "
+        "minimum (tableau 12.25)"
+    )
+    maximum = valeur("Nombre maximal de clous")
+    if maximum is not None and n_F > maximum:
+        st.error(
+            f"Les {n_F} clous n'entrent pas dans le chevauchement : "
+            f"{f'{int(maximum)} clous au plus' if maximum else 'aucun clou ne respecte a aux deux bouts'}. "
+            f"Il faut un chevauchement d'au moins {longueur} ({disposition}).", icon=":material/error:", width=550,
+        )
+    else:
+        st.success(f"Disposition proposée : {disposition}, chevauchement d'au moins {longueur}.",
+                   icon=":material/grid_on:", width=550)
+    st.caption(espacements, width=550)
+
+
 def _choisir(cle: str, valeur: int | None) -> None:
     st.session_state[cle] = valeur
 
@@ -757,6 +805,7 @@ ONGLETS_POSSIBLES = {
     "compression_oblique": "Compression oblique par rapport au fil",
     "traction": "Traction parallèle au fil",
     "flexion_et_charge_axiale": "Flexion et charge axiale combinée",
+    "clous": "Clous",  # assemblages cloués (12.9), dernier onglet : chapitre 12 après le chapitre 6
 }
 OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
 ONGLETS = dict(zip(OFFERTS, st.tabs([ONGLETS_POSSIBLES[cle] for cle in OFFERTS]))) if OFFERTS else {}
@@ -1926,6 +1975,319 @@ if "flexion_et_charge_axiale" in ONGLETS:
             afficher_figures(NOM_FLEXION_ET_CHARGE_AXIALE)
 
 
+# Clous et pointes, résistance latérale (12.9.3). Premier onglet conçu selon le principe de l'application
+# proactive (CLAUDE.md, section « Rapidité ») : dès l'ouverture, un assemblage cloué courant est déjà
+# calculé avec des valeurs par défaut sensées (2 éléments, chacun d'un pli de la pièce, clou de 3 po,
+# 4 clous, même bois que la pièce) ; l'utilisateur n'ajuste que ce qui diffère (ex. le nombre de clous).
+NOM_CLOUS = "Clous : résistance latérale (12.9.3)"
+# Clou proposé par défaut : clou ordinaire en fil d'acier de 3 po (calibre 9, tableau A.21), courant
+# pour assembler deux pièces de 38 mm (pénétration d'environ 38 mm dans la 2e pièce, plus que 5 d_F)
+CLOU_PAR_DEFAUT = ("calibre 9", "3")
+NOMBRE_DE_CLOUS_PAR_DEFAUT = 4
+CATEGORIES_D_ESSENCES_DES_CLOUS = art_12_9_2.CATEGORIES_D_ESSENCES
+# Choix « Proposé » de la liste des clous (valeur par défaut) : Datum prend le clou de 3 po s'il convient
+# à l'assemblage, sinon le premier clou de la liste qui convient (12.9.2.2). Un clou choisi par
+# l'utilisateur reste choisi.
+CLOU_PROPOSE = "propose"
+
+
+def _prendre_le_clou(choix: int | str) -> None:
+    """Bouton « Prendre le clou proposé » : la liste revient au choix « Proposé »."""
+    st.session_state["clous_clou"] = choix
+
+
+if "clous" in ONGLETS:
+    with ONGLETS["clous"]:
+        afficher_titre_de_l_onglet("Clous et pointes : résistance latérale (12.9.3)", "12.9.3")
+        acces.avertir_si_en_test("clous")
+        # Liste des clous (tableaux A.21 et A.22 ; clous d'autres fabricants ajoutés à la base) : lue
+        # dans la base SQLite, vérifiée une seule fois au démarrage (rapide)
+        LISTE_DES_CLOUS = {clou.identifiant: clou for clou in tableau_A_21_A_22.clous()}
+        # Ordre des essais du clou proposé : le clou de 3 po d'abord, puis la liste dans son ordre
+        CLOUS_A_PROPOSER = sorted(
+            LISTE_DES_CLOUS.values(), key=lambda clou: (clou.designation, clou.longueur_po) != CLOU_PAR_DEFAUT
+        )
+        # Valeurs par défaut écrites une seule fois dans st.session_state (pas de « value= » en plus de la
+        # clé : le bouton « Prendre ce clou » change la valeur par la clé)
+        st.session_state.setdefault("clous_clou", CLOU_PROPOSE)
+        st.session_state.setdefault("clous_n_F", NOMBRE_DE_CLOUS_PAR_DEFAUT)
+        st.session_state.setdefault("clous_nombre_d_elements", 2)
+        # Colonne du tableau 12.25 et bois vert à la fabrication : ils suivent la pièce de « Matériaux »
+        # (groupe d'essences, « vert ») tant que l'utilisateur ne les a pas changés à la main (même
+        # principe que le titre de la note). Sinon, un changement d'essence garderait l'ancienne colonne
+        # (ex. 16 d_F au lieu de 20 d_F pour le sapin de Douglas : non conservateur).
+        for cle, propose_par_la_piece in (
+            ("clous_categorie_d_essences", art_12_9_2.categorie_d_essences_par_defaut(specie[SPECIE])),
+            ("clous_vert", DIMENSIONS.vert),
+        ):
+            if st.session_state.get(cle) in (None, st.session_state.get(f"{cle}_defaut")):
+                st.session_state[cle] = propose_par_la_piece
+            st.session_state[f"{cle}_defaut"] = propose_par_la_piece
+        # Épaisseur proposée de chaque élément : un pli de la pièce choisie dans « Matériaux » (mm)
+        EPAISSEUR_PAR_DEFAUT = width
+
+        with st.container(horizontal_alignment="center"):
+            # --- 1. Ce qu'on ajuste le plus souvent : le nombre de clous et la charge
+            col1, col2 = st.columns(2, width=550)
+            n_F_clous = col1.number_input(
+                "Nombre de clous, $n_F$",
+                min_value=1,
+                step=1,
+                key="clous_n_F",
+                icon=":material/tag:",
+                help="Nombre d'attaches dans l'assemblage (12.9.3.1).",
+            )
+            N_f_clous = iu.champ(
+                "$N_f$ ({unite})",
+                "force",
+                key="clous_nf",
+                conteneur=col2,
+                min_value=0.0,
+                placeholder="Charge pondérée sur l'assemblage",
+                icon=":material/input:",
+                help="Charge pondérée sur l'assemblage (12.4.4.2), comparée à N_r (12.9.3.1).",
+            )
+
+            # --- 2. Le clou : liste des tableaux A.21 et A.22, ou entré à la main (12.9.1)
+            with st.container(width=550):
+                A_LA_MAIN = st.toggle(
+                    "Clou absent de la liste",
+                    key="clous_a_la_main",
+                    help="""Entrer le diamètre et la longueur d'un clou qui n'est pas dans la liste. Il doit
+                    respecter 12.9.1 : clou ou pointe rond ordinaire en fil d'acier, ou clou ordinaire
+                    vrillé, de CSA B111 ou ASTM F1667.""",
+                )
+                # La liste des clous est placée ici, mais créée plus bas (le clou proposé dépend de
+                # l'assemblage entré plus bas) : Streamlit l'affiche à la place réservée
+                PLACE_DE_LA_LISTE = st.empty()
+                CLOU = None
+                if A_LA_MAIN:
+                    c1, c2 = st.columns(2)
+                    d_F_entre = iu.champ(
+                        "$d_F$ ({unite})", "dimension", key="clous_d_F", conteneur=c1, min_value=0.0,
+                        placeholder="Diamètre", help="Diamètre de l'attache (diamètre effectif d'un clou vrillé).",
+                    )
+                    longueur_entree = iu.champ(
+                        "Longueur du clou ({unite})", "dimension", key="clous_longueur", conteneur=c2,
+                        min_value=0.0, placeholder="Longueur",
+                    )
+                    CLOU = (
+                        tableau_A_21_A_22.clou_entre_a_la_main(d_F_entre, longueur_entree)
+                        if d_F_entre and longueur_entree else None
+                    )
+
+                # --- 3. L'assemblage : 2 ou 3 éléments (12.9.3.2) et leurs épaisseurs
+                nombre_d_elements = st.segmented_control(
+                    "Assemblage",
+                    options=(2, 3),
+                    format_func=lambda n: f"{n} éléments",
+                    key="clous_nombre_d_elements",
+                    width="stretch",
+                    help="12.9.3.2 : assemblages à deux ou à trois éléments seulement. Le clou entre par "
+                    "l'élément côté tête et sa pointe pénètre dans l'élément côté pointe.",
+                ) or 2  # aucun choix (bouton désélectionné) : 2 éléments
+                TROIS = nombre_d_elements == 3
+                noms_des_epaisseurs = (
+                    [("clous_t_tete", "côté tête"), ("clous_t_central", "central"), ("clous_t_pointe", "côté pointe")]
+                    if TROIS else [("clous_t_tete", "côté tête"), ("clous_t_principal", "principal (côté pointe)")]
+                )
+                epaisseurs = []
+                EPAISSEUR_INVALIDE = False
+                for colonne, (cle, nom) in zip(st.columns(len(noms_des_epaisseurs)), noms_des_epaisseurs):
+                    epaisseur = iu.champ(
+                        f"Élément {nom} ({{unite}})", "dimension", key=cle, conteneur=colonne, min_value=0.0,
+                        placeholder=iu.texte(EPAISSEUR_PAR_DEFAUT, "dimension"),
+                        help="Épaisseur de l'élément, dans le sens du clou. Vide : un pli de la pièce "
+                        "(« Matériaux »).",
+                    )
+                    if not str(st.session_state.get(cle, "")).strip():
+                        # Champ vide : un pli de la pièce (la valeur proposée, écrite en gris dans le champ)
+                        epaisseur = EPAISSEUR_PAR_DEFAUT
+                    elif not epaisseur:
+                        # Texte illisible, hors des bornes ou 0 : message sous le champ (iu.champ) et aucun
+                        # calcul (jamais l'épaisseur par défaut à la place d'une valeur entrée)
+                        EPAISSEUR_INVALIDE = True
+                    epaisseurs.append(epaisseur)
+
+                # Face clouée et chevauchement : la disposition des clous est proposée selon la largeur de
+                # la face (vide : d de la pièce) ; la longueur de chevauchement, si elle est entrée, vérifie
+                # que les n_F clous y entrent (12.9.2.1, tableau 12.25)
+                c1, c2 = st.columns(2)
+                largeur_de_la_face = iu.champ(
+                    "Largeur de la face ({unite})", "dimension", key="clous_largeur_de_la_face", conteneur=c1,
+                    min_value=0.0, placeholder=iu.texte(depth, "dimension"),
+                    help="Largeur de la face clouée, perpendiculaire au fil (la plus petite des éléments). "
+                    "Vide : d de la pièce (« Matériaux »).",
+                )
+                if not str(st.session_state.get("clous_largeur_de_la_face", "")).strip():
+                    largeur_de_la_face = depth
+                elif not largeur_de_la_face:
+                    EPAISSEUR_INVALIDE = True  # texte illisible : aucun calcul (comme une épaisseur)
+                longueur_de_chevauchement = iu.champ(
+                    "Chevauchement ({unite})", "dimension", key="clous_chevauchement", conteneur=c2,
+                    min_value=0.0, placeholder="Proposé",
+                    help="Longueur où les éléments se chevauchent, le long du fil. Vide : Datum propose la "
+                    "longueur minimale pour les n_F clous.",
+                )
+                if not str(st.session_state.get("clous_chevauchement", "")).strip():
+                    longueur_de_chevauchement = None
+                elif not longueur_de_chevauchement:
+                    EPAISSEUR_INVALIDE = True
+
+                # --- 4. Conditions moins courantes, repliées : bois vert, espacements et coefficients J
+                with st.expander("Conditions de clouage", icon=":material/tune:"):
+                    vert_a_la_fabrication = st.checkbox(
+                        "Bois vert à la fabrication de l'assemblage (> 19 %)",
+                        key="clous_vert",  # proposé : bois vert si la pièce est entrée « vert » (plus haut)
+                        help="Tableau 12.1 (K_SF). Le milieu humide est celui des « Coefficients de "
+                        "correction ».",
+                    )
+                    categorie_d_essences = st.segmented_control(
+                        "Espacements (tableau 12.25)",
+                        options=CATEGORIES_D_ESSENCES_DES_CLOUS,
+                        key="clous_categorie_d_essences",
+                        help="Colonne du tableau 12.25, selon la densité du bois. Essences nordiques : la "
+                        "1re colonne est proposée, la plus prudente (le thuya géant peut en faire partie).",
+                    ) or art_12_9_2.categorie_d_essences_par_defaut(specie[SPECIE])
+                    fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
+                    biais = st.checkbox(
+                        "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
+                        help="Clous amorcés au tiers environ de leur longueur depuis l'extrémité d'un élément "
+                        "et enfoncés à un angle de 30° environ par rapport au fil (12.9.3.1).",
+                    )
+                    rivetes = st.checkbox(
+                        "Clous rivetés du côté éloigné ($J_B$ = 1.6)", key="clous_rivetes",
+                        disabled=TROIS, help="Deux éléments seulement (12.9.3.1) : le clou traverse "
+                        "l'assemblage et il est replié.",
+                    )
+                    diaphragme = st.checkbox(
+                        "Diaphragme ou mur de refend ($J_D$ = 1.3)", key="clous_diaphragme"
+                    )
+
+            # --- 5. Le résultat, toujours affiché (valeurs par défaut au besoin)
+            K_SF_clous = art_12_2.K_SF(
+                art_12_2.CHARGES_LATERALES, bois_vert_a_la_fabrication=vert_a_la_fabrication, milieu_humide=wet
+            )
+            entrees_des_clous = dict(
+                nombre_d_elements=nombre_d_elements,
+                epaisseur_de_l_element_cote_tete=epaisseurs[0],
+                epaisseur_de_l_element_principal=epaisseurs[1],
+                epaisseur_de_l_element_cote_pointe=epaisseurs[2] if TROIS else None,
+                # G du tableau A.11, selon le groupe d'essences de la pièce (E en MPa pour le MSR et le MEL)
+                G=tableau_A_11.G(specie[SPECIE], compute_resistance[5]),
+                n_F=n_F_clous,
+                categorie_d_essences=categorie_d_essences,
+                K_D=K_D_DE_LA_PIECE,
+                K_SF=K_SF_clous,
+                clouage_en_fil_de_bout=fil_de_bout,
+                clouage_en_biais=biais,
+                clous_rivetes=rivetes and not TROIS,
+                diaphragme_ou_mur_de_refend=diaphragme,
+                N_f=N_f_clous,
+                source_K_D=SOURCE_KD,
+                largeur_de_la_face=largeur_de_la_face,
+                longueur_de_chevauchement=longueur_de_chevauchement,
+            )
+            if not A_LA_MAIN:
+                # Clou proposé : le clou de 3 po s'il convient, sinon le premier qui convient (None : aucun).
+                # Une épaisseur entrée illisible : rien n'est calculé, ni clou proposé ni N_r.
+                propose = (
+                    None if EPAISSEUR_INVALIDE
+                    else art_12_9_3.premier_clou_accepte(CLOUS_A_PROPOSER, **entrees_des_clous)
+                )
+                with PLACE_DE_LA_LISTE:
+                    identifiant = st.selectbox(
+                        "Clou",
+                        options=[CLOU_PROPOSE, *LISTE_DES_CLOUS],
+                        format_func=lambda i: (
+                            (f"Proposé : {propose[0].nom}" if propose
+                             else "Proposé" if EPAISSEUR_INVALIDE else "Proposé : aucun clou ne convient")
+                            if i == CLOU_PROPOSE else LISTE_DES_CLOUS[i].nom
+                        ),
+                        key="clous_clou",
+                        help="« Proposé » : Datum choisit un clou qui convient à l'assemblage (épaisseurs et "
+                        "pénétration de 12.9.2.2), le clou de 3 po si possible. Tableaux A.21 (CSA B111) et "
+                        "A.22 (ASTM F1667) ; d_F des clous vrillés : diamètre effectif (note * du tableau A.21).",
+                    )
+                if identifiant != CLOU_PROPOSE:
+                    CLOU = LISTE_DES_CLOUS[identifiant]
+                elif propose is not None:
+                    CLOU = propose[0]
+            clous_verifies = None
+            with st.container(width=550):
+                if EPAISSEUR_INVALIDE:
+                    st.info("Corrigez la dimension entrée pour calculer $N_r$.", icon=":material/info:")
+                elif CLOU is None and not A_LA_MAIN:
+                    st.error(
+                        "Aucun clou de la liste ne respecte les épaisseurs et la pénétration minimales de "
+                        "12.9.2.2 pour cet assemblage.", icon=":material/error:",
+                    )
+                elif CLOU is None:
+                    st.info("Entrez le diamètre $d_F$ et la longueur du clou.", icon=":material/info:")
+                else:
+                    try:
+                        # Clou proposé : sa trace est déjà calculée (premier_clou_accepte()), pas deux fois
+                        clous_verifies = (
+                            propose[1] if not A_LA_MAIN and identifiant == CLOU_PROPOSE
+                            else art_12_9_3.verifier_resistance_laterale(CLOU, **entrees_des_clous)
+                        )
+                    except ValueError as error:
+                        # Ex. clou choisi trop court (pénétration < 5 d_F, 12.9.2.2) : aucun calcul, jamais
+                        # de valeur devinée. Un bouton revient au clou proposé, qui convient.
+                        st.error(str(error), icon=":material/error:")
+                        if not A_LA_MAIN and propose is not None:
+                            st.button(
+                                "Prendre le clou proposé",
+                                key="bouton_clous_proposition",
+                                on_click=_prendre_le_clou,
+                                args=(CLOU_PROPOSE,),
+                                icon=":material/auto_fix_high:",
+                                help=propose[0].nom,
+                            )
+                    else:
+                        NOTE[NOM_CLOUS] = clous_verifies
+                        if treated:
+                            # 12.2.1.7.3 : pas de K_T pour les assemblages ; les éléments traités par
+                            # ignifugation ou avec un produit qui réduit la résistance demandent des essais
+                            # (avertissement visible sans refuser le calcul : décision de Gabriel, PR #190)
+                            st.warning(
+                                "Bois traité : 12.2.1.7.3 ne donne pas de $K_T$ pour les assemblages. Si le "
+                                "traitement est ignifuge ou réduit la résistance, la résistance doit venir "
+                                "d'essais documentés (4.3.2) : $N_r$ ci-dessous ne s'applique pas.",
+                                icon=":material/warning:",
+                            )
+                        afficher_resistance_et_verification(clous_verifies, "N_r")
+                        # Mode de rupture qui gouverne : celui dont la valeur est n_u (12.9.3.2)
+                        n_u_clous = clous_verifies.etape("n_u").valeur
+                        mode = next(
+                            e.article.split()[-1] for e in clous_verifies.etapes
+                            if e.description.startswith("Mode de rupture") and e.valeur == n_u_clous
+                        )
+                        st.caption(
+                            f"Mode de rupture qui gouverne : {mode} (12.9.3.2). "
+                            f"$K_D = {cs(K_D_DE_LA_PIECE)}$, $K_{{SF}} = {cs(K_SF_clous)}$."
+                        )
+                        afficher_la_disposition_des_clous(clous_verifies)
+
+            if clous_verifies is not None:
+                # Figure de l'assemblage (élévation et disposition proposée) et modes de rupture de 12.9.3.2
+                afficher_figures(NOM_CLOUS)
+                apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
+                svg_des_modes = modes_de_rupture_des_clous(clous_verifies, accent=apparence.accent)
+                with st.container(width=550):
+                    st.caption("Modes de rupture de 12.9.3.2 : celui qui gouverne est encadré (rotules "
+                               "plastiques en points, bois écrasé en gris).")
+                st.image(svg_des_modes, width=round(440 / 360 * largeur_de_la_vue(svg_des_modes) * 0.8))
+                with st.expander("Voir plus:", width=650):
+                    # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
+                    for etape in clous_verifies.etapes:
+                        st.markdown(
+                            f"{etape.article} {etape.description} : "
+                            f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
+                        )
+                    for note in clous_verifies.notes:
+                        st.caption(note)
+
 # --- note de calcul PDF (issue #50) ---
 # Vérifications de la page, dans l'ordre des onglets : (nom dans NOTE, onglet, vérification prévue).
 # La vérification prévue (resume.VerificationPrevue) donne l'article et les symboles de la norme de la
@@ -1974,6 +2336,10 @@ VERIFICATIONS_DE_LA_PAGE = [
     # gauche comparé à 1) ; mêmes symboles vides que verification_de_l_equation_d_interaction()
     (NOM_FLEXION_ET_CHARGE_AXIALE, "flexion_et_charge_axiale",
      VerificationPrevue("Flexion et charge axiale combinées", "6.5.9", "", "", "")),
+    # Clous (12.9.3) : charge pondérée sur l'assemblage N_f (symbole de 12.4.4.2, choix de Gabriel du
+    # 17 déc. 2026) comparée à N_r ; symboles de verifier_resistance_laterale()
+    (NOM_CLOUS, "clous",
+     VerificationPrevue("Résistance latérale des clous et des pointes", "12.9.3", "N_f", "N_r", "kN", "force")),
 ]
 # Onglet de chaque vérification (accès du compte, avertissement « en test », commentaire de l'onglet)
 FONCTION_DE_LA_VERIFICATION = {nom: onglet for nom, onglet, _ in VERIFICATIONS_DE_LA_PAGE}

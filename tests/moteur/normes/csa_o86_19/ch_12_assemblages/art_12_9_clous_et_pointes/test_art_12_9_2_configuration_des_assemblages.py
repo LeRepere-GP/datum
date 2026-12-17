@@ -11,6 +11,7 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     EPAISSEUR_MINIMALE_PLAQUE_D_ACIER,
     ESSENCES_DOUGLAS_PRUCHE_ET_THUYA,
     ESSENCES_EPS_ET_NORDIQUES,
+    categorie_d_essences_par_defaut,
     TENEUR_EN_HUMIDITE_MINIMALE_AU_CLOUAGE,
     epaisseur_minimale_element_central,
     epaisseur_minimale_element_cote_tete,
@@ -138,3 +139,95 @@ def test_tableau_12_26():
 def test_d_F_nul_ou_negatif_refuse(fonction, d_F):
     with pytest.raises(ValueError, match="d_F doit être plus grand que 0"):
         fonction(d_F)
+
+
+@pytest.mark.parametrize(
+    ("groupe", "attendu"),
+    [
+        ("df", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # sapin de Douglas-mélèze : 1re colonne
+        ("hf", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # pruche-sapin : 1re colonne
+        ("ns", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # essences nordiques : 1re colonne, la plus prudente
+        ("spf", ESSENCES_EPS_ET_NORDIQUES),
+        ("courant", ESSENCES_EPS_ET_NORDIQUES),  # MSR (S-P-F dans la page)
+        ("normal", ESSENCES_EPS_ET_NORDIQUES),  # MEL
+    ],
+)
+def test_categorie_d_essences_par_defaut(groupe, attendu):
+    assert categorie_d_essences_par_defaut(groupe) == attendu
+
+
+# --- disposition_des_clous() : disposition proposée sur la face (tableau 12.25, figure 12.16)
+# Valeurs calculées à la main. Clou de 3 po calibre 9 : d_F = 3.66 mm.
+# É-P-S : S_P = 16 x 3.66 = 58.56 mm ; S_Q = 8 x 3.66 = 29.28 mm ; a = 12 x 3.66 = 43.92 mm ;
+# e = 4 x 3.66 = 14.64 mm.
+# Douglas : S_P = 20 x 3.66 = 73.2 mm ; S_Q = 36.6 mm ; a = 54.9 mm ; e = 18.3 mm.
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (  # noqa: E402
+    disposition_des_clous,
+    ESSENCES_DOUGLAS_PRUCHE_ET_THUYA as DOUGLAS,
+    ESSENCES_EPS_ET_NORDIQUES as EPS,
+)
+
+
+def test_disposition_face_de_140_mm_quatre_rangees():
+    # Rangées maximales = plancher((140 - 2 x 14.64) / 29.28) + 1 = plancher(3.78) + 1 = 4
+    # 4 clous : 1 clou par rangée, 4 rangées ; rive = (140 - 3 x 29.28) / 2 = 26.08 mm ; L = 2 x 43.92 = 87.84 mm
+    d = disposition_des_clous(4, 140, 3.66, EPS)
+    assert (d.rangees, d.clous_par_rangee, d.rangees_maximales) == (4, 1, 4)
+    assert d.distance_de_rive == pytest.approx(26.08)
+    assert d.longueur_minimale == pytest.approx(87.84)
+    assert d.possible and d.nombre_maximal is None
+
+
+def test_disposition_rangees_reduites_au_minimum():
+    # 5 clous, 4 rangées possibles : plafond(5 / 4) = 2 clous par rangée, plafond(5 / 2) = 3 rangées
+    # rive = (140 - 2 x 29.28) / 2 = 40.72 mm ; L = 2 x 43.92 + 1 x 58.56 = 146.4 mm
+    d = disposition_des_clous(5, 140, 3.66, EPS)
+    assert (d.rangees, d.clous_par_rangee) == (3, 2)
+    assert d.distance_de_rive == pytest.approx(40.72)
+    assert d.longueur_minimale == pytest.approx(146.4)
+
+
+def test_disposition_trop_de_clous_pour_la_longueur_entree():
+    # Face de 89 mm, Douglas : plancher((89 - 36.6) / 36.6) + 1 = plancher(1.43) + 1 = 2 rangées
+    # 10 clous : 5 par rangée ; L min = 2 x 54.9 + 4 x 73.2 = 402.6 mm
+    # Longueur de 300 mm : plancher((300 - 109.8) / 73.2) + 1 = plancher(2.60) + 1 = 3 clous par rangée,
+    # donc 2 x 3 = 6 clous au maximum : 10 clous n'entrent pas
+    d = disposition_des_clous(10, 89, 3.66, DOUGLAS, longueur_de_chevauchement=300)
+    assert (d.rangees, d.clous_par_rangee) == (2, 5)
+    assert d.longueur_minimale == pytest.approx(402.6)
+    assert d.nombre_maximal == 6
+    assert not d.possible
+
+
+def test_disposition_longueur_exactement_au_minimum():
+    # L = 402.6 mm exactement : 5 clous par rangée entrent (seuil inclus), 2 x 5 = 10 clous
+    d = disposition_des_clous(10, 89, 3.66, DOUGLAS, longueur_de_chevauchement=402.6)
+    assert d.nombre_maximal == 10
+    assert d.possible
+
+
+def test_disposition_longueur_plus_courte_que_deux_a():
+    # L = 100 mm < 2 a = 109.8 mm : aucun clou n'entre
+    d = disposition_des_clous(1, 89, 3.66, DOUGLAS, longueur_de_chevauchement=100)
+    assert d.nombre_maximal == 0
+    assert not d.possible
+
+
+def test_disposition_face_exactement_2_e():
+    # Face de 2 x 14.64 = 29.28 mm : une rangée, au centre (rive = 14.64 mm)
+    d = disposition_des_clous(3, 29.28, 3.66, EPS)
+    assert (d.rangees, d.clous_par_rangee, d.rangees_maximales) == (1, 3, 1)
+    assert d.distance_de_rive == pytest.approx(14.64)
+
+
+def test_disposition_face_trop_etroite():
+    # Face de 29 mm < 2 e = 29.28 mm : aucune rangée possible
+    d = disposition_des_clous(3, 29, 3.66, EPS, longueur_de_chevauchement=500)
+    assert (d.rangees, d.rangees_maximales, d.nombre_maximal) == (0, 0, 0)
+    assert not d.possible
+
+
+@pytest.mark.parametrize("n_F, largeur, longueur", [(0, 140, None), (4, 0, None), (4, 140, -1)])
+def test_disposition_entrees_refusees(n_F, largeur, longueur):
+    with pytest.raises(ValueError):
+        disposition_des_clous(n_F, largeur, 3.66, EPS, longueur)
