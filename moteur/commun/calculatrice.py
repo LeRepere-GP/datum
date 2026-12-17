@@ -125,7 +125,8 @@ def _nom_d_unite(dimension: Dimension) -> str:
 class _Lecteur:
     """
     Analyse d'une expression (descente récursive) : somme -> « sur » -> produit -> puissance -> unaire ->
-    atome. Opérations : + - * / × ÷ · x ^ %, « sur », parenthèses ( ) et crochets [ ].
+    atome. Opérations : + - * / × ÷ · x ^ %, « sur », racine carrée (racine, sqrt, √ ; datum-retours #29),
+    parenthèses ( ) et crochets [ ].
 
     Si unites_seulement, les nombres sont refusés : sert à lire une unité seule (« kN/m », « pi² »).
     """
@@ -133,6 +134,10 @@ class _Lecteur:
     def __init__(self, texte: str, unites_seulement: bool = False):
         self.s, self.i, self.unites_seulement = texte, 0, unites_seulement
         self.apres_un_pourcentage = False
+        # Vrai si le dernier élément lu est la racine d'une seule valeur, sans parenthèses (« racine de
+        # 144 po² », « √8 ») : son unité lui appartient. calculer() n'applique alors pas la règle de
+        # l'unité à la toute fin, qui donnerait « (racine de 144) po² » = 12 po² au lieu de 12 po.
+        self.fin_par_une_racine_sans_parentheses = False
 
     # -- outils --
     def _espaces(self):
@@ -262,7 +267,7 @@ class _Lecteur:
             elif c in ("/", "÷"):
                 operateur = "/"
                 self.i += 1
-            elif c == "x" and re.match(r"x\s*[-+\d.(\[\"'a-z]", self.s[self.i:]) and not re.match(
+            elif c == "x" and re.match(r"x\s*[-+\d.(\[\"'a-z√]", self.s[self.i:]) and not re.match(
                     r"x[a-z]", self.s[self.i:]):
                 operateur = "*"  # « x » : fois, devant un nombre, un signe, une parenthèse ou une unité
                 self.i += 1
@@ -309,7 +314,48 @@ class _Lecteur:
             return _Quantite(signe * q.valeur, q.dimension, q.facteur_de_saisie)
         return self._atome()
 
+    def _racine(self) -> _Quantite | None:
+        """
+        Racine carrée (datum-retours #29, écritures décidées par l'utilisateur le 17 déc. 2026) :
+        « racine(...) », « sqrt(...) », « √(...) », ou sans parenthèses « racine de 8 » et « √8 ».
+
+        Sans parenthèses, la racine porte sur **une seule valeur avec son unité** (un atome : nombre,
+        unité, pieds et pouces juxtaposés ou pourcentage) : « racine de 144 po² » = 12 po ;
+        « racine de 8 x 2 » = (racine de 8) x 2. Pour une expression plus longue, il faut des parenthèses.
+
+        Returns:
+            _Quantite | None: La racine, ou None si aucune racine ne commence ici (rien n'est lu).
+        """
+        if self._mot("racine"):
+            avec_parentheses = self._voir() in ("(", "[")
+            # Sans parenthèses, « racine » exige « de » : « racine de 8 ».
+            if not avec_parentheses and not self._mot("de"):
+                self._erreur()
+        elif self._mot("sqrt"):
+            avec_parentheses = self._voir() in ("(", "[")
+            if not avec_parentheses:  # « sqrt » exige des parenthèses : « sqrt(8) »
+                self._erreur()
+        elif self._voir() == "√":
+            self.i += 1
+            avec_parentheses = self._voir() in ("(", "[")
+        else:
+            return None
+        q = self._atome()
+        self.fin_par_une_racine_sans_parentheses = not avec_parentheses
+        try:
+            return _racine_carree(q)
+        except ValueError as erreur:
+            if avec_parentheses:
+                raise
+            # Ex. « racine de 2 pi 6 po x 10 po » : la racine ne prend que « 2 pi 6 po ».
+            raise ValueError(f"{erreur} ; sans parenthèses, la racine ne porte que sur la valeur qui la "
+                             f"suit") from None
+
     def _atome(self) -> _Quantite:
+        racine = self._racine()
+        if racine is not None:
+            return racine
+        self.fin_par_une_racine_sans_parentheses = False
         c = self._voir()
         if c in ("(", "["):
             fermeture = ")" if c == "(" else "]"
@@ -353,6 +399,23 @@ class _Lecteur:
                 v = unite_suivante[0]
                 return _Quantite(q.valeur + suivant * v.valeur, q.dimension, v.facteur_de_saisie)
         return q
+
+
+def _racine_carree(q: _Quantite) -> _Quantite:
+    """
+    Racine carrée d'une quantité, avec ses unités : les exposants de la longueur et de la force sont
+    divisés par 2 (« √(144 po²) » = 12 po ; « √(9 mm⁴) » = 3 mm²).
+
+    Raises:
+        ValueError: Si la valeur est négative, ou si un exposant est impair (ex. √(5 kN), √(8 m³)) : le
+            résultat n'aurait pas d'unité connue.
+    """
+    if q.valeur < 0:
+        raise ValueError("racine d'un nombre négatif")
+    longueur, force = q.dimension
+    if longueur % 2 or force % 2:
+        raise ValueError(f"racine carrée de {_nom_d_unite(q.dimension)} : unité sans racine (exposant impair)")
+    return _Quantite(math.sqrt(q.valeur), (longueur // 2, force // 2), math.sqrt(q.facteur_de_saisie))
 
 
 def _lire_unite(texte: str) -> _Quantite | None:
@@ -424,6 +487,10 @@ def calculer(texte: str) -> Calcul:
       « 3 po + 2 kN » est refusé.
     - Opérations : + - * / (aussi x, × et ÷), · (produit d'unités, aussi « - » ou « . » collés entre deux
       unités : « kN-m »), ^ (puissance entière), % (pourcentage ; « 50% de 4 kN »), parenthèses ( ) et [ ].
+    - Racine carrée (datum-retours #29) : « racine(...) », « sqrt(...) », « √(...) » ou, pour une seule
+      valeur avec son unité, « racine de 8 » et « √8 ». Les exposants des unités sont divisés par 2
+      (« racine de 144 po² » = 12 po) ; une unité à exposant impair (ex. kN, m³) ou un nombre négatif
+      est refusé.
     - « sur » divise par tout le produit qui suit : « 400 lb sur 3 po x 3 1/4 po » = 400 lb / 9.75 po².
       Avec « / », l'ordre habituel s'applique (de gauche à droite) : « 400 lb / 3 po x 3 po » = 400 lb.
     - Unité de sortie : « en » ou « -> » à la fin : « 8" x 600 mm en m² ». Un « ? » ou un « = » à la
@@ -467,10 +534,13 @@ def calculer(texte: str) -> Calcul:
             unite = _lire_unite(fin)
             if unite is None:
                 continue
+            lecteur_du_reste = _Lecteur(reste)
             try:
-                sans_unite = _Lecteur(reste).lire()
+                sans_unite = lecteur_du_reste.lire()
             except ValueError:
                 continue
+            if lecteur_du_reste.fin_par_une_racine_sans_parentheses:
+                break  # « racine de 144 po² » : po² appartient à la racine (voir _Lecteur._racine)
             if sans_unite.dimension == _SANS_DIMENSION:
                 resultat = _Quantite(sans_unite.valeur * unite.valeur, unite.dimension)
             break
