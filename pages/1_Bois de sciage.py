@@ -2180,7 +2180,7 @@ if "clous" in ONGLETS:
                         if treated:
                             # 12.2.1.7.3 : pas de K_T pour les assemblages ; les éléments traités par
                             # ignifugation ou avec un produit qui réduit la résistance demandent des essais
-                            # (avertissement visible ; refuser le calcul ou non : question à Gabriel, PR #190)
+                            # (avertissement visible sans refuser le calcul : décision de Gabriel, PR #190)
                             st.warning(
                                 "Bois traité : 12.2.1.7.3 ne donne pas de $K_T$ pour les assemblages. Si le "
                                 "traitement est ignifuge ou réduit la résistance, la résistance doit venir "
