@@ -2200,7 +2200,7 @@ if "clous" in ONGLETS:
             if not A_LA_MAIN:
                 # Clou proposé : le clou de 3 po s'il convient, sinon le premier qui convient (None : aucun).
                 # Une épaisseur entrée illisible : rien n'est calculé, ni clou proposé ni N_r.
-                # Nombre de clous proposé aussi : un clou plus gros est proposé si les clous n'entrent pas.
+                # Nombre de clous proposé aussi : un autre clou est proposé si les clous n'entrent pas.
                 if EPAISSEUR_INVALIDE:
                     propose = None
                 elif NOMBRE_A_PROPOSER:
@@ -2280,7 +2280,7 @@ if "clous" in ONGLETS:
                                 f"**Proposé : {n_F_propose} clou{'s' if n_F_propose > 1 else ''}**, {CLOU.nom}"
                             )
                             for note in clous_verifies.notes:
-                                if note.startswith(art_12_9_3.DEBUT_NOTE_CLOU_PLUS_GROS):
+                                if note.startswith(art_12_9_3.DEBUT_NOTE_AUTRE_CLOU):
                                     st.caption(note)
                         # Mode de rupture qui gouverne : celui dont la valeur est n_u (12.9.3.2)
                         n_u_clous = clous_verifies.etape("n_u").valeur

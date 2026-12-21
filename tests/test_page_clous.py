@@ -234,3 +234,14 @@ def test_nombre_propose_avec_un_clou_entre_a_la_main():
     champ, propositions = _donnees_des_clous(at)
     assert champ.placeholder == "Proposé : 6" and propositions
     assert _N_r(at) == 4.24
+
+
+def test_tres_grande_charge_sans_plantage():
+    """
+    N_f entrée en N au lieu de kN (1 000 000 kN) : 1e9 N / 707.392 N = environ 1 413 600 clous proposés ; la
+    page et la note PDF ne plantent pas (la figure dessine au plus 31 clous par rangée et 11 rangées).
+    """
+    at = _page(clous_nf="1000000 kN")
+    champ, propositions = _donnees_des_clous(at)
+    assert int(champ.placeholder.split(" : ")[1]) > 1_000_000 and propositions
+    assert any(b.label == "Télécharger la note de calcul (PDF)" for b in at.get("download_button"))

@@ -17,7 +17,7 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     ESSENCES_EPS_ET_NORDIQUES,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (  # noqa: E501
-    DEBUT_NOTE_CLOU_PLUS_GROS,
+    DEBUT_NOTE_AUTRE_CLOU,
     N_r,
     nombre_de_clous_requis,
     premier_clou_accepte,
@@ -301,7 +301,30 @@ def test_proposer_un_clou_plus_gros():
     clou, r = proposer_un_assemblage([CLOU_3_PO, CLOU_VRILLE_3_PO_ET_DEMI], 3, **face, **ENTREES_DE_LA_PROPOSITION)
     assert clou is CLOU_VRILLE_3_PO_ET_DEMI and _n_F(r).valeur == 4
     assert r.etape("N_r").valeur == pytest.approx(3118.4, abs=0.2)
-    assert any(n.startswith(DEBUT_NOTE_CLOU_PLUS_GROS) and "les 5 clous" in n for n in r.notes)
+    assert any(n.startswith(DEBUT_NOTE_AUTRE_CLOU) and "les 5 clous" in n for n in r.notes)
+
+
+def test_proposer_un_clou_plus_petit():
+    """
+    Sapin de Douglas (G = 0.49, 1re colonne du tableau 12.25), face et chevauchement de 89 mm, N_f = 1 kN.
+    Clou de 3 po : a = 15 x 3.66 mm = 54.9 mm, 2 a = 109.8 mm > 89 mm : aucun clou n'entre.
+    Clou de 2 1/4 po (d_F = 2.95 mm, 57.15 mm) : a = 44.25 mm, 2 a = 88.5 mm <= 89 mm : 1 clou par rangée ;
+    e = 14.75 mm, S_Q = 29.5 mm : plancher((89 - 29.5) / 29.5) + 1 = 3 rangées, donc 3 clous au plus.
+    t_1 = 38 mm, t_2 = 57.15 - 38 = 19.15 mm (>= 5 x 2.95 = 14.75 mm) ; f_1 = 24.5 x 0.9705 = 23.7773 MPa ;
+    f_3 = 110 x 0.49^1.8 x 0.9705 = 110 x 0.276923 x 0.9705 = 29.5628 MPa ; f_y = 50 x 13.05 = 652.5 MPa ;
+    R(2/3) = racine(2/3 x 29.5628 / 53.3401 x 652.5 / 23.7773) = racine(10.1396) = 3.18427 ;
+    f_1 d_F² = 23.7773 x 8.7025 = 206.922 N ; g) = 658.9 N ; e) = 206.922 x (1.59214 + 0.2 x 19.15 / 2.95)
+    = 598.1 N (moindre) ; f) = 206.922 / 5 x (12.8814 + 6.4915) = 801.7 N ;
+    N_r d'un clou = 0.8 x 598.1 N = 478.5 N ; 1000 N / 478.5 N = 2.09 : 3 clous, N_r = 1435.4 N.
+    """
+    petit_clou = clou_entre_a_la_main(2.95, 57.15)
+    clou, r = proposer_un_assemblage(
+        [CLOU_3_PO, petit_clou], 1, largeur_de_la_face=89, longueur_de_chevauchement=89,
+        **{**ENTREES_DE_LA_PROPOSITION, "G": 0.49, "categorie_d_essences": ESSENCES_DOUGLAS_PRUCHE_ET_THUYA},
+    )
+    assert clou is petit_clou and _n_F(r).valeur == 3
+    assert r.etape("N_r").valeur == pytest.approx(1435.4, abs=0.5)
+    assert any(n.startswith(DEBUT_NOTE_AUTRE_CLOU) for n in r.notes)
 
 
 def test_proposer_un_assemblage_aucun_clou_n_entre():

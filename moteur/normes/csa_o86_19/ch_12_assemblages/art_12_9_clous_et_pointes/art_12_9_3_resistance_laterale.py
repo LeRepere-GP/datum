@@ -1095,8 +1095,8 @@ def premier_clou_accepte(clous: list[Clou], **entrees) -> tuple[Clou, Resultat] 
 
 # Source de n_F dans la note de calcul quand Datum propose le nombre de clous
 SOURCE_N_F_PROPOSE = "Proposé : le plus petit n_F tel que N_f <= N_r (12.9.3.1)"
-# Début de la note de la trace quand un clou plus gros est proposé (l'interface l'affiche aussi)
-DEBUT_NOTE_CLOU_PLUS_GROS = "Clou de plus grand diamètre proposé"
+# Début de la note de la trace quand un autre clou que le clou préféré est proposé (affichée aussi à l'écran)
+DEBUT_NOTE_AUTRE_CLOU = "Autre clou proposé"
 
 
 def verifier_avec_le_nombre_requis(clou: Clou, N_f: float, **entrees) -> Resultat:
@@ -1130,8 +1130,9 @@ def proposer_un_assemblage(clous: list[Clou], N_f: float, **entrees) -> tuple[Cl
     1. Le premier clou de la liste accepté par 12.9.2.2 (premier_clou_accepte()), avec le plus petit
        nombre de clous tel que N_f <= N_r (12.9.3.1).
     2. Si ces clous n'entrent pas dans la face ou dans la longueur de chevauchement (12.9.2.1, tableau
-       12.25) : les clous de plus grand diamètre, du plus petit au plus gros, jusqu'au premier dont les
-       clous requis entrent (une note de la trace le dit).
+       12.25) : les clous de plus grand diamètre, du plus petit au plus gros, puis les autres clous, du
+       plus gros au plus petit (un petit clou résiste moins, mais ses espacements sont plus petits),
+       jusqu'au premier dont les clous requis entrent (une note de la trace le dit).
     3. Si aucun ne convient : la proposition de l'étape 1 est retournée. Sa trace dit que les clous
        n'entrent pas (note de 12.9.2.1) : à l'interface de l'afficher en erreur.
 
@@ -1159,7 +1160,10 @@ def proposer_un_assemblage(clous: list[Clou], N_f: float, **entrees) -> tuple[Cl
     if les_clous_entrent(*proposition):
         return proposition
     plus_gros = sorted((c for c in clous if c.d_F > clou_prefere.d_F), key=lambda c: (c.d_F, c.longueur))
-    for clou in plus_gros:
+    # Diamètre égal ou plus petit : le plus proche du clou préféré d'abord
+    les_autres = sorted((c for c in clous if c.d_F <= clou_prefere.d_F and c is not clou_prefere),
+                        key=lambda c: (-c.d_F, c.longueur))
+    for clou in plus_gros + les_autres:
         try:
             resultat = verifier_avec_le_nombre_requis(clou, N_f, **entrees)
         except ValueError:
@@ -1167,7 +1171,7 @@ def proposer_un_assemblage(clous: list[Clou], N_f: float, **entrees) -> tuple[Cl
         if les_clous_entrent(clou, resultat):
             n_F_prefere = next(d.valeur for d in proposition[1].donnees if d.symbole == "n_F")
             resultat.ajouter_note(
-                f"{DEBUT_NOTE_CLOU_PLUS_GROS} : les {n_F_prefere} clous requis avec {clou_prefere.nom} n'entrent "
+                f"{DEBUT_NOTE_AUTRE_CLOU} : les {n_F_prefere} clous requis avec {clou_prefere.nom} n'entrent "
                 "pas dans l'assemblage en respectant le tableau 12.25 (12.9.2.1)."
             )
             return clou, resultat
