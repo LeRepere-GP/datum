@@ -171,6 +171,19 @@ def test_disposition_proposee_a_l_ouverture():
     assert any("Modes de rupture de 12.9.3.2" in c.value for c in onglet.caption)
 
 
+def test_espacements_affiches_comme_des_minimums():
+    """
+    datum-retours #37 : les valeurs du tableau 12.25 sont des minimums, écrits « ≥ » devant chaque valeur.
+    É-P-S (2e colonne), d_F = 3.66 mm : S_P = 16 x 3.66 mm = 58.56 mm, S_Q = 8 x 3.66 mm = 29.28 mm,
+    a = 12 x 3.66 mm = 43.92 mm, e = 4 x 3.66 mm = 14.64 mm.
+    """
+    at = _page()
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    texte = next(c.value for c in onglet.caption if c.value.startswith("Espacements minimaux (tableau 12.25)"))
+    for symbole, valeur in (("S_P", "58.6"), ("S_Q", "29.3"), ("a", "43.9"), ("e", "14.6")):
+        assert f"${symbole}$ ≥ {valeur}" in texte
+
+
 def test_clous_qui_n_entrent_pas_dans_le_chevauchement():
     """
     6 clous, chevauchement de 100 mm : plancher((100 - 87.84) / 58.56) + 1 = 1 clou par rangée, 4 rangées,
