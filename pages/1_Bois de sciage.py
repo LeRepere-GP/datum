@@ -1979,10 +1979,12 @@ if "flexion_et_charge_axiale" in ONGLETS:
 # proactive (CLAUDE.md, section « Rapidité ») : dès l'ouverture, un assemblage cloué courant est déjà
 # calculé avec des valeurs par défaut sensées (2 éléments, chacun d'un pli de la pièce, clou de 3 po,
 # 4 clous, même bois que la pièce) ; l'utilisateur n'ajuste que ce qui diffère (ex. le nombre de clous).
+# Dès que N_f est entrée, Datum propose le nombre de clous requis (datum-retours #36).
 NOM_CLOUS = "Clous : résistance latérale (12.9.3)"
 # Clou proposé par défaut : clou ordinaire en fil d'acier de 3 po (calibre 9, tableau A.21), courant
 # pour assembler deux pièces de 38 mm (pénétration d'environ 38 mm dans la 2e pièce, plus que 5 d_F)
 CLOU_PAR_DEFAUT = ("calibre 9", "3")
+# Nombre de clous affiché tant que N_f et le nombre de clous sont vides (rien à dimensionner)
 NOMBRE_DE_CLOUS_PAR_DEFAUT = 4
 CATEGORIES_D_ESSENCES_DES_CLOUS = art_12_9_2.CATEGORIES_D_ESSENCES
 # Choix « Proposé » de la liste des clous (valeur par défaut) : Datum prend le clou de 3 po s'il convient
@@ -2010,7 +2012,6 @@ if "clous" in ONGLETS:
         # Valeurs par défaut écrites une seule fois dans st.session_state (pas de « value= » en plus de la
         # clé : le bouton « Prendre ce clou » change la valeur par la clé)
         st.session_state.setdefault("clous_clou", CLOU_PROPOSE)
-        st.session_state.setdefault("clous_n_F", NOMBRE_DE_CLOUS_PAR_DEFAUT)
         st.session_state.setdefault("clous_nombre_d_elements", 2)
         # Colonne du tableau 12.25 et bois vert à la fabrication : ils suivent la pièce de « Matériaux »
         # (groupe d'essences, « vert ») tant que l'utilisateur ne les a pas changés à la main (même
@@ -2027,26 +2028,10 @@ if "clous" in ONGLETS:
         EPAISSEUR_PAR_DEFAUT = width
 
         with st.container(horizontal_alignment="center"):
-            # --- 1. Ce qu'on ajuste le plus souvent : le nombre de clous et la charge
-            col1, col2 = st.columns(2, width=550)
-            n_F_clous = col1.number_input(
-                "Nombre de clous, $n_F$",
-                min_value=1,
-                step=1,
-                key="clous_n_F",
-                icon=":material/tag:",
-                help="Nombre d'attaches dans l'assemblage (12.9.3.1).",
-            )
-            N_f_clous = iu.champ(
-                "$N_f$ ({unite})",
-                "force",
-                key="clous_nf",
-                conteneur=col2,
-                min_value=0.0,
-                placeholder="Charge pondérée sur l'assemblage",
-                icon=":material/input:",
-                help="Charge pondérée sur l'assemblage (12.4.4.2), comparée à N_r (12.9.3.1).",
-            )
+            # --- 1. Le nombre de clous : vide = proposé par Datum. Le champ est placé ici, mais créé plus
+            # bas : le nombre proposé, écrit en gris dans le champ, dépend de N_f et de l'assemblage.
+            with st.container(width=550):
+                PLACE_DU_NOMBRE_DE_CLOUS = st.empty()
 
             # --- 2. Le clou : liste des tableaux A.21 et A.22, ou entré à la main (12.9.1)
             with st.container(width=550):
@@ -2164,7 +2149,20 @@ if "clous" in ONGLETS:
                         "Diaphragme ou mur de refend ($J_D$ = 1.3)", key="clous_diaphragme"
                     )
 
-            # --- 5. Le résultat, toujours affiché (valeurs par défaut au besoin)
+            # --- 5. La charge N_f à côté de la résistance N_r, pour les comparer (datum-retours #34)
+            COL_CHARGE, COL_RESISTANCE = st.columns(2, width=550)
+            N_f_clous = iu.champ(
+                "$N_f$ ({unite})",
+                "force",
+                key="clous_nf",
+                conteneur=COL_CHARGE,
+                min_value=0.0,
+                placeholder="Charge pondérée sur l'assemblage",
+                icon=":material/input:",
+                help="Charge pondérée sur l'assemblage (12.4.4.2), comparée à N_r (12.9.3.1).",
+            )
+
+            # --- 6. Le résultat, toujours affiché (valeurs par défaut au besoin)
             K_SF_clous = art_12_2.K_SF(
                 art_12_2.CHARGES_LATERALES, bois_vert_a_la_fabrication=vert_a_la_fabrication, milieu_humide=wet
             )
@@ -2175,7 +2173,6 @@ if "clous" in ONGLETS:
                 epaisseur_de_l_element_cote_pointe=epaisseurs[2] if TROIS else None,
                 # G du tableau A.11, selon le groupe d'essences de la pièce (E en MPa pour le MSR et le MEL)
                 G=tableau_A_11.G(specie[SPECIE], compute_resistance[5]),
-                n_F=n_F_clous,
                 categorie_d_essences=categorie_d_essences,
                 K_D=K_D_DE_LA_PIECE,
                 K_SF=K_SF_clous,
@@ -2188,13 +2185,30 @@ if "clous" in ONGLETS:
                 largeur_de_la_face=largeur_de_la_face,
                 longueur_de_chevauchement=longueur_de_chevauchement,
             )
+            # Nombre de clous entré par l'utilisateur, lu avant la création de son champ (plus bas). Vide :
+            # le plus petit nombre tel que N_f <= N_r, ou NOMBRE_DE_CLOUS_PAR_DEFAUT sans charge N_f.
+            n_F_entre = st.session_state.get("clous_n_F_entre")
+            NOMBRE_A_PROPOSER = n_F_entre is None and bool(N_f_clous)
+            n_F_entre_ou_par_defaut = n_F_entre or NOMBRE_DE_CLOUS_PAR_DEFAUT
+
+            def verifier_le_clou(clou):
+                """Trace d'un clou choisi, avec le nombre de clous entré ou proposé (ValueError : refusé)."""
+                if NOMBRE_A_PROPOSER:
+                    return art_12_9_3.verifier_avec_le_nombre_requis(clou, **entrees_des_clous)
+                return art_12_9_3.verifier_resistance_laterale(clou, n_F=n_F_entre_ou_par_defaut, **entrees_des_clous)
+
             if not A_LA_MAIN:
                 # Clou proposé : le clou de 3 po s'il convient, sinon le premier qui convient (None : aucun).
                 # Une épaisseur entrée illisible : rien n'est calculé, ni clou proposé ni N_r.
-                propose = (
-                    None if EPAISSEUR_INVALIDE
-                    else art_12_9_3.premier_clou_accepte(CLOUS_A_PROPOSER, **entrees_des_clous)
-                )
+                # Nombre de clous proposé aussi : un clou plus gros est proposé si les clous n'entrent pas.
+                if EPAISSEUR_INVALIDE:
+                    propose = None
+                elif NOMBRE_A_PROPOSER:
+                    propose = art_12_9_3.proposer_un_assemblage(CLOUS_A_PROPOSER, **entrees_des_clous)
+                else:
+                    propose = art_12_9_3.premier_clou_accepte(
+                        CLOUS_A_PROPOSER, n_F=n_F_entre_ou_par_defaut, **entrees_des_clous
+                    )
                 with PLACE_DE_LA_LISTE:
                     identifiant = st.selectbox(
                         "Clou",
@@ -2226,10 +2240,10 @@ if "clous" in ONGLETS:
                     st.info("Entrez le diamètre $d_F$ et la longueur du clou.", icon=":material/info:")
                 else:
                     try:
-                        # Clou proposé : sa trace est déjà calculée (premier_clou_accepte()), pas deux fois
+                        # Clou proposé : sa trace est déjà calculée avec la proposition, pas deux fois
                         clous_verifies = (
                             propose[1] if not A_LA_MAIN and identifiant == CLOU_PROPOSE
-                            else art_12_9_3.verifier_resistance_laterale(CLOU, **entrees_des_clous)
+                            else verifier_le_clou(CLOU)
                         )
                     except ValueError as error:
                         # Ex. clou choisi trop court (pénétration < 5 d_F, 12.9.2.2) : aucun calcul, jamais
@@ -2253,10 +2267,21 @@ if "clous" in ONGLETS:
                             st.warning(
                                 "Bois traité : 12.2.1.7.3 ne donne pas de $K_T$ pour les assemblages. Si le "
                                 "traitement est ignifuge ou réduit la résistance, la résistance doit venir "
-                                "d'essais documentés (4.3.2) : $N_r$ ci-dessous ne s'applique pas.",
+                                "d'essais documentés (4.3.2) : la $N_r$ affichée ne s'applique pas.",
                                 icon=":material/warning:",
                             )
-                        afficher_resistance_et_verification(clous_verifies, "N_r")
+                        with COL_RESISTANCE:  # à côté du champ N_f
+                            afficher_resistance_et_verification(clous_verifies, "N_r")
+                        if NOMBRE_A_PROPOSER:
+                            # Proposition écrite près de N_f : le champ du nombre de clous est plus haut
+                            # (hors de l'écran sur un cellulaire)
+                            n_F_propose = next(d.valeur for d in clous_verifies.donnees if d.symbole == "n_F")
+                            st.markdown(
+                                f"**Proposé : {n_F_propose} clou{'s' if n_F_propose > 1 else ''}**, {CLOU.nom}"
+                            )
+                            for note in clous_verifies.notes:
+                                if note.startswith(art_12_9_3.DEBUT_NOTE_CLOU_PLUS_GROS):
+                                    st.caption(note)
                         # Mode de rupture qui gouverne : celui dont la valeur est n_u (12.9.3.2)
                         n_u_clous = clous_verifies.etape("n_u").valeur
                         mode = next(
@@ -2268,6 +2293,24 @@ if "clous" in ONGLETS:
                             f"$K_D = {cs(K_D_DE_LA_PIECE)}$, $K_{{SF}} = {cs(K_SF_clous)}$."
                         )
                         afficher_la_disposition_des_clous(clous_verifies)
+
+            # Champ du nombre de clous, à sa place réservée en haut. Vide : le nombre proposé est écrit en
+            # gris (« Proposé » seulement si aucun calcul n'est possible).
+            n_F_calcule = None if clous_verifies is None else next(
+                d.valeur for d in clous_verifies.donnees if d.symbole == "n_F"
+            )
+            with PLACE_DU_NOMBRE_DE_CLOUS:
+                st.number_input(
+                    "Nombre de clous, $n_F$",
+                    min_value=1,
+                    step=1,
+                    value=None,
+                    key="clous_n_F_entre",
+                    placeholder="Proposé" if n_F_calcule is None else f"Proposé : {n_F_calcule}",
+                    icon=":material/tag:",
+                    help="Nombre d'attaches dans l'assemblage (12.9.3.1). Vide : Datum propose le plus petit "
+                    f"nombre tel que N_f <= N_r ({NOMBRE_DE_CLOUS_PAR_DEFAUT} clous tant que N_f est vide).",
+                )
 
             if clous_verifies is not None:
                 # Figure de l'assemblage (élévation et disposition proposée) et modes de rupture de 12.9.3.2

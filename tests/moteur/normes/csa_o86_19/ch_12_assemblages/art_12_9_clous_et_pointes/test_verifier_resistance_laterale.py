@@ -17,7 +17,12 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     ESSENCES_EPS_ET_NORDIQUES,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (  # noqa: E501
+    DEBUT_NOTE_CLOU_PLUS_GROS,
+    N_r,
+    nombre_de_clous_requis,
     premier_clou_accepte,
+    proposer_un_assemblage,
+    verifier_avec_le_nombre_requis,
     verifier_resistance_laterale,
 )
 
@@ -213,3 +218,106 @@ def test_disposition_dans_la_trace():
 def test_sans_largeur_de_la_face_aucune_disposition():
     r = _deux_elements()
     assert not [e for e in r.etapes if e.description.startswith("Rangées de clous")]
+
+
+# --- Nombre de clous et clou proposés selon N_f (datum-retours #36)
+# Un clou de 3 po (d_F = 3.66 mm, 2 éléments de 38 mm, G = 0.42) : n_u = 884.24 N (mode g), donc
+# N_r = 0.8 x 884.24 N = 707.4 N par clou.
+
+ENTREES_DE_LA_PROPOSITION = dict(
+    nombre_d_elements=2, epaisseur_de_l_element_cote_tete=38, epaisseur_de_l_element_principal=38, G=0.42,
+    categorie_d_essences=ESSENCES_EPS_ET_NORDIQUES,
+)
+CLOU_VRILLE_3_PO_ET_DEMI = clou_entre_a_la_main(3.86, 88.9)  # d_F et longueur du tableau A.21
+
+
+def _n_F(resultat):
+    return next(d for d in resultat.donnees if d.symbole == "n_F")
+
+
+@pytest.mark.parametrize(
+    "N_f, attendu",
+    [
+        (0.01, 1),  # 10 N : la norme ne donne pas de nombre minimal, donc 1 clou
+        (0.8, 1),  # 0.8 x 1000 N x 1 = 800 N = N_f : ratio = 1.00, respecté
+        (0.801, 2),  # 801 N > 800 N : 2 clous
+        (2.4, 3),  # 3 x 800 N = 2400 N : ratio = 1.00
+        (4.0, 5),  # 5 x 800 N = 4000 N : ratio = 1.00
+        (4.1, 6),  # 4100 N / 800 N = 5.125
+    ],
+)
+def test_nombre_de_clous_requis(N_f, attendu):
+    """N_u = 1000 N, n_S = 1, J_F = 1.0 : N_r = 0.8 x 1000 N = 800 N par clou."""
+    assert nombre_de_clous_requis(N_f, 1000, 1) == attendu
+
+
+def test_nombre_de_clous_requis_n_S_et_J_F():
+    """N_r d'un clou = 0.8 x 1000 N x 2 x 0.67 = 1072 N ; 4000 N / 1072 N = 3.73 : 4 clous."""
+    assert nombre_de_clous_requis(4, 1000, 2, 0.67) == 4
+
+
+def test_nombre_de_clous_requis_au_seuil():
+    """N_f exactement égale à N_r de n clous (ratio = 1.00) : n clous, jamais n + 1 à cause de l'arrondi."""
+    for n in range(1, 301):
+        assert nombre_de_clous_requis(N_r(884.24, n, 1, 0.83) / 1000, 884.24, 1, 0.83) == n
+
+
+@pytest.mark.parametrize("N_f", [0, -1])
+def test_nombre_de_clous_requis_refuse(N_f):
+    with pytest.raises(ValueError, match="N_f"):
+        nombre_de_clous_requis(N_f, 1000, 1)
+
+
+def test_verifier_avec_le_nombre_requis():
+    """N_f = 4 kN : 4000 N / 707.4 N = 5.65, 6 clous, N_r = 4244.4 N ; la note dit que n_F est proposé."""
+    r = verifier_avec_le_nombre_requis(CLOU_3_PO, 4, **ENTREES_DE_LA_PROPOSITION)
+    assert _n_F(r).valeur == 6 and _n_F(r).source.startswith("Proposé")
+    assert r.etape("N_r").valeur == pytest.approx(4244.4, abs=0.2)
+    assert r.verification.respecte
+    assert _n_F(_deux_elements()).source == ""  # nombre entré par l'utilisateur
+
+
+def test_proposer_un_assemblage_clou_prefere():
+    """Sans face, ou avec une face où les 6 clous entrent : le premier clou de la liste est gardé."""
+    liste = [CLOU_3_PO, CLOU_VRILLE_3_PO_ET_DEMI]
+    for face in ({}, dict(largeur_de_la_face=140), dict(largeur_de_la_face=140, longueur_de_chevauchement=147)):
+        # 147 mm >= 2 x 43.92 mm + 58.56 mm = 146.4 mm : 2 clous par rangée, 8 clous au plus
+        clou, r = proposer_un_assemblage(liste, 4, **face, **ENTREES_DE_LA_PROPOSITION)
+        assert clou is CLOU_3_PO and _n_F(r).valeur == 6
+
+
+def test_proposer_un_clou_plus_gros():
+    """
+    N_f = 3 kN, face de 140 mm, chevauchement de 140 mm.
+    Clou de 3 po : 3000 N / 707.4 N = 4.24, 5 clous ; 4 rangées et plancher((140 - 87.84) / 58.56) + 1 = 1
+    clou par rangée : 4 clous au plus, ils n'entrent pas.
+    Clou vrillé de 3 1/2 po (d_F = 3.86 mm) : f_1 = 50 x 0.42 x 0.9614 = 20.1894 MPa ;
+    f_3 = 110 x 0.209821 x 0.9614 = 22.1894 MPa ; f_y = 50 x 12.14 = 607 MPa ; mode g) = 20.1894 MPa x
+    (3.86 mm)² x racine(2/3 x 22.1894 / 42.3788 x 607 / 20.1894) = 300.81 N x 3.2396 = 974.5 N ;
+    N_r d'un clou = 779.6 N ; 3000 N / 779.6 N = 3.85 : 4 clous, N_r = 3118.4 N. Rangées :
+    plancher((140 - 30.88) / 30.88) + 1 = 4 ; 2 a = 92.64 mm <= 140 mm : les 4 clous entrent.
+    """
+    face = dict(largeur_de_la_face=140, longueur_de_chevauchement=140)
+    clou, r = proposer_un_assemblage([CLOU_3_PO, CLOU_VRILLE_3_PO_ET_DEMI], 3, **face, **ENTREES_DE_LA_PROPOSITION)
+    assert clou is CLOU_VRILLE_3_PO_ET_DEMI and _n_F(r).valeur == 4
+    assert r.etape("N_r").valeur == pytest.approx(3118.4, abs=0.2)
+    assert any(n.startswith(DEBUT_NOTE_CLOU_PLUS_GROS) and "les 5 clous" in n for n in r.notes)
+
+
+def test_proposer_un_assemblage_aucun_clou_n_entre():
+    """
+    N_f = 20 kN dans le même chevauchement : 4 clous de chaque sorte au plus. Un clou trop court (d_F = 4 mm,
+    50 mm : pénétration de 12 mm < 20 mm) est sauté. La proposition du clou de 3 po est retournée
+    (20 000 N / 707.4 N = 28.3, 29 clous) avec la note « n'entrent pas ».
+    """
+    clou, r = proposer_un_assemblage(
+        [CLOU_3_PO, clou_entre_a_la_main(4, 50), CLOU_VRILLE_3_PO_ET_DEMI], 20,
+        largeur_de_la_face=140, longueur_de_chevauchement=140, **ENTREES_DE_LA_PROPOSITION,
+    )
+    assert clou is CLOU_3_PO and _n_F(r).valeur == 29
+    assert any("n'entrent pas" in n for n in r.notes)
+
+
+def test_proposer_un_assemblage_aucun_clou_accepte():
+    """12.9.2.2 refuse tous les clous (pénétration de 12 mm < 5 x 4 mm = 20 mm) : None."""
+    assert proposer_un_assemblage([clou_entre_a_la_main(4, 50)], 3, **ENTREES_DE_LA_PROPOSITION) is None
