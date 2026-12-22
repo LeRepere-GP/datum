@@ -53,8 +53,9 @@ def test_valeurs_connues():
                  "AND grade = 'ss'")[0]
     assert ligne["fb"] == 16.5 and ligne["e"] == 12500
     # Tableau A.3 : 2 po nominal = 38 mm sec ; pas de gros bois vert de 2 po (cellule vide, NULL).
-    ligne = lire("SELECT dry, green_timber FROM lumber_sizes WHERE nominal = 2")[0]
-    assert ligne["dry"] == 38 and ligne["green_timber"] is None
+    ligne = lire("SELECT milieu_sec_mm, gros_bois_vert_mm FROM dimensions_du_bois_d_oeuvre "
+                 "WHERE dimension_nominale_po = 2")[0]
+    assert ligne["milieu_sec_mm"] == 38 and ligne["gros_bois_vert_mm"] is None
 
 
 def test_lecture_du_format_anglais(tmp_path, monkeypatch):
@@ -95,10 +96,41 @@ def test_valeur_invalide_refusee(tmp_path, monkeypatch, ancien, nouveau, message
     assert not (tmp_path / "essai.db").exists()
 
 
+def test_tableau_A_3_valeurs_de_la_norme():
+    # Tableau A.3 (p. 302-303), transcrit de la norme : (milieu sec, vert, gros bois vert) en mm, selon la
+    # dimension nominale en po. None : pas de valeur au tableau A.3 pour cette dimension.
+    attendu = {
+        2: (38, 40, None), 3: (64, 66, None), 4: (89, 91, None), 5: (114, 117, 114), 6: (140, 143, 140),
+        7: (None, None, 165), 8: (184, 190, 191), 9: (None, None, 216), 10: (235, 241, 241),
+        12: (286, 292, 292), 14: (337, 343, 343), 16: (387, 393, 394),
+    }
+    lignes = lire("SELECT * FROM dimensions_du_bois_d_oeuvre")
+    assert {ligne["dimension_nominale_po"]: (ligne["milieu_sec_mm"], ligne["vert_mm"],
+                                             ligne["gros_bois_vert_mm"]) for ligne in lignes} == attendu
+
+
+@pytest.mark.parametrize("colonne", [
+    "milieu_sec_mm", "vert_mm", "gros_bois_vert_mm", "brute_milieu_sec_mm", "brute_vert_mm"])
+@pytest.mark.parametrize("valeur", ["0", "-38"])
+def test_dimension_nulle_ou_negative_refusee(tmp_path, monkeypatch, colonne, valeur):
+    # CHECK (> 0) de structure.sql : une dimension de 0 mm ou négative arrête la construction.
+    dossier = tmp_path / "tableaux"
+    shutil.copytree(construction.DOSSIER_DES_TABLEAUX, dossier)
+    fichier = dossier / "dimensions_du_bois_d_oeuvre.csv"
+    with fichier.open(encoding="utf-8-sig", newline="") as flux:
+        lignes = list(csv.reader(flux, delimiter=";"))
+    lignes[1][lignes[0].index(colonne)] = valeur
+    with fichier.open("w", encoding="utf-8-sig", newline="") as flux:
+        csv.writer(flux, delimiter=";").writerows(lignes)
+    monkeypatch.setattr(construction, "DOSSIER_DES_TABLEAUX", dossier)
+    with pytest.raises(construction.ErreurDeTableau, match=f"CHECK.*{colonne}"):
+        construction.construire(tmp_path / "essai.db")
+
+
 def test_csv_manquant_refuse(tmp_path, monkeypatch):
     dossier = tmp_path / "tableaux"
     shutil.copytree(construction.DOSSIER_DES_TABLEAUX, dossier)
-    (dossier / "lumber_sizes.csv").unlink()
+    (dossier / "dimensions_du_bois_d_oeuvre.csv").unlink()
     monkeypatch.setattr(construction, "DOSSIER_DES_TABLEAUX", dossier)
     with pytest.raises(construction.ErreurDeTableau, match="un CSV par table"):
         construction.construire(tmp_path / "essai.db")
@@ -112,7 +144,7 @@ def test_reconstruction_quand_un_csv_change(tmp_path, monkeypatch):
     monkeypatch.setattr(construction, "DOSSIER_DES_TABLEAUX", dossier)
     base = construction.assurer_base(tmp_path)
     assert base.exists() and base.name.startswith("csa_o86_19.")
-    fichier = dossier / "lumber_sizes.csv"
+    fichier = dossier / "dimensions_du_bois_d_oeuvre.csv"
     futur = base.stat().st_mtime_ns + 365 * 24 * 3600 * 10**9  # 1 an plus tard, en ns
     os.utime(fichier, ns=(futur, futur))
     assert construction.assurer_base(tmp_path) == base  # même contenu : même base
@@ -122,7 +154,8 @@ def test_reconstruction_quand_un_csv_change(tmp_path, monkeypatch):
     fichier.write_text(texte.replace("2;38;", "2;39;", 1), encoding="utf-8-sig")
     nouvelle = construction.assurer_base(tmp_path)
     assert nouvelle != base
-    ligne = sqlite3.connect(nouvelle).execute("SELECT dry FROM lumber_sizes WHERE nominal = 2").fetchone()
+    ligne = sqlite3.connect(nouvelle).execute(
+        "SELECT milieu_sec_mm FROM dimensions_du_bois_d_oeuvre WHERE dimension_nominale_po = 2").fetchone()
     assert ligne[0] == 39
     ancienne_connexion.close()
     # Une seule base reste dans le dossier (l'ancienne est supprimée si elle n'est plus ouverte).
