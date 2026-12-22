@@ -19,5 +19,7 @@ automatiques de GitHub (aucun test sauté).
 | `appuis-bois-de-sciage-vol1-p344.json` | Tableau de sélection des appuis, bois de sciage (vol. 1, p. 344) : 32 + 4 valeurs | `test_art_6_5_6_validation_manuel_cwc.py` |
 | `elements-tendus-vol1-p240-241.json` | Tableaux de sélection d'élément tendu (vol. 1, p. 240 et 241) : T_r, 112 valeurs | `test_art_6_5_8_validation_manuel_cwc.py` |
 | `murs-d-ossature-vol1-p263-270.json` | Tableaux de mur d'ossature, charges combinées (vol. 1, p. 263 et 270) : 192 lignes | `test_art_6_5_9_validation_manuel_cwc.py` |
+| `boulons-bois-sur-plaque-d-acier-vol1-p462.json` | Boulons et goujons, bois d'œuvre sur plaque d'acier (vol. 1, p. 462) : N'_r ductile et mode qui gouverne, 240 valeurs | `test_art_12_4_4_3_validation_manuel_cwc.py` |
 
 Les tests sont dans `tests/moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_5_calcul_des_resistances/`.
+Celui des boulons est dans `ch_12_assemblages/art_12_4_boulons_et_goujons/art_12_4_4_resistance_laterale/`.
