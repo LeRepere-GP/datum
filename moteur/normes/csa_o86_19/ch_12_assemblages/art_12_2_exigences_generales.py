@@ -114,9 +114,14 @@ def K_SF_boulons_goujons_et_tire_fond(
     rupture ductile (12.4.4.3) et au fendage (12.4.4.7) seulement ; le cisaillement et la traction
     parallèles au fil prennent K_Sv et K_St.
 
+    Entre 0° et 90°, la norme ne donne pas de K_SF pour le détail B. Interprétation validée avec Gabriel
+    (23 déc. 2026, issue #61) : chaque direction garde le K_SF de sa ligne et la formule de Hankinson de
+    12.4.4.3.3.1 les combine (f_i_theta()). Cette fonction ne donne donc que les deux lignes du tableau,
+    0° et 90° ; l'angle réel de la charge n'est donné qu'à f_i_theta().
+
     Args:
         detail_d_assemblage (str): DETAIL_A, DETAIL_B ou DETAIL_C (légende du tableau 12.1).
-        theta (float): Angle de la charge par rapport au fil, degrés (0 à 90).
+        theta (float): Ligne du tableau, degrés : 0 (parallèle au fil) ou 90 (perpendiculaire au fil).
         bois_vert_a_la_fabrication (bool, optional): Teneur en humidité du bois de plus de 19 % à la
             fabrication de l'assemblage. Default to False (sec, 19 % ou moins).
         milieu_humide (bool, optional): Assemblage utilisé en milieu humide. Default to False.
@@ -125,19 +130,14 @@ def K_SF_boulons_goujons_et_tire_fond(
         float: K_SF.
 
     Raises:
-        ValueError: Si le détail est inconnu, si theta n'est pas entre 0° et 90°, ou pour le détail B en
-            bois vert à un angle autre que 0° ou 90° (le tableau ne donne pas de valeur).
+        ValueError: Si le détail est inconnu ou si theta n'est ni 0° ni 90°.
     """
     if detail_d_assemblage not in (DETAIL_A, DETAIL_B, DETAIL_C):
         raise ValueError(f"Tableau 12.1 : détail d'assemblage inconnu ({detail_d_assemblage!r}).")
-    if not 0 <= theta <= 90:
-        raise ValueError(f"Tableau 12.1 : l'angle doit être entre 0° et 90° (valeur reçue : {theta:g}°).")
-    # Le bois sec à la fabrication a les mêmes valeurs à 0° et à 90° : l'angle n'y change rien. En bois
-    # vert, les deux lignes du détail B diffèrent et la norme ne dit rien entre les deux : calcul refusé.
-    if detail_d_assemblage == DETAIL_B and bois_vert_a_la_fabrication and 0 < theta < 90:
+    if theta not in (0, 90):
         raise ValueError(
-            f"Tableau 12.1 : K_SF du détail B en bois vert est donné à 0° et à 90° seulement "
-            f"(angle reçu : {theta:g}°)."
+            f"Tableau 12.1 : K_SF est donné à 0° et à 90° seulement (angle reçu : {theta:g}°). Entre les "
+            f"deux, donner le K_SF de chaque direction à f_i_theta (12.4.4.3.3.1)."
         )
     sans_reduction = detail_d_assemblage == DETAIL_A or (detail_d_assemblage == DETAIL_B and theta == 0)
     sec_sec, sec_humide, vert_sec, vert_humide = (

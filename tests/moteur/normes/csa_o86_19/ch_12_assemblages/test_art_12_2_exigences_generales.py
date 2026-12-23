@@ -54,12 +54,10 @@ AVEC_REDUCTION = (1.00, 0.67, 0.40, 0.27)
     ("detail", "theta", "attendus"),
     [
         (DETAIL_A, 0, SANS_REDUCTION),
-        (DETAIL_A, 45, SANS_REDUCTION),
         (DETAIL_A, 90, SANS_REDUCTION),
         (DETAIL_B, 0, SANS_REDUCTION),
         (DETAIL_B, 90, AVEC_REDUCTION),
         (DETAIL_C, 0, AVEC_REDUCTION),
-        (DETAIL_C, 45, AVEC_REDUCTION),
         (DETAIL_C, 90, AVEC_REDUCTION),
     ],
 )
@@ -68,16 +66,14 @@ def test_tableau_12_1_boulons(detail, theta, attendus):
     assert tuple(K_SF_boulons_goujons_et_tire_fond(detail, theta, *c) for c in conditions) == attendus
 
 
-def test_tableau_12_1_boulons_detail_B_angle_intermediaire():
-    """Entre 0° et 90°, le bois sec a la même valeur sur les deux lignes ; le bois vert est refusé."""
-    assert K_SF_boulons_goujons_et_tire_fond(DETAIL_B, 45) == 1.00
-    assert K_SF_boulons_goujons_et_tire_fond(DETAIL_B, 45, milieu_humide=True) == 0.67
+@pytest.mark.parametrize("detail", [DETAIL_A, DETAIL_B, DETAIL_C])
+@pytest.mark.parametrize("theta", [-1, 45, 91])
+def test_tableau_12_1_boulons_lignes_0_et_90_seulement(detail, theta):
+    """Entre les deux lignes, f_i_theta() combine les deux K_SF (issue #61)."""
     with pytest.raises(ValueError, match="0° et à 90° seulement"):
-        K_SF_boulons_goujons_et_tire_fond(DETAIL_B, 45, bois_vert_a_la_fabrication=True)
+        K_SF_boulons_goujons_et_tire_fond(detail, theta)
 
 
 def test_tableau_12_1_boulons_entrees_refusees():
     with pytest.raises(ValueError, match="détail"):
         K_SF_boulons_goujons_et_tire_fond("D", 0)
-    with pytest.raises(ValueError, match="angle"):
-        K_SF_boulons_goujons_et_tire_fond(DETAIL_A, 91)

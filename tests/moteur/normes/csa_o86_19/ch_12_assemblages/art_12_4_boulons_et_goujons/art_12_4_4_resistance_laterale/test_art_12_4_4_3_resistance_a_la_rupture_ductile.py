@@ -68,7 +68,41 @@ def test_enfoncement_selon_l_angle(theta, attendu):
 
 def test_coefficients_de_correction():
     """20 MPa x (1.15 x 0.67 x 0.9) = 13.869 MPa."""
-    assert f_i_theta(20, 10, 0, K_D=1.15, K_SF=0.67, K_T=0.9) == pytest.approx(13.869)
+    assert f_i_theta(20, 10, 0, K_D=1.15, K_SF_parallele=0.67, K_T=0.9) == pytest.approx(13.869)
+
+
+def test_K_SF_selon_la_direction():
+    """
+    Détail B, bois vert, milieu sec : K_SF = 1.00 à 0° et 0.40 à 90° (tableau 12.1).
+    0° : 20 x 1.00 = 20 MPa ; 90° : 10 x 0.40 = 4 MPa ;
+    30° : 20 x 4 / (20 x 0.25 + 4 x 0.75) = 80 / 8 = 10 MPa.
+    """
+    k_sf = dict(K_SF_parallele=1.00, K_SF_perpendiculaire=0.40)
+    assert f_i_theta(20, 10, 0, **k_sf) == pytest.approx(20)
+    assert f_i_theta(20, 10, 90, **k_sf) == pytest.approx(4)
+    assert f_i_theta(20, 10, 30, **k_sf) == pytest.approx(10)
+
+
+def test_K_SF_egaux_redonnent_la_formule_de_la_norme():
+    """Détail C, bois vert : 0.40 aux deux directions = 0.40 x f_i_theta sans K_SF."""
+    corrigee = f_i_theta(20, 10, 30, K_SF_parallele=0.40, K_SF_perpendiculaire=0.40)
+    assert corrigee == pytest.approx(0.40 * f_i_theta(20, 10, 30))
+
+
+@pytest.mark.parametrize("t_2", [140, 89])
+def test_exemple_du_detail_B_a_30_degres(t_2):
+    """
+    Exemple de l'issue #61 : É-P-S vert, milieu sec, un boulon A307 de 1/2 po, deux plaques de 38 mm
+    parallèles à la charge, élément central à 30° : N_r = 7.29 kN.
+    f_1 = 50 x 0.42 x 0.873 = 18.333 MPa ; f_2Q = 22 x 0.42 x 0.873 x 0.40 = 3.22661 MPa
+    f_2 = 18.333 x 3.22661 / (18.333 x 0.25 + 3.22661 x 0.75) = 8.4464 MPa
+    d) 18.333 x 12.7² x (racine(1/6 x 8.4464 / 26.7794 x 310 / 18.333) + 38 / (5 x 12.7)) = 4557 N
+    N_r = 0.8 x 4557 x 2 plans x 1 boulon = 7292 N. Le mode d) gouverne dans les deux cas.
+    """
+    f_1 = f_iP(0.42, 12.7)
+    f_2 = f_i_theta(f_1, f_iQ(0.42, 12.7), 30, K_SF_parallele=1.00, K_SF_perpendiculaire=0.40)
+    unitaire = n_u(3, d_F=12.7, t_1=38, t_2=t_2, f_1=f_1, f_2=f_2, f_y=310)
+    assert N_r(unitaire, n_s=2, n_F=1) == pytest.approx(7292, abs=2)
 
 
 @pytest.mark.parametrize("theta", [-1, 90.1])

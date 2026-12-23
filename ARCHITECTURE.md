@@ -633,8 +633,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   Bois de sciage, avec K_SF du tableau 12.1 dans art_12_2_exigences_generales.py ; nombre de
   clous proposé selon N_f ; à venir : figure, panneaux structuraux, acier, arrachement et déformation dans l'onglet) ;
 - 12.11 Vis à bois ;
-- 12.4 Boulons et goujons (avec 12.2.2) (fonctions simples de 12.4.4.3, rupture ductile, terminées ; à venir :
-  12.4.3 disposition, 12.4.4.4 à 12.4.4.7 ruptures fragiles, puis la vérification) ;
+- 12.4 Boulons et goujons (avec 12.2.2) (fonctions simples de 12.4.4 terminées : exigences, rupture ductile,
+  ruptures fragiles ; à venir : 12.4.3 disposition, puis la vérification) ;
 - 12.6 Tire-fond ;
 - puis le reste du chapitre 12.
 

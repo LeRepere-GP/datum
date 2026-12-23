@@ -10,7 +10,7 @@ CSA O86:19 - 12.4.4.3 Résistance à la rupture ductile des boulons et des goujo
 
 Fonctions simples seulement. La rupture ductile n'est qu'une des exigences de 12.4.4.2 : le cisaillement de
 file (12.4.4.4), le déchirement de groupe (12.4.4.5), la traction nette (12.4.4.6) et le fendage (12.4.4.7)
-ne sont pas encore codés. N_r seul ne suffit donc pas pour accepter un assemblage.
+sont dans leurs propres fichiers. N_r seul ne suffit donc pas pour accepter un assemblage.
 
 Ce qui est pareil aux clous : les formules a) à g) de 12.4.4.3.2 (p. 202) ont été comparées une à une à
 celles de 12.9.3.2 (p. 257 et 258). La seule différence : les modes d), e) et g) prennent f_2 (enfoncement
@@ -211,7 +211,8 @@ def f_i_theta(
     f_iQ: float,
     theta: float,
     K_D: float = 1,
-    K_SF: float = 1,
+    K_SF_parallele: float = 1,
+    K_SF_perpendiculaire: float = 1,
     K_T: float = 1,
 ) -> float:
     """
@@ -222,12 +223,20 @@ def f_i_theta(
     Pour « des attaches posées dans la face des éléments ». Chaque élément a son propre angle : dans un
     assemblage poteau-poutre, l'effort peut être parallèle au fil de l'un et perpendiculaire à l'autre.
 
+    K_SF : la formule de la norme n'a qu'un K_SF, mais le tableau 12.1 (détail B, bois vert) en donne un
+    différent à 0° et à 90° et rien entre les deux. Interprétation validée avec Gabriel (23 déc. 2026,
+    issue #61) : f_iP est multipliée par le K_SF à 0° et f_iQ par le K_SF à 90°, puis Hankinson combine les
+    deux. Elle redonne exactement le tableau à 0° et à 90° et, quand les deux K_SF sont égaux, exactement
+    la formule de la norme.
+
     Args:
         f_iP (float): Résistance à l'enfoncement parallèle au fil, MPa (fonction f_iP()).
         f_iQ (float): Résistance à l'enfoncement perpendiculaire au fil, MPa (fonction f_iQ()).
         theta (float): Angle d'effort par rapport au fil de l'élément, degrés (0 à 90).
         K_D (float, optional): Coefficient de durée d'application de la charge (5.3.2). Default to 1.
-        K_SF (float, optional): Coefficient de conditions d'utilisation (12.2.1.7.2). Default to 1.
+        K_SF_parallele (float, optional): Coefficient de conditions d'utilisation à 0° (12.2.1.7.2,
+            K_SF_boulons_goujons_et_tire_fond(detail, 0)). Default to 1.
+        K_SF_perpendiculaire (float, optional): Le même coefficient à 90°. Default to 1.
         K_T (float, optional): Coefficient de traitement (12.2.1.7.3). Default to 1.
 
     Returns:
@@ -236,11 +245,25 @@ def f_i_theta(
     Raises:
         ValueError: Si theta n'est pas entre 0° et 90° ou si une autre valeur est nulle ou négative.
     """
-    _verifier_positif(f_iP=f_iP, f_iQ=f_iQ, K_D=K_D, K_SF=K_SF, K_T=K_T)
+    _verifier_positif(
+        f_iP=f_iP,
+        f_iQ=f_iQ,
+        K_D=K_D,
+        K_SF_parallele=K_SF_parallele,
+        K_SF_perpendiculaire=K_SF_perpendiculaire,
+        K_T=K_T,
+    )
     if not 0 <= theta <= 90:
         raise ValueError(f"12.4.4.3.3.1 : theta doit être entre 0° et 90° (valeur reçue : {theta:g}°).")
+    parallele = f_iP * K_SF_parallele
+    perpendiculaire = f_iQ * K_SF_perpendiculaire
     angle = math.radians(theta)
-    return f_iP * f_iQ / (f_iP * math.sin(angle) ** 2 + f_iQ * math.cos(angle) ** 2) * (K_D * K_SF * K_T)
+    hankinson = (
+        parallele
+        * perpendiculaire
+        / (parallele * math.sin(angle) ** 2 + perpendiculaire * math.cos(angle) ** 2)
+    )
+    return hankinson * (K_D * K_T)
 
 
 # --- 12.4.4.3.3.2 Résistance à l'enfoncement : matériaux autres que le bois
