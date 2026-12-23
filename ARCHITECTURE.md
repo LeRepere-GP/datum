@@ -415,8 +415,9 @@ la charge P_f, la longueur L et la section b × d.
   bureau** (`bureau/calculatrice_unites.py`) : petite fenêtre Tkinter à garder ouverte pendant le travail,
   avec les mêmes calculs et le même affichage que la page (thème sombre aux couleurs de la marque, taille
   fixe, premier plan par défaut, résultat affiché pendant la frappe). Composants
-  dessinés et animations discrètes dans `bureau/composants.py` ; calculs des animations (`bureau/animation.py`)
-  et logique sans fenêtre (historique, `bureau/historique.py`) testés seuls. L'exécutable Windows (`Datum-Calculatrice.exe`) est construit par
+  dessinés et animations discrètes dans `bureau/composants.py` ; calculs des animations (`bureau/animation.py`),
+  images des reliefs (`bureau/relief.py`), couleurs claires et sombres (`bureau/theme.py`), thème gardé
+  (`bureau/preferences.py`) et logique sans fenêtre (historique, `bureau/historique.py`) testés seuls. L'exécutable Windows (`Datum-Calculatrice.exe`) est construit par
   PyInstaller (`bureau/construire_exe.py`, `requirements-bureau.txt`) sur GitHub
   (`.github/workflows/calculatrice-bureau.yml`), vérifié (`--verification`) et publié en artefact.
 - **Page d'accueil** (issue #128) : `pages/0_Accueil des outils.py`, page d'ouverture de l'application
