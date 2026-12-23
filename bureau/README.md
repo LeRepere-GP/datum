@@ -4,7 +4,7 @@ Petite fenêtre de la calculatrice d'unités de Datum, à garder ouverte pendant
 même affichage que la page « Calculatrice d'unités » de l'application en ligne : le calcul vient du
 moteur (`moteur/commun/calculatrice.py`). Aucune connexion ni Internet nécessaire.
 
-<img src="apercu/resultat.png" width="300" alt="Résultat confirmé, thème sombre"> <img src="apercu/clair.png" width="300" alt="Résultat confirmé, thème clair"> <img src="apercu/erreur.png" width="300" alt="Message d'erreur">
+<img src="apercu/resultat.png" width="300" alt="Résultat confirmé, thème sombre"> <img src="apercu/clair.png" width="300" alt="Résultat confirmé, thème clair">
 
 ## Obtenir l'exécutable (Windows)
 
