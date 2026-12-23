@@ -4,7 +4,7 @@ Petite fenêtre de la calculatrice d'unités de Datum, à garder ouverte pendant
 même affichage que la page « Calculatrice d'unités » de l'application en ligne : le calcul vient du
 moteur (`moteur/commun/calculatrice.py`). Aucune connexion ni Internet nécessaire.
 
-<img src="apercu/resultat.png" width="300" alt="Résultat confirmé, thème sombre"> <img src="apercu/clair.png" width="300" alt="Résultat confirmé, thème clair">
+<img src="apercu/resultat.png" width="300" alt="Résultat confirmé">
 
 ## Obtenir l'exécutable (Windows)
 
@@ -22,7 +22,7 @@ pas signé) : **Informations complémentaires**, puis **Exécuter quand même**.
 
 ## Utilisation
 
-Petite fenêtre de taille fixe, au **premier plan** par défaut (elle reste visible au-dessus des
+Petite fenêtre sombre de taille fixe, au **premier plan** par défaut (elle reste visible au-dessus des
 autres logiciels ; la case « Premier plan » en haut à droite l'enlève).
 
 - Écrire l'expression (ex. `8" x 600 mm en m²`) : le résultat s'affiche **pendant la frappe**, atténué.
@@ -33,12 +33,9 @@ autres logiciels ; la case « Premier plan » en haut à droite l'enlève).
 - **Ch. significatifs** : chiffres significatifs, de 1 à 10 (3 par défaut), appliqués au résultat et à l'historique.
 - Historique de la séance (20 calculs) : double-clic sur une ligne pour la reprendre. Dans le champ, les
   flèches haut et bas parcourent l'historique ; **Échap** vide le champ.
-- **Clair ou sombre** : l'interrupteur soleil et lune en haut à droite. La fenêtre est sombre la première
-  fois ; le choix est ensuite gardé pour les prochaines ouvertures, dans
-  `%APPDATA%\Datum\calculatrice-theme.txt` (un seul mot ; rien d'autre n'est écrit).
 - Animations courtes et discrètes (boutons qui s'enfoncent, confirmation du résultat et de « Copié »,
-  petite secousse après une erreur, fondu entre le clair et le sombre). Aucune ne retarde un résultat. Elles suivent le réglage de Windows « Afficher les animations dans
-  Windows » : désactivé, la fenêtre n'anime rien.
+  petite secousse après une erreur). Aucune ne retarde un résultat. Elles suivent le réglage de Windows
+  « Afficher les animations dans Windows » : désactivé, la fenêtre n'anime rien.
 
 ## Pour le développement
 
@@ -49,9 +46,9 @@ pip install -r requirements-bureau.txt               # PyInstaller
 python bureau/construire_exe.py                      # construit dist/Datum-Calculatrice.exe
 ```
 
-Fichiers : `calculatrice_unites.py` (fenêtre, Tkinter), `composants.py` (boutons, case à cocher,
-champ, compteur et interrupteur dessinés, avec leurs animations), `relief.py` (images des ombres douces et
-des icônes, calculées en Python sans dépendance), `theme.py` (couleurs claires et sombres), `animation.py`
-(fondus de couleur, adoucissement, secousse), `preferences.py` (thème gardé) et `historique.py` (historique
-de la séance) ; tous sauf les deux premiers sont testés dans `tests/bureau/` ; `construire_exe.py` (PyInstaller) ; `icone.ico` et `icone.png` (symbole de Datum,
-tiré de `marque/logos/LeRepere_symbole_gris.png`).
+Fichiers : `calculatrice_unites.py` (fenêtre, Tkinter), `composants.py` (boutons, case à cocher, champ et
+compteur dessinés, avec leurs animations), `relief.py` (images des ombres douces et du crochet, calculées en
+Python sans dépendance), `couleurs.py` (couleurs de la fenêtre), `animation.py` (fondus de couleur,
+adoucissement, secousse) et `historique.py` (historique de la séance) ; tous sauf les deux premiers sont
+testés dans `tests/bureau/` ; `construire_exe.py` (PyInstaller) ; `icone.ico` et `icone.png` (symbole de
+Datum, tiré de `marque/logos/LeRepere_symbole_gris.png`).

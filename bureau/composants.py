@@ -1,10 +1,10 @@
 """
 Composants dessinés de la calculatrice de bureau, dans le style « doux » : boutons en relief, champ en
-creux, cartes, case à cocher, compteur et interrupteur clair ou sombre.
+creux, cartes, case à cocher et compteur.
 
 Tkinter n'offre que des éléments rectangulaires et plats. Chaque composant est donc un Canvas qui montre
 une image calculée par bureau/relief.py (ombres et contour), avec le texte par-dessus. Les couleurs
-viennent du thème (bureau/theme.py) : un fondu ne fait que recolorer l'image. Les tailles suivent la
+viennent de bureau/couleurs.py : un fondu ne fait que recolorer l'image. Les tailles suivent la
 hauteur de la police, donc la mise à l'échelle de Windows (écrans à haute résolution). Aucun calcul de la
 norme ici.
 """
@@ -15,17 +15,15 @@ from collections.abc import Callable
 from tkinter import font as tkfont
 
 from bureau.animation import INTERVALLE_MS, adoucir, avancement
+from bureau.couleurs import COULEURS, entre
 from bureau.relief import (
-    distance_a_la_lune,
     distance_au_crochet,
-    distance_au_soleil,
     image_opaque,
-    image_transparente,
+    image_d_icone,
     masque_arrondi,
     masque_d_icone,
     table_des_couleurs,
 )
-from bureau.theme import Theme
 
 # Hauteur d'une ligne de texte (Segoe UI, 10 points) à l'échelle 100 % de Windows, en pixels : les ombres
 # sont choisies pour cette échelle et grandissent avec elle.
@@ -125,22 +123,19 @@ class Animateur:
             self.widget.after_cancel(identifiant)
 
 
-def etiquette(parent: tk.Misc, theme: Theme, role: str = "texte", **options) -> tk.Label:
+def etiquette(parent: tk.Misc, role: str = "texte", **options) -> tk.Label:
     """
-    Texte simple qui suit le thème.
+    Texte simple sur le fond de la fenêtre.
 
     Args:
         parent (tk.Misc): Élément qui contient le texte.
-        theme (Theme): Couleurs de la fenêtre.
         role (str, optional): Rôle de la couleur du texte (ex. « secondaire »). Default to "texte".
         **options: Options de tk.Label (text, font, anchor…).
 
     Returns:
         tk.Label: Étiquette, à placer.
     """
-    texte = tk.Label(parent, borderwidth=0, **options)
-    theme.suivre(lambda: texte.configure(background=theme["fond"], foreground=theme[role]))
-    return texte
+    return tk.Label(parent, borderwidth=0, background=COULEURS["fond"], foreground=COULEURS[role], **options)
 
 
 class Relief:
@@ -149,7 +144,6 @@ class Relief:
 
     Args:
         canevas (tk.Canvas): Canevas où dessiner.
-        theme (Theme): Couleurs de la fenêtre.
         largeur, hauteur (int): Taille de l'image, ombre comprise, en pixels.
         rayon (float): Rayon des coins, en pixels.
         ligne (int): Hauteur d'une ligne de texte, en pixels (échelle des ombres).
@@ -159,11 +153,11 @@ class Relief:
         epaisseur (float, optional): Épaisseur du contour à l'échelle 100 %, en pixels. Default to 1.0.
     """
 
-    def __init__(self, canevas: tk.Canvas, theme: Theme, largeur: int, hauteur: int, rayon: float,
+    def __init__(self, canevas: tk.Canvas, largeur: int, hauteur: int, rayon: float,
                  ligne: int, marge: int = 0, creux: bool = False, grand: bool = False,
                  epaisseur: float = 1.0):
         echelle = ligne / LIGNE_DE_REFERENCE
-        self.canevas, self.theme = canevas, theme
+        self.canevas = canevas
         self.largeur, self.hauteur, self.rayon, self.marge = largeur, hauteur, rayon, marge
         self.decalage = max(1, round((4 if grand else 2) * echelle))
         self.flou = (9 if grand else 5) * echelle
@@ -175,18 +169,17 @@ class Relief:
 
     def dessiner(self, contour: str | None = None, force: float = 1.0) -> None:
         """
-        Dessine la forme avec les couleurs actuelles du thème.
+        Dessine la forme.
 
         Args:
-            contour (str | None, optional): Couleur du contour, « #RRGGBB ». Default to None (celle du
-                thème).
+            contour (str | None, optional): Couleur du contour, « #RRGGBB ». Default to None (celle de
+                COULEURS).
             force (float, optional): Force du relief, de 0 (plat) à 1. Default to 1.0.
         """
-        theme = self.theme
         masque = masque_arrondi(self.largeur, self.hauteur, self.marge, self.rayon, self.decalage, self.flou,
                                 self.creux, self.epaisseur)
-        couleurs = table_des_couleurs(theme["fond"], theme["lumiere"], theme["ombre"],
-                                      contour or theme["contour"], force)
+        couleurs = table_des_couleurs(COULEURS["fond"], COULEURS["lumiere"], COULEURS["ombre"],
+                                      contour or COULEURS["contour"], force)
         if self._dernieres_donnees == (masque, couleurs):
             return
         self._dernieres_donnees = (masque, couleurs)
@@ -204,23 +197,22 @@ class Bouton(tk.Canvas):
         texte (str): Texte du bouton.
         commande (Callable[[], None]): Action au clic.
         animateur (Animateur): Animations de la fenêtre.
-        theme (Theme): Couleurs de la fenêtre.
         police (tkfont.Font): Police du texte.
         principal (bool, optional): True : texte orange (action principale). Default to False.
         rond (bool, optional): True : aussi large que haut (ex. « − » et « + »). Default to False.
     """
 
     def __init__(self, parent: tk.Misc, texte: str, commande: Callable[[], None], animateur: Animateur,
-                 theme: Theme, police: tkfont.Font, principal: bool = False, rond: bool = False):
+                 police: tkfont.Font, principal: bool = False, rond: bool = False):
         ligne = police.metrics("linespace")
         self.marge = marge_de_l_ombre(ligne)
         hauteur_de_la_forme = round(ligne * 1.7)
         largeur_de_la_forme = hauteur_de_la_forme if rond else round(police.measure(texte) + 1.7 * ligne)
         self.largeur = largeur_de_la_forme + 2 * self.marge
         self.hauteur = hauteur_de_la_forme + 2 * self.marge
-        super().__init__(parent, width=self.largeur, height=self.hauteur, highlightthickness=0,
-                         borderwidth=0, takefocus=1, cursor="hand2")
-        self.texte, self.commande, self.animateur, self.theme = texte, commande, animateur, theme
+        super().__init__(parent, width=self.largeur, height=self.hauteur, background=COULEURS["fond"],
+                         highlightthickness=0, borderwidth=0, takefocus=1, cursor="hand2")
+        self.texte, self.commande, self.animateur = texte, commande, animateur
         self.principal, self.actif = principal, True
         self._cle = f"bouton-{id(self)}"
         self._survol = 0.0  # avancement du survol, de 0 (souris ailleurs) à 1
@@ -229,10 +221,10 @@ class Bouton(tk.Canvas):
         # Texte de confirmation affiché (ex. « Copié ✓ »), ou None. Il reste affiché pendant toute sa
         # durée, même si la souris entre ou sort du bouton (le fondu de survol continue en dessous).
         self._confirmation = None
-        self.relief = Relief(self, theme, self.largeur, self.hauteur, hauteur_de_la_forme / 2, ligne,
+        self.relief = Relief(self, self.largeur, self.hauteur, hauteur_de_la_forme / 2, ligne,
                              marge=self.marge)
         self._element_texte = self.create_text(self.largeur / 2, self.hauteur / 2, font=police)
-        theme.suivre(self._dessiner)
+        self._dessiner()
         self.bind("<Enter>", lambda _e: self._changer_survol(True))
         self.bind("<Leave>", lambda _e: self._changer_survol(False))
         self.bind("<ButtonPress-1>", self._appuyer)
@@ -244,16 +236,14 @@ class Bouton(tk.Canvas):
 
     # ---- dessin ----
     def _dessiner(self) -> None:
-        """Redessine le bouton selon son état et les couleurs du thème."""
-        theme = self.theme
+        """Redessine le bouton selon son état."""
         if not self.actif:
-            contour, couleur, force = theme["contour"], theme.entre("fond", "secondaire", 0.45), 0.45
+            contour, couleur, force = COULEURS["contour"], entre("fond", "secondaire", 0.45), 0.45
         else:
-            contour = theme["accent"] if self._focus else theme.entre("contour", "secondaire",
+            contour = COULEURS["accent"] if self._focus else entre("contour", "secondaire",
                                                                       0.6 * self._survol)
-            couleur = theme["accent"] if self.principal or self._confirmation else theme["texte"]
+            couleur = COULEURS["accent"] if self.principal or self._confirmation else COULEURS["texte"]
             force = self._force
-        self.configure(background=theme["fond"])
         self.relief.creux = self._enfonce
         self.relief.dessiner(contour, force)
         self.itemconfigure(self._element_texte, text=self._confirmation or self.texte, fill=couleur)
@@ -350,24 +340,23 @@ class CaseACocher(tk.Canvas):
         variable (tk.BooleanVar): État (True : cochée).
         commande (Callable[[], None]): Action après chaque changement.
         animateur (Animateur): Animations de la fenêtre.
-        theme (Theme): Couleurs de la fenêtre.
         police (tkfont.Font): Police de référence pour la taille.
     """
 
     def __init__(self, parent: tk.Misc, variable: tk.BooleanVar, commande: Callable[[], None],
-                 animateur: Animateur, theme: Theme, police: tkfont.Font):
+                 animateur: Animateur, police: tkfont.Font):
         ligne = police.metrics("linespace")
         self.cote = round(ligne * 1.2)
-        super().__init__(parent, width=self.cote, height=self.cote, highlightthickness=0, borderwidth=0,
-                         takefocus=1, cursor="hand2")
-        self.variable, self.commande, self.animateur, self.theme = variable, commande, animateur, theme
+        super().__init__(parent, width=self.cote, height=self.cote, background=COULEURS["fond"],
+                         highlightthickness=0, borderwidth=0, takefocus=1, cursor="hand2")
+        self.variable, self.commande, self.animateur = variable, commande, animateur
         self._cle = f"case-{id(self)}"
         self._focus = False
         self._avancement = 1.0 if variable.get() else 0.0  # 0 : vide ; 1 : cochée
-        self.relief = Relief(self, theme, self.cote, self.cote, self.cote * 0.3, ligne, creux=True)
+        self.relief = Relief(self, self.cote, self.cote, self.cote * 0.3, ligne, creux=True)
         self.crochet = tk.PhotoImage(master=self, width=self.cote, height=self.cote)
         self.create_image(0, 0, image=self.crochet, anchor="nw")
-        theme.suivre(self._dessiner)
+        self._dessiner()
         self.bind("<ButtonRelease-1>", lambda _e: self.basculer())
         self.bind("<space>", lambda _e: self.basculer())
         self.bind("<Return>", lambda _e: self.basculer())
@@ -379,12 +368,11 @@ class CaseACocher(tk.Canvas):
         self._dessiner()
 
     def _dessiner(self) -> None:
-        theme = self.theme
-        self.configure(background=theme["fond"])
-        self.relief.dessiner(theme["accent"] if self._focus else None)
+        self.relief.dessiner(COULEURS["accent"] if self._focus else None)
         # Crochet entre la couleur du fond (invisible) et l'orange, selon l'avancement
-        _dessiner_l_icone(self.crochet, theme, self.cote, distance_au_crochet,
-                          theme.entre("fond", "accent", self._avancement), epaisseur=3.2)
+        masque = masque_d_icone(self.cote, distance_au_crochet, 3.2)
+        self.crochet.configure(format="png", data=image_d_icone(
+            masque, self.cote, entre("fond", "accent", self._avancement)))
 
     def basculer(self) -> str:
         """Change l'état, anime la case et lance la commande."""
@@ -400,96 +388,6 @@ class CaseACocher(tk.Canvas):
         return "break"
 
 
-def _dessiner_l_icone(image: tk.PhotoImage, theme: Theme, cote: int,
-                      distance: Callable[[float, float], float], couleur: str, epaisseur: float) -> None:
-    """
-    Dessine une icône au trait dans une image transparente.
-
-    Args:
-        image (tk.PhotoImage): Image à remplir.
-        theme (Theme): Couleurs de la fenêtre.
-        cote (int): Côté de l'icône, en pixels.
-        distance (Callable[[float, float], float]): Trait de l'icône (ex. distance_au_crochet()).
-        couleur (str): Couleur du trait, « #RRGGBB ».
-        epaisseur (float): Épaisseur du trait, sur une icône de 24 unités de côté.
-    """
-    masque = masque_d_icone(cote, distance, epaisseur)
-    image.configure(format="png", data=image_transparente(masque, cote, cote, theme["fond"],
-                                                          theme["lumiere"], theme["ombre"], couleur))
-
-
-class InterrupteurDeTheme(tk.Canvas):
-    """
-    Interrupteur soleil et lune : une pastille en relief glisse sous l'icône du thème choisi, dans une
-    pilule en creux.
-
-    Args:
-        parent (tk.Misc): Élément qui contient l'interrupteur.
-        commande (Callable[[], None]): Change le thème.
-        theme (Theme): Couleurs de la fenêtre ; sa position suit theme.nom.
-        police (tkfont.Font): Police de référence pour la taille.
-    """
-
-    def __init__(self, parent: tk.Misc, commande: Callable[[], None], theme: Theme, police: tkfont.Font):
-        ligne = police.metrics("linespace")
-        self.hauteur = round(ligne * 1.5)
-        self.largeur = round(ligne * 2.8)
-        super().__init__(parent, width=self.largeur, height=self.hauteur, highlightthickness=0,
-                         borderwidth=0, takefocus=1, cursor="hand2")
-        self.theme = theme
-        self._focus = False
-        self._position = 1.0 if theme.nom == "sombre" else 0.0  # pastille : 0 à gauche, 1 à droite
-        self.relief = Relief(self, theme, self.largeur, self.hauteur, self.hauteur / 2, ligne, creux=True)
-        # Pastille : image carrée de la hauteur de l'interrupteur, ombre comprise
-        self._marge = max(3, round(self.hauteur * 0.14))
-        self.pastille = tk.PhotoImage(master=self, width=self.hauteur, height=self.hauteur)
-        self._element_pastille = self.create_image(0, 0, image=self.pastille, anchor="nw")
-        self._cote = round(self.hauteur * 0.52)
-        self.soleil, self.lune = (tk.PhotoImage(master=self, width=self._cote, height=self._cote)
-                                  for _ in range(2))
-        for image, centre in ((self.soleil, self.hauteur / 2), (self.lune, self.largeur - self.hauteur / 2)):
-            self.create_image(round(centre - self._cote / 2), round((self.hauteur - self._cote) / 2),
-                              image=image, anchor="nw")
-        theme.suivre(self._dessiner)
-        for evenement in ("<ButtonRelease-1>", "<space>", "<Return>"):
-            self.bind(evenement, lambda _e: commande())
-        self.bind("<FocusIn>", lambda _e: self._changer_focus(True))
-        self.bind("<FocusOut>", lambda _e: self._changer_focus(False))
-
-    def _changer_focus(self, focus: bool) -> None:
-        self._focus = focus
-        self._dessiner()
-
-    def glisser(self, depart: float, t: float) -> None:
-        """
-        Place la pastille pendant le changement de thème (dessinée ensuite avec les nouvelles couleurs).
-
-        Args:
-            depart (float): Position au début, de 0 (gauche) à 1 (droite).
-            t (float): Avancement, de 0 à 1.
-        """
-        arrivee = 1.0 if self.theme.nom == "sombre" else 0.0
-        self._position = depart + (arrivee - depart) * t
-
-    @property
-    def position(self) -> float:
-        """Position actuelle de la pastille, de 0 (gauche, clair) à 1 (droite, sombre)."""
-        return self._position
-
-    def _dessiner(self) -> None:
-        theme, cote = self.theme, self.hauteur
-        self.configure(background=theme["fond"])
-        self.relief.dessiner(theme["accent"] if self._focus else None)
-        masque = masque_arrondi(cote, cote, self._marge, cote, 1, cote * 0.12, False)
-        self.pastille.configure(format="png", data=image_transparente(
-            masque, cote, cote, theme["fond"], theme["lumiere"], theme["ombre"], theme["contour"]))
-        self.coords(self._element_pastille, round(self._position * (self.largeur - cote)), 0)
-        for image, distance, choix in ((self.soleil, distance_au_soleil, 1 - self._position),
-                                       (self.lune, distance_a_la_lune, self._position)):
-            _dessiner_l_icone(image, theme, self._cote, distance, theme.entre("secondaire", "accent", choix),
-                              epaisseur=2.2)
-
-
 class Champ(tk.Canvas):
     """
     Champ de saisie en creux, en forme de pilule : le contour passe en fondu à l'orange quand le champ a
@@ -499,47 +397,40 @@ class Champ(tk.Canvas):
         parent (tk.Misc): Élément qui contient le champ.
         variable (tk.StringVar): Texte du champ.
         animateur (Animateur): Animations de la fenêtre.
-        theme (Theme): Couleurs de la fenêtre.
         police (tkfont.Font): Police du texte entré.
         largeur (int): Largeur, en pixels.
     """
 
-    def __init__(self, parent: tk.Misc, variable: tk.StringVar, animateur: Animateur, theme: Theme,
+    def __init__(self, parent: tk.Misc, variable: tk.StringVar, animateur: Animateur,
                  police: tkfont.Font, largeur: int):
         ligne = police.metrics("linespace")
         self.hauteur = round(ligne * 1.85)
         self.largeur = largeur
-        super().__init__(parent, width=largeur, height=self.hauteur, highlightthickness=0, borderwidth=0)
-        self.animateur, self.theme = animateur, theme
+        super().__init__(parent, width=largeur, height=self.hauteur, background=COULEURS["fond"],
+                         highlightthickness=0, borderwidth=0)
+        self.animateur = animateur
         self._cle = f"champ-{id(self)}"
-        # Le contour est entre deux rôles du thème (ex. de « contour » à « accent ») : il garde la bonne
-        # couleur même si le thème change
+        # Le contour est entre deux couleurs de COULEURS (ex. de « contour » à « accent »)
         self._depart, self._arrivee, self._avancement = "contour", "contour", 1.0
-        self.relief = Relief(self, theme, largeur, self.hauteur, self.hauteur / 2, ligne, creux=True,
+        self.relief = Relief(self, largeur, self.hauteur, self.hauteur / 2, ligne, creux=True,
                              epaisseur=1.4)
         self.entree = tk.Entry(self, textvariable=variable, font=police, relief="flat", borderwidth=0,
-                               highlightthickness=0, insertwidth=2)
+                               highlightthickness=0, insertwidth=2, background=COULEURS["fond"],
+                               foreground=COULEURS["texte"], insertbackground=COULEURS["accent"],
+                               selectbackground=COULEURS["accent"], selectforeground=COULEURS["fond"])
         marge = round(ligne * 0.75)
         self.create_window(marge, self.hauteur / 2, window=self.entree, anchor="w",
                            width=largeur - 2 * marge, height=ligne + 2)
-        theme.suivre(self._recolorer)
+        self._dessiner()
         self.bind("<Button-1>", lambda _e: self.entree.focus_set())
         self.entree.bind("<FocusIn>", lambda _e: self.colorer("accent"), add="+")
         self.entree.bind("<FocusOut>", lambda _e: self.colorer("contour"), add="+")
 
-    def _recolorer(self) -> None:
-        theme = self.theme
-        self.configure(background=theme["fond"])
-        self.entree.configure(background=theme["fond"], foreground=theme["texte"],
-                              insertbackground=theme["accent"], selectbackground=theme["accent"],
-                              selectforeground=theme["fond"])
-        self._dessiner()
-
     def _dessiner(self) -> None:
-        self.relief.dessiner(self.theme.entre(self._depart, self._arrivee, self._avancement))
+        self.relief.dessiner(entre(self._depart, self._arrivee, self._avancement))
 
     def colorer(self, role: str, duree_ms: int = 120) -> None:
-        """Fondu du contour vers un rôle du thème (« accent » au focus, « erreur » après une erreur)."""
+        """Fondu du contour vers une couleur de COULEURS (« accent » au focus, « erreur » après une erreur)."""
         if role == self._arrivee:
             return  # déjà de cette couleur ou en route : rien à refaire à chaque touche
         self._depart, self._arrivee = self._arrivee, role
@@ -563,18 +454,16 @@ class Compteur(tk.Frame):
         maximum (int): Plus grande valeur permise.
         commande (Callable[[], None]): Action après chaque changement.
         animateur (Animateur): Animations de la fenêtre.
-        theme (Theme): Couleurs de la fenêtre.
         police (tkfont.Font): Police des boutons et de la valeur.
     """
 
     def __init__(self, parent: tk.Misc, variable: tk.IntVar, minimum: int, maximum: int,
-                 commande: Callable[[], None], animateur: Animateur, theme: Theme, police: tkfont.Font):
-        super().__init__(parent)
-        theme.suivre(lambda: self.configure(background=theme["fond"]))
+                 commande: Callable[[], None], animateur: Animateur, police: tkfont.Font):
+        super().__init__(parent, background=COULEURS["fond"])
         self.variable, self.minimum, self.maximum, self.commande = variable, minimum, maximum, commande
-        self.moins = Bouton(self, "−", lambda: self.changer(-1), animateur, theme, police, rond=True)
-        self.valeur = etiquette(self, theme, textvariable=variable, font=police, width=2)
-        self.plus = Bouton(self, "+", lambda: self.changer(+1), animateur, theme, police, rond=True)
+        self.moins = Bouton(self, "−", lambda: self.changer(-1), animateur, police, rond=True)
+        self.valeur = etiquette(self, textvariable=variable, font=police, width=2)
+        self.plus = Bouton(self, "+", lambda: self.changer(+1), animateur, police, rond=True)
         self.moins.pack(side="left")
         self.valeur.pack(side="left")
         self.plus.pack(side="left")
@@ -600,7 +489,6 @@ class Carte(tk.Canvas):
 
     Args:
         parent (tk.Misc): Élément qui contient la carte.
-        theme (Theme): Couleurs de la fenêtre.
         largeur (int): Largeur de la forme, sans son ombre, en pixels.
         hauteur (int): Hauteur de la forme, sans son ombre, en pixels.
         rayon (float): Rayon des coins, en pixels.
@@ -609,23 +497,18 @@ class Carte(tk.Canvas):
         creux (bool, optional): True : en creux (aucune ombre autour) ; False : en relief. Default to False.
     """
 
-    def __init__(self, parent: tk.Misc, theme: Theme, largeur: int, hauteur: int, rayon: float,
+    def __init__(self, parent: tk.Misc, largeur: int, hauteur: int, rayon: float,
                  interieur: int, ligne: int, creux: bool = False):
         self.marge = 0 if creux else marge_de_l_ombre(ligne, grande=True)
         super().__init__(parent, width=largeur + 2 * self.marge, height=hauteur + 2 * self.marge,
-                         highlightthickness=0, borderwidth=0)
-        self.theme, self.hauteur, self._marge_interieure = theme, hauteur, interieur
-        self.interieur = tk.Frame(self)
+                         background=COULEURS["fond"], highlightthickness=0, borderwidth=0)
+        self.hauteur, self._marge_interieure = hauteur, interieur
+        self.interieur = tk.Frame(self, background=COULEURS["fond"])
         bord = self.marge + interieur
         self._fenetre = self.create_window(bord, bord, window=self.interieur, anchor="nw",
                                            width=largeur - 2 * interieur, height=hauteur - 2 * interieur)
-        self.relief = Relief(self, theme, largeur + 2 * self.marge, hauteur + 2 * self.marge, rayon, ligne,
+        self.relief = Relief(self, largeur + 2 * self.marge, hauteur + 2 * self.marge, rayon, ligne,
                              marge=self.marge, creux=creux, grand=not creux)
-        theme.suivre(self._recolorer)
-
-    def _recolorer(self) -> None:
-        self.configure(background=self.theme["fond"])
-        self.interieur.configure(background=self.theme["fond"])
         self.relief.dessiner()
 
     def changer_la_hauteur(self, hauteur: int) -> None:

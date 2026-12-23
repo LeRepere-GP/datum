@@ -1,5 +1,5 @@
 """
-Tests de bureau/relief.py : images des reliefs et des icônes de la calculatrice de bureau (sans fenêtre).
+Tests de bureau/relief.py : images des reliefs et du crochet de la calculatrice de bureau (sans fenêtre).
 
 Valeurs attendues déduites à la main de la définition du masque (0 : ombre ; 60 : aucune ombre ;
 120 : lumière ; 121 à 240 : contour ; 241 : intérieur plat).
@@ -13,11 +13,9 @@ import pytest
 from bureau.relief import (
     INTERIEUR,
     PLAT,
-    distance_a_la_lune,
     distance_au_crochet,
-    distance_au_soleil,
     image_opaque,
-    image_transparente,
+    image_d_icone,
     masque_arrondi,
     masque_d_icone,
     table_des_couleurs,
@@ -72,14 +70,11 @@ def test_etirement_sans_effet_sur_les_coins():
         assert petite[-(y * 120 + 40):][:40] == grande[-(y * 478 + 40):][:40]  # bas à droite
 
 
-def test_icones():
+def test_crochet():
     masque = masque_d_icone(24, distance_au_crochet, 3)
     # Le crochet passe par (10, 18) : pixel opaque (degré 8, sans ombre : 121 + 105 + 7 = 233)
     assert pixel(masque, 24, 9, 17) == 233
     assert pixel(masque, 24, 0, 0) == PLAT  # loin du trait : rien
-    assert distance_au_soleil(16, 12) == pytest.approx(0)  # cercle de rayon 4 centré à (12, 12)
-    assert distance_au_soleil(12, 12) == pytest.approx(4)
-    assert distance_a_la_lune(3, 12.5) == pytest.approx(0)  # bord gauche : 11.5 - 8.5 = 3
 
 
 def test_table_des_couleurs():
@@ -99,8 +94,8 @@ def test_image_opaque():
         b"P6 2 2 255\n" + bytes([0, 0, 0, 128, 128, 128, 255, 255, 255, 255, 0, 0]))
 
 
-def test_image_transparente():
-    image = image_transparente(bytes([0, 60, 233, 241]), 2, 2, FOND, CLAIR, SOMBRE, CONTOUR)
+def test_image_d_icone():
+    image = image_d_icone(bytes([60, 60, 173, 233]), 2, CONTOUR)
     assert image.startswith(b"\x89PNG\r\n\x1a\n")
     blocs, position = {}, 8
     while position < len(image):
@@ -109,7 +104,8 @@ def test_image_transparente():
         assert struct.unpack(">I", image[position + 8 + longueur:][:4])[0] == zlib.crc32(nom + contenu)
         blocs[nom] = contenu
         position += longueur + 12
-    assert zlib.decompress(blocs[b"IDAT"]) == bytes([0, 0, 60, 0, 233, 241])  # un 0 au début des lignes
-    # Opacités : ombre complète, rien, contour plein et intérieur
-    assert [blocs[b"tRNS"][v] for v in (0, 60, 233, 241)] == [255, 0, 255, 255]
+    assert zlib.decompress(blocs[b"IDAT"]) == bytes([0, 60, 60, 0, 173, 233])  # un 0 au début des lignes
+    # Opacités : hors du trait, moitié du trait (degré 4 de 8 : 121 + 45 + 7 = 173 ; 255 / 2 = 127.5,
+    # arrondi au pair à 128) et trait plein
+    assert [blocs[b"tRNS"][v] for v in (60, 173, 233)] == [0, 128, 255]
     assert blocs[b"PLTE"][3 * 233:3 * 234] == bytes([255, 0, 0])

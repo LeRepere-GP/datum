@@ -1,6 +1,6 @@
 """
 Reliefs doux de la calculatrice de bureau (style « doux » approuvé par Gabriel, maquette « Clous en style
-doux ») : ombres floues autour ou à l'intérieur d'un rectangle arrondi et petites icônes lissées. Aucune
+doux ») : ombres floues autour ou à l'intérieur d'un rectangle arrondi et crochet lissé. Aucune
 fenêtre ici : ce module calcule seulement les octets des images (testé seul, sans Tkinter).
 
 Tkinter n'a ni ombre floue ni dessin lissé. Une bibliothèque d'images (Pillow) grossirait l'exécutable et
@@ -9,13 +9,13 @@ ralentirait son ouverture : les images sont donc calculées ici avec Python seul
 1. Un masque (un octet par pixel) dit ce que contient chaque pixel, sans couleur : éclairé, ombragé,
    contour ou plat. Il est calculé une seule fois par forme et gardé en mémoire. Seuls les coins sont
    calculés : les côtés et le centre sont répétés, donc une grande carte ne coûte pas plus qu'une petite.
-2. Une table de 256 couleurs (le thème et l'état) colore le masque avec bytes.translate(), très rapide.
-   Un fondu (survol, clair ou sombre) ne change que la table, jamais le masque.
+2. Une table de 256 couleurs (selon l'état) colore le masque avec bytes.translate(), très rapide.
+   Un fondu (survol, focus) ne change que la table, jamais le masque.
 
 Valeurs du masque :
 - 0 à 120 : ombre (0 : la plus sombre ; 60 : aucune ; 120 : la plus éclairée) ;
 - 121 à 240 : contour, avec 8 degrés d'opacité (bord lissé) par-dessus 15 degrés d'ombre ;
-- 241 : intérieur plat de la forme (couleur du fond, opaque dans une image transparente).
+- 241 : intérieur plat de la forme (couleur du fond).
 """
 
 import math
@@ -171,22 +171,6 @@ def distance_au_crochet(x: float, y: float) -> float:
     return min(_distance_au_segment(x, y, (5, 13, 10, 18)), _distance_au_segment(x, y, (10, 18, 19, 7)))
 
 
-# 8 rayons du soleil, de 7.5 à 10 unités du centre (12, 12)
-_RAYONS = [(12 + 7.5 * math.cos(a), 12 + 7.5 * math.sin(a), 12 + 10 * math.cos(a), 12 + 10 * math.sin(a))
-           for a in (i * math.pi / 4 for i in range(8))]
-
-
-def distance_au_soleil(x: float, y: float) -> float:
-    """Distance au trait d'un soleil : un cercle et 8 rayons."""
-    cercle = abs(math.hypot(x - 12, y - 12) - 4)
-    return min(cercle, *(_distance_au_segment(x, y, rayon) for rayon in _RAYONS))
-
-
-def distance_a_la_lune(x: float, y: float) -> float:
-    """Distance au trait d'un croissant de lune : un disque moins un disque décalé en haut à droite."""
-    return abs(max(math.hypot(x - 11.5, y - 12.5) - 8.5, 7.5 - math.hypot(x - 17, y - 7)))
-
-
 @lru_cache(maxsize=16)
 def masque_d_icone(cote: int, distance: Callable[[float, float], float], epaisseur: float) -> bytes:
     """
@@ -265,35 +249,28 @@ def image_opaque(masque: bytes, largeur: int, hauteur: int, couleurs: tuple[str,
     return b"P6 %d %d 255\n" % (largeur, hauteur) + pixels
 
 
-def image_transparente(masque: bytes, largeur: int, hauteur: int, fond: str, clair: str, sombre: str,
-                       contour: str) -> bytes:
+def image_d_icone(masque: bytes, cote: int, couleur: str) -> bytes:
     """
-    Colore un masque en image PNG transparente, pour un petit élément posé sur un autre (pastille, icône).
+    Colore le masque d'une icône en image PNG transparente, pour la poser sur une forme.
 
     Args:
-        masque (bytes): Masque de largeur x hauteur octets.
-        largeur, hauteur (int): Taille de l'image, en pixels.
-        fond, clair, sombre, contour (str): Couleurs, comme dans table_des_couleurs().
+        masque (bytes): Masque de masque_d_icone().
+        cote (int): Côté de l'image, en pixels.
+        couleur (str): Couleur du trait, « #RRGGBB ».
 
     Returns:
-        bytes: Image PNG à palette (chaque couleur de la palette a son opacité).
+        bytes: Image PNG à palette : une seule couleur, dont l'opacité dépend de la valeur du masque.
     """
-    palette, opacites = bytearray(), bytearray()
-    for valeur in range(_PREMIER_CONTOUR):
-        palette += bytes(composantes(clair if valeur > PLAT else sombre))
-        opacites.append(round(255 * abs(valeur - PLAT) / PLAT))
+    opacites = bytes(_PREMIER_CONTOUR)  # hors du trait : transparent
     for degre in range(1, _DEGRES_DE_CONTOUR + 1):
-        palette += bytes(composantes(contour)) * 15
         opacites += bytes([round(255 * degre / _DEGRES_DE_CONTOUR)]) * 15
-    palette += bytes(composantes(fond))
-    opacites.append(255)
 
     def bloc(nom: bytes, contenu: bytes) -> bytes:
         """Bloc PNG : longueur, nom, contenu et somme de contrôle."""
         return struct.pack(">I", len(contenu)) + nom + contenu + struct.pack(">I", zlib.crc32(nom + contenu))
 
     # Chaque ligne commence par un octet 0 (aucun filtre)
-    lignes = b"".join(b"\0" + masque[y * largeur:(y + 1) * largeur] for y in range(hauteur))
-    return (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", largeur, hauteur, 8, 3, 0, 0, 0))
-            + bloc(b"PLTE", bytes(palette)) + bloc(b"tRNS", bytes(opacites))
+    lignes = b"".join(b"\0" + masque[y * cote:(y + 1) * cote] for y in range(cote))
+    return (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", cote, cote, 8, 3, 0, 0, 0))
+            + bloc(b"PLTE", bytes(composantes(couleur)) * len(opacites)) + bloc(b"tRNS", opacites)
             + bloc(b"IDAT", zlib.compress(lignes, 1)) + bloc(b"IEND", b""))
