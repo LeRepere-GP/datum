@@ -721,9 +721,11 @@ def afficher_la_disposition_des_clous(resultat) -> None:
         f"{int(rangees)} rangée{'s' if rangees > 1 else ''} de {int(par_rangee)} clou{'s' if par_rangee > 1 else ''}"
         + (f" ({n_F} clous)" if rangees * par_rangee != n_F else "")
     )
+    # Les valeurs du tableau 12.25 sont des minimums à respecter (« Espacement minimum ») : chacune est
+    # écrite avec « ≥ » pour que ce soit clair à la pose, pas un seul mot à la fin (datum-retours #37)
     espacements = (
-        f"$S_P$ = {texte('S_P')}, $S_Q$ = {texte('S_Q')}, $a$ = {texte('a')}, $e$ = {texte('e')} "
-        "minimum (tableau 12.25)"
+        f"Espacements minimaux (tableau 12.25) : $S_P$ ≥ {texte('S_P')}, $S_Q$ ≥ {texte('S_Q')}, "
+        f"$a$ ≥ {texte('a')}, $e$ ≥ {texte('e')}."
     )
     maximum = valeur("Nombre maximal de clous")
     if maximum is not None and n_F > maximum:
