@@ -282,6 +282,15 @@ def test_reinitialiser_la_calculatrice_seulement():
     assert etat == {"piece": "2-2x10", "compte": "admin", memoire.CLE_EN_ATTENTE: {"kd_p_l": 1.5}}
 
 
+def test_reinitialiser_oublie_les_entrees_connues_de_l_outil():
+    """Issue #196 : une entrée réinitialisée ne revient pas au changement de page ; l'autre page est gardée."""
+    etat = {"clous_nf": "4 kN", "compte": "admin", memoire.CLE_DEJA_RESTAUREES: "admin",
+            memoire.CLE_DES_ENTREES_CONNUES: {"clous_nf": "4 kN", "clous_vert": True, "piece": "2x8"}}
+    memoire.reinitialiser(etat, ASSEMBLAGES)
+    assert etat[memoire.CLE_DES_ENTREES_CONNUES] == {"piece": "2x8"}
+    assert memoire.entrees_gardees_a_la_reinitialisation(etat) == {"piece": "2x8"}
+
+
 def test_reinitialiser_sans_entree():
     etat = {"compte": "admin"}
     memoire.reinitialiser(etat, BOIS)
@@ -368,6 +377,73 @@ def test_bouton_absent_hors_d_un_outil():
     at.run()
     assert not at.exception
     assert not [b for b in at.button if b.key == "bouton_reinitialiser_les_entrees"]
+
+
+# --- Changement de page (issue #196) ---
+
+# Mini-app à deux pages : AppTest n'exécute pas Accueil.py après un changement de page dans Datum (il voit
+# le dossier pages/ et lance la page directement). Ici, les pages sont dans un autre dossier.
+MINI_APP = """
+import streamlit as st
+import memoire_des_entrees as memoire
+# Connecté, entrées du navigateur déjà relues (AppTest n'a pas de navigateur)
+st.session_state["compte"] = "admin"
+st.session_state.setdefault(memoire.CLE_DEJA_RESTAUREES, "admin")
+memoire.restaurer()
+page = st.navigation([st.Page("vues/a.py", title="A", default=True), st.Page("vues/b.py", title="B")])
+memoire.garder_au_changement_de_page(st.session_state, page.title)
+page.run()
+memoire.garder()
+"""
+PAGE_A = """
+import streamlit as st
+st.selectbox("Bois", ["S-P-F", "N. Species"], key="bois")
+st.radio("Durée", ["Courte", "Normale", "Continue"], index=1, key="duree")
+if st.checkbox("Vert", key="vert"):
+    st.number_input("n_F", value=None, min_value=1, step=1, key="n_F")
+st.text_input("Client", key="note_client")
+if st.session_state["note_client"] == "stop":
+    st.stop()
+"""
+PAGE_B = """
+import streamlit as st
+st.text_input("Client", key="note_client")
+st.text_input("Pièce", value="2x6", key="piece")
+"""
+
+
+def test_entrees_gardees_au_changement_de_page(tmp_path):
+    """Aller à une autre page et revenir garde toutes les entrées ; un champ commun suit d'une page à l'autre."""
+    (tmp_path / "vues").mkdir()
+    (tmp_path / "app.py").write_text(MINI_APP, encoding="utf-8")
+    (tmp_path / "vues" / "a.py").write_text(PAGE_A, encoding="utf-8")
+    (tmp_path / "vues" / "b.py").write_text(PAGE_B, encoding="utf-8")
+    at = AppTest.from_file(str(tmp_path / "app.py")).run()
+    at.checkbox[0].check().run()
+    at.number_input[0].set_value(6)
+    at.selectbox[0].set_value("N. Species")
+    at.radio[0].set_value("Continue")
+    at.text_input[0].set_value("stop").run()  # la page s'arrête avant sa fin : entrées gardées quand même
+
+    at.switch_page("vues/b.py").run()
+    assert not at.exception
+    assert [t.value for t in at.text_input] == ["stop", "2x6"]
+    at.text_input[1].set_value("2x8")
+    at.text_input[0].set_value("ABC").run()
+    at.run()
+
+    at.switch_page("vues/a.py").run()
+    assert not at.exception
+    assert (at.selectbox[0].value, at.radio[0].value, at.checkbox[0].value) == ("N. Species", "Continue", True)
+    assert at.number_input[0].value == 6
+    assert at.text_input[0].value == "ABC"  # changé dans l'autre page
+    # Une entrée changée au retour n'est pas remplacée par la valeur gardée
+    at.selectbox[0].set_value("S-P-F").run()
+    at.run()
+    assert at.selectbox[0].value == "S-P-F"
+    at.switch_page("vues/b.py").run()
+    assert at.text_input[1].value == "2x8"
+    assert not at.warning
 
 
 # --- Garde-fous sur le code des pages ---

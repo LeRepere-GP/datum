@@ -236,32 +236,41 @@ if "clous" in ONGLETS:
                         EPAISSEUR_INVALIDE = True
                     epaisseurs.append(epaisseur)
 
-                # Bois de chaque élément (datum-retours #30) : G du tableau A.11. Trois éléments : 12.9.3.2 n'a
-                # qu'un f_1 pour les deux éléments latéraux, donc un seul choix pour les deux.
-                c1, c2 = st.columns(2)
+                # Bois de chaque élément (datum-retours #30) : G du tableau A.11, dans l'ordre des épaisseurs
+                c1, c2, *autres_colonnes = st.columns(3 if TROIS else 2)
                 bois_lateral = c1.selectbox(
-                    "Bois des éléments latéraux" if TROIS else "Bois, côté tête",
+                    "Bois, côté tête",
                     options=BOIS_OFFERTS, index=BOIS_OFFERTS.index(BOIS_PAR_DEFAUT), key="clous_bois_lateral",
-                    help="Densité G du tableau A.11. "
-                    + ("Élément côté tête et élément côté pointe : même bois. S'ils sont différents, choisir "
-                       "le moins dense." if TROIS else "Élément traversé par le clou, du côté de sa tête."),
+                    help="Densité G du tableau A.11. Élément traversé par le clou, du côté de sa tête.",
                 )
                 bois_principal = c2.selectbox(
-                    "Bois de l'élément central" if TROIS else "Bois, élément principal",
+                    "Bois, élément central" if TROIS else "Bois, élément principal",
                     options=BOIS_OFFERTS, index=BOIS_OFFERTS.index(BOIS_PAR_DEFAUT), key="clous_bois_principal",
                     help="Densité G du tableau A.11. "
                     + ("Élément entre les deux autres." if TROIS else "Élément où pénètre la pointe du clou."),
                 )
+                les_bois = [bois_lateral, bois_principal]
                 G_lateral, G_principal = G_du_bois(bois_lateral), G_du_bois(bois_principal)
+                if TROIS:
+                    bois_cote_pointe = autres_colonnes[0].selectbox(
+                        "Bois, côté pointe",
+                        options=BOIS_OFFERTS, index=BOIS_OFFERTS.index(BOIS_PAR_DEFAUT), key="clous_bois_cote_pointe",
+                        help="Densité G du tableau A.11. Élément où pénètre la pointe du clou. S'il est différent "
+                        "de l'élément côté tête, la plus petite des deux densités est utilisée.",
+                    )
+                    les_bois.append(bois_cote_pointe)
+                    # 12.9.3.2 n'a qu'un f_1 pour les deux éléments latéraux : la plus petite densité des deux
+                    # (n_u augmente avec f_1, donc conservateur)
+                    G_lateral = min(G_lateral, G_du_bois(bois_cote_pointe))
 
                 # Colonne du tableau 12.25 proposée selon le bois des éléments ; bois différents : la 1re
-                # colonne (espacements plus grands) dès qu'un des deux la demande, pour respecter les
-                # minimums des deux. Elle suit le bois choisi tant que l'utilisateur ne l'a pas changée à la
+                # colonne (espacements plus grands) dès qu'un des éléments la demande, pour respecter
+                # les minimums de tous. Elle suit le bois choisi tant que l'utilisateur ne l'a pas changée à la
                 # main ; sinon, un changement de bois garderait l'ancienne colonne (ex. 16 d_F au lieu de
                 # 20 d_F pour le sapin de Douglas : non conservateur).
                 colonnes_des_bois = {
                     art_12_9_2.categorie_d_essences_par_defaut(ESSENCES[bois][0])
-                    for bois in (bois_lateral, bois_principal)
+                    for bois in les_bois
                 }
                 colonne_proposee = (
                     art_12_9_2.ESSENCES_DOUGLAS_PRUCHE_ET_THUYA

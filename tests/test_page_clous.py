@@ -150,7 +150,7 @@ def test_bois_different_pour_chaque_element():
       f_3 = 110 x 0.49^1.8 x 0.9634 = 29.346 MPa ; g) = 940.17 N ; N_r = 0.8 x 940.17 N x 4 = 3.01 kN ;
     - l'inverse : f_1 = 23.6033 MPa, f_3 = 22.2356 MPa ; g) = 919.29 N ; N_r = 2.94 kN.
     Calcul complet dans test_verifier_resistance_laterale.py. Colonne du tableau 12.25 : la 1re
-    (espacements plus grands) dès qu'un des deux éléments est en sapin de Douglas.
+    (espacements plus grands) dès qu'un des éléments est en sapin de Douglas.
     """
     at = _page()
     assert at.session_state["clous_categorie_d_essences"].startswith("Épinette")
@@ -341,3 +341,20 @@ def test_tres_grande_charge_sans_plantage():
     champ, propositions = _donnees_des_clous(at)
     assert int(champ.placeholder.split(" : ")[1]) > 1_000_000 and propositions
     assert any(b.label == "Télécharger la note de calcul (PDF)" for b in at.get("download_button"))
+
+
+def test_trois_elements_de_bois_differents():
+    """
+    3 éléments, bois de chacun au choix. Latéraux D Fir-L (tête) et S-P-F (pointe), central S-P-F :
+    f_1 avec la plus petite densité (0.42), donc la N_r de trois éléments en S-P-F (6.69 kN), mais la
+    1re colonne du tableau 12.25, exigée par le sapin de Douglas.
+    Les deux latéraux en D Fir-L : n_u = 1143.08 N (test_verifier_resistance_laterale.py),
+    N_r = 0.8 x 1143.08 N x 4 x 2 = 7315.7 N = 7.32 kN.
+    """
+    at = _page()
+    [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
+    _choisir(at, "clous_bois_lateral", "D Fir-L (N)")
+    assert _N_r(at) == 6.69
+    assert at.session_state["clous_categorie_d_essences"].startswith("Sapin de Douglas")
+    _choisir(at, "clous_bois_cote_pointe", "D Fir-L (N)")
+    assert _N_r(at) == 7.32

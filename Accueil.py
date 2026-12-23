@@ -50,6 +50,8 @@ if acces.permis("calculatrice_unites"):
 # Menu caché avant la connexion (seul l'écran de connexion est utile), affiché une fois connecté.
 connecte = st.session_state.get("compte") in acces.NOMS_DES_COMPTES
 page = st.navigation(PAGES, position="sidebar" if connecte else "hidden")
+# Changement de page : les entrées de la page quittée sont gardées (issue #196)
+memoire_des_entrees.garder_au_changement_de_page(st.session_state, page.title)
 # Bouton « Réinitialiser les entrées » dans la barre latérale (retour datum-retours#25), une fois
 # connecté, sous le menu. Un bouton par outil (réponse de l'utilisateur du 2 décembre 2026, PR #143) :
 # il n'efface que les champs de l'outil ouvert ; pas de bouton sur l'accueil (aucun champ). Affiché

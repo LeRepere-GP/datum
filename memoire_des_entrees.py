@@ -62,6 +62,11 @@ CLE_DEJA_RESTAUREES = "memoire_des_entrees_restaurees_pour"
 # Entrées lues dans le navigateur, pas encore remises : leur champ n'existe pas encore (voir separer())
 CLE_EN_ATTENTE = "memoire_des_entrees_en_attente"
 
+# Titre de la page affichée au passage précédent (voir garder_au_changement_de_page())
+CLE_DE_LA_PAGE = "memoire_des_entrees_page"
+# Dernière valeur connue de chaque entrée de la séance, toutes pages confondues (même fonction)
+CLE_DES_ENTREES_CONNUES = "memoire_des_entrees_connues"
+
 # Bouton « Réinitialiser les entrées » : demande notée par le clic sur « Oui, réinitialiser », traitée
 # au début du passage suivant, et clé du composant qui récrit le navigateur et recharge la page
 CLE_REINITIALISATION_DEMANDEE = "memoire_des_entrees_reinitialisation_demandee"
@@ -83,7 +88,8 @@ PREFIXE_DES_FORMULAIRES = "FormSubmitter:"
 # lui-même et l'état de ce module.
 CLES_JAMAIS_GARDEES = frozenset(
     {"compte", "jeton", "deconnecte", "cookie_de_connexion", CLE_DU_COMPOSANT, CLE_DEJA_RESTAUREES,
-     CLE_EN_ATTENTE, CLE_REINITIALISATION_DEMANDEE,
+     CLE_EN_ATTENTE, CLE_DE_LA_PAGE, CLE_DES_ENTREES_CONNUES,
+     CLE_REINITIALISATION_DEMANDEE,
      CLE_DU_COMPOSANT_DE_REINITIALISATION}
 )
 
@@ -305,7 +311,7 @@ def entrees_gardees_a_la_reinitialisation(etat) -> dict:
     Returns:
         dict: Clé -> valeur simple (ex. {"unites_dimensions": "Impérial", "note_client": "ABC"}).
     """
-    return {**etat.get(CLE_EN_ATTENTE, {}), **entrees_a_garder(etat)}
+    return {**etat.get(CLE_DES_ENTREES_CONNUES, {}), **etat.get(CLE_EN_ATTENTE, {}), **entrees_a_garder(etat)}
 
 
 def demander_la_reinitialisation(etat, outil: str) -> None:
@@ -339,6 +345,12 @@ def reinitialiser(etat, outil: str) -> None:
         cle: valeur for cle, valeur in etat.get(CLE_EN_ATTENTE, {}).items()
         if not est_a_reinitialiser(cle, outil)
     }
+    if CLE_DES_ENTREES_CONNUES in etat:
+        # Sinon, une entrée réinitialisée reviendrait au changement de page
+        etat[CLE_DES_ENTREES_CONNUES] = {
+            cle: valeur for cle, valeur in etat[CLE_DES_ENTREES_CONNUES].items()
+            if not est_a_reinitialiser(cle, outil)
+        }
 
 
 def bouton_de_reinitialisation(outil: str | None) -> None:
@@ -493,6 +505,36 @@ def restaurer() -> None:
     st.session_state[CLE_EN_ATTENTE] = en_attente
 
 
+def garder_au_changement_de_page(etat, page: str) -> None:
+    """
+    Garde les entrées de tous les champs quand l'utilisateur change de page (issue #196).
+
+    Streamlit efface de st.session_state la valeur d'un champ qui n'est plus affiché. Sans ceci, au retour
+    sur une page de calcul, le bois et la durée de la charge reprenaient leur valeur par défaut alors que la
+    charge restait : la résistance affichée pouvait être trop grande.
+
+    Même mécanisme qu'après un rafraîchissement : au changement de page, les entrées connues de la séance
+    sont mises en attente (CLE_EN_ATTENTE) ; chacune est remise dès que son champ est affiché (garder() relance
+    un passage, puis restaurer()), ex. l'en-tête de la note tout de suite dans l'autre page de calcul, le
+    bois au retour.
+
+    Les entrées connues (CLE_DES_ENTREES_CONNUES) sont notées au début de chaque passage, quand
+    st.session_state contient déjà la dernière saisie ; au changement de page, il est trop tard : Streamlit
+    les a effacées. Elles s'accumulent d'une page à l'autre (la plus récente l'emporte).
+
+    À appeler dans Accueil.py, après restaurer() et st.navigation(), avant la page.
+
+    Args:
+        etat: st.session_state (ou un dict, dans les tests).
+        page (str): Titre de la page ouverte.
+    """
+    # Entrées du navigateur pas encore relues (début de la séance) : restaurer() ne remet encore rien
+    if etat.get(CLE_DEJA_RESTAUREES) is not None and etat.get(CLE_DE_LA_PAGE) not in (None, page):
+        etat[CLE_EN_ATTENTE] = {**etat.get(CLE_EN_ATTENTE, {}), **etat.get(CLE_DES_ENTREES_CONNUES, {})}
+    etat[CLE_DE_LA_PAGE] = page
+    etat[CLE_DES_ENTREES_CONNUES] = {**etat.get(CLE_DES_ENTREES_CONNUES, {}), **entrees_a_garder(etat)}
+
+
 def garder() -> None:
     """
     Affiche le composant (sans affichage visible) qui lit ou écrit les entrées dans le navigateur.
@@ -520,7 +562,9 @@ def garder() -> None:
             "pret": pret,
             # Les entrées encore en attente sont écrites aussi : un champ pas encore affiché (ex. onglet
             # d'une case pas encore cochée) ne perd pas son entrée gardée.
-            "entrees": {**en_attente, **entrees_a_garder(st.session_state)} if pret else None,
+            # Celles des autres pages (entrées connues) aussi, pour un rafraîchissement après un
+            # changement de page.
+            "entrees": entrees_gardees_a_la_reinitialisation(st.session_state) if pret else None,
         },
         # Une réponse du navigateur (état « lu ») relance un passage, qui remet les entrées
         on_lu_change=lambda: None,
