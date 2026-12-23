@@ -77,7 +77,7 @@ def test_gros_bois_vert():
 
 def test_9_po_sec_lu_comme_brut():
     # 9 po sec : absent du tableau A.3 (gros bois vert seulement) -> dimensions brutes (réponse de
-    # l'utilisateur, #20) : 6 po -> 152 mm, 9 po -> 229 mm (colonne « dry_brut » de la base de données)
+    # l'utilisateur, #20) : 6 po -> 152 mm, 9 po -> 229 mm (colonne « brute_milieu_sec_mm » de la base de données)
     at = _piece(_connecte("admin", "mot-admin"), "6x9")
     assert not at.error
     assert _dimensions(at) == ["152 mm (6 po)", "229 mm (9 po)"]
@@ -108,7 +108,7 @@ def test_texte_refuse():
 
 def test_plus_de_412_mm_avertissement():
     at = _connecte("admin", "mot-admin")
-    _piece(at, "1 1/2 x 16")  # 16 po brut (1 1/2 po non entier -> brut) : 406 mm (dry_brut) <= 412 mm
+    _piece(at, "1 1/2 x 16")  # 16 po brut (1 1/2 po non entier -> brut) : 406 mm (brute_milieu_sec_mm) <= 412 mm
     assert _dimensions(at)[1] == "406 mm (16 po)"
     assert "fournisseurs" not in " ".join(w.value for w in at.warning)
     _piece(at, "1 1/2 x 16 1/4")  # 16.25 po x 25.4 mm/po = 412.75 mm -> 413 mm > 412 mm

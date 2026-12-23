@@ -20,7 +20,7 @@ _PO_EN_MM = 25.4
 
 
 def _ligne(nominale: float):
-    lignes = lire("SELECT * FROM lumber_sizes WHERE nominal = ?", (nominale,))
+    lignes = lire("SELECT * FROM dimensions_du_bois_d_oeuvre WHERE dimension_nominale_po = ?", (nominale,))
     return lignes[0] if lignes else None
 
 
@@ -32,10 +32,10 @@ def dimensions_nominales() -> list[int]:
         list[int]: Dimensions nominales, po.
     """
     lignes = lire(
-        "SELECT nominal FROM lumber_sizes "
-        "WHERE dry IS NOT NULL OR green_timber IS NOT NULL ORDER BY nominal"
+        "SELECT dimension_nominale_po FROM dimensions_du_bois_d_oeuvre "
+        "WHERE milieu_sec_mm IS NOT NULL OR gros_bois_vert_mm IS NOT NULL ORDER BY dimension_nominale_po"
     )
-    return [ligne["nominal"] for ligne in lignes]
+    return [ligne["dimension_nominale_po"] for ligne in lignes]
 
 
 def est_gros_bois(b_nominale: float, d_nominale: float) -> bool:
@@ -79,21 +79,21 @@ def dimension_nette(
     if brut:
         if ligne is None:
             return int(round(nominale * _PO_EN_MM))
-        return ligne["green_brut"] if vert else ligne["dry_brut"]
+        return ligne["brute_vert_mm"] if vert else ligne["brute_milieu_sec_mm"]
 
     if ligne is None:
         raise ValueError(
             f"La dimension nominale {nominale} po n'est pas offerte (tableau A.3). "
             f"Dimensions disponibles : {dimensions_nominales()} po."
         )
-    if vert and gros_bois and ligne["green_timber"] is not None:
-        return ligne["green_timber"]
-    if ligne["dry"] is None:
+    if vert and gros_bois and ligne["gros_bois_vert_mm"] is not None:
+        return ligne["gros_bois_vert_mm"]
+    if ligne["milieu_sec_mm"] is None:
         raise ValueError(
             f"La dimension nominale {nominale} po est offerte seulement pour le gros bois vert "
             "(tableau A.3) : face étroite de 5 po ou plus et bois vert."
         )
-    return ligne["green"] if vert else ligne["dry"]
+    return ligne["vert_mm"] if vert else ligne["milieu_sec_mm"]
 
 
 # --- Pièce entrée en texte libre (datum-retours #20) ---

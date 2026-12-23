@@ -36,15 +36,21 @@ CREATE TABLE "sawn_lumber_strengths" (
     PRIMARY KEY("index" AUTOINCREMENT)
 );
 
-CREATE TABLE "lumber_sizes" (
-    "nominal"    INTEGER NOT NULL UNIQUE,
-    "dry"    INTEGER,
-    "green"    INTEGER,
-    "green_timber"    INTEGER,
-    "dry_brut"    INTEGER NOT NULL,
-    "green_brut"    INTEGER NOT NULL,
+-- Tableau A.3 Dimensions minimales après rabotage du bois d'œuvre (p. 302-303). La norme ne donne pas de
+-- symbole à ces grandeurs : les noms sont descriptifs, avec l'unité.
+-- Cellule vide (NULL) : dimension absente du tableau A.3 (ex. 7 et 9 po : gros bois vert seulement).
+-- CHECK accepte une valeur NULL : il refuse seulement un nombre nul ou négatif.
+-- brute_milieu_sec_mm et brute_vert_mm ne viennent PAS du tableau A.3 : ce sont les dimensions du mode
+-- « dimensions brutes », une convention de l'utilisateur conservée telle quelle (CLAUDE.md).
+CREATE TABLE "dimensions_du_bois_d_oeuvre" (
+    "dimension_nominale_po"    INTEGER NOT NULL UNIQUE,
+    "milieu_sec_mm"    INTEGER CHECK("milieu_sec_mm" > 0),
+    "vert_mm"    INTEGER CHECK("vert_mm" > 0),
+    "gros_bois_vert_mm"    INTEGER CHECK("gros_bois_vert_mm" > 0),
+    "brute_milieu_sec_mm"    INTEGER NOT NULL CHECK("brute_milieu_sec_mm" > 0),
+    "brute_vert_mm"    INTEGER NOT NULL CHECK("brute_vert_mm" > 0),
     "reference"    TEXT,
-    PRIMARY KEY("nominal")
+    PRIMARY KEY("dimension_nominale_po")
 );
 
 CREATE TABLE "clous" (
