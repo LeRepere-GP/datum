@@ -804,6 +804,13 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     rangees = int(_etape_sans_symbole(resultat, "Rangées de clous") or 2)
     par_rangee = int(_etape_sans_symbole(resultat, "Clous par rangée") or 2)
     n_F = int(_donnee(resultat, "n_F") or rangees * par_rangee)
+    # Un très grand nombre de clous (ex. N_f entrée en N au lieu de kN) dépasserait la limite de la note
+    # PDF : au plus 31 clous par rangée et 11 rangées sont dessinés. Au-delà, les cercles se touchent de
+    # toute façon (180 / 30 = 6 = 2 rayons). Les valeurs de la trace ne changent pas.
+    if par_rangee > 31 or rangees > 11:
+        manquants = (rangees * par_rangee - n_F) / par_rangee  # part vide de la dernière rangée
+        par_rangee, rangees = min(par_rangee, 31), min(rangees, 11)
+        n_F = rangees * par_rangee - int(manquants * par_rangee)
     trait = f"stroke='{NOIR}' stroke-width='2'"
     cache = f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'"
     rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
