@@ -57,7 +57,7 @@ def test_resultat_deja_affiche_a_l_ouverture():
 
 def test_ajuster_le_nombre_de_clous_et_verifier():
     """6 clous : N_r = 0.8 x 884.24 N x 6 = 4244.4 N = 4.24 kN ; N_f = 4 kN : 4 / 4.2444 = 94.24 %."""
-    at = _page(clous_n_F=6, clous_nf="4 kN")
+    at = _page(clous_n_F_entre=6, clous_nf="4 kN")
     assert _N_r(at) == 4.24
     assert any(s.value == "État limite respecté: 94.24%" for s in at.success)
     assert "Conforme" in _ligne_du_resume(at)
@@ -190,8 +190,71 @@ def test_clous_qui_n_entrent_pas_dans_le_chevauchement():
     donc 4 clous au plus. Proposé : plafond(6 / 4) = 2 clous par rangée, 3 rangées ;
     chevauchement minimal = 87.84 + 58.56 = 146.4 mm. N_r reste affichée.
     """
-    at = _page(clous_n_F=6, clous_chevauchement="100 mm")
+    at = _page(clous_n_F_entre=6, clous_chevauchement="100 mm")
     onglet = next(t for t in at.tabs if t.label == "Clous")
     erreur = next(e.value for e in onglet.error if "n'entrent pas" in e.value)
     assert "4 clous au plus" in erreur and "3 rangées de 2 clous" in erreur
     assert _N_r(at) == 4.24
+
+
+def _donnees_des_clous(at):
+    """Champ du nombre de clous et texte de la proposition de l'onglet Clous."""
+    champ = next(n for n in at.number_input if n.key == "clous_n_F_entre")
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    return champ, [m.value for m in onglet.markdown if m.value.startswith("**Proposé : ")]
+
+
+def test_nombre_de_clous_propose_selon_N_f():
+    """
+    datum-retours #36 : un clou de 3 po résiste à 0.8 x 884.24 N = 707.4 N. N_f = 4 kN :
+    4000 N / 707.4 N = 5.65, donc 6 clous ; N_r = 6 x 707.4 N = 4244.4 N ; ratio = 94.24 %.
+    Sans N_f : 4 clous par défaut, sans proposition écrite.
+    """
+    at = _page()
+    champ, propositions = _donnees_des_clous(at)
+    assert champ.value is None and champ.placeholder == "Proposé : 4" and not propositions
+    at = _page(clous_nf="4 kN")
+    champ, propositions = _donnees_des_clous(at)
+    assert champ.value is None and champ.placeholder == "Proposé : 6"
+    assert propositions[0].startswith("**Proposé : 6 clous**") and "3 po (calibre 9)" in propositions[0]
+    assert _N_r(at) == 4.24
+    assert any(s.value == "État limite respecté: 94.24%" for s in at.success)
+
+
+def test_nombre_de_clous_entre_garde_la_priorite():
+    """
+    5 clous entrés, N_f = 4 kN : N_r = 5 x 707.4 N = 3537 N < 4000 N : état limite dépassé, jamais
+    remplacé par la proposition. Champ vidé : la proposition (6 clous) revient.
+    """
+    at = _page(clous_n_F_entre=5, clous_nf="4 kN")
+    champ, propositions = _donnees_des_clous(at)
+    assert champ.value == 5 and not propositions
+    assert _N_r(at) == 3.54
+    assert "Non conforme" in _ligne_du_resume(at)
+    champ.set_value(None).run()
+    assert not at.exception
+    assert _N_r(at) == 4.24
+
+
+def test_nombre_propose_avec_un_clou_entre_a_la_main():
+    """Même clou entré à la main (d_F = 3.66 mm, 76.2 mm), N_f = 4 kN : 6 clous aussi."""
+    at = _connecte("admin", "mot-admin")
+    [t for t in at.toggle if t.key == "clous_a_la_main"][0].set_value(True).run()
+    for cle, valeur in (("clous_d_F", "3.66 mm"), ("clous_longueur", "76.2 mm"), ("clous_nf", "4 kN")):
+        [c for c in at.text_input if c.key == cle][0].set_value(valeur)
+    at.run()
+    assert not at.exception
+    champ, propositions = _donnees_des_clous(at)
+    assert champ.placeholder == "Proposé : 6" and propositions
+    assert _N_r(at) == 4.24
+
+
+def test_tres_grande_charge_sans_plantage():
+    """
+    N_f entrée en N au lieu de kN (1 000 000 kN) : 1e9 N / 707.392 N = environ 1 413 600 clous proposés ; la
+    page et la note PDF ne plantent pas (la figure dessine au plus 31 clous par rangée et 11 rangées).
+    """
+    at = _page(clous_nf="1000000 kN")
+    champ, propositions = _donnees_des_clous(at)
+    assert int(champ.placeholder.split(" : ")[1]) > 1_000_000 and propositions
+    assert any(b.label == "Télécharger la note de calcul (PDF)" for b in at.get("download_button"))

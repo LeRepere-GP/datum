@@ -199,6 +199,38 @@ def N_r(N_u: float, n_F: int, n_S: int, J_F: float = 1) -> float:
     return PHI * N_u * n_F * n_S * J_F
 
 
+def nombre_de_clous_requis(N_f: float, N_u: float, n_S: int, J_F: float = 1) -> int:
+    """
+    12.9.3.1 Généralités (p. 256) : plus petit nombre de clous n_F tel que N_f <= N_r.
+
+    N_r = phi N_u n_F n_S J_F est proportionnelle à n_F, donc n_F = plafond(N_f / N_r d'un seul clou).
+    La norme ne donne pas de nombre minimal de clous : le résultat peut être 1.
+
+    Args:
+        N_f (float): Charge pondérée sur l'assemblage (12.4.4.2), kN (> 0).
+        N_u (float): Résistance latérale de l'assemblage, N (fonction N_u()).
+        n_S (int): Nombre de plans de cisaillement par attache.
+        J_F (float, optional): Produit des coefficients J (fonction J_F()). Default to 1.
+
+    Returns:
+        int: Nombre de clous (au moins 1).
+    """
+    _verifier_positif(N_f=N_f, N_u=N_u, J_F=J_F)
+
+    def respecte(n_F: int) -> bool:
+        # Même comparaison que la vérification de la trace (kN), avant tout arrondi
+        return verifier_etat_limite_ultime(N_f, N_r(N_u, n_F, n_S, J_F) / 1000).respecte
+
+    n_F = max(1, math.ceil(N_f * 1000 / N_r(N_u, 1, n_S, J_F)))  # 1 kN = 1000 N
+    # L'arrondi des nombres à virgule peut décaler le plafond d'un clou quand N_f = N_r exactement
+    # (ratio = 1.00) : le nombre est ajusté pour être le plus petit qui respecte la vérification.
+    if n_F > 1 and respecte(n_F - 1):
+        n_F -= 1
+    elif not respecte(n_F):
+        n_F += 1
+    return n_F
+
+
 # --- 12.9.3.2 Résistance latérale unitaire : résistances à l'enfoncement f_1, f_2, f_3 et f_y
 
 def J_x(bois_lamelle_croise: bool = False) -> float:
@@ -666,6 +698,7 @@ def verifier_resistance_laterale(
     source_K_D: str = "Tableau 5.1",
     largeur_de_la_face: float | None = None,
     longueur_de_chevauchement: float | None = None,
+    source_n_F: str = "",
 ) -> Resultat:
     """
     12.9.3 Résistance latérale pondérée d'un assemblage bois sur bois cloué (clous et pointes), à deux ou
@@ -736,6 +769,8 @@ def verifier_resistance_laterale(
             (la plus petite des éléments), mm. Default to None (aucune disposition proposée).
         longueur_de_chevauchement (float | None, optional): Longueur où les éléments se chevauchent, mm.
             Default to None (seule la longueur minimale est proposée).
+        source_n_F (str, optional): Source de n_F pour la note (ex. nombre proposé par Datum). Default to
+            "" (nombre entré par l'utilisateur).
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -777,7 +812,7 @@ def verifier_resistance_laterale(
         *([Donnee("", "Épaisseur de l'élément côté pointe", epaisseur_de_l_element_cote_pointe, "mm",
                   "dimension")] if trois_elements else []),
         Donnee("G", "Densité relative moyenne", G, source=source_G),
-        Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F),
+        Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F, source=source_n_F),
         # n_S : un plan de cisaillement par élément ajouté (2 éléments : 1 ; 3 éléments : 2)
         Donnee("n_S", "Nombre de plans de cisaillement par attache", 2 if trois_elements else 1,
                source="12.9.3.1"),
@@ -1056,3 +1091,88 @@ def premier_clou_accepte(clous: list[Clou], **entrees) -> tuple[Clou, Resultat] 
         except ValueError:
             continue  # clou refusé (12.9.2.2 ou autre) : le suivant
     return None
+
+
+# Source de n_F dans la note de calcul quand Datum propose le nombre de clous
+SOURCE_N_F_PROPOSE = "Proposé : le plus petit n_F tel que N_f <= N_r (12.9.3.1)"
+# Début de la note de la trace quand un autre clou que le clou préféré est proposé (affichée aussi à l'écran)
+DEBUT_NOTE_AUTRE_CLOU = "Autre clou proposé"
+
+
+def verifier_avec_le_nombre_requis(clou: Clou, N_f: float, **entrees) -> Resultat:
+    """
+    verifier_resistance_laterale() avec le nombre de clous proposé : le plus petit n_F tel que N_f <= N_r
+    (nombre_de_clous_requis(), 12.9.3.1).
+
+    Args:
+        clou (Clou): Clou à vérifier.
+        N_f (float): Charge pondérée sur l'assemblage, kN (> 0).
+        **entrees: Les autres arguments de verifier_resistance_laterale(), sauf n_F et source_n_F.
+
+    Returns:
+        Resultat: Trace du calcul avec le nombre de clous proposé.
+
+    Raises:
+        ValueError: Si verifier_resistance_laterale() refuse l'assemblage (ex. clou trop court).
+    """
+    # N_u, n_S et J_F ne dépendent pas du nombre de clous : ils sont lus dans la trace d'un seul clou
+    un_clou = verifier_resistance_laterale(clou, n_F=1, **entrees)
+    n_S = next(d.valeur for d in un_clou.donnees if d.symbole == "n_S")
+    n_F = nombre_de_clous_requis(N_f, un_clou.etape("N_u").valeur, n_S, un_clou.etape("J_F").valeur)
+    return verifier_resistance_laterale(clou, n_F=n_F, N_f=N_f, source_n_F=SOURCE_N_F_PROPOSE, **entrees)
+
+
+def proposer_un_assemblage(clous: list[Clou], N_f: float, **entrees) -> tuple[Clou, Resultat] | None:
+    """
+    Clou et nombre de clous proposés pour une charge pondérée N_f (application proactive : l'utilisateur
+    entre N_f et un assemblage qui fonctionne est déjà proposé, datum-retours #36).
+
+    1. Le premier clou de la liste accepté par 12.9.2.2 (premier_clou_accepte()), avec le plus petit
+       nombre de clous tel que N_f <= N_r (12.9.3.1).
+    2. Si ces clous n'entrent pas dans la face ou dans la longueur de chevauchement (12.9.2.1, tableau
+       12.25) : les clous de plus grand diamètre, du plus petit au plus gros, puis les autres clous, du
+       plus gros au plus petit (un petit clou résiste moins, mais ses espacements sont plus petits),
+       jusqu'au premier dont les clous requis entrent (une note de la trace le dit).
+    3. Si aucun ne convient : la proposition de l'étape 1 est retournée. Sa trace dit que les clous
+       n'entrent pas (note de 12.9.2.1) : à l'interface de l'afficher en erreur.
+
+    Args:
+        clous (list[Clou]): Clous à essayer ; le premier accepté est préféré.
+        N_f (float): Charge pondérée sur l'assemblage, kN (> 0).
+        **entrees: Les autres arguments de verifier_resistance_laterale(), sauf n_F et source_n_F.
+
+    Returns:
+        tuple[Clou, Resultat] | None: Le clou et sa trace, ou None si 12.9.2.2 refuse tous les clous.
+    """
+    def les_clous_entrent(clou: Clou, resultat: Resultat) -> bool:
+        largeur = entrees.get("largeur_de_la_face")
+        if largeur is None:
+            return True  # aucune face donnée : aucune disposition à vérifier
+        n_F = next(d.valeur for d in resultat.donnees if d.symbole == "n_F")
+        return disposition_des_clous(n_F, largeur, clou.d_F, entrees["categorie_d_essences"],
+                                     entrees.get("longueur_de_chevauchement")).possible
+
+    premier = premier_clou_accepte(clous, n_F=1, **entrees)
+    if premier is None:
+        return None
+    clou_prefere = premier[0]
+    proposition = clou_prefere, verifier_avec_le_nombre_requis(clou_prefere, N_f, **entrees)
+    if les_clous_entrent(*proposition):
+        return proposition
+    plus_gros = sorted((c for c in clous if c.d_F > clou_prefere.d_F), key=lambda c: (c.d_F, c.longueur))
+    # Diamètre égal ou plus petit : le plus proche du clou préféré d'abord
+    les_autres = sorted((c for c in clous if c.d_F <= clou_prefere.d_F and c is not clou_prefere),
+                        key=lambda c: (-c.d_F, c.longueur))
+    for clou in plus_gros + les_autres:
+        try:
+            resultat = verifier_avec_le_nombre_requis(clou, N_f, **entrees)
+        except ValueError:
+            continue  # clou refusé (12.9.2.2) : le suivant
+        if les_clous_entrent(clou, resultat):
+            n_F_prefere = next(d.valeur for d in proposition[1].donnees if d.symbole == "n_F")
+            resultat.ajouter_note(
+                f"{DEBUT_NOTE_AUTRE_CLOU} : les {n_F_prefere} clous requis avec {clou_prefere.nom} n'entrent "
+                "pas dans l'assemblage en respectant le tableau 12.25 (12.9.2.1)."
+            )
+            return clou, resultat
+    return proposition
