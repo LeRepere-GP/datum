@@ -872,7 +872,7 @@ def verifier_resistance_laterale(
         longueur_restante = clou.longueur - epaisseur_de_l_element_cote_tete - epaisseur_de_l_element_principal
         epaisseur_cote_pointe = epaisseur_de_l_element_cote_pointe
         formule_penetration = (
-            r"\min(\text{longueur du clou} - \text{épaisseurs côté tête et centrale} ; "
+            r"\min(\text{longueur du clou} - \text{épaisseurs traversées} ; "
             r"\text{épaisseur côté pointe})"
         )
         substitution_penetration = (
