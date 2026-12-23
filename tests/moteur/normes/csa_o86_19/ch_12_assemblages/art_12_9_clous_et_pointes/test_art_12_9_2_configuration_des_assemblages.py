@@ -146,7 +146,7 @@ def test_d_F_nul_ou_negatif_refuse(fonction, d_F):
     [
         ("df", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # sapin de Douglas-mélèze : 1re colonne
         ("hf", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # pruche-sapin : 1re colonne
-        ("ns", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # essences nordiques : 1re colonne, la plus prudente
+        ("ns", ESSENCES_EPS_ET_NORDIQUES),  # essences nordiques : 2e colonne, qui les nomme (Gabriel, 23 déc. 2026)
         ("spf", ESSENCES_EPS_ET_NORDIQUES),
         ("courant", ESSENCES_EPS_ET_NORDIQUES),  # MSR (S-P-F dans la page)
         ("normal", ESSENCES_EPS_ET_NORDIQUES),  # MEL

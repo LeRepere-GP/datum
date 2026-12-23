@@ -19,6 +19,7 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (  # noqa: E501
     DEBUT_NOTE_AUTRE_CLOU,
     N_r,
+    NOTE_SANS_DISPOSITION,
     nombre_de_clous_requis,
     premier_clou_accepte,
     proposer_un_assemblage,
@@ -261,6 +262,46 @@ def test_disposition_dans_la_trace():
     assert valeurs["Longueur de chevauchement minimale"] == pytest.approx(204.96)
     assert valeurs["Nombre maximal de clous dans la longueur de chevauchement"] == 8
     assert any("au plus 8 clous" in note for note in r.notes)
+
+
+def test_disposition_moins_de_rangees_que_possible():
+    """
+    5 clous, face de 140 mm, É-P-S : 4 rangées possibles ; plafond(5 / 4) = 2 clous par rangée ;
+    plafond(5 / 2) = 3 rangées. La trace montre les trois calculs : la formule de chaque étape donne sa
+    valeur (avant, la note écrivait « min(4 ; 5) = 3 »).
+    """
+    etapes = {e.description: e for e in _deux_elements(n_F=5, largeur_de_la_face=140).etapes}
+    assert etapes["Nombre maximal de rangées dans la face"].valeur == 4
+    par_rangee = etapes["Clous par rangée"]
+    assert par_rangee.valeur == 2 and r"\frac{5}{4}" in par_rangee.substitution
+    rangees = etapes["Rangées de clous parallèles au fil (proposées, figure 12.16)"]
+    assert rangees.valeur == 3 and r"\frac{5}{2}" in rangees.substitution
+
+
+@pytest.mark.parametrize("condition", ["clouage_en_fil_de_bout", "clouage_en_biais"])
+def test_aucune_disposition_en_fil_de_bout_ou_en_biais(condition):
+    """
+    12.9.2.1 et figure 12.16 : clous sur la face d'éléments qui se chevauchent seulement. En fil de bout ou
+    en biais, aucune disposition (une note le dit), même si la longueur de chevauchement est trop petite.
+    """
+    r = _deux_elements(largeur_de_la_face=140, longueur_de_chevauchement=10, **{condition: True})
+    assert not [e for e in r.etapes if "angée" in e.description or "chevauchement" in e.description]
+    assert NOTE_SANS_DISPOSITION in r.notes
+    assert r.etape("S_P").valeur == pytest.approx(58.56)  # tableau 12.25 : 16 x 3.66 mm, toujours affiché
+
+
+def test_clou_propose_en_fil_de_bout_sans_disposition():
+    """
+    En fil de bout, un chevauchement trop court (10 mm) ne fait pas proposer un autre clou :
+    N_r d'un clou = 0.8 x 884.24 N x 0.67 = 473.95 N ; 4000 N / 473.95 N = 8.44, donc 9 clous.
+    """
+    clou, r = proposer_un_assemblage(
+        [CLOU_3_PO, CLOU_VRILLE_4_PO], 4, nombre_d_elements=2, epaisseur_de_l_element_cote_tete=38,
+        epaisseur_de_l_element_principal=38, G=0.42, categorie_d_essences=ESSENCES_EPS_ET_NORDIQUES,
+        largeur_de_la_face=140, longueur_de_chevauchement=10, clouage_en_fil_de_bout=True,
+    )
+    assert clou is CLOU_3_PO
+    assert next(d.valeur for d in r.donnees if d.symbole == "n_F") == 9
 
 
 def test_sans_largeur_de_la_face_aucune_disposition():

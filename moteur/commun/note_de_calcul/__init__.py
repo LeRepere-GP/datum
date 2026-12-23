@@ -101,6 +101,10 @@ def formater_valeur(valeur: float | str, unite: str = "", grandeur: str | None =
     """Valeur avec son unité ; avec l'équivalent impérial si la grandeur est connue."""
     if isinstance(valeur, str):
         return valeur
+    if grandeur == "dimension" and 0 < abs(valeur) < 10:
+        # Petite dimension (ex. diamètre d'un clou, 3.66 mm) : arrondie au mm, elle serait fausse
+        # (« 4 mm »), donc chiffres significatifs comme les résultats (datum-retours #33)
+        return formater_resultat(valeur, unite, grandeur)
     if grandeur is not None:
         return deux_unites(valeur, grandeur)
     return f"{formater_nombre(valeur)} {unite}".strip()
@@ -113,6 +117,8 @@ def formater_resultat(valeur: float, unite: str = "", nom_grandeur: str | None =
 
     Exemple : formater_resultat(11.8, "MPa", "contrainte") -> « 11.80 MPa (1711 psi) ».
     """
+    if isinstance(valeur, int) and nom_grandeur is None and not unite:
+        return str(valeur)  # nombre entier compté (ex. rangées de clous) : « 3 », pas « 3.00 »
     if nom_grandeur is None:
         return f"{cs(valeur)} {unite}".strip()
     g = grandeur(nom_grandeur)

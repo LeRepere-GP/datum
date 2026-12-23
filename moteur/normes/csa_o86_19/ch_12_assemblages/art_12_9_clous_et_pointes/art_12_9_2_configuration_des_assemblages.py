@@ -220,9 +220,10 @@ def categorie_d_essences_par_defaut(groupe_d_essences: str) -> str:
 
     - "df" (sapin de Douglas-mélèze) et "hf" (pruche-sapin) : 1re colonne (nommés dans son titre) ;
     - "spf" (épinette-pin-sapin), le MSR et le MEL (S-P-F dans la page) : 2e colonne ;
-    - "ns" (essences nordiques) : 1re colonne, la plus prudente (espacements plus grands), parce que le
-      thuya géant peut être dans ce groupe d'essences (tableau 6.1, p. 47 : « Toute essence canadienne
-      classée selon les règles NLGA ») mais il est dans la 1re colonne du tableau 12.25.
+    - "ns" (essences nordiques) : 2e colonne, qui les nomme dans son titre (décision de Gabriel, 23 déc.
+      2026). Exception à choisir à la main : le thuya géant, qui peut être vendu dans ce groupe d'essences
+      (tableau 6.1, p. 47 : « Toute essence canadienne classée selon les règles NLGA »), est nommé dans la
+      1re colonne du tableau 12.25.
 
     Args:
         groupe_d_essences (str): Code du groupe d'essences.
@@ -230,7 +231,7 @@ def categorie_d_essences_par_defaut(groupe_d_essences: str) -> str:
     Returns:
         str: ESSENCES_DOUGLAS_PRUCHE_ET_THUYA ou ESSENCES_EPS_ET_NORDIQUES.
     """
-    if groupe_d_essences in ("df", "hf", "ns"):
+    if groupe_d_essences in ("df", "hf"):
         return ESSENCES_DOUGLAS_PRUCHE_ET_THUYA
     return ESSENCES_EPS_ET_NORDIQUES
 

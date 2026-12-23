@@ -720,7 +720,8 @@ def verifier_resistance_laterale(
        disposition proposée (disposition_des_clous() de 12.9.2 : rangées, distance de rive et longueur
        de chevauchement minimale) et, si la longueur de chevauchement est donnée, le nombre maximal de
        clous qui y entrent. Les n_F clous qui n'entrent pas ne refusent pas le calcul de N_r : une note
-       de la trace le dit (l'interface l'affiche en erreur).
+       de la trace le dit (l'interface l'affiche en erreur). Clouage en fil de bout ou en biais : aucune
+       disposition proposée (voir disposition_applicable()).
     5. Vérification : N_f <= N_r (12.9.3.1 : N_r « doit être égale ou supérieure à l'effet des charges
        pondérées »). N_f = « charge pondérée sur l'assemblage », symbole défini en 12.4.4.2 a) (p. 201),
        choisi par Gabriel pour 12.9 (17 déc. 2026) : 12.9.3.1 ne donne pas de symbole.
@@ -1015,7 +1016,9 @@ def verifier_resistance_laterale(
             rf"{symbole} = {multiple:g} \, d_F", rf"{multiple:g} \times {cs(d_F)}",
             espacements[symbole], "mm", "dimension",
         ))
-    if largeur_de_la_face is not None:
+    if largeur_de_la_face is not None and not disposition_applicable(clouage_en_fil_de_bout, clouage_en_biais):
+        r.ajouter_note(NOTE_SANS_DISPOSITION)
+    elif largeur_de_la_face is not None:
         _ajouter_la_disposition(r, n_F, largeur_de_la_face, d_F, categorie_d_essences, longueur_de_chevauchement)
 
     # Notes de la norme, sans valeur calculée
@@ -1034,6 +1037,32 @@ def verifier_resistance_laterale(
     if N_f is not None:
         r.verification = verifier_etat_limite_ultime(N_f, N_r_valeur / 1000, "N_f", "N_r", "kN", "force")
     return r
+
+
+# Note de la trace quand aucune disposition n'est proposée (affichée aussi à l'écran)
+NOTE_SANS_DISPOSITION = (
+    "12.9.2.1 : aucune disposition proposée pour le clouage en fil de bout ou en biais. La figure 12.16 montre "
+    "seulement des clous posés sur la face d'éléments qui se chevauchent."
+)
+
+
+def disposition_applicable(clouage_en_fil_de_bout: bool = False, clouage_en_biais: bool = False) -> bool:
+    """
+    12.9.2.1 et figure 12.16 (p. 253-254) : dit si la disposition de disposition_des_clous() s'applique.
+
+    L'article vise la « disposition des clous et des pointes sur la face » et la figure 12.16 montre des
+    éléments posés l'un sur l'autre, cloués à travers leurs faces. En fil de bout (J_E = 0,67), le clou entre
+    dans le bout de l'élément ; en biais (J_A = 0,83), il traverse l'extrémité d'un élément. Il n'y a donc
+    pas de longueur de chevauchement : en proposer une serait trompeur.
+
+    Args:
+        clouage_en_fil_de_bout (bool, optional): Condition de J_E. Default to False.
+        clouage_en_biais (bool, optional): Condition de J_A. Default to False.
+
+    Returns:
+        bool: True si les clous sont posés sur la face d'éléments qui se chevauchent.
+    """
+    return not (clouage_en_fil_de_bout or clouage_en_biais)
 
 
 def _ajouter_la_disposition(r: Resultat, n_F: int, largeur_de_la_face: float, d_F: float,
@@ -1055,16 +1084,26 @@ def _ajouter_la_disposition(r: Resultat, n_F: int, largeur_de_la_face: float, d_
             "ne respecte la distance de rive du tableau 12.25."
         )
         return
+    # Trois étapes, dans l'ordre du calcul de disposition_des_clous() : les rangées proposées peuvent être
+    # moins nombreuses que les rangées possibles (ex. 5 clous et 4 rangées possibles : 2 clous par rangée,
+    # donc 3 rangées de 2, 2 et 1 clous)
     r.ajouter_etape(Etape(
-        "12.9.2.1", "Rangées de clous parallèles au fil (proposées, figure 12.16)", "",
-        r"\min\left(\left\lfloor \frac{\text{largeur} - 2 e}{S_Q} \right\rfloor + 1 ; n_F\right)",
-        rf"\min\left(\left\lfloor \frac{{{cs(largeur_de_la_face)} - 2 \times {cs(r.etape('e').valeur)}}}"
-        rf"{{{cs(r.etape('S_Q').valeur)}}} \right\rfloor + 1 ; {n_F}\right)",
-        disposition.rangees,
+        "12.9.2.1", "Nombre maximal de rangées dans la face", "",
+        r"\left\lfloor \frac{\text{largeur} - 2 e}{S_Q} \right\rfloor + 1",
+        rf"\left\lfloor \frac{{{cs(largeur_de_la_face)} - 2 \times {cs(r.etape('e').valeur)}}}"
+        rf"{{{cs(r.etape('S_Q').valeur)}}} \right\rfloor + 1",
+        disposition.rangees_maximales,
+    ))
+    rangees_utiles = min(disposition.rangees_maximales, n_F)  # au moins un clou par rangée
+    r.ajouter_etape(Etape(
+        "12.9.2.1", "Clous par rangée", "",
+        r"\left\lceil \frac{n_F}{\min(\text{rangées max.} ; n_F)} \right\rceil",
+        rf"\left\lceil \frac{{{n_F}}}{{{rangees_utiles}}} \right\rceil", disposition.clous_par_rangee,
     ))
     r.ajouter_etape(Etape(
-        "12.9.2.1", "Clous par rangée", "", r"\left\lceil \frac{n_F}{\text{rangées}} \right\rceil",
-        rf"\left\lceil \frac{{{n_F}}}{{{disposition.rangees}}} \right\rceil", disposition.clous_par_rangee,
+        "12.9.2.1", "Rangées de clous parallèles au fil (proposées, figure 12.16)", "",
+        r"\left\lceil \frac{n_F}{\text{clous par rangée}} \right\rceil",
+        rf"\left\lceil \frac{{{n_F}}}{{{disposition.clous_par_rangee}}} \right\rceil", disposition.rangees,
     ))
     r.ajouter_etape(Etape(
         "12.9.2.1", "Distance de rive des rangées centrées sur la face", "",
@@ -1170,8 +1209,10 @@ def proposer_un_assemblage(clous: list[Clou], N_f: float, **entrees) -> tuple[Cl
     """
     def les_clous_entrent(clou: Clou, resultat: Resultat) -> bool:
         largeur = entrees.get("largeur_de_la_face")
-        if largeur is None:
-            return True  # aucune face donnée : aucune disposition à vérifier
+        if largeur is None or not disposition_applicable(
+            entrees.get("clouage_en_fil_de_bout", False), entrees.get("clouage_en_biais", False)
+        ):
+            return True  # aucune face donnée, fil de bout ou biais : aucune disposition à vérifier
         n_F = next(d.valeur for d in resultat.donnees if d.symbole == "n_F")
         return disposition_des_clous(n_F, largeur, clou.d_F, entrees["categorie_d_essences"],
                                      entrees.get("longueur_de_chevauchement")).possible

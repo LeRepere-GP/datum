@@ -766,6 +766,11 @@ def _etape_sans_symbole(resultat: Resultat, debut: str) -> float | None:
     return None
 
 
+def _etape(resultat: Resultat, symbole: str) -> float | None:
+    """Valeur de la dernière étape qui a ce symbole, ou None si absente."""
+    return next((e.valeur for e in reversed(resultat.etapes) if e.symbole == symbole), None)
+
+
 def _fleche_horizontale(x: float, y: float, longueur: float, accent: str) -> str:
     """Flèche de charge horizontale qui part de x, vers la droite (longueur > 0) ou la gauche (< 0)."""
     bout = x + longueur
@@ -850,9 +855,17 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     if trois:
         charges += _fleche_horizontale(-44, y[2] + epaisseurs[2] / 2, -30, accent)
     # Cotes : t_1 à gauche (élément côté tête) ; t_2 à droite (pénétration ou élément central)
+    # À trois éléments, t_1 est « le moindre des deux » (12.9.3.2) : l'épaisseur côté tête ou la pénétration
+    # côté pointe. La cote va sur la grandeur qui donne t_1 dans la trace (de la face à la pointe du clou).
+    t_1 = _etape(resultat, "t_1")
+    tete = _sans_symbole(resultat, "Épaisseur de l'élément côté tête")
+    t_1_a_la_pointe = trois and t_1 is not None and tete is not None and t_1 < tete
+    haut_t_1, bas_t_1 = (y[2], y_pointe) if t_1_a_la_pointe else (y0, y[1])
     bas_t_2 = y[2] if trois else y_pointe
     cotes = (
-        _cote_verticale(-14, y0, y[1], accent) + _etiquette(-20, (y0 + y[1]) / 2 + 6, "t_1", ancre="end")
+        (f"<path d='M{colonnes[0] - 3:g} {y_pointe:g} H-18' {rappel}/>" if t_1_a_la_pointe else "")
+        + _cote_verticale(-14, haut_t_1, bas_t_1, accent)
+        + _etiquette(-20, (haut_t_1 + bas_t_1) / 2 + 6, "t_1", ancre="end")
         + (f"<path d='M{colonnes[-1] + 3:g} {y_pointe:g} H{x_fin + 18}' {rappel}/>" if not trois else "")
         + _cote_verticale(x_fin + 14, y[1], bas_t_2, accent)
         + _etiquette(x_fin + 22, (y[1] + bas_t_2) / 2 + 6, "t_2", ancre="start")
@@ -908,9 +921,10 @@ def _forme_du_clou(mode: str, trois: bool, x_plans: list[float], x_tete: float, 
     """
     Ligne du clou déformé (points) et rotules plastiques, pour une petite vue d'un mode de rupture.
 
-    La norme ne dessine pas les modes : ces formes viennent de la théorie de l'écoulement plastique
-    (Johansen), d'où viennent les formules de 12.9.3.2. Un élément dont l'épaisseur entre dans la formule
-    tourne en bloc ou s'écrase ; une rotule plastique se forme dans l'élément dont l'épaisseur n'y est pas.
+    Mêmes formes que les croquis de la norme à côté de chaque formule de 12.9.3.2 (p. 257-258), tournées de
+    90° (clou horizontal, tête à gauche), avec les rotules plastiques et le bois écrasé en plus. Un élément
+    dont l'épaisseur entre dans la formule tourne en bloc ou s'écrase ; une rotule plastique se forme dans
+    l'élément dont l'épaisseur n'y est pas.
 
     À deux éléments, l'élément côté tête (à gauche) glisse de y_fixe à y_bouge ; à trois éléments, c'est
     l'élément central. Le clou suit l'élément qui ne s'écrase pas :

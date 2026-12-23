@@ -76,6 +76,10 @@ def afficher_la_disposition_des_clous(resultat) -> None:
     def texte(symbole: str) -> str:
         return iu.texte(resultat.etape(symbole).valeur, "dimension")
 
+    if art_12_9_3.NOTE_SANS_DISPOSITION in resultat.notes:
+        # Clouage en fil de bout ou en biais : pas de chevauchement, donc aucune disposition (12.9.2.1)
+        st.caption(art_12_9_3.NOTE_SANS_DISPOSITION, width=550)
+        return
     rangees, par_rangee = valeur("Rangées de clous"), valeur("Clous par rangée")
     n_F = int(next(d.valeur for d in resultat.donnees if d.symbole == "n_F"))
     if rangees is None:
@@ -105,6 +109,39 @@ def afficher_la_disposition_des_clous(resultat) -> None:
         st.success(f"Disposition proposée : {disposition}, chevauchement d'au moins {longueur}.",
                    icon=":material/grid_on:", width=550)
     st.caption(espacements, width=550)
+
+
+def afficher_voir_plus_des_clous(resultat, mode_qui_gouverne) -> None:
+    """
+    Contenu de « Voir plus » de l'onglet Clous : le chemin du calcul de la norme en 4 lignes, n_u (mode qui
+    gouverne, avec sa formule), N_u, J_F et N_r, puis un petit tableau des valeurs des autres modes de
+    rupture, sans leurs formules (décision de Gabriel, 23 déc. 2026, datum-retours #31). Les valeurs
+    viennent de la trace ; le détail complet, avec les formules de tous les modes, est dans la note PDF.
+
+    Args:
+        resultat (Resultat): Trace de verifier_resistance_laterale().
+        mode_qui_gouverne (Etape): Étape du mode de rupture dont la valeur est n_u.
+    """
+    n_u, N_u, J_F, N_r = (resultat.etape(symbole) for symbole in ("n_u", "N_u", "J_F", "N_r"))
+    mode = mode_qui_gouverne.article.split()[-1]
+    # Forces en N, comme dans la norme (12.9.3.2) ; N_r aussi dans les unités de la charge N_f (kN et lb).
+    # n_u : la formule du mode qui gouverne sans ses valeurs, trop longues pour un cellulaire (note PDF).
+    st.markdown(f"{n_u.article} Mode {mode} : $n_u = {mode_qui_gouverne.formule} = {cs(n_u.valeur)}$ N")
+    st.markdown(f"{N_u.article} ${N_u.formule} = {N_u.substitution} = {cs(N_u.valeur)}$ N")
+    st.markdown(f"{J_F.article} ${J_F.formule} = {J_F.substitution} = {cs(J_F.valeur)}$")
+    st.markdown(f"{N_r.article} ${N_r.formule} = {N_r.substitution} = {cs(N_r.valeur)}$ N "
+                f"$= {valeur_de_l_etape(N_r)}$")
+    st.markdown("\n".join([
+        "| Autres modes (12.9.3.2) | Valeur |",
+        "|---|---|",
+        *(f"| {e.article.split()[-1]} | {cs(e.valeur)} N |" for e in etapes_des_modes(resultat)
+          if e is not mode_qui_gouverne),
+    ]))
+
+
+def etapes_des_modes(resultat) -> list:
+    """Étapes de la trace qui donnent les modes de rupture de 12.9.3.2, dans l'ordre de la norme."""
+    return [e for e in resultat.etapes if e.description.startswith("Mode de rupture")]
 
 
 # ---- en-tête ----
@@ -336,8 +373,8 @@ if "clous" in ONGLETS:
                         "Espacements (tableau 12.25)",
                         options=CATEGORIES_D_ESSENCES_DES_CLOUS,
                         key="clous_categorie_d_essences",
-                        help="Colonne du tableau 12.25, selon la densité du bois. Essences nordiques : la "
-                        "1re colonne est proposée, la plus prudente (le thuya géant peut en faire partie).",
+                        help="Colonne du tableau 12.25, selon la densité du bois. Thuya géant : choisir la 1re "
+                        "colonne, même s'il est vendu avec les essences nordiques.",
                     ) or colonne_proposee
                     fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
                     biais = st.checkbox(
@@ -489,12 +526,11 @@ if "clous" in ONGLETS:
                                     st.caption(note)
                         # Mode de rupture qui gouverne : celui dont la valeur est n_u (12.9.3.2)
                         n_u_clous = clous_verifies.etape("n_u").valeur
-                        mode = next(
-                            e.article.split()[-1] for e in clous_verifies.etapes
-                            if e.description.startswith("Mode de rupture") and e.valeur == n_u_clous
+                        ETAPE_DU_MODE = next(
+                            e for e in etapes_des_modes(clous_verifies) if e.valeur == n_u_clous
                         )
                         st.caption(
-                            f"Mode de rupture qui gouverne : {mode} (12.9.3.2). "
+                            f"Mode de rupture qui gouverne : {ETAPE_DU_MODE.article.split()[-1]} (12.9.3.2). "
                             f"$K_D = {cs(K_D_DE_L_ASSEMBLAGE)}$, $K_{{SF}} = {cs(K_SF_clous)}$."
                         )
                         afficher_la_disposition_des_clous(clous_verifies)
@@ -528,14 +564,7 @@ if "clous" in ONGLETS:
                                "plastiques en points, bois écrasé en gris).")
                 st.image(svg_des_modes, width=round(440 / 360 * largeur_de_la_vue(svg_des_modes) * 0.8))
                 with st.expander("Voir plus:", width=650):
-                    # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
-                    for etape in clous_verifies.etapes:
-                        st.markdown(
-                            f"{etape.article} {etape.description} : "
-                            f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
-                        )
-                    for note in clous_verifies.notes:
-                        st.caption(note)
+                    afficher_voir_plus_des_clous(clous_verifies, ETAPE_DU_MODE)
 
 
 # --- résumé et note de calcul PDF ---
