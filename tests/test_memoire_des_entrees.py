@@ -200,6 +200,7 @@ def test_restaurer_ignore_les_entrees_d_un_autre_compte():
 
 BOIS = memoire.OUTIL_BOIS_DE_SCIAGE
 CALCULATRICE = memoire.OUTIL_CALCULATRICE_UNITES
+ASSEMBLAGES = memoire.OUTIL_ASSEMBLAGES
 
 
 def test_outil_de_la_cle():
@@ -208,6 +209,22 @@ def test_outil_de_la_cle():
     # Clés sans préfixe d'outil : Bois de sciage
     assert memoire.outil_de_la_cle("piece") == BOIS
     assert memoire.outil_de_la_cle("cob_L") == BOIS
+
+
+def test_reinitialiser_les_assemblages_seulement():
+    """
+    Page Assemblages : ses champs, les valeurs retenues par interface_unites.champ() (sinon l'ancienne
+    valeur reviendrait dans le champ) et ses champs de la note ; l'en-tête et l'autre page sont gardés.
+    """
+    des_assemblages = {
+        "clous_nf": "4 kN", "_clous_nf__texte_lu": "4 kN", "_clous_nf__metrique": 4.0,
+        "assemblages_note_titre": "A-1", "note_commentaire_clous": "x",
+        "note_Clous : résistance latérale (12.9.3)": True,
+    }
+    des_autres = {"piece": "2x6", "note_titre": "2x6", "_cis_vf__metrique": 1.0, "note_client": "Client A"}
+    etat = {**des_assemblages, **des_autres, "compte": "admin"}
+    assert memoire.cles_a_reinitialiser(etat, ASSEMBLAGES) == sorted(des_assemblages)
+    assert memoire.cles_a_reinitialiser(etat, BOIS) == ["_cis_vf__metrique", "note_titre", "piece"]
 
 
 def test_cles_a_reinitialiser():
@@ -356,6 +373,8 @@ def test_bouton_absent_hors_d_un_outil():
 # --- Garde-fous sur le code des pages ---
 
 PAGES = sorted((RACINE / "pages").glob("*.py"))
+# Avec les modules qui créent des champs pour plusieurs pages
+PAGES_ET_MODULES_COMMUNS = PAGES + [RACINE / "interface_commune.py", RACINE / "interface_note.py"]
 # Tous les fichiers de l'app qui affichent des champs ou des boutons (pages et modules à la racine,
 # ex. retours.py et acces.py)
 FICHIERS_DE_L_APP = PAGES + sorted(RACINE.glob("*.py"))
@@ -377,7 +396,7 @@ def _appels(fichier):
             yield noeud.func.attr, cle, desactive, noeud.lineno
 
 
-@pytest.mark.parametrize("fichier", PAGES, ids=lambda f: f.name)
+@pytest.mark.parametrize("fichier", PAGES_ET_MODULES_COMMUNS, ids=lambda f: f.name)
 def test_chaque_champ_d_entree_a_une_cle(fichier):
     # Un champ sans clé n'est pas gardé au rafraîchissement. Exception : un champ désactivé (affichage
     # seulement, ex. K_e du tableau A.4), qui n'est pas une entrée.

@@ -134,6 +134,54 @@ def test_trois_elements():
     assert r.etape("N_r").valeur == pytest.approx(6688.5, abs=0.1)
 
 
+@pytest.mark.parametrize(
+    ("G_tete", "G_principal", "f_1", "f_2", "f_3", "n_u"),
+    [
+        # f_1 = 50 x 0.42 x 0.9634 ; f_2 = 50 x 0.49 x 0.9634 ; f_3 = 110 x 0.49^1.8 x 0.9634
+        # = 105.974 x 0.276918 ; R(2/3) = racine(2/3 x 29.346 / 49.578 x 617 / 20.2314) = 3.46910 ;
+        # g) = 20.2314 x 13.3956 x 3.46910 = 940.17 N
+        (0.42, 0.49, 20.2314, 23.6033, 29.346, 940.17),
+        # L'inverse : R(2/3) = racine(2/3 x 22.2356 / 45.839 x 617 / 23.6033) = 2.90749 ;
+        # g) = 23.6033 x 13.3956 x 2.90749 = 919.29 N
+        (0.49, 0.42, 23.6033, 20.2314, 22.2356, 919.29),
+    ],
+)
+def test_deux_elements_de_bois_differents(G_tete, G_principal, f_1, f_2, f_3, n_u):
+    """
+    12.9.3.2 (p. 258) : f_1 avec le G de l'élément latéral (côté tête), f_2 et f_3 avec celui de l'élément
+    principal (côté pointe). Clou de 3 po, 38 mm + 38 mm : le mode g) gouverne.
+    """
+    r = _deux_elements(G=G_tete, G_de_l_element_principal=G_principal)
+    assert r.etape("f_1").valeur == pytest.approx(f_1, abs=1e-3)
+    assert r.etape("f_2").valeur == pytest.approx(f_2, abs=1e-3)
+    assert r.etape("f_3").valeur == pytest.approx(f_3, abs=1e-3)
+    assert r.etape("n_u").valeur == pytest.approx(n_u, abs=0.02)
+    assert [d.valeur for d in r.donnees if d.symbole == "G"] == [G_tete, G_principal]
+
+
+def test_trois_elements_de_bois_differents():
+    """
+    Latéraux G = 0.49, central G = 0.42, clou vrillé de 4 po (voir test_trois_elements) : f_1 = 50 x 0.49 x
+    0.9567 = 23.4392 MPa ; f_2 = 20.0907 MPa ; f_3 = 22.0809 MPa ; R(1/6) = 1.41869 ;
+    d) = 23.4392 x 18.7489 x (1.41869 + 1/5 x 25.6 / 4.33) = 1143.08 N (moindre : a) = 2598.2 N,
+    c) = 1/2 x 20.0907 x 4.33 x 38 = 1652.86 N, g) = 1246.91 N).
+    """
+    r = verifier_resistance_laterale(
+        CLOU_VRILLE_4_PO, 3, 38, 38, 0.49, 4, ESSENCES_EPS_ET_NORDIQUES, epaisseur_de_l_element_cote_pointe=38,
+        G_de_l_element_principal=0.42,
+    )
+    modes = {e.article.split()[-1]: e.valeur for e in r.etapes if e.description.startswith("Mode")}
+    assert modes["c)"] == pytest.approx(1652.86, abs=0.01)
+    assert r.etape("n_u").valeur == pytest.approx(1143.08, abs=0.01)
+
+
+def test_meme_bois_une_seule_densite():
+    """Même G donné aux deux éléments : mêmes résultats et une seule ligne G dans les données."""
+    r = _deux_elements(G_de_l_element_principal=0.42)
+    assert r.etape("N_r").valeur == _deux_elements().etape("N_r").valeur
+    assert [d.valeur for d in r.donnees if d.symbole == "G"] == [0.42]
+
+
 def test_espacements_du_tableau_12_25():
     """d_F = 3.66 mm, 1re colonne : S_P = 20 x 3.66 = 73.2 mm ; S_Q = 36.6 mm ; a = 54.9 mm ; e = 18.3 mm."""
     r = _deux_elements(categorie_d_essences=ESSENCES_DOUGLAS_PRUCHE_ET_THUYA)

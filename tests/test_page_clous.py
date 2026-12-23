@@ -1,9 +1,9 @@
 """
-Page Bois de sciage, onglet Clous (12.9.3) : application proactive (CLAUDE.md, « Rapidité ») et mêmes
+Page Assemblages (datum-retours #30), onglet Clous (12.9.3) : application proactive (CLAUDE.md, « Rapidité ») et mêmes
 valeurs dans l'onglet, le Résumé et la note PDF.
 
 Valeurs attendues calculées à la main (CSA O86:19, 12.9.3, p. 256 à 259), pour l'onglet à son ouverture
-(2x6 S-P-F, durée normale, milieu sec) : 2 éléments de 38 mm, clou ordinaire de 3 po calibre 9
+(deux 2x6 S-P-F, durée normale, milieu sec) : 2 éléments de 38 mm, clou ordinaire de 3 po calibre 9
 (tableau A.21 : d_F = 3.66 mm, longueur 76.2 mm), 4 clous, G = 0.42 (tableau A.11, S-P-F).
   t_1 = 38 mm ; pénétration = min(76.2 mm - 38 mm ; 38 mm) = 38 mm = t_2 ;
   f_1 = f_2 = 50 x 0.42 x (1 - 0.01 x 3.66) = 20.2314 MPa ;
@@ -21,12 +21,14 @@ Valeurs attendues calculées à la main (CSA O86:19, 12.9.3, p. 256 à 259), pou
 """
 
 import re
+from unittest import mock
 
-from tests.test_acces import _connecte
+import acces
+from tests.test_acces import _connecte, _connecte_a_l_accueil, _connecte_aux_assemblages
 
 
 def _page(**valeurs):
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_aux_assemblages()
     for cle, valeur in valeurs.items():
         champs = [c for c in list(at.text_input) + list(at.number_input) if c.key == cle]
         champs[0].set_value(valeur)
@@ -36,7 +38,7 @@ def _page(**valeurs):
 
 
 def _N_r(at):
-    """N_r affichée dans l'onglet Clous (l'onglet Compression oblique a aussi un N_r), en kN."""
+    """N_r affichée dans l'onglet Clous , en kN."""
     onglet = next(t for t in at.tabs if t.label == "Clous")
     texte = next(m.value for m in onglet.markdown if m.value.startswith("$N_r = "))
     return float(re.search(r"\\text\{([\d.]+) kN", texte).group(1))
@@ -79,7 +81,7 @@ def test_trois_elements_clou_propose():
     N_r = 0.8 x 1045.08 N x 4 x 2 = 6688.5 N = 6.69 kN (calcul à la main dans
     test_verifier_resistance_laterale.py, test_trois_elements).
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_aux_assemblages()
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
     assert not at.exception
     assert not at.error
@@ -93,7 +95,7 @@ def test_clou_choisi_trop_court_refuse_puis_clou_propose():
     Le clou de 3 po choisi dans la liste pour 3 éléments : calcul refusé (12.9.2.2, voir le test
     précédent) ; le bouton revient au clou proposé (vrillé de 4 po), N_r = 6.69 kN.
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_aux_assemblages()
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
     liste = [s for s in at.selectbox if s.key == "clous_clou"][0]
     trois_po = next(o for o in liste.options if "3 po (calibre 9)" in o)
@@ -136,30 +138,111 @@ def test_epaisseur_entree():
     assert _N_r(at) == 2.32
 
 
-def test_colonne_et_bois_vert_suivent_la_piece():
+def _choisir(at, cle, valeur):
+    next(s for s in at.selectbox if s.key == cle).set_value(valeur).run()
+    assert not at.exception
+
+
+def test_bois_different_pour_chaque_element():
     """
-    S-P-F : 2e colonne du tableau 12.25 ; sapin de Douglas : 1re colonne (S_P = 20 x 3.66 = 73.2 mm).
-    Pièce « 2x6 vert » : bois vert à la fabrication proposé (K_SF = 0.80, tableau 12.1).
+    Bois de chaque élément (12.9.3.2, p. 258), clou de 3 po, 38 mm + 38 mm, 4 clous :
+    - côté tête S-P-F (G = 0.42), principal sapin de Douglas (G = 0.49) : f_1 = 20.2314 MPa,
+      f_3 = 110 x 0.49^1.8 x 0.9634 = 29.346 MPa ; g) = 940.17 N ; N_r = 0.8 x 940.17 N x 4 = 3.01 kN ;
+    - l'inverse : f_1 = 23.6033 MPa, f_3 = 22.2356 MPa ; g) = 919.29 N ; N_r = 2.94 kN.
+    Calcul complet dans test_verifier_resistance_laterale.py. Colonne du tableau 12.25 : la 1re
+    (espacements plus grands) dès qu'un des deux éléments est en sapin de Douglas.
     """
     at = _page()
     assert at.session_state["clous_categorie_d_essences"].startswith("Épinette")
-    [s for s in at.button_group if s.key == "materiau_groupe_d_essences"][0].set_value("D Fir-L (N)").run()
+    _choisir(at, "clous_bois_principal", "D Fir-L (N)")
+    assert _N_r(at) == 3.01
     assert at.session_state["clous_categorie_d_essences"].startswith("Sapin de Douglas")
-    [t for t in at.text_input if t.key == "piece"][0].set_value("2x6 vert").run()
+    _choisir(at, "clous_bois_lateral", "D Fir-L (N)")
+    _choisir(at, "clous_bois_principal", "S-P-F")
+    assert _N_r(at) == 2.94
+    assert at.session_state["clous_categorie_d_essences"].startswith("Sapin de Douglas")
+    _choisir(at, "clous_bois_lateral", "S-P-F")
+    assert at.session_state["clous_categorie_d_essences"].startswith("Épinette")
+
+
+def test_colonne_changee_a_la_main_gardee():
+    """Colonne du tableau 12.25 choisie par l'utilisateur : un changement de bois ne la remplace pas."""
+    at = _page()
+    colonne = [s for s in at.button_group if s.key == "clous_categorie_d_essences"][0]
+    colonne.set_value(colonne.options[0]).run()  # 1re colonne, avec du S-P-F
+    _choisir(at, "clous_bois_lateral", "S-P-F MSR ou MEL, E de 8300 à 11 700 MPa")  # 2e colonne proposée
+    assert at.session_state["clous_categorie_d_essences"].startswith("Sapin de Douglas")
+
+
+def test_densite_de_chaque_bois_offert():
+    """
+    G du tableau A.11 (p. 330) dans la note, pour chaque bois de la liste (mêmes bois aux deux éléments) :
+    f_1 = 50 G (1 - 0.01 x 3.66 mm) = 48.17 G MPa.
+    """
+    attendus = {
+        "D Fir-L (N)": 0.49, "Hem-Fir (N)": 0.46, "S-P-F": 0.42, "N. Species": 0.35,
+        "S-P-F MSR ou MEL, E de 8300 à 11 700 MPa": 0.42,
+        "S-P-F MSR ou MEL, E de 12 400 à 13 100 MPa": 0.47,
+        "S-P-F MSR ou MEL, E de 13 800 à 16 500 MPa": 0.50,
+    }
+    at = _page()
+    assert next(s for s in at.selectbox if s.key == "clous_bois_lateral").options == list(attendus)
+    for bois, G in attendus.items():
+        _choisir(at, "clous_bois_lateral", bois)
+        etape = next(m.value for m in at.markdown if "l'enfoncement de l'élément latéral" in m.value)
+        assert f"50 \\times {G:.3f} " in etape or f"50 \\times {G} " in etape, etape
+
+
+def test_conditions_de_l_assemblage():
+    """
+    Durée courte (K_D = 1.15), bois vert et milieu humide : K_SF du tableau 12.1 ; les conditions sont
+    celles de la page Assemblages, pas de la page Bois de sciage.
+    Bois vert, milieu sec : K_SF = 0.80 ; N_r = 2829.6 N x 1.15 x 0.80 = 2603.2 N = 2.60 kN.
+    """
+    at = _page()
+    [c for c in at.checkbox if c.key == "clous_vert"][0].check()
+    [r for r in at.radio if r.key == "clous_duree_de_la_charge"][0].set_value("Courte (≤ 7 jours)").run()
     assert not at.exception
-    assert at.session_state["clous_vert"] is True
-    assert any("K_{SF} = 0.800" in c.value for c in at.caption)
+    assert any("K_{SF} = 0.800" in c.value and "K_D = 1.15" in c.value for c in at.caption)
+    assert _N_r(at) == 2.60
+
+
+def test_duree_continue_et_charges():
+    """
+    Durée continue : K_D = 0.65 (tableau 5.1) ; avec P_L = 2, S = 1 (5.3.2.2) : P_s = 1,
+    K_D = 1 - 0.50 log(2) = 0.8495 ; N_r = 2829.6 N x 0.8495 = 2403.7 N = 2.40 kN.
+    """
+    at = _page()
+    [r for r in at.radio if r.key == "clous_duree_de_la_charge"][0].set_value("Continue (permanente)").run()
+    assert _N_r(at) == 1.84  # 2829.6 N x 0.65 = 1839.2 N
+    [c for c in at.checkbox if c.key == "clous_kd_charges"][0].check().run()
+    [n for n in at.number_input if n.key == "clous_kd_p_l"][0].set_value(2.0)
+    [n for n in at.number_input if n.key == "clous_kd_s"][0].set_value(1.0).run()
+    assert not at.exception
+    assert _N_r(at) == 2.40
+
+
+def test_absent_de_la_page_bois_de_sciage():
+    """datum-retours #30 : l'onglet Clous n'est plus dans la page Bois de sciage."""
+    assert "Clous" not in [t.label for t in _connecte("admin", "mot-admin").tabs]
+
+
+def test_page_absente_sans_acces():
+    """Compte sans la fonction « clous » : pas de tuile Assemblages."""
+    with mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"flexion"})}):
+        at = _connecte_a_l_accueil("mot-lantier")
+        assert "**Assemblages**" not in [lien.label for lien in at.get("page_link")]
 
 
 def test_bois_traite_avertissement():
-    at = _connecte("admin", "mot-admin")
-    [c for c in at.checkbox if c.key == "coef_bois_traite"][0].check().run()
+    at = _connecte_aux_assemblages()
+    [c for c in at.checkbox if c.key == "clous_bois_traite"][0].check().run()
     assert any("12.2.1.7.3" in w.value for w in at.warning)
 
 
 def test_disposition_proposee_a_l_ouverture():
     """
-    Disposition proposée (12.9.2.1, tableau 12.25), sans tableau des espacements : face = d = 140 mm
+    Disposition proposée (12.9.2.1, tableau 12.25), sans tableau des espacements : face = 140 mm
     (2x6), É-P-S, d_F = 3.66 mm : e = 14.64 mm, S_Q = 29.28 mm ; rangées maximales =
     plancher((140 - 29.28) / 29.28) + 1 = 4 ; 4 clous : 4 rangées de 1 clou ; chevauchement minimal
     = 2 a = 2 x 43.92 = 87.84 mm. La figure de l'assemblage et celle des modes sont affichées.
@@ -238,7 +321,7 @@ def test_nombre_de_clous_entre_garde_la_priorite():
 
 def test_nombre_propose_avec_un_clou_entre_a_la_main():
     """Même clou entré à la main (d_F = 3.66 mm, 76.2 mm), N_f = 4 kN : 6 clous aussi."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_aux_assemblages()
     [t for t in at.toggle if t.key == "clous_a_la_main"][0].set_value(True).run()
     for cle, valeur in (("clous_d_F", "3.66 mm"), ("clous_longueur", "76.2 mm"), ("clous_nf", "4 kN")):
         [c for c in at.text_input if c.key == cle][0].set_value(valeur)

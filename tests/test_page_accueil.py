@@ -45,7 +45,7 @@ def test_avant_la_connexion_seulement_l_ecran_de_connexion():
 
 def test_admin_voit_tous_les_outils():
     at = _connecte_a_l_accueil("mot-admin")
-    assert _liens(at) == ["**Bois de sciage**", "**Calculatrice d'unités**"]
+    assert _liens(at) == ["**Bois de sciage**", "**Assemblages**", "**Calculatrice d'unités**"]
     assert any("ne remplace pas le jugement d'un ingénieur" in w.value for w in at.warning)
     assert [s.value for s in at.subheader] == ["Choisir un outil"]
 
@@ -67,7 +67,9 @@ def test_lantier_avec_la_calculatrice_voit_les_deux_tuiles():
 
 def test_outils_offerts_selon_le_compte():
     module = _module_de_l_accueil()
-    assert [o.titre for o in module.outils_offerts(acces.ADMIN)] == ["Bois de sciage", "Calculatrice d'unités"]
+    assert [o.titre for o in module.outils_offerts(acces.ADMIN)] == [
+        "Bois de sciage", "Assemblages", "Calculatrice d'unités",
+    ]
     with mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset()}):
         assert [o.titre for o in module.outils_offerts(acces.LANTIER)] == ["Bois de sciage"]
 
@@ -87,6 +89,9 @@ def test_chaque_outil_s_ouvre_depuis_l_accueil():
     at.switch_page("pages/1_Bois de sciage.py").run()
     assert not at.exception
     assert [h.value for h in at.header][0] == "Bois de Sciage"
+    at.switch_page("pages/3_Assemblages.py").run()
+    assert not at.exception
+    assert [h.value for h in at.header] == ["Assemblages"]
     at.switch_page("pages/2_Calculatrice d unites.py").run()
     assert not at.exception
     assert [h.value for h in at.header] == ["Calculatrice d'unités"]

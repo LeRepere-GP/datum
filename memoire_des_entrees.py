@@ -144,8 +144,12 @@ PREFIXES_GARDES_A_LA_REINITIALISATION = (
 # les champs de l'outil ouvert. Préfixes des clés de chaque outil, sauf Bois de sciage, qui a toutes les
 # autres clés (ses clés n'ont pas de préfixe commun). Un nouvel outil ajoute ici le préfixe de ses clés.
 OUTIL_BOIS_DE_SCIAGE = "bois_de_sciage"
+OUTIL_ASSEMBLAGES = "assemblages"
 OUTIL_CALCULATRICE_UNITES = "calculatrice_unites"
 PREFIXES_DES_OUTILS = {
+    # pages/3_Assemblages.py : champs des clous, valeurs retenues par interface_unites.champ() (« _clous_… »),
+    # titre et commentaires généraux de la note, commentaire et case à cocher de l'onglet Clous
+    OUTIL_ASSEMBLAGES: ("clous_", "_clous_", "assemblages_", "note_commentaire_clous", "note_Clous"),
     OUTIL_CALCULATRICE_UNITES: ("calc_",),  # pages/2_Calculatrice d unites.py
 }
 

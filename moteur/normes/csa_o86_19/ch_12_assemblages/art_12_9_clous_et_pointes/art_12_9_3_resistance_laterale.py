@@ -699,6 +699,7 @@ def verifier_resistance_laterale(
     largeur_de_la_face: float | None = None,
     longueur_de_chevauchement: float | None = None,
     source_n_F: str = "",
+    G_de_l_element_principal: float | None = None,
 ) -> Resultat:
     """
     12.9.3 Résistance latérale pondérée d'un assemblage bois sur bois cloué (clous et pointes), à deux ou
@@ -738,8 +739,13 @@ def verifier_resistance_laterale(
     n_S (nombre de plans de cisaillement par attache) : 1 à deux éléments, 2 à trois éléments (le clou
     traverse l'élément central et pénètre dans l'élément côté pointe d'au moins 5 d_F).
 
-    Portée : éléments en bois de sciage (J_x = 1,0, sans bois lamellé-croisé), tous de densité G (même
-    groupe d'essences). Les panneaux structuraux et l'acier (12.9.3.2) ne sont pas offerts ici.
+    Densité de chaque élément (12.9.3.2, p. 258) : f_1 est la résistance à l'enfoncement « de l'élément
+    latéral » ; f_2 et f_3, celles « de l'élément côté pointe des vis (élément principal) » (deux
+    éléments) ou « de l'élément central » (trois éléments). f_1 prend donc G et f_2 et f_3 prennent
+    G_de_l_element_principal. À trois éléments, la norme n'a qu'un seul f_1 pour les deux éléments
+    latéraux (côté tête et côté pointe) : ils ont ici la même densité G.
+
+    Portée : éléments en bois de sciage (J_x = 1,0, sans bois lamellé-croisé). Les panneaux structuraux et l'acier (12.9.3.2) ne sont pas offerts ici.
     K_T = 1,00 : 12.2.1.7.3 ne donne pas de valeur ; les assemblages d'éléments traités par ignifugation
     ou avec d'autres produits chimiques qui réduisent la résistance demandent des essais (note de la
     trace).
@@ -750,7 +756,8 @@ def verifier_resistance_laterale(
         epaisseur_de_l_element_cote_tete (float): Épaisseur de l'élément côté tête, mm.
         epaisseur_de_l_element_principal (float): Épaisseur de l'élément côté pointe (deux éléments) ou
             de l'élément central (trois éléments), mm.
-        G (float): Densité relative moyenne des éléments (tableau A.11).
+        G (float): Densité relative moyenne de l'élément latéral (deux éléments : côté tête ; trois
+            éléments : côté tête et côté pointe), tableau A.11.
         n_F (int): Nombre d'attaches dans l'assemblage.
         categorie_d_essences (str): Colonne du tableau 12.25 (CATEGORIES_D_ESSENCES de 12.9.2).
         epaisseur_de_l_element_cote_pointe (float | None, optional): Trois éléments seulement : épaisseur
@@ -771,6 +778,9 @@ def verifier_resistance_laterale(
             Default to None (seule la longueur minimale est proposée).
         source_n_F (str, optional): Source de n_F pour la note (ex. nombre proposé par Datum). Default to
             "" (nombre entré par l'utilisateur).
+        G_de_l_element_principal (float | None, optional): Densité relative moyenne de l'élément
+            principal (deux éléments : côté pointe) ou central (trois éléments), tableau A.11. Default to
+            None (même densité G que l'élément latéral).
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -788,10 +798,13 @@ def verifier_resistance_laterale(
     trois_elements = nombre_d_elements == 3
     if trois_elements and epaisseur_de_l_element_cote_pointe is None:
         raise ValueError("12.9.3.2 : entrer l'épaisseur de l'élément côté pointe (trois éléments).")
+    if G_de_l_element_principal is None:
+        G_de_l_element_principal = G  # tous les éléments du même bois
     _verifier_positif(
         epaisseur_de_l_element_cote_tete=epaisseur_de_l_element_cote_tete,
         epaisseur_de_l_element_principal=epaisseur_de_l_element_principal,
         G=G,
+        G_de_l_element_principal=G_de_l_element_principal,
         n_F=n_F,
         **({"epaisseur_de_l_element_cote_pointe": epaisseur_de_l_element_cote_pointe} if trois_elements else {}),
     )
@@ -811,7 +824,14 @@ def verifier_resistance_laterale(
                "dimension"),
         *([Donnee("", "Épaisseur de l'élément côté pointe", epaisseur_de_l_element_cote_pointe, "mm",
                   "dimension")] if trois_elements else []),
-        Donnee("G", "Densité relative moyenne", G, source=source_G),
+        # Une seule ligne si les éléments sont du même bois ; sinon une par bois. Le symbole reste G : la
+        # norme n'en donne pas d'autre (12.9.3.2), la description dit de quel élément il s'agit.
+        *([Donnee("G", "Densité relative moyenne", G, source=source_G)] if G == G_de_l_element_principal else [
+            Donnee("G", "Densité relative moyenne, éléments latéraux" if trois_elements
+                   else "Densité relative moyenne, élément côté tête", G, source=source_G),
+            Donnee("G", f"Densité relative moyenne, élément {nom_principal}", G_de_l_element_principal,
+                   source=source_G),
+        ]),
         Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F, source=source_n_F),
         # n_S : un plan de cisaillement par élément ajouté (2 éléments : 1 ; 3 éléments : 2)
         Donnee("n_S", "Nombre de plans de cisaillement par attache", 2 if trois_elements else 1,
@@ -919,22 +939,26 @@ def verifier_resistance_laterale(
             "12.9.3.2", "Profondeur de pénétration dans l'élément côté pointe", "t_2",
             r"t_2 = \text{pénétration côté pointe}", cs(penetration), penetration, "mm", "dimension",
         ))
-    # Éléments en bois : f_1 = f_2 = 50 G (1 - 0,01 d_F) J_x, J_x = 1,0 (bois de sciage). Même G pour
-    # tous les éléments : f_1 (élément latéral) et f_2 (élément côté pointe ou central) sont égales.
-    substitution_f = rf"50 \times {cs(G)} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0"
+    # Éléments en bois : f_1 = f_2 = 50 G (1 - 0,01 d_F) J_x, J_x = 1,0 (bois de sciage).
+    # Chacune avec le G de son élément : f_1, l'élément latéral ; f_2 et f_3, l'élément côté pointe
+    # (deux éléments) ou central (trois éléments).
+    def substitution_f(G_de_l_element: float) -> str:
+        return rf"50 \times {cs(G_de_l_element)} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0"
+
     f_1 = r.ajouter_etape(Etape(
         "12.9.3.2", "Résistance à l'enfoncement de l'élément latéral", "f_1",
-        r"f_1 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f, f_1_bois(G, d_F), "MPa", "contrainte",
+        r"f_1 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G), f_1_bois(G, d_F), "MPa", "contrainte",
     ))
     f_2 = r.ajouter_etape(Etape(
         "12.9.3.2", f"Résistance à l'enfoncement de l'élément {nom_principal}", "f_2",
-        r"f_2 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f, f_1_bois(G, d_F), "MPa", "contrainte",
+        r"f_2 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G_de_l_element_principal),
+        f_1_bois(G_de_l_element_principal, d_F), "MPa", "contrainte",
     ))
     f_3_bois = r.ajouter_etape(Etape(
         "12.9.3.2", f"Résistance à l'enfoncement de l'élément {nom_principal}, modes d), e) et g)", "f_3",
         r"f_3 = 110 \, G^{1.8} \, (1 - 0.01 \, d_F) \, J_x",
-        rf"110 \times {cs(G)}^{{1.8}} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0",
-        f_3(G, d_F), "MPa", "contrainte",
+        rf"110 \times {cs(G_de_l_element_principal)}^{{1.8}} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0",
+        f_3(G_de_l_element_principal, d_F), "MPa", "contrainte",
     ))
     f_y_clou = r.ajouter_etape(Etape(
         "12.9.3.2", "Limite d'élasticité de l'attache en flexion", "f_y",
