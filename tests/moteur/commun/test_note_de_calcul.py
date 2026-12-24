@@ -327,3 +327,12 @@ def test_produire_pdf_flexion_et_charge_axiale():
         ("Tirant T-1", verifier_flexion_et_traction(T_f=10.0, T_r=34_234.2, M_f=1.0, M_r=1_845_614)),
     ]
     assert produire_pdf(traces, ENTETE).startswith(b"%PDF")
+
+
+def test_longue_formule_sans_symbole_sur_deux_lignes():
+    """datum-retours #33 : sans symbole (pas de « = »), une longue formule est coupée elle aussi."""
+    from moteur.commun.note_de_calcul import LONGUEUR_UNE_LIGNE, calcul_en_latex
+
+    formule = "x" * LONGUEUR_UNE_LIGNE
+    assert calcul_en_latex(formule, "1 + 2") == rf"\begin{{aligned}} & {formule} \\ &= 1 + 2 \end{{aligned}}"
+    assert calcul_en_latex("3 d_F", "3 x 4") == "3 d_F = 3 x 4"  # courte : une seule ligne

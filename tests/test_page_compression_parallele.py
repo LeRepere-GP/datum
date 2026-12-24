@@ -50,9 +50,9 @@ def test_element_simple_C_C_plus_de_50_refuse():
 
 
 def test_element_simple_dans_la_note_pdf():
-    from moteur.commun import note_de_calcul
+    import interface_note
 
-    with mock.patch.object(note_de_calcul, "produire_pdf", return_value=b"%PDF") as produire:
+    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
         at = _element_compose(_connecte("admin", "mot-admin"), 1)
     assert not at.exception
     traces = [r[1] for r in produire.call_args.args[0]]
