@@ -127,6 +127,43 @@ def test_dimension_nulle_ou_negative_refusee(tmp_path, monkeypatch, colonne, val
         construction.construire(tmp_path / "essai.db")
 
 
+def _construire_avec_un_panneau_modifie(tmp_path, monkeypatch, colonne, valeur):
+    """Construit une base après avoir changé une cellule de la 1re ligne (OSB 1/2 po) des panneaux."""
+    dossier = tmp_path / "tableaux"
+    shutil.copytree(construction.DOSSIER_DES_TABLEAUX, dossier)
+    fichier = dossier / "panneaux_de_sous_plancher.csv"
+    with fichier.open(encoding="utf-8-sig", newline="") as flux:
+        lignes = list(csv.reader(flux, delimiter=";"))
+    lignes[1][lignes[0].index(colonne)] = valeur
+    with fichier.open("w", encoding="utf-8-sig", newline="") as flux:
+        csv.writer(flux, delimiter=";").writerows(lignes)
+    monkeypatch.setattr(construction, "DOSSIER_DES_TABLEAUX", dossier)
+    construction.construire(tmp_path / "essai.db")
+
+
+@pytest.mark.parametrize("colonne", [
+    "t_s_mm", "EI_s_parallele_N_m2_par_m", "EI_s_perpendiculaire_N_m2_par_m", "EA_s_parallele_N_par_m",
+    "EA_s_perpendiculaire_N_par_m", "rho_s_kg_par_m3"])
+@pytest.mark.parametrize("valeur", ["0", "-12"])
+def test_panneau_propriete_nulle_ou_negative_refusee(tmp_path, monkeypatch, colonne, valeur):
+    # CHECK (> 0) de structure.sql : une épaisseur, une rigidité ou une densité de 0 arrête la construction.
+    with pytest.raises(construction.ErreurDeTableau, match=f"CHECK.*{colonne}"):
+        _construire_avec_un_panneau_modifie(tmp_path, monkeypatch, colonne, valeur)
+
+
+@pytest.mark.parametrize("colonne, valeur, message", [
+    # Excel a transformé l'épaisseur « 1/2 » en date : refusée au lieu d'être gardée comme texte.
+    ("epaisseur_nominale_po", "01-févr", "CHECK.*epaisseur_nominale_po"),
+    # Type absent du tableau A.1 (la casse compte).
+    ("type_de_panneau", "osb", "CHECK.*type_de_panneau"),
+    # Doublon : l'OSB de 15 mm est déjà à la 2e ligne du tableau A.1.
+    ("t_s_mm", "15", "UNIQUE"),
+])
+def test_panneau_invalide_refuse(tmp_path, monkeypatch, colonne, valeur, message):
+    with pytest.raises(construction.ErreurDeTableau, match=message):
+        _construire_avec_un_panneau_modifie(tmp_path, monkeypatch, colonne, valeur)
+
+
 def test_csv_manquant_refuse(tmp_path, monkeypatch):
     dossier = tmp_path / "tableaux"
     shutil.copytree(construction.DOSSIER_DES_TABLEAUX, dossier)
