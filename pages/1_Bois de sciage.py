@@ -4,33 +4,26 @@
 import streamlit as st
 import acces
 import config
+import interface_note
 import interface_unites as iu
-import datetime
+from interface_commune import (
+    afficher_resistance_et_verification,
+    afficher_titre_de_l_onglet,
+    afficher_verification,
+    choisir_les_charges_de_K_D,
+    show_verification,
+    valeur_de_l_etape,
+)
 from moteur.commun.nombres import cs
 from moteur.commun.figures import (
     figure,
     figure_avant_le_calcul,
-    icone_de_l_article,
     icones_des_degres_de_retenue,
-    modes_de_rupture_des_clous,
     largeur_de_la_vue,
     section_de_l_element,
 )
-from moteur.commun.note_de_calcul import (
-    EnTete,
-    formater_ligne_du_resume,
-    nom_du_pdf,
-    produire_pdf,
-)
 from moteur.commun.piece import lire_piece
-from moteur.commun.resume import (
-    CHARGE_MANQUANTE,
-    CONFORME,
-    NON_CALCULE,
-    NON_CONFORME,
-    VerificationPrevue,
-    resume_des_verifications_offertes,
-)
+from moteur.commun.resume import VerificationPrevue
 from moteur.normes.csa_o86_19.ch_5_conception_generale import (
     art_5_3_conditions_et_coefficients_influant_sur_la_resistance as art_5_3,
 )
@@ -61,12 +54,6 @@ from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux import (  # noqa: E501
     tableau_A_3_dimensions_minimales_apres_rabotage_du_bois_d_oeuvre as tableau_A_3,
     tableau_A_11_valeurs_de_densite as tableau_A_11,
-    tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes as tableau_A_21_A_22,
-)
-from moteur.normes.csa_o86_19.ch_12_assemblages import art_12_2_exigences_generales as art_12_2
-from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes import (
-    art_12_9_2_configuration_des_assemblages as art_12_9_2,
-    art_12_9_3_resistance_laterale as art_12_9_3,
 )
 
 
@@ -108,55 +95,6 @@ def K_S_K_T_K_H(
     )
 
 
-# Message affiché quand aucune charge pondérée n'est entrée (même texte que l'ancienne fonction
-# limit_states_design, retirée avec general_design.py)
-MESSAGE_SANS_CHARGE = "Spécifiez une charge pour vérifier l'état limite"
-
-
-def show_verification(message: str) -> None:
-    """Affiche le résultat de la vérification à l'état limite avec la bonne couleur."""
-    if message.startswith("État limite respecté"):
-        st.success(message, width=650, icon=":material/check_circle:")
-    elif message.startswith("État limite dépassé"):
-        st.error(message, width=650, icon=":material/error:")
-    else:
-        st.info(message, width=650, icon=":material/info:")
-
-
-def afficher_verification(resultat) -> None:
-    """
-    Affiche la vérification à l'état limite (5.1.2) tirée de la trace du nouveau moteur. Sans charge
-    pondérée entrée, le moteur ne fait pas de vérification : un message invite à entrer la charge.
-    """
-    if resultat.verification is None:
-        show_verification(MESSAGE_SANS_CHARGE)
-    else:
-        show_verification(resultat.verification.message())
-
-
-def afficher_resistance_et_verification(resultat, symbole: str) -> None:
-    """
-    Affiche la résistance pondérée (en N dans la trace, affichée en kN) et la vérification, tirées de la
-    trace du nouveau moteur (issue #98). Mêmes chiffres significatifs que le Résumé et la note PDF.
-    """
-    etape = resultat.etape(symbole)
-    assert etape.unite == "N", f"{symbole} : unité {etape.unite!r} inattendue (N attendu)"
-    st.write(f"${symbole} = {iu.latex_significatif(etape.valeur / 1000, 'force')}$")
-    afficher_verification(resultat)
-
-
-def valeur_de_l_etape(etape) -> str:
-    """
-    Résultat d'une étape de la trace pour l'affichage (« Voir plus ») : les forces sont en N dans la trace
-    et affichées en kN, avec l'impérial ; les autres valeurs avec leur grandeur, ou sans unité.
-    """
-    if etape.unite == "N":
-        return iu.latex_significatif(etape.valeur / 1000, "force")  # N / 1000 = kN
-    if etape.grandeur is not None:
-        return iu.latex_significatif(etape.valeur, etape.grandeur)
-    return f"{cs(etape.valeur)} {etape.unite}".strip()
-
-
 # ---- en-tête ----
 config.configurer_page("Bois de sciage")
 EDITION = config.choisir_edition()  # une seule pour l'instant : CSA O86:19 (issue #72)
@@ -180,12 +118,7 @@ st.header(
 # réserve seulement sa place : les champs sont créés plus bas (section « Note de calcul »), parce que
 # le titre par défaut dépend de la pièce choisie dans « Matériaux », qui n'est pas encore lue ici.
 # Streamlit affiche les champs à la place réservée, même s'ils sont créés plus loin dans le script.
-EN_TETE_DE_LA_NOTE = None
-if acces.permis("note_pdf"):
-    with st.container(horizontal_alignment="center"):
-        EN_TETE_DE_LA_NOTE = st.expander(
-            "En-tête de la note de calcul", expanded=True, icon=":material/description:", width=650
-        )
+EN_TETE_DE_LA_NOTE = interface_note.place_de_l_en_tete()
 
 # --- section matériaux ---
 st.divider()
@@ -517,50 +450,7 @@ with st.container(horizontal_alignment="center"):
     SOURCE_KD = "Tableau 5.1"
     if duration[DURATION] == "continue":
         with st.container(width=550):
-            if st.checkbox(
-                "Calculer $K_D$ à partir des charges (5.3.2.2)",
-                key="kd_charges",
-                help="""Si la charge spécifiée de durée continue, P_L, est plus grande que la charge
-                spécifiée de durée normale, P_s, K_D = 1.0 - 0.50 log(P_L / P_s) >= 0.65, où
-                P_s = max(S ; L ; S + 0.5 L ; 0.5 S + L). Sans charges : K_D = 0.65 (tableau 5.1).""",
-            ):
-                AIDE_UNITE = """Toute unité cohérente convient pour les trois charges (ex. kN/m) :
-                seul le rapport P_L / P_s compte."""
-                c1, c2, c3 = st.columns(3)
-                # Seul le rapport P_L / P_s compte : aucune conversion, l'unité n'est qu'un repère
-                PRESSION = iu.unite("pression")
-                p_l = c1.number_input(
-                    f"$P_L$ ({PRESSION})", min_value=0.0, value=None, key="kd_p_l",
-                    help="Charge spécifiée de durée d'application continue (ex. charge permanente). "
-                    + AIDE_UNITE,
-                )
-                neige = c2.number_input(
-                    f"$S$ ({PRESSION})", min_value=0.0, value=None, key="kd_s",
-                    help="Charge de neige spécifiée. " + AIDE_UNITE,
-                )
-                surcharge = c3.number_input(
-                    f"$L$ ({PRESSION})", min_value=0.0, value=None, key="kd_l",
-                    help="Surcharge spécifiée. " + AIDE_UNITE,
-                )
-                if p_l is None or not (neige or surcharge):
-                    st.info(
-                        "Entrez $P_L$ et au moins $S$ ou $L$. En attendant : $K_D$ = 0.65 "
-                        "(tableau 5.1).",
-                        icon=":material/info:",
-                    )
-                else:
-                    # Charges spécifiées pour 5.3.2.2 (symboles de la norme : P_L, S et L)
-                    CHARGES = {"P_L": p_l, "S": neige or 0.0, "L": surcharge or 0.0}
-                    SOURCE_KD = "5.3.2.2"
-                    p_s = art_5_3.P_s(CHARGES["S"], CHARGES["L"])
-                    kd_charges = art_5_3.K_D_selon_les_charges("continue", **CHARGES)
-                    st.write(f"$P_s = {p_s:.2f}$ {PRESSION} ; $K_D = {kd_charges:.3f}$")
-                    if p_l <= p_s:
-                        st.warning(
-                            "$P_L \\leq P_s$ : la charge de durée continue ne domine pas. "
-                            "$K_D$ = 1.00 (5.3.2.2 ne s'applique pas) ; la durée normale convient.",
-                            icon=":material/warning:",
-                        )
+            CHARGES, SOURCE_KD = choisir_les_charges_de_K_D()
 
     PLIS = True
     if built_up == 1:
@@ -683,63 +573,6 @@ def afficher_figures(*noms: str, echelle: float = 440 / 360) -> None:
             st.image(svg, width=round(echelle * largeur_de_la_vue(svg)))
 
 
-def afficher_titre_de_l_onglet(titre: str, article: str) -> None:
-    """
-    Titre d'un onglet, précédé d'une seule petite icône (issue #89, retour de la PR #91), dans les
-    couleurs du compte. Streamlit n'accepte pas d'image dans le nom d'un onglet : l'icône va en haut
-    de l'onglet. Un article sans icône n'en affiche pas.
-    """
-    apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
-    svg = icone_de_l_article(article, apparence.principale, apparence.accent)
-    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-        if svg:
-            st.image(svg, width=44)
-        st.markdown(f"**{titre}**")
-
-
-def afficher_la_disposition_des_clous(resultat) -> None:
-    """
-    Disposition proposée des clous (12.9.2.1, tableau 12.25), tirée de la trace : une phrase claire au lieu
-    d'un tableau des espacements (demande de Gabriel, 17 déc. 2026). En erreur si les n_F clous n'entrent
-    pas dans la face ou dans la longueur de chevauchement entrée, avec le nombre maximal de clous.
-    """
-    def valeur(debut: str):
-        return next((e.valeur for e in resultat.etapes if e.description.startswith(debut)), None)
-
-    def texte(symbole: str) -> str:
-        return iu.texte(resultat.etape(symbole).valeur, "dimension")
-
-    rangees, par_rangee = valeur("Rangées de clous"), valeur("Clous par rangée")
-    n_F = int(next(d.valeur for d in resultat.donnees if d.symbole == "n_F"))
-    if rangees is None:
-        # Face plus étroite que 2 e : aucune rangée possible
-        st.error(f"Face trop étroite : il faut au moins 2 $e$ = {iu.texte(2 * resultat.etape('e').valeur, 'dimension')} "
-                 "pour une rangée de clous (tableau 12.25).", icon=":material/error:", width=550)
-        return
-    longueur = iu.texte(valeur("Longueur de chevauchement minimale"), "dimension")
-    disposition = (
-        f"{int(rangees)} rangée{'s' if rangees > 1 else ''} de {int(par_rangee)} clou{'s' if par_rangee > 1 else ''}"
-        + (f" ({n_F} clous)" if rangees * par_rangee != n_F else "")
-    )
-    # Les valeurs du tableau 12.25 sont des minimums à respecter (« Espacement minimum ») : chacune est
-    # écrite avec « ≥ » pour que ce soit clair à la pose, pas un seul mot à la fin (datum-retours #37)
-    espacements = (
-        f"Espacements minimaux (tableau 12.25) : $S_P$ ≥ {texte('S_P')}, $S_Q$ ≥ {texte('S_Q')}, "
-        f"$a$ ≥ {texte('a')}, $e$ ≥ {texte('e')}."
-    )
-    maximum = valeur("Nombre maximal de clous")
-    if maximum is not None and n_F > maximum:
-        st.error(
-            f"Les {n_F} clous n'entrent pas dans le chevauchement : "
-            f"{f'{int(maximum)} clous au plus' if maximum else 'aucun clou ne respecte a aux deux bouts'}. "
-            f"Il faut un chevauchement d'au moins {longueur} ({disposition}).", icon=":material/error:", width=550,
-        )
-    else:
-        st.success(f"Disposition proposée : {disposition}, chevauchement d'au moins {longueur}.",
-                   icon=":material/grid_on:", width=550)
-    st.caption(espacements, width=550)
-
-
 def _choisir(cle: str, valeur: int | None) -> None:
     st.session_state[cle] = valeur
 
@@ -807,7 +640,6 @@ ONGLETS_POSSIBLES = {
     "compression_oblique": "Compression oblique par rapport au fil",
     "traction": "Traction parallèle au fil",
     "flexion_et_charge_axiale": "Flexion et charge axiale combinée",
-    "clous": "Clous",  # assemblages cloués (12.9), dernier onglet : chapitre 12 après le chapitre 6
 }
 OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
 ONGLETS = dict(zip(OFFERTS, st.tabs([ONGLETS_POSSIBLES[cle] for cle in OFFERTS]))) if OFFERTS else {}
@@ -1977,362 +1809,6 @@ if "flexion_et_charge_axiale" in ONGLETS:
             afficher_figures(NOM_FLEXION_ET_CHARGE_AXIALE)
 
 
-# Clous et pointes, résistance latérale (12.9.3). Premier onglet conçu selon le principe de l'application
-# proactive (CLAUDE.md, section « Rapidité ») : dès l'ouverture, un assemblage cloué courant est déjà
-# calculé avec des valeurs par défaut sensées (2 éléments, chacun d'un pli de la pièce, clou de 3 po,
-# 4 clous, même bois que la pièce) ; l'utilisateur n'ajuste que ce qui diffère (ex. le nombre de clous).
-# Dès que N_f est entrée, Datum propose le nombre de clous requis (datum-retours #36).
-NOM_CLOUS = "Clous : résistance latérale (12.9.3)"
-# Clou proposé par défaut : clou ordinaire en fil d'acier de 3 po (calibre 9, tableau A.21), courant
-# pour assembler deux pièces de 38 mm (pénétration d'environ 38 mm dans la 2e pièce, plus que 5 d_F)
-CLOU_PAR_DEFAUT = ("calibre 9", "3")
-# Nombre de clous affiché tant que N_f et le nombre de clous sont vides (rien à dimensionner)
-NOMBRE_DE_CLOUS_PAR_DEFAUT = 4
-CATEGORIES_D_ESSENCES_DES_CLOUS = art_12_9_2.CATEGORIES_D_ESSENCES
-# Choix « Proposé » de la liste des clous (valeur par défaut) : Datum prend le clou de 3 po s'il convient
-# à l'assemblage, sinon le premier clou de la liste qui convient (12.9.2.2). Un clou choisi par
-# l'utilisateur reste choisi.
-CLOU_PROPOSE = "propose"
-
-
-def _prendre_le_clou(choix: int | str) -> None:
-    """Bouton « Prendre le clou proposé » : la liste revient au choix « Proposé »."""
-    st.session_state["clous_clou"] = choix
-
-
-if "clous" in ONGLETS:
-    with ONGLETS["clous"]:
-        afficher_titre_de_l_onglet("Clous et pointes : résistance latérale (12.9.3)", "12.9.3")
-        acces.avertir_si_en_test("clous")
-        # Liste des clous (tableaux A.21 et A.22 ; clous d'autres fabricants ajoutés à la base) : lue
-        # dans la base SQLite, vérifiée une seule fois au démarrage (rapide)
-        LISTE_DES_CLOUS = {clou.identifiant: clou for clou in tableau_A_21_A_22.clous()}
-        # Ordre des essais du clou proposé : le clou de 3 po d'abord, puis la liste dans son ordre
-        CLOUS_A_PROPOSER = sorted(
-            LISTE_DES_CLOUS.values(), key=lambda clou: (clou.designation, clou.longueur_po) != CLOU_PAR_DEFAUT
-        )
-        # Valeurs par défaut écrites une seule fois dans st.session_state (pas de « value= » en plus de la
-        # clé : le bouton « Prendre ce clou » change la valeur par la clé)
-        st.session_state.setdefault("clous_clou", CLOU_PROPOSE)
-        st.session_state.setdefault("clous_nombre_d_elements", 2)
-        # Colonne du tableau 12.25 et bois vert à la fabrication : ils suivent la pièce de « Matériaux »
-        # (groupe d'essences, « vert ») tant que l'utilisateur ne les a pas changés à la main (même
-        # principe que le titre de la note). Sinon, un changement d'essence garderait l'ancienne colonne
-        # (ex. 16 d_F au lieu de 20 d_F pour le sapin de Douglas : non conservateur).
-        for cle, propose_par_la_piece in (
-            ("clous_categorie_d_essences", art_12_9_2.categorie_d_essences_par_defaut(specie[SPECIE])),
-            ("clous_vert", DIMENSIONS.vert),
-        ):
-            if st.session_state.get(cle) in (None, st.session_state.get(f"{cle}_defaut")):
-                st.session_state[cle] = propose_par_la_piece
-            st.session_state[f"{cle}_defaut"] = propose_par_la_piece
-        # Épaisseur proposée de chaque élément : un pli de la pièce choisie dans « Matériaux » (mm)
-        EPAISSEUR_PAR_DEFAUT = width
-
-        with st.container(horizontal_alignment="center"):
-            # --- 1. Le nombre de clous : vide = proposé par Datum. Le champ est placé ici, mais créé plus
-            # bas : le nombre proposé, écrit en gris dans le champ, dépend de N_f et de l'assemblage.
-            with st.container(width=550):
-                PLACE_DU_NOMBRE_DE_CLOUS = st.empty()
-
-            # --- 2. Le clou : liste des tableaux A.21 et A.22, ou entré à la main (12.9.1)
-            with st.container(width=550):
-                A_LA_MAIN = st.toggle(
-                    "Clou absent de la liste",
-                    key="clous_a_la_main",
-                    help="""Entrer le diamètre et la longueur d'un clou qui n'est pas dans la liste. Il doit
-                    respecter 12.9.1 : clou ou pointe rond ordinaire en fil d'acier, ou clou ordinaire
-                    vrillé, de CSA B111 ou ASTM F1667.""",
-                )
-                # La liste des clous est placée ici, mais créée plus bas (le clou proposé dépend de
-                # l'assemblage entré plus bas) : Streamlit l'affiche à la place réservée
-                PLACE_DE_LA_LISTE = st.empty()
-                CLOU = None
-                if A_LA_MAIN:
-                    c1, c2 = st.columns(2)
-                    d_F_entre = iu.champ(
-                        "$d_F$ ({unite})", "dimension", key="clous_d_F", conteneur=c1, min_value=0.0,
-                        placeholder="Diamètre", help="Diamètre de l'attache (diamètre effectif d'un clou vrillé).",
-                    )
-                    longueur_entree = iu.champ(
-                        "Longueur du clou ({unite})", "dimension", key="clous_longueur", conteneur=c2,
-                        min_value=0.0, placeholder="Longueur",
-                    )
-                    CLOU = (
-                        tableau_A_21_A_22.clou_entre_a_la_main(d_F_entre, longueur_entree)
-                        if d_F_entre and longueur_entree else None
-                    )
-
-                # --- 3. L'assemblage : 2 ou 3 éléments (12.9.3.2) et leurs épaisseurs
-                nombre_d_elements = st.segmented_control(
-                    "Assemblage",
-                    options=(2, 3),
-                    format_func=lambda n: f"{n} éléments",
-                    key="clous_nombre_d_elements",
-                    width="stretch",
-                    help="12.9.3.2 : assemblages à deux ou à trois éléments seulement. Le clou entre par "
-                    "l'élément côté tête et sa pointe pénètre dans l'élément côté pointe.",
-                ) or 2  # aucun choix (bouton désélectionné) : 2 éléments
-                TROIS = nombre_d_elements == 3
-                noms_des_epaisseurs = (
-                    [("clous_t_tete", "côté tête"), ("clous_t_central", "central"), ("clous_t_pointe", "côté pointe")]
-                    if TROIS else [("clous_t_tete", "côté tête"), ("clous_t_principal", "principal (côté pointe)")]
-                )
-                epaisseurs = []
-                EPAISSEUR_INVALIDE = False
-                for colonne, (cle, nom) in zip(st.columns(len(noms_des_epaisseurs)), noms_des_epaisseurs):
-                    epaisseur = iu.champ(
-                        f"Élément {nom} ({{unite}})", "dimension", key=cle, conteneur=colonne, min_value=0.0,
-                        placeholder=iu.texte(EPAISSEUR_PAR_DEFAUT, "dimension"),
-                        help="Épaisseur de l'élément, dans le sens du clou. Vide : un pli de la pièce "
-                        "(« Matériaux »).",
-                    )
-                    if not str(st.session_state.get(cle, "")).strip():
-                        # Champ vide : un pli de la pièce (la valeur proposée, écrite en gris dans le champ)
-                        epaisseur = EPAISSEUR_PAR_DEFAUT
-                    elif not epaisseur:
-                        # Texte illisible, hors des bornes ou 0 : message sous le champ (iu.champ) et aucun
-                        # calcul (jamais l'épaisseur par défaut à la place d'une valeur entrée)
-                        EPAISSEUR_INVALIDE = True
-                    epaisseurs.append(epaisseur)
-
-                # Face clouée et chevauchement : la disposition des clous est proposée selon la largeur de
-                # la face (vide : d de la pièce) ; la longueur de chevauchement, si elle est entrée, vérifie
-                # que les n_F clous y entrent (12.9.2.1, tableau 12.25)
-                c1, c2 = st.columns(2)
-                largeur_de_la_face = iu.champ(
-                    "Largeur de la face ({unite})", "dimension", key="clous_largeur_de_la_face", conteneur=c1,
-                    min_value=0.0, placeholder=iu.texte(depth, "dimension"),
-                    help="Largeur de la face clouée, perpendiculaire au fil (la plus petite des éléments). "
-                    "Vide : d de la pièce (« Matériaux »).",
-                )
-                if not str(st.session_state.get("clous_largeur_de_la_face", "")).strip():
-                    largeur_de_la_face = depth
-                elif not largeur_de_la_face:
-                    EPAISSEUR_INVALIDE = True  # texte illisible : aucun calcul (comme une épaisseur)
-                longueur_de_chevauchement = iu.champ(
-                    "Chevauchement ({unite})", "dimension", key="clous_chevauchement", conteneur=c2,
-                    min_value=0.0, placeholder="Proposé",
-                    help="Longueur où les éléments se chevauchent, le long du fil. Vide : Datum propose la "
-                    "longueur minimale pour les n_F clous.",
-                )
-                if not str(st.session_state.get("clous_chevauchement", "")).strip():
-                    longueur_de_chevauchement = None
-                elif not longueur_de_chevauchement:
-                    EPAISSEUR_INVALIDE = True
-
-                # --- 4. Conditions moins courantes, repliées : bois vert, espacements et coefficients J
-                with st.expander("Conditions de clouage", icon=":material/tune:"):
-                    vert_a_la_fabrication = st.checkbox(
-                        "Bois vert à la fabrication de l'assemblage (> 19 %)",
-                        key="clous_vert",  # proposé : bois vert si la pièce est entrée « vert » (plus haut)
-                        help="Tableau 12.1 (K_SF). Le milieu humide est celui des « Coefficients de "
-                        "correction ».",
-                    )
-                    categorie_d_essences = st.segmented_control(
-                        "Espacements (tableau 12.25)",
-                        options=CATEGORIES_D_ESSENCES_DES_CLOUS,
-                        key="clous_categorie_d_essences",
-                        help="Colonne du tableau 12.25, selon la densité du bois. Essences nordiques : la "
-                        "1re colonne est proposée, la plus prudente (le thuya géant peut en faire partie).",
-                    ) or art_12_9_2.categorie_d_essences_par_defaut(specie[SPECIE])
-                    fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
-                    biais = st.checkbox(
-                        "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
-                        help="Clous amorcés au tiers environ de leur longueur depuis l'extrémité d'un élément "
-                        "et enfoncés à un angle de 30° environ par rapport au fil (12.9.3.1).",
-                    )
-                    rivetes = st.checkbox(
-                        "Clous rivetés du côté éloigné ($J_B$ = 1.6)", key="clous_rivetes",
-                        disabled=TROIS, help="Deux éléments seulement (12.9.3.1) : le clou traverse "
-                        "l'assemblage et il est replié.",
-                    )
-                    diaphragme = st.checkbox(
-                        "Diaphragme ou mur de refend ($J_D$ = 1.3)", key="clous_diaphragme"
-                    )
-
-            # --- 5. La charge N_f à côté de la résistance N_r, pour les comparer (datum-retours #34)
-            COL_CHARGE, COL_RESISTANCE = st.columns(2, width=550)
-            N_f_clous = iu.champ(
-                "$N_f$ ({unite})",
-                "force",
-                key="clous_nf",
-                conteneur=COL_CHARGE,
-                min_value=0.0,
-                placeholder="Charge pondérée sur l'assemblage",
-                icon=":material/input:",
-                help="Charge pondérée sur l'assemblage (12.4.4.2), comparée à N_r (12.9.3.1).",
-            )
-
-            # --- 6. Le résultat, toujours affiché (valeurs par défaut au besoin)
-            K_SF_clous = art_12_2.K_SF(
-                art_12_2.CHARGES_LATERALES, bois_vert_a_la_fabrication=vert_a_la_fabrication, milieu_humide=wet
-            )
-            entrees_des_clous = dict(
-                nombre_d_elements=nombre_d_elements,
-                epaisseur_de_l_element_cote_tete=epaisseurs[0],
-                epaisseur_de_l_element_principal=epaisseurs[1],
-                epaisseur_de_l_element_cote_pointe=epaisseurs[2] if TROIS else None,
-                # G du tableau A.11, selon le groupe d'essences de la pièce (E en MPa pour le MSR et le MEL)
-                G=tableau_A_11.G(specie[SPECIE], compute_resistance[5]),
-                categorie_d_essences=categorie_d_essences,
-                K_D=K_D_DE_LA_PIECE,
-                K_SF=K_SF_clous,
-                clouage_en_fil_de_bout=fil_de_bout,
-                clouage_en_biais=biais,
-                clous_rivetes=rivetes and not TROIS,
-                diaphragme_ou_mur_de_refend=diaphragme,
-                N_f=N_f_clous,
-                source_K_D=SOURCE_KD,
-                largeur_de_la_face=largeur_de_la_face,
-                longueur_de_chevauchement=longueur_de_chevauchement,
-            )
-            # Nombre de clous entré par l'utilisateur, lu avant la création de son champ (plus bas). Vide :
-            # le plus petit nombre tel que N_f <= N_r, ou NOMBRE_DE_CLOUS_PAR_DEFAUT sans charge N_f.
-            n_F_entre = st.session_state.get("clous_n_F_entre")
-            NOMBRE_A_PROPOSER = n_F_entre is None and bool(N_f_clous)
-            n_F_entre_ou_par_defaut = n_F_entre or NOMBRE_DE_CLOUS_PAR_DEFAUT
-
-            def verifier_le_clou(clou):
-                """Trace d'un clou choisi, avec le nombre de clous entré ou proposé (ValueError : refusé)."""
-                if NOMBRE_A_PROPOSER:
-                    return art_12_9_3.verifier_avec_le_nombre_requis(clou, **entrees_des_clous)
-                return art_12_9_3.verifier_resistance_laterale(clou, n_F=n_F_entre_ou_par_defaut, **entrees_des_clous)
-
-            if not A_LA_MAIN:
-                # Clou proposé : le clou de 3 po s'il convient, sinon le premier qui convient (None : aucun).
-                # Une épaisseur entrée illisible : rien n'est calculé, ni clou proposé ni N_r.
-                # Nombre de clous proposé aussi : un autre clou est proposé si les clous n'entrent pas.
-                if EPAISSEUR_INVALIDE:
-                    propose = None
-                elif NOMBRE_A_PROPOSER:
-                    propose = art_12_9_3.proposer_un_assemblage(CLOUS_A_PROPOSER, **entrees_des_clous)
-                else:
-                    propose = art_12_9_3.premier_clou_accepte(
-                        CLOUS_A_PROPOSER, n_F=n_F_entre_ou_par_defaut, **entrees_des_clous
-                    )
-                with PLACE_DE_LA_LISTE:
-                    identifiant = st.selectbox(
-                        "Clou",
-                        options=[CLOU_PROPOSE, *LISTE_DES_CLOUS],
-                        format_func=lambda i: (
-                            (f"Proposé : {propose[0].nom}" if propose
-                             else "Proposé" if EPAISSEUR_INVALIDE else "Proposé : aucun clou ne convient")
-                            if i == CLOU_PROPOSE else LISTE_DES_CLOUS[i].nom
-                        ),
-                        key="clous_clou",
-                        help="« Proposé » : Datum choisit un clou qui convient à l'assemblage (épaisseurs et "
-                        "pénétration de 12.9.2.2), le clou de 3 po si possible. Tableaux A.21 (CSA B111) et "
-                        "A.22 (ASTM F1667) ; d_F des clous vrillés : diamètre effectif (note * du tableau A.21).",
-                    )
-                if identifiant != CLOU_PROPOSE:
-                    CLOU = LISTE_DES_CLOUS[identifiant]
-                elif propose is not None:
-                    CLOU = propose[0]
-            clous_verifies = None
-            with st.container(width=550):
-                if EPAISSEUR_INVALIDE:
-                    st.info("Corrigez la dimension entrée pour calculer $N_r$.", icon=":material/info:")
-                elif CLOU is None and not A_LA_MAIN:
-                    st.error(
-                        "Aucun clou de la liste ne respecte les épaisseurs et la pénétration minimales de "
-                        "12.9.2.2 pour cet assemblage.", icon=":material/error:",
-                    )
-                elif CLOU is None:
-                    st.info("Entrez le diamètre $d_F$ et la longueur du clou.", icon=":material/info:")
-                else:
-                    try:
-                        # Clou proposé : sa trace est déjà calculée avec la proposition, pas deux fois
-                        clous_verifies = (
-                            propose[1] if not A_LA_MAIN and identifiant == CLOU_PROPOSE
-                            else verifier_le_clou(CLOU)
-                        )
-                    except ValueError as error:
-                        # Ex. clou choisi trop court (pénétration < 5 d_F, 12.9.2.2) : aucun calcul, jamais
-                        # de valeur devinée. Un bouton revient au clou proposé, qui convient.
-                        st.error(str(error), icon=":material/error:")
-                        if not A_LA_MAIN and propose is not None:
-                            st.button(
-                                "Prendre le clou proposé",
-                                key="bouton_clous_proposition",
-                                on_click=_prendre_le_clou,
-                                args=(CLOU_PROPOSE,),
-                                icon=":material/auto_fix_high:",
-                                help=propose[0].nom,
-                            )
-                    else:
-                        NOTE[NOM_CLOUS] = clous_verifies
-                        if treated:
-                            # 12.2.1.7.3 : pas de K_T pour les assemblages ; les éléments traités par
-                            # ignifugation ou avec un produit qui réduit la résistance demandent des essais
-                            # (avertissement visible sans refuser le calcul : décision de Gabriel, PR #190)
-                            st.warning(
-                                "Bois traité : 12.2.1.7.3 ne donne pas de $K_T$ pour les assemblages. Si le "
-                                "traitement est ignifuge ou réduit la résistance, la résistance doit venir "
-                                "d'essais documentés (4.3.2) : la $N_r$ affichée ne s'applique pas.",
-                                icon=":material/warning:",
-                            )
-                        with COL_RESISTANCE:  # à côté du champ N_f
-                            afficher_resistance_et_verification(clous_verifies, "N_r")
-                        if NOMBRE_A_PROPOSER:
-                            # Proposition écrite près de N_f : le champ du nombre de clous est plus haut
-                            # (hors de l'écran sur un cellulaire)
-                            n_F_propose = next(d.valeur for d in clous_verifies.donnees if d.symbole == "n_F")
-                            st.markdown(
-                                f"**Proposé : {n_F_propose} clou{'s' if n_F_propose > 1 else ''}**, {CLOU.nom}"
-                            )
-                            for note in clous_verifies.notes:
-                                if note.startswith(art_12_9_3.DEBUT_NOTE_AUTRE_CLOU):
-                                    st.caption(note)
-                        # Mode de rupture qui gouverne : celui dont la valeur est n_u (12.9.3.2)
-                        n_u_clous = clous_verifies.etape("n_u").valeur
-                        mode = next(
-                            e.article.split()[-1] for e in clous_verifies.etapes
-                            if e.description.startswith("Mode de rupture") and e.valeur == n_u_clous
-                        )
-                        st.caption(
-                            f"Mode de rupture qui gouverne : {mode} (12.9.3.2). "
-                            f"$K_D = {cs(K_D_DE_LA_PIECE)}$, $K_{{SF}} = {cs(K_SF_clous)}$."
-                        )
-                        afficher_la_disposition_des_clous(clous_verifies)
-
-            # Champ du nombre de clous, à sa place réservée en haut. Vide : le nombre proposé est écrit en
-            # gris (« Proposé » seulement si aucun calcul n'est possible).
-            n_F_calcule = None if clous_verifies is None else next(
-                d.valeur for d in clous_verifies.donnees if d.symbole == "n_F"
-            )
-            with PLACE_DU_NOMBRE_DE_CLOUS:
-                st.number_input(
-                    "Nombre de clous, $n_F$",
-                    min_value=1,
-                    step=1,
-                    value=None,
-                    key="clous_n_F_entre",
-                    placeholder="Proposé" if n_F_calcule is None else f"Proposé : {n_F_calcule}",
-                    icon=":material/tag:",
-                    help="Nombre d'attaches dans l'assemblage (12.9.3.1). Vide : Datum propose le plus petit "
-                    f"nombre tel que N_f <= N_r ({NOMBRE_DE_CLOUS_PAR_DEFAUT} clous tant que N_f est vide).",
-                )
-
-            if clous_verifies is not None:
-                # Figure de l'assemblage (élévation et disposition proposée) et modes de rupture de 12.9.3.2
-                afficher_figures(NOM_CLOUS)
-                apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
-                svg_des_modes = modes_de_rupture_des_clous(clous_verifies, accent=apparence.accent)
-                with st.container(width=550):
-                    st.caption("Modes de rupture de 12.9.3.2 : celui qui gouverne est encadré (rotules "
-                               "plastiques en points, bois écrasé en gris).")
-                st.image(svg_des_modes, width=round(440 / 360 * largeur_de_la_vue(svg_des_modes) * 0.8))
-                with st.expander("Voir plus:", width=650):
-                    # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
-                    for etape in clous_verifies.etapes:
-                        st.markdown(
-                            f"{etape.article} {etape.description} : "
-                            f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
-                        )
-                    for note in clous_verifies.notes:
-                        st.caption(note)
-
 # --- note de calcul PDF (issue #50) ---
 # Vérifications de la page, dans l'ordre des onglets : (nom dans NOTE, onglet, vérification prévue).
 # La vérification prévue (resume.VerificationPrevue) donne l'article et les symboles de la norme de la
@@ -2381,187 +1857,14 @@ VERIFICATIONS_DE_LA_PAGE = [
     # gauche comparé à 1) ; mêmes symboles vides que verification_de_l_equation_d_interaction()
     (NOM_FLEXION_ET_CHARGE_AXIALE, "flexion_et_charge_axiale",
      VerificationPrevue("Flexion et charge axiale combinées", "6.5.9", "", "", "")),
-    # Clous (12.9.3) : charge pondérée sur l'assemblage N_f (symbole de 12.4.4.2, choix de Gabriel du
-    # 17 déc. 2026) comparée à N_r ; symboles de verifier_resistance_laterale()
-    (NOM_CLOUS, "clous",
-     VerificationPrevue("Résistance latérale des clous et des pointes", "12.9.3", "N_f", "N_r", "kN", "force")),
 ]
-# Onglet de chaque vérification (accès du compte, avertissement « en test », commentaire de l'onglet)
-FONCTION_DE_LA_VERIFICATION = {nom: onglet for nom, onglet, _ in VERIFICATIONS_DE_LA_PAGE}
-# Vérifications offertes au compte (onglet offert, acces.py) : les autres sont absentes du résumé
-# (décision de l'utilisateur, datum-retours #22)
-OFFERTES = [(nom, prevue) for nom, onglet, prevue in VERIFICATIONS_DE_LA_PAGE if onglet in ONGLETS]
-# Seulement les vérifications faites (charge pondérée entrée) : pas de page inutile dans la note
-FAITES = {nom: r for nom, r in NOTE.items() if r.verification is not None}
-# Statut affiché dans le tableau « Résumé » (couleurs de Streamlit) ; les deux derniers en gris : la
-# vérification n'est pas faite
-STATUT_AFFICHE = {
-    CONFORME: ":green[✔ Conforme]",
-    NON_CONFORME: ":red[✖ Non conforme]",
-    CHARGE_MANQUANTE: ":gray[Charge manquante]",
-    NON_CALCULE: ":gray[Non calculé]",
-}
-if acces.permis("note_pdf") and OFFERTES:
-    # Résumé de toutes les vérifications offertes (issue #85, simplifié par datum-retours #22) : mêmes
-    # lignes et mêmes valeurs que la page résumé de la note PDF. Colonnes : article, charge et
-    # résistance pondérées en métrique seulement (même avec la bascule en impérial), ratio et statut.
-    # La vérification qui gouverne (ratio le plus élevé) est en gras.
-    st.divider()
-    st.subheader("Résumé", anchor=False)
-    # Cellulaire : le tableau a 5 colonnes de mots qui ne se coupent pas (ex. « Conforme »,
-    # « Résistance ») ; avec la police et les marges par défaut, il dépasse l'écran (environ 400 px pour
-    # 360 px) et la colonne Statut est coupée. Sur un petit écran seulement, texte et marges plus petits.
-    st.html(
-        """<style>
-        @media (max-width: 640px) {
-            .st-key-tableau_du_resume table { font-size: 0.8rem; }
-            .st-key-tableau_du_resume :is(th, td) { padding: 0.25rem 0.3rem; }
-        }
-        </style>"""
-    )
-    with st.container(horizontal_alignment="center", key="tableau_du_resume"):
-        # NOTE.get(nom) : None si la vérification n'est pas calculée (« Non calculé »)
-        lignes = resume_des_verifications_offertes([("", prevue, NOTE.get(nom)) for nom, prevue in OFFERTES])
-        tableau = [
-            "| Article | Charge pondérée | Résistance pondérée | Ratio | Statut |",
-            "|---|---|---|--:|---|",
-        ]
-        for ligne in lignes:
-            l = formater_ligne_du_resume(ligne)  # textes en métrique, « — » si la valeur manque
-            gras = "**" if l["gouverne"] else ""
-            cellules = [
-                l["article"],
-                # « symbole = valeur », ou « — » seul si la valeur n'est pas connue
-                # Sans symbole (équation d'interaction de 6.5.9, sans unité) : la valeur seule
-                l["charge"] if l["charge"] == "—" or not l["symbole_charge"]
-                else f"${l['symbole_charge']}$ = {l['charge']}",
-                l["resistance"] if l["resistance"] == "—" or not l["symbole_resistance"]
-                else f"${l['symbole_resistance']}$ = {l['resistance']}",
-                l["ratio"],
-                STATUT_AFFICHE[l["statut"]],
-            ]
-            tableau.append("| " + " | ".join(f"{gras}{c}{gras}" for c in cellules) + " |")
-        st.markdown("\n".join(tableau), width=900)
-        st.caption("En gras : la vérification qui gouverne (ratio le plus élevé).", width=900)
-
-# Une boîte de commentaires par onglet (datum-retours #21, décision de l'utilisateur : un par onglet,
-# ex. un seul pour le cisaillement, même avec l'entaille). Elle est ajoutée à la fin de chaque onglet qui
-# a au moins une vérification. Le commentaire est une donnée de la note, pas du calcul : il n'entre pas
-# dans la trace (Resultat).
-COMMENTAIRE_DE_L_ONGLET = {}
-if acces.permis("note_pdf"):
-    for onglet in dict.fromkeys(FONCTION_DE_LA_VERIFICATION.values()):  # onglets, sans doublon, en ordre
-        if onglet in ONGLETS:
-            with ONGLETS[onglet], st.container(horizontal_alignment="center"):
-                COMMENTAIRE_DE_L_ONGLET[onglet] = st.text_area(
-                    "Commentaires pour la note",
-                    key=f"note_commentaire_{onglet}",
-                    width=650,
-                    help="Facultatif. Imprimé à la fin de la page de cette vérification dans la note "
-                    "de calcul, sous le titre « Commentaires ».",
-                )
-
-if EN_TETE_DE_LA_NOTE is not None:
-    # Champs de l'en-tête, affichés en haut de la page (place réservée avant « Matériaux »,
-    # datum-retours #21). Toujours créés, même avant le premier calcul : ils se remplissent en premier.
-    # Une rangée de 2 colonnes par paire de champs : sur un cellulaire, les colonnes s'empilent et
-    # les champs restent dans l'ordre de lecture (Client, Projet, Adresse, Dossier…).
-    with EN_TETE_DE_LA_NOTE:
-        col1, col2 = st.columns(2)
-        client = col1.text_input("Client", key="note_client")
-        projet = col2.text_input("Projet", key="note_projet")
-        col1, col2 = st.columns(2)
-        adresse = col1.text_input("Adresse du projet", key="note_adresse")
-        dossier = col2.text_input("Numéro de dossier", key="note_dossier")
-        # Liste des ingénieurs du compte ; un autre nom peut être tapé (datum-retours #6)
-        INGENIEURS = config.ingenieurs_du_compte(st.session_state.get("compte", ""))
-        OIQ_PAR_NOM = dict(INGENIEURS)
-        col1, col2 = st.columns(2)
-        ingenieur = col1.selectbox(
-            "Ingénieur",
-            options=[nom for nom, _ in INGENIEURS],
-            index=None,
-            accept_new_options=True,
-            placeholder="Choisir ou taper un nom",
-            key="note_ingenieur",
-        )
-        oiq = col2.text_input(
-            "Numéro OIQ",
-            value=OIQ_PAR_NOM.get(ingenieur, ""),
-            key=f"note_oiq_{ingenieur}",  # se remplit quand l'ingénieur change
-        )
-        col1, col2 = st.columns(2)
-        date = col1.date_input("Date", value=datetime.date.today(), format="YYYY-MM-DD")
-        # Titre par défaut : la pièce calculée, ex. « 2x6 », « 3-2x6 » ou « 38x235 mm » (datum-retours #7
-        # et #20), tiré de la boîte « Pièce ». Il suit la pièce choisie, sauf s'il a été modifié à la main.
-        titre_par_defaut = DIMENSIONS.nom_court()
-        if st.session_state.get("note_titre") in (None, st.session_state.get("note_titre_defaut")):
-            st.session_state["note_titre"] = titre_par_defaut
-        st.session_state["note_titre_defaut"] = titre_par_defaut
-        titre = col2.text_input(
-            "Titre",
-            key="note_titre",
-            help="Titre de chaque page ; aussi dans le nom du fichier PDF",
-        )
-
-if acces.permis("note_pdf"):
-    st.divider()
-    st.subheader("Note de calcul (PDF)", anchor=False)
-    with st.container(horizontal_alignment="center"):
-        if not FAITES:
-            st.info(
-                "Entrez la charge pondérée d'au moins une vérification pour produire la note de "
-                "calcul.",
-                width=650,
-                icon=":material/info:",
-            )
-        else:
-            with st.container(width=650):
-                # Commentaires généraux : restent en bas, près du bouton (datum-retours #21)
-                commentaires = st.text_area(
-                    "Commentaires généraux",
-                    help="En bas à gauche de la première page, à côté de la vérification et du sceau",
-                    key="note_commentaires_generaux",
-                )
-            with st.container(width=650):
-                acces.avertir_si_en_test("note_pdf")
-                st.markdown("Vérifications à inclure :")
-                choix = [nom for nom in FAITES if st.checkbox(nom, value=True, key=f"note_{nom}")]
-                if choix:
-                    # Commentaire de chaque onglet sur la page de sa première vérification incluse
-                    # (datum-retours #21) : un onglet à deux vérifications (ex. cisaillement et
-                    # entaille) n'imprime pas son commentaire deux fois.
-                    resultats_de_la_note = []
-                    onglets_deja_commentes = set()
-                    for nom in choix:
-                        onglet = FONCTION_DE_LA_VERIFICATION[nom]
-                        commentaire = (
-                            "" if onglet in onglets_deja_commentes else COMMENTAIRE_DE_L_ONGLET.get(onglet, "")
-                        )
-                        onglets_deja_commentes.add(onglet)
-                        resultats_de_la_note.append((titre, FAITES[nom], acces.en_test(onglet), commentaire))
-                    # Page résumé de la note (datum-retours #22) : mêmes lignes que le tableau « Résumé »
-                    # (vérifications offertes, « Charge manquante », « Non calculé »), sauf une
-                    # vérification faite mais décochée ci-dessus : elle n'est pas dans la note, donc
-                    # pas dans son résumé non plus.
-                    resume_de_la_note = [
-                        (titre, prevue, NOTE.get(nom))
-                        for nom, prevue in OFFERTES
-                        if nom not in FAITES or nom in choix
-                    ]
-                    pdf = produire_pdf(
-                        resultats_de_la_note,
-                        EnTete(client, projet, adresse, dossier, str(date), ingenieur or "", oiq),
-                        # Apparence du compte, sans options pour la changer (datum-retours #8)
-                        config.apparence_du_compte(st.session_state.get("compte", "")),
-                        commentaires,
-                        verifications_offertes=resume_de_la_note,
-                    )
-                    st.download_button(
-                        "Télécharger la note de calcul (PDF)",
-                        data=pdf,
-                        file_name=nom_du_pdf(titre, str(date), dossier),  # AAAAMMJJ_dossier_titre.pdf
-                        mime="application/pdf",
-                        icon=":material/download:",
-                        type="primary",
-                    )
+# Résumé, commentaires, en-tête et note PDF : communs à toutes les pages de calcul (interface_note.py)
+interface_note.resume_et_note(
+    VERIFICATIONS_DE_LA_PAGE,
+    NOTE,
+    ONGLETS,
+    EN_TETE_DE_LA_NOTE,
+    # Titre par défaut : la pièce calculée, ex. « 2x6 », « 3-2x6 » ou « 38x235 mm » (datum-retours #7 et
+    # #20), tiré de la boîte « Pièce »
+    titre_par_defaut=DIMENSIONS.nom_court(),
+)

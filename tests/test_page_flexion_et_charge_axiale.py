@@ -15,7 +15,7 @@ from unittest import mock
 
 import pytest
 
-from moteur.commun import note_de_calcul
+import interface_note
 from tests.test_acces import _connecte
 
 NOM = "Flexion et charge axiale combinées (6.5.9)"
@@ -32,7 +32,7 @@ M_R_A_PLAT = 0.9 * 11.8 * (140 * 38**2 / 6) * 1.4  # 500 952 N·mm : 0.9 x 11.8 
 def _page(M_f="1.0", P_f="5.0", T_f=None, traction=False, a_plat=False, annexe=False, delta_L=None,
           L_selon_b="1500 mm"):
     """Remplit les onglets Moment de flexion, Compression parallèle (et Traction), puis l'onglet 6.5.9."""
-    with mock.patch.object(note_de_calcul, "produire_pdf", return_value=b"%PDF") as produire:
+    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
         at = _connecte("admin", "mot-admin")
         [t for t in at.text_input if t.key == "piece"][0].set_value("2x6").run()
         if a_plat:

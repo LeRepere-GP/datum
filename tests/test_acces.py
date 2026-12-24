@@ -111,7 +111,7 @@ def test_page_bois_de_sciage_protegee():
     at.text_input[0].input("mot-admin")
     at.button[0].click().run()
     assert not at.exception
-    assert len(at.tabs) == 8  # onglets de calcul affichés une fois connecté (7 du chapitre 6 et Clous)
+    assert len(at.tabs) == 7  # onglets de calcul du chapitre 6 affichés une fois connecté
 
 
 # ACCES_GROUPE_LANTIER.md : cases à cocher lues par l'application (issue #56)
@@ -173,6 +173,17 @@ def _connecte(compte, mot):
     return at
 
 
+PAGE_ASSEMBLAGES = "pages/3_Assemblages.py"
+
+
+def _connecte_aux_assemblages(mot="mot-admin"):
+    """Connexion, puis ouverture de la page Assemblages (chapitre 12)."""
+    at = _connecte_a_l_accueil(mot)
+    at.switch_page(PAGE_ASSEMBLAGES).run()
+    assert not at.exception
+    return at
+
+
 def test_lantier_sans_fonction_offerte():
     with mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset()}):
         at = _connecte("lantier", "mot-lantier")
@@ -198,7 +209,7 @@ def test_fonction_testee_sans_avertissement():
 
 def test_admin_voit_tout():
     at = _connecte("admin", "mot-admin")
-    assert len(at.tabs) == 8  # 7 onglets du chapitre 6 et l'onglet Clous (12.9)
+    assert len(at.tabs) == 7  # les 7 onglets du chapitre 6
 
 
 def test_note_avec_compression_perpendiculaire():
@@ -373,11 +384,11 @@ def test_en_tete_en_haut_de_la_page():
 def test_commentaire_par_onglet_dans_la_note():
     # datum-retours #21 : une boîte « Commentaires pour la note » par onglet, transmise à la note sur la
     # page de la première vérification de l'onglet seulement (pas répétée sur la 2e vérification)
-    from moteur.commun import note_de_calcul
+    import interface_note
 
     with (
         mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"compression_perpendiculaire", "note_pdf"})}),
-        mock.patch.object(note_de_calcul, "produire_pdf", return_value=b"%PDF") as produire,
+        mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire,
     ):
         at = _connecte("lantier", "mot-lantier")
         boites = [t for t in at.text_area if t.label == "Commentaires pour la note"]
