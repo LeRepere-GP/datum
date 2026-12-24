@@ -14,9 +14,9 @@ Notes du tableau A.1 (p. 300) :
   perpendiculaire à la portée des solives) ; « ⊥ » un angle de 90° (direction de la portée).
 - « * Les propriétés relatives au calcul sont fondées sur les valeurs des tableaux 9.1 à 9.3. »
 
-Les valeurs du tableau A.1 sont dans la base de données (table subfloor_properties), vérifiées ligne
-par ligne avec la norme ; la colonne panel donne le type et l'épaisseur nominale (ex. « OSB 5/8 »),
-la colonne ts l'épaisseur t_s du tableau, mm.
+Les valeurs du tableau A.1 sont dans la base de données (table panneaux_de_sous_plancher), vérifiées
+ligne par ligne avec la norme. Une ligne est cherchée par son type de panneau et son épaisseur t_s, mm ;
+l'épaisseur nominale en pouces (ex. « 5/8 ») n'est pas au tableau A.1 et ne sert pas au calcul.
 """
 
 from dataclasses import dataclass
@@ -84,10 +84,10 @@ def epaisseurs_offertes(type_de_panneau: str) -> list[float]:
     """
     _verifier_type(type_de_panneau)
     lignes = base_de_donnees.lire(
-        "SELECT ts FROM subfloor_properties WHERE panel LIKE ? ORDER BY ts",
-        (f"{type_de_panneau} %",),
+        "SELECT t_s_mm FROM panneaux_de_sous_plancher WHERE type_de_panneau = ? ORDER BY t_s_mm",
+        (type_de_panneau,),
     )
-    return [ligne["ts"] for ligne in lignes]
+    return [ligne["t_s_mm"] for ligne in lignes]
 
 
 def tableau_A_1(type_de_panneau: str, t_s: float) -> ProprietesDuPanneau:
@@ -109,8 +109,8 @@ def tableau_A_1(type_de_panneau: str, t_s: float) -> ProprietesDuPanneau:
     """
     _verifier_type(type_de_panneau)
     lignes = base_de_donnees.lire(
-        "SELECT * FROM subfloor_properties WHERE panel LIKE ? AND ts = ?",
-        (f"{type_de_panneau} %", t_s),
+        "SELECT * FROM panneaux_de_sous_plancher WHERE type_de_panneau = ? AND t_s_mm = ?",
+        (type_de_panneau, t_s),
     )
     if not lignes:
         raise ValueError(
@@ -120,12 +120,12 @@ def tableau_A_1(type_de_panneau: str, t_s: float) -> ProprietesDuPanneau:
     ligne = lignes[0]
     return ProprietesDuPanneau(
         type_de_panneau=type_de_panneau,
-        t_s=ligne["ts"],
-        EI_s_parallele=ligne["EIs_par"],
-        EI_s_perpendiculaire=ligne["EIs_perp"],
-        EA_s_parallele=ligne["EAs_par"],
-        EA_s_perpendiculaire=ligne["Eas_perp"],
-        rho_s=ligne["rho_s"],
+        t_s=ligne["t_s_mm"],
+        EI_s_parallele=ligne["EI_s_parallele_N_m2_par_m"],
+        EI_s_perpendiculaire=ligne["EI_s_perpendiculaire_N_m2_par_m"],
+        EA_s_parallele=ligne["EA_s_parallele_N_par_m"],
+        EA_s_perpendiculaire=ligne["EA_s_perpendiculaire_N_par_m"],
+        rho_s=ligne["rho_s_kg_par_m3"],
     )
 
 

@@ -8,16 +8,24 @@
 -- Ajouter une table : ajouter son CREATE TABLE ici et créer tableaux/<table>.csv.
 -- Ajouter une colonne : l'ajouter ici et dans l'en-tête (et chaque ligne) du CSV.
 
-CREATE TABLE "subfloor_properties" (
-    "panel"    TEXT NOT NULL UNIQUE,
-    "ts"    REAL NOT NULL,
-    "EIs_par"    INTEGER NOT NULL,
-    "EIs_perp"    INTEGER NOT NULL,
-    "EAs_par"    REAL NOT NULL,
-    "EAs_perp"    REAL NOT NULL,
-    "rho_s"    INTEGER NOT NULL,
+-- Tableau A.1 Propriétés des panneaux de sous-plancher (p. 300). Noms des colonnes : symbole de la norme,
+-- direction par rapport au fil extérieur (parallele : « || », 0° ; perpendiculaire : « ⊥ », 90°) et unité.
+-- epaisseur_nominale_po ne vient PAS du tableau A.1, qui donne seulement t_s en mm : c'est le nom courant
+-- du panneau. Sa liste fermée protège d'Excel, qui change « 1/2 » en date (ex. « 01-févr ») quand il ouvre
+-- le CSV : une date arrête la construction de la base.
+-- La clé primaire (type, t_s) interdit les doublons et sert d'index à la recherche.
+CREATE TABLE "panneaux_de_sous_plancher" (
+    "type_de_panneau"    TEXT NOT NULL CHECK("type_de_panneau" IN ('OSB', 'DFP', 'CSP')),
+    "epaisseur_nominale_po"    TEXT NOT NULL CHECK("epaisseur_nominale_po" IN
+        ('1/2', '5/8', '3/4', '13/16', '7/8', '1', '1 1/8', '1 1/4')),
+    "t_s_mm"    REAL NOT NULL CHECK("t_s_mm" > 0),
+    "EI_s_parallele_N_m2_par_m"    INTEGER NOT NULL CHECK("EI_s_parallele_N_m2_par_m" > 0),
+    "EI_s_perpendiculaire_N_m2_par_m"    INTEGER NOT NULL CHECK("EI_s_perpendiculaire_N_m2_par_m" > 0),
+    "EA_s_parallele_N_par_m"    REAL NOT NULL CHECK("EA_s_parallele_N_par_m" > 0),
+    "EA_s_perpendiculaire_N_par_m"    REAL NOT NULL CHECK("EA_s_perpendiculaire_N_par_m" > 0),
+    "rho_s_kg_par_m3"    INTEGER NOT NULL CHECK("rho_s_kg_par_m3" > 0),
     "reference"    TEXT,
-    PRIMARY KEY("panel")
+    PRIMARY KEY("type_de_panneau", "t_s_mm")
 );
 
 CREATE TABLE "sawn_lumber_strengths" (
