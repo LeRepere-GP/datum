@@ -5,7 +5,7 @@ CSA O86:19 - B.6 Résistance de la section effective (annexe B, informative, p. 
     Note du tableau B.2 (p. 349) : plus petite dimension effective < 70 mm entre deux faces parallèles
     exposées
     B.6.3 Résistance de la section transversale effective : équations du chapitre 6 avec les
-        coefficients de B.3 et la section effective (flexion de 6.5.3 pour l'instant)
+        coefficients de B.3 et la section effective (flexion de 6.5.3 et compression de 6.5.5.2)
 
 B.6.2 : « La section transversale effective doit être basée sur la section transversale initiale moins la
 profondeur de la couche carbonisée (voir l'article B.4) et la profondeur de la couche de résistance nulle
@@ -44,6 +44,7 @@ from moteur.normes.csa_o86_19.annexe_B_resistance_au_feu_des_elements_en_bois_de
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (
     art_6_5_3_resistance_au_moment_de_flexion as art_6_5_3,
+    art_6_5_5_resistance_a_la_compression_parallele_au_fil as art_6_5_5,
 )
 
 EDITION = "csa_o86_19"
@@ -274,6 +275,85 @@ def resistance_prevue_moyenne(resistance_prevue: float, K_fi: float) -> float:
 
 
 # VÉRIFICATIONS
+def _ajouter_la_section_effective(
+    r: Resultat,
+    produit: str,
+    b: float,
+    d: float,
+    t: float,
+    nombre_de_faces_exposees_selon_la_largeur: int,
+    nombre_de_faces_exposees_selon_la_hauteur: int,
+) -> tuple[float, float]:
+    """
+    B.4, B.5 et B.6.2 Ajoute à la trace les étapes de la section effective, communes aux vérifications.
+
+    Args:
+        r (Resultat): Trace à compléter.
+        produit (str): Produit des tableaux B.1 et B.2 (ex. BOIS_ET_PLATELAGE).
+        b, d (float): Largeur et hauteur de la section initiale, mm.
+        t (float): Durée d'exposition au feu, min.
+        nombre_de_faces_exposees_selon_la_largeur (int): Faces latérales exposées : 0, 1 ou 2.
+        nombre_de_faces_exposees_selon_la_hauteur (int): Faces exposées parmi le dessus et le dessous :
+            0, 1 ou 2.
+
+    Returns:
+        tuple[float, float]: Largeur et hauteur de la section effective, mm.
+
+    Raises:
+        ValueError: Si la section effective disparaît ou si la note du tableau B.2 s'applique.
+    """
+    # B.4 et B.5 : profondeurs à retirer de chaque face exposée
+    coin = coin_expose(nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur)
+    if coin:
+        beta = r.ajouter_etape(Etape(
+            "B.4.2", "Vitesse de combustion fictive (coin exposé)", r"\beta_n",
+            r"\beta_n \text{ (tableau B.2)}", r"\text{bois de sciage}", B4.beta_n(produit), "mm/min",
+        ))
+        x_c = r.ajouter_etape(Etape(
+            "B.4.4", "Profondeur de la couche carbonisée fictive", "x_{c,n}",
+            r"x_{c,n} = \beta_n \, t", rf"{cs(beta)} \times {cs(t)}", x_c_selon_les_coins(produit, t, coin),
+            "mm", "dimension",
+        ))
+        symbole_x_c = "x_{c,n}"
+    else:
+        beta = r.ajouter_etape(Etape(
+            "B.4.2", "Vitesse de combustion unidimensionnelle (aucun coin exposé)", r"\beta_o",
+            r"\beta_o \text{ (tableau B.2)}", r"\text{bois de sciage}", B4.beta_o(produit), "mm/min",
+        ))
+        x_c = r.ajouter_etape(Etape(
+            "B.4.3", "Profondeur de la couche carbonisée unidimensionnelle", "x_{c,0}",
+            r"x_{c,0} = \beta_o \, t", rf"{cs(beta)} \times {cs(t)}", x_c_selon_les_coins(produit, t, coin),
+            "mm", "dimension",
+        ))
+        symbole_x_c = "x_{c,0}"
+    if t < B5.DUREE_DE_TRANSITION:
+        formule_x_t, substitution_x_t = r"x_t = \frac{t}{20} \times 7", rf"\frac{{{cs(t)}}}{{20}} \times 7"
+    else:
+        formule_x_t, substitution_x_t = r"x_t = 7 \text{ mm } (t \geq 20 \text{ min})", rf"t = {cs(t)} \geq 20"
+    x_t = r.ajouter_etape(Etape(
+        "B.5", "Profondeur de la couche de résistance nulle", "x_t",
+        formule_x_t, substitution_x_t, B5.x_t(t), "mm", "dimension",
+    ))
+
+    # B.6.2 : section effective (dimensions sans symbole dans la norme, figure B.3)
+    largeur = r.ajouter_etape(Etape(
+        "B.6.2", "Largeur de la section effective", "",
+        rf"b - n \, ({symbole_x_c} + x_t) \text{{, n = faces latérales exposées}}",
+        rf"{cs(b)} - {nombre_de_faces_exposees_selon_la_largeur} \times ({cs(x_c)} + {cs(x_t)})",
+        dimension_effective(b, nombre_de_faces_exposees_selon_la_largeur, x_c, x_t), "mm", "dimension",
+    ))
+    hauteur = r.ajouter_etape(Etape(
+        "B.6.2", "Hauteur de la section effective", "",
+        rf"d - n \, ({symbole_x_c} + x_t) \text{{, n = faces exposées (dessus et dessous)}}",
+        rf"{cs(d)} - {nombre_de_faces_exposees_selon_la_hauteur} \times ({cs(x_c)} + {cs(x_t)})",
+        dimension_effective(d, nombre_de_faces_exposees_selon_la_hauteur, x_c, x_t), "mm", "dimension",
+    ))
+    verifier_la_dimension_effective_minimale(
+        largeur, nombre_de_faces_exposees_selon_la_largeur, hauteur, nombre_de_faces_exposees_selon_la_hauteur
+    )
+    return largeur, hauteur
+
+
 @enregistrer(EDITION, "B.6.3", "Résistance au feu : flexion", identifiant="B.6.3-flexion")
 def verifier_flexion_au_feu(
     b: float,
@@ -357,54 +437,8 @@ def verifier_flexion_au_feu(
     ):
         r.ajouter_donnee(donnee)
 
-    # B.4 et B.5 : profondeurs à retirer de chaque face exposée
-    coin = coin_expose(nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur)
-    if coin:
-        beta = r.ajouter_etape(Etape(
-            "B.4.2", "Vitesse de combustion fictive (coin exposé)", r"\beta_n",
-            r"\beta_n \text{ (tableau B.2)}", r"\text{bois de sciage}", B4.beta_n(produit), "mm/min",
-        ))
-        x_c = r.ajouter_etape(Etape(
-            "B.4.4", "Profondeur de la couche carbonisée fictive", "x_{c,n}",
-            r"x_{c,n} = \beta_n \, t", rf"{cs(beta)} \times {cs(t)}", x_c_selon_les_coins(produit, t, coin),
-            "mm", "dimension",
-        ))
-        symbole_x_c = "x_{c,n}"
-    else:
-        beta = r.ajouter_etape(Etape(
-            "B.4.2", "Vitesse de combustion unidimensionnelle (aucun coin exposé)", r"\beta_o",
-            r"\beta_o \text{ (tableau B.2)}", r"\text{bois de sciage}", B4.beta_o(produit), "mm/min",
-        ))
-        x_c = r.ajouter_etape(Etape(
-            "B.4.3", "Profondeur de la couche carbonisée unidimensionnelle", "x_{c,0}",
-            r"x_{c,0} = \beta_o \, t", rf"{cs(beta)} \times {cs(t)}", x_c_selon_les_coins(produit, t, coin),
-            "mm", "dimension",
-        ))
-        symbole_x_c = "x_{c,0}"
-    if t < B5.DUREE_DE_TRANSITION:
-        formule_x_t, substitution_x_t = r"x_t = \frac{t}{20} \times 7", rf"\frac{{{cs(t)}}}{{20}} \times 7"
-    else:
-        formule_x_t, substitution_x_t = r"x_t = 7 \text{ mm } (t \geq 20 \text{ min})", rf"t = {cs(t)} \geq 20"
-    x_t = r.ajouter_etape(Etape(
-        "B.5", "Profondeur de la couche de résistance nulle", "x_t",
-        formule_x_t, substitution_x_t, B5.x_t(t), "mm", "dimension",
-    ))
-
-    # B.6.2 : section effective (dimensions sans symbole dans la norme, figure B.3)
-    largeur = r.ajouter_etape(Etape(
-        "B.6.2", "Largeur de la section effective", "",
-        rf"b - n \, ({symbole_x_c} + x_t) \text{{, n = faces latérales exposées}}",
-        rf"{cs(b)} - {nombre_de_faces_exposees_selon_la_largeur} \times ({cs(x_c)} + {cs(x_t)})",
-        dimension_effective(b, nombre_de_faces_exposees_selon_la_largeur, x_c, x_t), "mm", "dimension",
-    ))
-    hauteur = r.ajouter_etape(Etape(
-        "B.6.2", "Hauteur de la section effective", "",
-        rf"d - n \, ({symbole_x_c} + x_t) \text{{, n = faces exposées (dessus et dessous)}}",
-        rf"{cs(d)} - {nombre_de_faces_exposees_selon_la_hauteur} \times ({cs(x_c)} + {cs(x_t)})",
-        dimension_effective(d, nombre_de_faces_exposees_selon_la_hauteur, x_c, x_t), "mm", "dimension",
-    ))
-    verifier_la_dimension_effective_minimale(
-        largeur, nombre_de_faces_exposees_selon_la_largeur, hauteur, nombre_de_faces_exposees_selon_la_hauteur
+    largeur, hauteur = _ajouter_la_section_effective(
+        r, produit, b, d, t, nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur
     )
 
     # B.3 : coefficients du calcul de la résistance au feu
@@ -464,5 +498,190 @@ def verifier_flexion_au_feu(
             "B.7 : le degré de résistance au feu est attribué si la résistance de la section effective est "
             "supérieure au moment dû aux charges spécifiées (non pondérées) dues à la gravité ; à égalité, "
             "il n'est pas attribué."
+        )
+    return r
+
+
+@enregistrer(EDITION, "B.6.3", "Résistance au feu : compression parallèle au fil", identifiant="B.6.3-compression")
+def verifier_compression_au_feu(
+    b: float,
+    d: float,
+    L: float,
+    L_selon_b: float,
+    L_selon_d: float,
+    f_c: float,
+    E: float,
+    t: float,
+    nombre_de_faces_exposees_selon_la_largeur: int,
+    nombre_de_faces_exposees_selon_la_hauteur: int,
+    K_e_selon_b: float = 1,
+    K_e_selon_d: float = 1,
+    K_Sc: float = 1,
+    K_T: float = 1,
+    K_SE: float = 1,
+    compression_due_aux_charges_specifiees: float | None = None,
+    source_resistances: str = "Tableaux 6.4 à 6.9",
+    source_K_e_selon_b: str = "Tableau A.4",
+    source_K_e_selon_d: str = "Tableau A.4",
+) -> Resultat:
+    """
+    B.6.3 Résistance à la compression parallèle au fil de la section effective d'un élément simple en
+    bois de sciage exposé au feu, selon les deux axes, et B.7 si la compression due aux charges
+    spécifiées est donnée.
+
+    Équations de 6.5.5.2 avec :
+    - phi = 1,0 (B.3.2), K_D de durée courte = 1,15 (B.3.3), K_H = 1,0 (B.3.4), K_fi = 1,5 (tableau B.1,
+      bois de sciage) multiplié à f_c (B.3.1). F_c comprend donc K_fi, aussi dans K_C ;
+    - K_Zc selon la section **d'origine** (B.3.5) : calculé ici avec b, d et L ;
+    - A, C_C et K_C selon la section **effective** (B.6.2, B.3.7 et B.3.8) ;
+    - **E, le module moyen prévu**, à la place de E_05 dans K_C (B.3.8 : « le module d'élasticité moyen
+      prévu (voir l'article B.6.4) »). K_SE et K_T restent dans K_C : décision de Gabriel (issue #30,
+      23 déc. 2026), seul E_05 est remplacé.
+    La limite C_C <= 50 (6.5.5.2.2) s'applique à la section effective, puisque B.3.7 définit C_C avec elle.
+    Élément d'un seul pli : les éléments composés peuvent ne pas être visés par l'annexe B (B.1.5).
+
+    Args:
+        b (float): Largeur de la section initiale, mm.
+        d (float): Hauteur de la section initiale, mm.
+        L (float): Longueur de l'élément, mm (pour K_Zc).
+        L_selon_b (float): Entraxe des appuis latéraux pour le flambage selon b, mm (6.5.5.1). Les appuis
+            intermédiaires ne comptent que s'ils ont au moins le même degré de résistance au feu que le
+            poteau (B.3.7, en note).
+        L_selon_d (float): Entraxe des appuis latéraux pour le flambage selon d, mm.
+        f_c (float): Résistance prévue en compression parallèle au fil, MPa (tableaux 6.4 à 6.9).
+        E (float): Module d'élasticité moyen prévu, MPa (tableaux 6.4 à 6.9) ; pas E_05.
+        t (float): Durée d'exposition au feu, min.
+        nombre_de_faces_exposees_selon_la_largeur (int): Faces qui bornent b exposées : 0, 1 ou 2.
+        nombre_de_faces_exposees_selon_la_hauteur (int): Faces qui bornent d exposées : 0, 1 ou 2.
+        K_e_selon_b, K_e_selon_d (float, optional): K_e de 6.5.5.1 selon chaque axe. Default to 1.
+        K_Sc, K_T, K_SE (float, optional): Coefficients de 6.4 (tableaux 6.10 et 6.11). Default to 1.
+        compression_due_aux_charges_specifiees (float | None, optional): Compression due aux charges
+            spécifiées dues à la gravité (non pondérées, B.7), kN. Pas de symbole dans la norme.
+            Default to None.
+        source_resistances (str, optional): Tableau des résistances prévues, pour la note de calcul.
+            Default to "Tableaux 6.4 à 6.9".
+        source_K_e_selon_b, source_K_e_selon_d (str, optional): Source de K_e, pour la note de calcul.
+            Default to "Tableau A.4".
+
+    Returns:
+        Resultat: Trace du calcul. P_r en N ; vérification de B.7 en kN.
+
+    Raises:
+        ValueError: Si aucune face n'est exposée, si la section effective disparaît, si la note du
+            tableau B.2 s'applique (section effective de moins de 70 mm entre des faces parallèles
+            exposées) ou si C_C de la section effective dépasse 50 (6.5.5.2.2).
+    """
+    if nombre_de_faces_exposees_selon_la_largeur == 0 and nombre_de_faces_exposees_selon_la_hauteur == 0:
+        raise ValueError("Aucune face exposée au feu : la section n'est pas réduite (B.6.1).")
+    produit = B3.BOIS_ET_PLATELAGE  # chapitre 6 : bois de sciage (tableaux B.1 et B.2)
+    r = Resultat(NORME, "B.6.3", "Résistance au feu : compression parallèle au fil de la section effective", "colonne")
+    for donnee in (
+        Donnee("b", "Largeur de la section initiale", b, "mm", "dimension"),
+        Donnee("d", "Hauteur de la section initiale", d, "mm", "dimension"),
+        Donnee("L", "Longueur de l'élément", L, "mm", "longueur"),
+        Donnee("L_{(b)}", "Entraxe des appuis latéraux, flambage selon b", L_selon_b, "mm", "longueur"),
+        Donnee("L_{(d)}", "Entraxe des appuis latéraux, flambage selon d", L_selon_d, "mm", "longueur"),
+        Donnee("K_{e(b)}", "Coefficient de longueur effective", K_e_selon_b, source=source_K_e_selon_b),
+        Donnee("K_{e(d)}", "Coefficient de longueur effective", K_e_selon_d, source=source_K_e_selon_d),
+        Donnee("f_c", "Résistance prévue en compression parallèle au fil", f_c, "MPa", "contrainte",
+               source_resistances),
+        Donnee("E", "Module d'élasticité moyen prévu", E, "MPa", "contrainte", f"{source_resistances}, B.6.4"),
+        Donnee("t", "Durée d'exposition au feu", t, "min"),
+        # Nombres de faces exposées : pas de symbole dans la norme
+        Donnee("", "Faces exposées qui bornent la largeur b", nombre_de_faces_exposees_selon_la_largeur),
+        Donnee("", "Faces exposées qui bornent la hauteur d", nombre_de_faces_exposees_selon_la_hauteur),
+        Donnee("K_{Sc}", "Coefficient de conditions d'utilisation (compression)", K_Sc, source="Tableau 6.10"),
+        Donnee("K_T", "Coefficient de traitement", K_T, source="Tableau 6.11"),
+        Donnee("K_{SE}", "Coefficient de conditions d'utilisation (module d'élasticité)", K_SE,
+               source="Tableau 6.10"),
+    ):
+        r.ajouter_donnee(donnee)
+
+    largeur, hauteur = _ajouter_la_section_effective(
+        r, produit, b, d, t, nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur
+    )
+    aire = r.ajouter_etape(Etape(
+        "6.5.5.2.4, B.6.2", "Aire de la section effective", "A",
+        r"A = b \, d \text{ (section effective)}", rf"{cs(largeur)} \times {cs(hauteur)}",
+        largeur * hauteur, "mm²",
+    ))
+
+    # B.3 : coefficients du calcul de la résistance au feu
+    k_fi = B3.K_fi(produit)
+    resistance_moyenne = r.ajouter_etape(Etape(
+        "B.3.9", "Résistance prévue en compression multipliée par K_fi (tableau B.1)", "",
+        r"f_c \, K_{fi}", rf"{cs(f_c)} \times {cs(k_fi)}", resistance_prevue_moyenne(f_c, k_fi),
+        "MPa", "contrainte",
+    ))
+    k_d, k_h, phi = B3.K_D(), B3.K_H(), B3.phi()
+    f_c_corrige = r.ajouter_etape(Etape(
+        "6.5.5.2.4, B.3.3, B.3.4", "Résistance corrigée en compression (K_D durée courte, K_H = 1.0)", "F_c",
+        r"F_c = f_c \, K_{fi} \, (K_D \, K_H \, K_{Sc} \, K_T)",
+        rf"{cs(resistance_moyenne)} \times ({cs(k_d)} \times {cs(k_h)} \times {cs(K_Sc)} \times {cs(K_T)})",
+        art_6_5_5.F_c(resistance_moyenne, k_d, k_h, K_Sc, K_T), "MPa", "contrainte",
+    ))
+
+    # 6.5.5.2.1 : P_r vérifiée selon les deux axes
+    resistances = []
+    for axe, dimension_d_origine, dimension_reduite, K_e, L_appuis in (
+        ("b", b, largeur, K_e_selon_b, L_selon_b), ("d", d, hauteur, K_e_selon_d, L_selon_d)
+    ):
+        l_e = r.ajouter_etape(Etape(
+            "6.5.5.1", f"Longueur effective, flambage selon {axe}", f"L_{{e({axe})}}",
+            rf"L_{{e({axe})}} = K_{{e({axe})}} \, L_{{({axe})}}", rf"{cs(K_e)} \times {cs(L_appuis)}",
+            art_6_5_5.L_e(K_e, L_appuis), "mm", "longueur",
+        ))
+        c_c = r.ajouter_etape(Etape(
+            "6.5.5.2.2, B.3.7", f"Élancement de la section effective, flambage selon {axe}", f"C_{{C({axe})}}",
+            rf"C_{{C({axe})}} = L_{{e({axe})}} / {axe} \leq 50 \text{{ (section effective)}}",
+            rf"{cs(l_e)} / {cs(dimension_reduite)}", art_6_5_5.C_C(l_e, dimension_reduite),
+        ))
+        k_zc = r.ajouter_etape(Etape(
+            "6.5.5.2.4, B.3.5", f"Coefficient de dimensions (section d'origine), flambage selon {axe}",
+            f"K_{{Zc({axe})}}",
+            rf"K_{{Zc({axe})}} = 6.3 \, ({axe} \, L)^{{-0.13}} \leq 1.3 \text{{ (section d'origine)}}",
+            rf"6.3 \times ({cs(dimension_d_origine)} \times {cs(L)})^{{-0.13}}",
+            art_6_5_5.K_Zc(dimension_d_origine, L),
+        ))
+        k_c = r.ajouter_etape(Etape(
+            "6.5.5.2.5, B.3.8, B.6.4", f"Coefficient d'élancement (E moyen), flambage selon {axe}",
+            f"K_{{C({axe})}}",
+            rf"K_{{C({axe})}} = \left[1 + \frac{{F_c \, K_{{Zc({axe})}} \, C_{{C({axe})}}^3}}"
+            r"{35 \, E \, K_{SE} \, K_T}\right]^{-1}",
+            rf"\left[1 + \frac{{{cs(f_c_corrige)} \times {cs(k_zc)} \times {cs(c_c)}^3}}"
+            rf"{{35 \times {cs(E)} \times {cs(K_SE)} \times {cs(K_T)}}}\right]^{{-1}}",
+            # B.3.8 et B.6.4 : E moyen prévu passé à la place de E_05
+            art_6_5_5.K_C(f_c_corrige, k_zc, c_c, E, K_SE, K_T),
+        ))
+        resistances.append(r.ajouter_etape(Etape(
+            "6.5.5.2.4, B.3.2", f"Résistance de la section effective, flambage selon {axe}", f"P_{{r({axe})}}",
+            rf"P_{{r({axe})}} = \phi \, F_c \, A \, K_{{Zc({axe})}} \, K_{{C({axe})}} \text{{, }} \phi = 1.0",
+            rf"{cs(phi)} \times {cs(f_c_corrige)} \times {cs(aire)} \times {cs(k_zc)} \times {cs(k_c)}",
+            art_6_5_5.P_r(f_c_corrige, aire, k_zc, k_c, phi), "N",
+        )))
+    p_r = r.ajouter_etape(Etape(
+        "6.5.5.2.1", "Résistance de la section effective (plus petite des deux)", "P_r",
+        r"P_r = \min(P_{r(b)} \, ; \, P_{r(d)})",
+        rf"\min({cs(resistances[0])} \, ; \, {cs(resistances[1])})", min(resistances), "N",
+    ))
+
+    r.ajouter_note(
+        "B.3.8 et B.6.4 : K_C utilise le module d'élasticité moyen prévu E, à la place de E_05 ; K_SE et K_T "
+        "restent appliqués (6.5.5.2.5)."
+    )
+    if min(L_selon_b, L_selon_d) < L:
+        # Un entraxe plus court que l'élément suppose au moins un appui latéral intermédiaire
+        r.ajouter_note(
+            "B.3.7 : les éléments offrant un support latéral intermédiaire ne peuvent être pris en "
+            "considération que s'ils ont au moins le même degré de résistance au feu que le poteau."
+        )
+    if compression_due_aux_charges_specifiees is not None:
+        r.verification = B7.verifier_degre_de_resistance_au_feu(
+            compression_due_aux_charges_specifiees, p_r / 1000, "P_r", "kN", "force"
+        )
+        r.ajouter_note(
+            "B.7 : le degré de résistance au feu est attribué si la résistance de la section effective est "
+            "supérieure à la compression due aux charges spécifiées (non pondérées) dues à la gravité ; à "
+            "égalité, il n'est pas attribué."
         )
     return r
