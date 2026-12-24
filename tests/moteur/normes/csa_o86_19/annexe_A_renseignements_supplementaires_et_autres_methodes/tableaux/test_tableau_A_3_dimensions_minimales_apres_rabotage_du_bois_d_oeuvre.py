@@ -157,6 +157,19 @@ def test_ligne_en_trop_refusee(monkeypatch):
         tableau_A_3._dimensions.__wrapped__("Bois de dimension")
 
 
+def test_tableau_invalide_jamais_lu_comme_brut(monkeypatch):
+    # Une ligne en trop au CSV doit arrêter le calcul : « 2x6 » ne doit pas devenir brut (51 x 152 mm au lieu
+    # de 38 x 140 mm), ce qui surestimerait la résistance.
+    lignes = [{"grande_face_milieu_sec_mm": 38, "grande_face_vert_mm": 40}] * 11  # 10 attendues
+    tableau_A_3._dimensions.cache_clear()
+    monkeypatch.setattr(tableau_A_3, "lire", lambda *_: lignes)
+    try:
+        with pytest.raises(ValueError, match="longer"):
+            dimensions_de_la_piece(lire_piece("2x6"))
+    finally:
+        tableau_A_3._dimensions.cache_clear()  # les autres tests relisent la vraie base
+
+
 # --- Pièce en texte libre (datum-retours #20) ---
 # (texte, lecture, largeur nette d'un pli en mm, d en mm, b en mm) : valeurs lues dans le tableau A.3
 # (p. 302-303) ou dimensions brutes (convention de l'utilisateur)

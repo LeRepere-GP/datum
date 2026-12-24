@@ -257,6 +257,11 @@ def dimensions_de_la_piece(piece: PieceEntree) -> DimensionsDeLaPiece:
     # 3. Dimensions nominales du tableau A.3, si les deux y sont pour ce bois (sec ou vert)
     if not piece.brut:
         gros_bois = est_gros_bois(largeur_entree, hauteur_entree)
+        # Le tableau est lu AVANT le try : une erreur dans le CSV (ex. ligne en trop) est aussi un ValueError.
+        # Attrapée plus bas, elle ferait lire un 2x6 comme brut (51 x 152 mm au lieu de 38 x 140 mm), donc
+        # une résistance trop grande, sans aucun message.
+        _dimensions(_BOIS_DE_DIMENSION)
+        _dimensions(_GROS_BOIS)
         try:
             # dimension_nette() refuse (ValueError) une dimension absente du tableau A.3 pour ce bois
             largeur = dimension_nette(largeur_entree, vert=piece.vert, gros_bois=gros_bois)
