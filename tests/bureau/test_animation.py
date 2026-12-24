@@ -6,7 +6,7 @@ Valeurs attendues calculées à la main.
 
 import pytest
 
-from bureau.animation import adoucir, melanger, nombre_d_images, secousse
+from bureau.animation import adoucir, avancement, melanger, secousse
 
 
 def test_adoucir():
@@ -35,7 +35,9 @@ def test_secousse():
     assert secousse(1 / 12, 10) == pytest.approx(10 * 11 / 12)
 
 
-def test_nombre_d_images():
-    assert nombre_d_images(220) == 14  # 220 ms / 16 ms = 13.75 images, arrondi à 14
-    assert nombre_d_images(16) == 1
-    assert nombre_d_images(0) == 1  # au moins une image : l'état final est toujours atteint
+def test_avancement():
+    assert avancement(0, 400) == 0
+    assert avancement(100, 400) == 0.25  # 100 ms / 400 ms
+    assert avancement(400, 400) == 1  # l'état final est atteint à la fin de la durée
+    assert avancement(900, 400) == 1  # et le reste si une image arrive en retard
+    assert avancement(0, 0) == 1  # durée nulle : état final tout de suite

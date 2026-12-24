@@ -4,7 +4,7 @@ Petite fenêtre de la calculatrice d'unités de Datum, à garder ouverte pendant
 même affichage que la page « Calculatrice d'unités » de l'application en ligne : le calcul vient du
 moteur (`moteur/commun/calculatrice.py`). Aucune connexion ni Internet nécessaire.
 
-<img src="apercu/resultat.png" width="300" alt="Résultat confirmé"> <img src="apercu/apercu.png" width="300" alt="Aperçu pendant la frappe"> <img src="apercu/erreur.png" width="300" alt="Message d'erreur">
+<img src="apercu/resultat.png" width="300" alt="Résultat confirmé">
 
 ## Obtenir l'exécutable (Windows)
 
@@ -33,9 +33,9 @@ autres logiciels ; la case « Premier plan » en haut à droite l'enlève).
 - **Ch. significatifs** : chiffres significatifs, de 1 à 10 (3 par défaut), appliqués au résultat et à l'historique.
 - Historique de la séance (20 calculs) : double-clic sur une ligne pour la reprendre. Dans le champ, les
   flèches haut et bas parcourent l'historique ; **Échap** vide le champ.
-- Animations courtes et discrètes (survol des boutons, apparition du résultat, confirmation « Copié »,
-  petite secousse après une erreur). Elles suivent le réglage de Windows « Afficher les animations dans
-  Windows » : désactivé, la fenêtre n'anime rien.
+- Animations courtes et discrètes (boutons qui s'enfoncent, confirmation du résultat et de « Copié »,
+  petite secousse après une erreur). Aucune ne retarde un résultat. Elles suivent le réglage de Windows
+  « Afficher les animations dans Windows » : désactivé, la fenêtre n'anime rien.
 
 ## Pour le développement
 
@@ -46,8 +46,9 @@ pip install -r requirements-bureau.txt               # PyInstaller
 python bureau/construire_exe.py                      # construit dist/Datum-Calculatrice.exe
 ```
 
-Fichiers : `calculatrice_unites.py` (fenêtre, Tkinter), `composants.py` (boutons arrondis, case à cocher,
-champ et compteur dessinés, avec leurs animations), `animation.py` (calculs des animations : fondus de
-couleur, adoucissement, secousse) et `historique.py` (logique sans fenêtre) ; ces deux derniers sont
-testés dans `tests/bureau/` ; `construire_exe.py` (PyInstaller) ; `icone.ico` et `icone.png` (symbole de Datum,
-tiré de `marque/logos/LeRepere_symbole_gris.png`).
+Fichiers : `calculatrice_unites.py` (fenêtre, Tkinter), `composants.py` (boutons, case à cocher, champ et
+compteur dessinés, avec leurs animations), `relief.py` (images des ombres douces et du crochet, calculées en
+Python sans dépendance), `couleurs.py` (couleurs de la fenêtre), `animation.py` (fondus de couleur,
+adoucissement, secousse) et `historique.py` (historique de la séance) ; tous sauf les deux premiers sont
+testés dans `tests/bureau/` ; `construire_exe.py` (PyInstaller) ; `icone.ico` et `icone.png` (symbole de
+Datum, tiré de `marque/logos/LeRepere_symbole_gris.png`).
