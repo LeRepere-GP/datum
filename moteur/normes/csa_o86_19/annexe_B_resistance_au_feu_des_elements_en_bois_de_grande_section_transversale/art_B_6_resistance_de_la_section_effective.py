@@ -639,7 +639,7 @@ def verifier_compression_au_feu(
         k_zc = r.ajouter_etape(Etape(
             "6.5.5.2.4, B.3.5", f"Coefficient de dimensions (section d'origine), flambage selon {axe}",
             f"K_{{Zc({axe})}}",
-            rf"K_{{Zc({axe})}} = 6.3 \, ({axe} \, L)^{{-0.13}} \leq 1.3 \text{{ (section d'origine)}}",
+            rf"K_{{Zc({axe})}} = 6.3 \, ({axe} \, L)^{{-0.13}} \leq 1.3 \text{{ (section initiale)}}",
             rf"6.3 \times ({cs(dimension_d_origine)} \times {cs(L)})^{{-0.13}}",
             art_6_5_5.K_Zc(dimension_d_origine, L),
         ))
