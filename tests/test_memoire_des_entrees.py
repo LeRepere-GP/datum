@@ -200,6 +200,7 @@ def test_restaurer_ignore_les_entrees_d_un_autre_compte():
 
 BOIS = memoire.OUTIL_BOIS_DE_SCIAGE
 CALCULATRICE = memoire.OUTIL_CALCULATRICE_UNITES
+ASSEMBLAGES = memoire.OUTIL_ASSEMBLAGES
 
 
 def test_outil_de_la_cle():
@@ -208,6 +209,22 @@ def test_outil_de_la_cle():
     # Clés sans préfixe d'outil : Bois de sciage
     assert memoire.outil_de_la_cle("piece") == BOIS
     assert memoire.outil_de_la_cle("cob_L") == BOIS
+
+
+def test_reinitialiser_les_assemblages_seulement():
+    """
+    Page Assemblages : ses champs, les valeurs retenues par interface_unites.champ() (sinon l'ancienne
+    valeur reviendrait dans le champ) et ses champs de la note ; l'en-tête et l'autre page sont gardés.
+    """
+    des_assemblages = {
+        "clous_nf": "4 kN", "_clous_nf__texte_lu": "4 kN", "_clous_nf__metrique": 4.0,
+        "assemblages_note_titre": "A-1", "note_commentaire_clous": "x",
+        "note_Clous : résistance latérale (12.9.3)": True,
+    }
+    des_autres = {"piece": "2x6", "note_titre": "2x6", "_cis_vf__metrique": 1.0, "note_client": "Client A"}
+    etat = {**des_assemblages, **des_autres, "compte": "admin"}
+    assert memoire.cles_a_reinitialiser(etat, ASSEMBLAGES) == sorted(des_assemblages)
+    assert memoire.cles_a_reinitialiser(etat, BOIS) == ["_cis_vf__metrique", "note_titre", "piece"]
 
 
 def test_cles_a_reinitialiser():
@@ -263,6 +280,15 @@ def test_reinitialiser_la_calculatrice_seulement():
             memoire.CLE_EN_ATTENTE: {"calc_chiffres_significatifs": 4, "kd_p_l": 1.5}}
     memoire.reinitialiser(etat, CALCULATRICE)
     assert etat == {"piece": "2-2x10", "compte": "admin", memoire.CLE_EN_ATTENTE: {"kd_p_l": 1.5}}
+
+
+def test_reinitialiser_oublie_les_entrees_connues_de_l_outil():
+    """Issue #196 : une entrée réinitialisée ne revient pas au changement de page ; l'autre page est gardée."""
+    etat = {"clous_nf": "4 kN", "compte": "admin", memoire.CLE_DEJA_RESTAUREES: "admin",
+            memoire.CLE_DES_ENTREES_CONNUES: {"clous_nf": "4 kN", "clous_vert": True, "piece": "2x8"}}
+    memoire.reinitialiser(etat, ASSEMBLAGES)
+    assert etat[memoire.CLE_DES_ENTREES_CONNUES] == {"piece": "2x8"}
+    assert memoire.entrees_gardees_a_la_reinitialisation(etat) == {"piece": "2x8"}
 
 
 def test_reinitialiser_sans_entree():
@@ -353,9 +379,78 @@ def test_bouton_absent_hors_d_un_outil():
     assert not [b for b in at.button if b.key == "bouton_reinitialiser_les_entrees"]
 
 
+# --- Changement de page (issue #196) ---
+
+# Mini-app à deux pages : AppTest n'exécute pas Accueil.py après un changement de page dans Datum (il voit
+# le dossier pages/ et lance la page directement). Ici, les pages sont dans un autre dossier.
+MINI_APP = """
+import streamlit as st
+import memoire_des_entrees as memoire
+# Connecté, entrées du navigateur déjà relues (AppTest n'a pas de navigateur)
+st.session_state["compte"] = "admin"
+st.session_state.setdefault(memoire.CLE_DEJA_RESTAUREES, "admin")
+memoire.restaurer()
+page = st.navigation([st.Page("vues/a.py", title="A", default=True), st.Page("vues/b.py", title="B")])
+memoire.garder_au_changement_de_page(st.session_state, page.title)
+page.run()
+memoire.garder()
+"""
+PAGE_A = """
+import streamlit as st
+st.selectbox("Bois", ["S-P-F", "N. Species"], key="bois")
+st.radio("Durée", ["Courte", "Normale", "Continue"], index=1, key="duree")
+if st.checkbox("Vert", key="vert"):
+    st.number_input("n_F", value=None, min_value=1, step=1, key="n_F")
+st.text_input("Client", key="note_client")
+if st.session_state["note_client"] == "stop":
+    st.stop()
+"""
+PAGE_B = """
+import streamlit as st
+st.text_input("Client", key="note_client")
+st.text_input("Pièce", value="2x6", key="piece")
+"""
+
+
+def test_entrees_gardees_au_changement_de_page(tmp_path):
+    """Aller à une autre page et revenir garde toutes les entrées ; un champ commun suit d'une page à l'autre."""
+    (tmp_path / "vues").mkdir()
+    (tmp_path / "app.py").write_text(MINI_APP, encoding="utf-8")
+    (tmp_path / "vues" / "a.py").write_text(PAGE_A, encoding="utf-8")
+    (tmp_path / "vues" / "b.py").write_text(PAGE_B, encoding="utf-8")
+    at = AppTest.from_file(str(tmp_path / "app.py")).run()
+    at.checkbox[0].check().run()
+    at.number_input[0].set_value(6)
+    at.selectbox[0].set_value("N. Species")
+    at.radio[0].set_value("Continue")
+    at.text_input[0].set_value("stop").run()  # la page s'arrête avant sa fin : entrées gardées quand même
+
+    at.switch_page("vues/b.py").run()
+    assert not at.exception
+    assert [t.value for t in at.text_input] == ["stop", "2x6"]
+    at.text_input[1].set_value("2x8")
+    at.text_input[0].set_value("ABC").run()
+    at.run()
+
+    at.switch_page("vues/a.py").run()
+    assert not at.exception
+    assert (at.selectbox[0].value, at.radio[0].value, at.checkbox[0].value) == ("N. Species", "Continue", True)
+    assert at.number_input[0].value == 6
+    assert at.text_input[0].value == "ABC"  # changé dans l'autre page
+    # Une entrée changée au retour n'est pas remplacée par la valeur gardée
+    at.selectbox[0].set_value("S-P-F").run()
+    at.run()
+    assert at.selectbox[0].value == "S-P-F"
+    at.switch_page("vues/b.py").run()
+    assert at.text_input[1].value == "2x8"
+    assert not at.warning
+
+
 # --- Garde-fous sur le code des pages ---
 
 PAGES = sorted((RACINE / "pages").glob("*.py"))
+# Avec les modules qui créent des champs pour plusieurs pages
+PAGES_ET_MODULES_COMMUNS = PAGES + [RACINE / "interface_commune.py", RACINE / "interface_note.py"]
 # Tous les fichiers de l'app qui affichent des champs ou des boutons (pages et modules à la racine,
 # ex. retours.py et acces.py)
 FICHIERS_DE_L_APP = PAGES + sorted(RACINE.glob("*.py"))
@@ -377,7 +472,7 @@ def _appels(fichier):
             yield noeud.func.attr, cle, desactive, noeud.lineno
 
 
-@pytest.mark.parametrize("fichier", PAGES, ids=lambda f: f.name)
+@pytest.mark.parametrize("fichier", PAGES_ET_MODULES_COMMUNS, ids=lambda f: f.name)
 def test_chaque_champ_d_entree_a_une_cle(fichier):
     # Un champ sans clé n'est pas gardé au rafraîchissement. Exception : un champ désactivé (affichage
     # seulement, ex. K_e du tableau A.4), qui n'est pas une entrée.

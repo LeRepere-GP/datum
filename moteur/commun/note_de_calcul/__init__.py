@@ -130,8 +130,13 @@ def calcul_en_latex(formule: str, substitution: str) -> str:
         K_N &= [...]
             &= [valeurs]
     """
-    if len(formule) + len(substitution) <= LONGUEUR_UNE_LIGNE or " = " not in formule:
+    if len(formule) + len(substitution) <= LONGUEUR_UNE_LIGNE:
         return f"{formule} = {substitution}"
+    if " = " not in formule:
+        # Grandeur sans symbole dans la norme (ex. profondeur de pénétration, 12.9.2.2) : la formule n'a
+        # pas de membre de gauche. Sur une seule ligne, elle débordait dans la colonne voisine de la
+        # note (datum-retours #33) : les valeurs vont sur la 2e ligne.
+        return r"\begin{aligned} & " + formule + r" \\ &= " + substitution + r" \end{aligned}"
     gauche, droite = formule.split(" = ", 1)
     return (
         r"\begin{aligned} " + gauche + r" &= " + droite + r" \\ &= " + substitution

@@ -91,8 +91,10 @@
 )
 
 // Ordre des colonnes : symbole, valeur, description, source (demande de l'utilisateur, issue #62)
+// Largeurs en parts (fr), pas « auto » : un long texte (ex. nom d'un clou, source du nombre de clous
+// proposé) passe à la ligne dans sa colonne au lieu d'écraser la description (datum-retours #33)
 #let tableau-donnees(lignes) = table(
-  columns: (auto, auto, 1fr, auto),
+  columns: (auto, 1fr, 1.9fr, 1fr),
   stroke: none,
   inset: (x: 3pt, y: 2pt),
   fill: (_, y) => if y == 0 { principale } else if calc.even(y) { gris-pale },

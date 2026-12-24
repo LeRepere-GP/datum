@@ -53,6 +53,13 @@ OUTILS = (
         "de calcul PDF.",
     ),
     Outil(
+        page="pages/3_Assemblages.py",
+        titre="Assemblages",
+        icone=":material/construction:",
+        phrase="CSA O86:19, chapitre 12 : clous et pointes (résistance latérale), avec la note de calcul PDF.",
+        fonction="clous",
+    ),
+    Outil(
         page="pages/2_Calculatrice d unites.py",
         titre="Calculatrice d'unités",
         icone=":material/calculate:",

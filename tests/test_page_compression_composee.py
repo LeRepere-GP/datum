@@ -72,9 +72,9 @@ def test_element_simple_inchange():
 
 
 def test_element_compose_dans_la_note_pdf():
-    from moteur.commun import note_de_calcul
+    import interface_note
 
-    with mock.patch.object(note_de_calcul, "produire_pdf", return_value=b"%PDF") as produire:
+    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
         at = _element_compose(_connecte("admin", "mot-admin"), 3, "anneaux_fendus")
     assert not at.exception
     traces = [r[1] for r in produire.call_args.args[0]]

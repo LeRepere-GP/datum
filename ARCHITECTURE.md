@@ -425,6 +425,11 @@ la charge P_f, la longueur L et la section b × d.
   nouvel outil s'y ajoute et dans `PAGES` d'`Accueil.py`). Le menu de la barre latérale est caché avant la
   connexion, puis affiché pour changer d'outil. Le fichier ne s'appelle pas `0_Accueil.py` : Streamlit
   réserve déjà l'adresse `/Accueil` au point d'entrée.
+- **Page Assemblages** (datum-retours #30, accord de l'utilisateur du 22 déc. 2026) : `pages/3_Assemblages.py`,
+  chapitre 12, un onglet par type d'attache (clous d'abord), avec sa tuile. Chaque élément a ses propres
+  entrées (épaisseur, bois), indépendantes de la page Bois de sciage. Les deux pages partagent
+  `interface_commune.py` (résistance et vérification, titre d'onglet, charges de K_D) et `interface_note.py`
+  (en-tête, résumé, commentaires et note PDF).
 - **Interface Streamlit** : `interface_unites.py` (à la racine, couche d'interface). Chaque champ est un
   texte libre (`champ()`), qui garde le texte entré et affiche dessous la valeur retenue dans les deux
   unités. Deux bascules dans la barre latérale (« Unité par défaut » : dimensions, en impérial au départ ;
@@ -630,7 +635,7 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
 - 12.9 Clous et pointes (fonctions simples terminées : 12.9.2 configuration, 12.9.3 résistance latérale,
   12.9.3.3 déformation (A.12.9.3.3, tableau A.23), 12.9.4 arrachement et liste de clous des tableaux A.21
   et A.22 dans la base de données ; vérification bois sur bois avec trace et onglet Clous de la page
-  Bois de sciage, avec K_SF du tableau 12.1 dans art_12_2_exigences_generales.py ; nombre de
+  Assemblages (bois au choix pour chaque élément), avec K_SF du tableau 12.1 dans art_12_2_exigences_generales.py ; nombre de
   clous proposé selon N_f ; à venir : figure, panneaux structuraux, acier, arrachement et déformation dans l'onglet) ;
 - 12.11 Vis à bois ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;

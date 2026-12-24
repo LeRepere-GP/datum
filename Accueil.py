@@ -36,6 +36,10 @@ PAGES = [
     st.Page("pages/0_Accueil des outils.py", title="Accueil", icon=":material/home:", default=True),
     st.Page("pages/1_Bois de sciage.py", title="Bois de sciage", icon=":material/park:"),
 ]
+# Assemblages (chapitre 12, datum-retours #30) : seulement si le compte a accès à au moins une attache (les
+# clous pour l'instant)
+if acces.permis("clous"):
+    PAGES.append(st.Page("pages/3_Assemblages.py", title="Assemblages", icon=":material/construction:"))
 # Calculatrice d'unités (issue #100) : seulement si le compte connecté y a accès. Avant la connexion,
 # aucun compte n'est connecté : la page n'est pas au menu.
 if acces.permis("calculatrice_unites"):
@@ -46,6 +50,8 @@ if acces.permis("calculatrice_unites"):
 # Menu caché avant la connexion (seul l'écran de connexion est utile), affiché une fois connecté.
 connecte = st.session_state.get("compte") in acces.NOMS_DES_COMPTES
 page = st.navigation(PAGES, position="sidebar" if connecte else "hidden")
+# Changement de page : les entrées de la page quittée sont gardées (issue #196)
+memoire_des_entrees.garder_au_changement_de_page(st.session_state, page.title)
 # Bouton « Réinitialiser les entrées » dans la barre latérale (retour datum-retours#25), une fois
 # connecté, sous le menu. Un bouton par outil (réponse de l'utilisateur du 2 décembre 2026, PR #143) :
 # il n'efface que les champs de l'outil ouvert ; pas de bouton sur l'accueil (aucun champ). Affiché
@@ -53,6 +59,7 @@ page = st.navigation(PAGES, position="sidebar" if connecte else "hidden")
 # bouton, utile justement dans ce cas.
 OUTIL_DE_LA_PAGE = {
     "Bois de sciage": memoire_des_entrees.OUTIL_BOIS_DE_SCIAGE,
+    "Assemblages": memoire_des_entrees.OUTIL_ASSEMBLAGES,
     "Calculatrice d'unités": memoire_des_entrees.OUTIL_CALCULATRICE_UNITES,
 }
 memoire_des_entrees.bouton_de_reinitialisation(OUTIL_DE_LA_PAGE.get(page.title))
