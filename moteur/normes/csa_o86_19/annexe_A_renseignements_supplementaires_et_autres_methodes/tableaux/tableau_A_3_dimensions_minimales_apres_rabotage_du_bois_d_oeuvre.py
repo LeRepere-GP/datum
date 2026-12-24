@@ -9,9 +9,13 @@ Décisions validées avec l'utilisateur (CLAUDE.md) :
     - Gros bois (face étroite >= 5 po nominal) vert : dimensions du gros bois du tableau A.3.
     - Mode « dimensions brutes » : convention de l'utilisateur (hors tableau A.3), conservée telle quelle.
     - Pièce en texte libre (datum-retours #20) : voir dimensions_de_la_piece().
+
+La table de la base de données (dimensions_du_bois_d_oeuvre) suit le tableau A.3 à la lettre (issue #189). Ce
+qui n'est pas dans la norme est ici : les dimensions nominales en po et les dimensions brutes.
 """
 
 from dataclasses import dataclass
+from functools import cache
 
 from moteur.commun.piece import PieceEntree
 from moteur.normes.csa_o86_19.base_de_donnees import lire
@@ -19,23 +23,65 @@ from moteur.normes.csa_o86_19.base_de_donnees import lire
 _PO_EN_MM = 25.4
 
 
-def _ligne(nominale: float):
-    lignes = lire("SELECT * FROM dimensions_du_bois_d_oeuvre WHERE dimension_nominale_po = ?", (nominale,))
-    return lignes[0] if lignes else None
+# Types de bois du tableau A.3 (colonne « Bois »)
+_BOIS_DE_DIMENSION = "Bois de dimension"
+_GROS_BOIS = "Gros bois"
+
+# Dimensions nominales, po, des lignes de la colonne « Grande face » du tableau A.3, de la plus petite à la
+# plus grande. Le tableau A.3 donne seulement des mm : le nom courant (ex. 38 mm = 2 po) vient d'ici.
+# La colonne « Face étroite » n'a pas besoin de sa propre liste : ses valeurs de 2, 3 et 4 po (38, 64 et
+# 89 mm) sont les mêmes que celles de la grande face. Ses autres valeurs (51, 76 et 102 mm) n'ont pas de
+# dimension nominale entière et ne sont pas offertes (décision de l'utilisateur, CLAUDE.md).
+_NOMINALES = {
+    _BOIS_DE_DIMENSION: (2, 3, 4, 5, 6, 8, 10, 12, 14, 16),
+    _GROS_BOIS: (5, 6, 7, 8, 9, 10, 12, 14, 16),
+}
+
+# Dimensions brutes du bois vert, mm, selon la dimension nominale, po : convention de l'utilisateur, hors
+# tableau A.3, conservée telle quelle (CLAUDE.md). Le bois sec brut est la dimension en po convertie en mm.
+_BRUTES_VERT = {
+    2: 53, 3: 78, 4: 104, 5: 130, 6: 155, 7: 184, 8: 209, 9: 235, 10: 260, 12: 311, 14: 362, 16: 412,
+}
+
+
+@cache
+def _dimensions(bois: str) -> dict[int, tuple[int | None, int]]:
+    """
+    Dimensions du tableau A.3 (grande face) d'un type de bois, selon la dimension nominale.
+
+    Lues une seule fois, puis gardées en mémoire (rapidité). Après un merge, rechargement.py recharge ce
+    module, donc vide aussi cette mémoire.
+
+    Args:
+        bois (str): _BOIS_DE_DIMENSION ou _GROS_BOIS.
+
+    Returns:
+        dict[int, tuple[int | None, int]]: Dimension nominale, po : (milieu sec, vert), mm. None : « — »
+            au tableau A.3 (le gros bois n'a pas de dimension en milieu sec).
+
+    Raises:
+        ValueError: Si le tableau n'a pas autant de lignes que de dimensions nominales. Sans ce contrôle, une
+            ligne ajoutée au CSV décalerait en silence toutes les dimensions suivantes.
+    """
+    lignes = lire(
+        "SELECT grande_face_milieu_sec_mm, grande_face_vert_mm FROM dimensions_du_bois_d_oeuvre "
+        "WHERE bois = ? ORDER BY grande_face_vert_mm",
+        (bois,),
+    )
+    return {
+        nominale: (ligne["grande_face_milieu_sec_mm"], ligne["grande_face_vert_mm"])
+        for nominale, ligne in zip(_NOMINALES[bois], lignes, strict=True)
+    }
 
 
 def dimensions_nominales() -> list[int]:
     """
-    Tableau A.3 Dimensions nominales offertes, po (bois de dimension et gros bois).
+    Dimensions nominales offertes, po (bois de dimension et gros bois du tableau A.3).
 
     Returns:
         list[int]: Dimensions nominales, po.
     """
-    lignes = lire(
-        "SELECT dimension_nominale_po FROM dimensions_du_bois_d_oeuvre "
-        "WHERE milieu_sec_mm IS NOT NULL OR gros_bois_vert_mm IS NOT NULL ORDER BY dimension_nominale_po"
-    )
-    return [ligne["dimension_nominale_po"] for ligne in lignes]
+    return sorted({*_NOMINALES[_BOIS_DE_DIMENSION], *_NOMINALES[_GROS_BOIS]})
 
 
 def est_gros_bois(b_nominale: float, d_nominale: float) -> bool:
@@ -74,26 +120,31 @@ def dimension_nette(
     Raises:
         ValueError: Si la dimension nominale n'est pas au tableau A.3 (hors mode brut).
     """
-    ligne = _ligne(nominale)
-
     if brut:
-        if ligne is None:
-            return int(round(nominale * _PO_EN_MM))
-        return ligne["brute_vert_mm"] if vert else ligne["brute_milieu_sec_mm"]
+        # Convention de l'utilisateur : seules les dimensions nominales vertes ont une valeur à part
+        if vert and nominale in _BRUTES_VERT:
+            return _BRUTES_VERT[nominale]
+        return int(round(nominale * _PO_EN_MM))
 
-    if ligne is None:
-        raise ValueError(
-            f"La dimension nominale {nominale} po n'est pas offerte (tableau A.3). "
-            f"Dimensions disponibles : {dimensions_nominales()} po."
-        )
-    if vert and gros_bois and ligne["gros_bois_vert_mm"] is not None:
-        return ligne["gros_bois_vert_mm"]
-    if ligne["milieu_sec_mm"] is None:
+    dimensions_du_gros_bois = _dimensions(_GROS_BOIS)
+    if vert and gros_bois and nominale in dimensions_du_gros_bois:
+        return dimensions_du_gros_bois[nominale][1]
+
+    # Gros bois sec : « — » au tableau A.3, donc dimension sèche du bois de dimension
+    dimensions = _dimensions(_BOIS_DE_DIMENSION)
+    if nominale in dimensions:
+        milieu_sec, dimension_verte = dimensions[nominale]
+        return dimension_verte if vert else milieu_sec
+
+    if nominale in dimensions_du_gros_bois:  # 7 et 9 po
         raise ValueError(
             f"La dimension nominale {nominale} po est offerte seulement pour le gros bois vert "
             "(tableau A.3) : face étroite de 5 po ou plus et bois vert."
         )
-    return ligne["vert_mm"] if vert else ligne["milieu_sec_mm"]
+    raise ValueError(
+        f"La dimension nominale {nominale} po n'est pas offerte (tableau A.3). "
+        f"Dimensions disponibles : {dimensions_nominales()} po."
+    )
 
 
 # --- Pièce entrée en texte libre (datum-retours #20) ---

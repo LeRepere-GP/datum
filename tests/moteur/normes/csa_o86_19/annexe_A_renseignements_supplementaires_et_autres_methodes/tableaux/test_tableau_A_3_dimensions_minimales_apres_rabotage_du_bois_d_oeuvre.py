@@ -2,6 +2,9 @@
 
 import pytest
 
+from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux import (  # noqa: E501
+    tableau_A_3_dimensions_minimales_apres_rabotage_du_bois_d_oeuvre as tableau_A_3,
+)
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux.tableau_A_3_dimensions_minimales_apres_rabotage_du_bois_d_oeuvre import (  # noqa: E501
     BRUTES,
     NOMINALES,
@@ -12,6 +15,7 @@ from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_
     est_gros_bois,
 )
 from moteur.commun.piece import lire_piece
+from moteur.normes.csa_o86_19.base_de_donnees import lire
 
 
 def test_dimensions_nominales():
@@ -123,9 +127,39 @@ def test_dimension_nette_refusee(nominale, vert, gros_bois, message):
         dimension_nette(nominale, vert=vert, gros_bois=gros_bois)
 
 
+@pytest.mark.parametrize(
+    ("nominale", "attendu"),
+    [(2, 53), (3, 78), (4, 104), (5, 130), (6, 155), (7, 184), (8, 209), (9, 235), (10, 260), (12, 311),
+     (14, 362), (16, 412)],
+)
+def test_dimensions_brutes_vertes(nominale, attendu):
+    # Convention de l'utilisateur, hors tableau A.3 : valeurs de la base de données d'origine
+    assert dimension_nette(nominale, vert=True, brut=True) == attendu
+
+
+def test_face_etroite_donnee_par_la_grande_face():
+    # dimension_nette() lit la colonne « Grande face » pour b et pour d : les faces étroites de 2, 3 et 4 po
+    # (38, 64 et 89 mm sec) doivent avoir les mêmes dimensions, sèche et verte, dans les deux colonnes.
+    faces_etroites = {
+        (ligne["face_etroite_milieu_sec_mm"], ligne["face_etroite_vert_mm"])
+        for ligne in lire("SELECT * FROM dimensions_du_bois_d_oeuvre WHERE bois = 'Bois de dimension'")
+    }
+    for nominale in (2, 3, 4):
+        assert (dimension_nette(nominale), dimension_nette(nominale, vert=True)) in faces_etroites
+
+
+def test_ligne_en_trop_refusee(monkeypatch):
+    # Une ligne de plus au tableau décalerait les dimensions nominales : refusée au lieu d'être mal lue.
+    lignes = [{"grande_face_milieu_sec_mm": 38, "grande_face_vert_mm": 40}] * 11  # 10 attendues
+    monkeypatch.setattr(tableau_A_3, "lire", lambda *_: lignes)
+    with pytest.raises(ValueError, match="longer"):
+        # __wrapped__ : la fonction sans sa mémoire (cache), pour ne pas toucher aux autres tests
+        tableau_A_3._dimensions.__wrapped__("Bois de dimension")
+
+
 # --- Pièce en texte libre (datum-retours #20) ---
 # (texte, lecture, largeur nette d'un pli en mm, d en mm, b en mm) : valeurs lues dans le tableau A.3
-# (p. 302-303) ou dans la colonne brute de la base de données (convention de l'utilisateur)
+# (p. 302-303) ou dimensions brutes (convention de l'utilisateur)
 @pytest.mark.parametrize(
     ("texte", "lecture", "largeur_d_un_pli", "d", "b"),
     [

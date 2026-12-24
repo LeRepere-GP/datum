@@ -1,13 +1,20 @@
-﻿dimension_nominale_po;milieu_sec_mm;vert_mm;gros_bois_vert_mm;brute_milieu_sec_mm;brute_vert_mm;reference
-2;38;40;;51;53;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-3;64;66;;76;78;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-4;89;91;;102;104;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-5;114;117;114;127;130;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-6;140;143;140;152;155;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-7;;;165;178;184;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-8;184;190;191;203;209;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-9;;;216;229;235;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-10;235;241;241;254;260;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-12;286;292;292;305;311;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-14;337;343;343;356;362;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
-16;387;393;394;406;412;"CSA O86:19, tableau A.3, p. 302-303 ; dimensions brutes : convention de l'utilisateur, hors tableau A.3"
+﻿bois;face_etroite_milieu_sec_mm;face_etroite_vert_mm;grande_face_milieu_sec_mm;grande_face_vert_mm;reference
+Bois de dimension;38;40;38;40;CSA O86:19, tableau A.3, p. 302
+Bois de dimension;51;53;64;66;CSA O86:19, tableau A.3, p. 302
+Bois de dimension;64;66;89;91;CSA O86:19, tableau A.3, p. 302
+Bois de dimension;76;78;114;117;CSA O86:19, tableau A.3, p. 302
+Bois de dimension;89;91;140;143;CSA O86:19, tableau A.3, p. 303
+Bois de dimension;102;104;184;190;CSA O86:19, tableau A.3, p. 303
+Bois de dimension;;;235;241;CSA O86:19, tableau A.3, p. 303
+Bois de dimension;;;286;292;CSA O86:19, tableau A.3, p. 303
+Bois de dimension;;;337;343;CSA O86:19, tableau A.3, p. 303
+Bois de dimension;;;387;393;CSA O86:19, tableau A.3, p. 303
+Gros bois;;114;;114;CSA O86:19, tableau A.3, p. 303
+Gros bois;;140;;140;CSA O86:19, tableau A.3, p. 303
+Gros bois;;165;;165;CSA O86:19, tableau A.3, p. 303
+Gros bois;;191;;191;CSA O86:19, tableau A.3, p. 303
+Gros bois;;216;;216;CSA O86:19, tableau A.3, p. 303
+Gros bois;;241;;241;CSA O86:19, tableau A.3, p. 303
+Gros bois;;292;;292;CSA O86:19, tableau A.3, p. 303
+Gros bois;;343;;343;CSA O86:19, tableau A.3, p. 303
+Gros bois;;394;;394;CSA O86:19, tableau A.3, p. 303

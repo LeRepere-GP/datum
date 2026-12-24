@@ -53,9 +53,11 @@ def test_valeurs_connues():
                  "AND grade = 'ss'")[0]
     assert ligne["fb"] == 16.5 and ligne["e"] == 12500
     # Tableau A.3 : 2 po nominal = 38 mm sec ; pas de gros bois vert de 2 po (cellule vide, NULL).
-    ligne = lire("SELECT milieu_sec_mm, gros_bois_vert_mm FROM dimensions_du_bois_d_oeuvre "
-                 "WHERE dimension_nominale_po = 2")[0]
-    assert ligne["milieu_sec_mm"] == 38 and ligne["gros_bois_vert_mm"] is None
+    lignes = lire("SELECT bois FROM dimensions_du_bois_d_oeuvre WHERE grande_face_milieu_sec_mm = 38")
+    assert [ligne["bois"] for ligne in lignes] == ["Bois de dimension"]
+    # 1re ligne du gros bois : 114 mm vert et « — » en milieu sec (cellule vide, NULL).
+    ligne = lire("SELECT * FROM dimensions_du_bois_d_oeuvre WHERE bois = 'Gros bois' ORDER BY rowid")[0]
+    assert ligne["grande_face_vert_mm"] == 114 and ligne["grande_face_milieu_sec_mm"] is None
 
 
 def test_lecture_du_format_anglais(tmp_path, monkeypatch):
@@ -97,20 +99,23 @@ def test_valeur_invalide_refusee(tmp_path, monkeypatch, ancien, nouveau, message
 
 
 def test_tableau_A_3_valeurs_de_la_norme():
-    # Tableau A.3 (p. 302-303), transcrit de la norme : (milieu sec, vert, gros bois vert) en mm, selon la
-    # dimension nominale en po. None : pas de valeur au tableau A.3 pour cette dimension.
-    attendu = {
-        2: (38, 40, None), 3: (64, 66, None), 4: (89, 91, None), 5: (114, 117, 114), 6: (140, 143, 140),
-        7: (None, None, 165), 8: (184, 190, 191), 9: (None, None, 216), 10: (235, 241, 241),
-        12: (286, 292, 292), 14: (337, 343, 343), 16: (387, 393, 394),
-    }
-    lignes = lire("SELECT * FROM dimensions_du_bois_d_oeuvre")
-    assert {ligne["dimension_nominale_po"]: (ligne["milieu_sec_mm"], ligne["vert_mm"],
-                                             ligne["gros_bois_vert_mm"]) for ligne in lignes} == attendu
+    # Tableau A.3 (p. 302-303), transcrit de la norme ligne par ligne, dans l'ordre : face étroite (milieu
+    # sec, vert) et grande face (milieu sec, vert), mm. None : « — » dans la norme.
+    bois_de_dimension = [
+        (38, 40, 38, 40), (51, 53, 64, 66), (64, 66, 89, 91), (76, 78, 114, 117),  # p. 302
+        (89, 91, 140, 143), (102, 104, 184, 190), (None, None, 235, 241), (None, None, 286, 292),  # p. 303
+        (None, None, 337, 343), (None, None, 387, 393),
+    ]
+    gros_bois = [(None, vert, None, vert) for vert in (114, 140, 165, 191, 216, 241, 292, 343, 394)]
+    lignes = lire("SELECT * FROM dimensions_du_bois_d_oeuvre ORDER BY rowid")
+    # [:-1] : la dernière colonne est la reference
+    assert [tuple(ligne)[:-1] for ligne in lignes] == (
+        [("Bois de dimension", *valeurs) for valeurs in bois_de_dimension]
+        + [("Gros bois", *valeurs) for valeurs in gros_bois])
 
 
 @pytest.mark.parametrize("colonne", [
-    "milieu_sec_mm", "vert_mm", "gros_bois_vert_mm", "brute_milieu_sec_mm", "brute_vert_mm"])
+    "face_etroite_milieu_sec_mm", "face_etroite_vert_mm", "grande_face_milieu_sec_mm", "grande_face_vert_mm"])
 @pytest.mark.parametrize("valeur", ["0", "-38"])
 def test_dimension_nulle_ou_negative_refusee(tmp_path, monkeypatch, colonne, valeur):
     # CHECK (> 0) de structure.sql : une dimension de 0 mm ou négative arrête la construction.
@@ -188,11 +193,11 @@ def test_reconstruction_quand_un_csv_change(tmp_path, monkeypatch):
     # Une connexion reste ouverte sur l'ancienne base (comme une séance de l'app) pendant le changement.
     ancienne_connexion = sqlite3.connect(base)
     texte = fichier.read_text(encoding="utf-8-sig")
-    fichier.write_text(texte.replace("2;38;", "2;39;", 1), encoding="utf-8-sig")
+    fichier.write_text(texte.replace("Bois de dimension;38;", "Bois de dimension;39;", 1), encoding="utf-8-sig")
     nouvelle = construction.assurer_base(tmp_path)
     assert nouvelle != base
     ligne = sqlite3.connect(nouvelle).execute(
-        "SELECT milieu_sec_mm FROM dimensions_du_bois_d_oeuvre WHERE dimension_nominale_po = 2").fetchone()
+        "SELECT face_etroite_milieu_sec_mm FROM dimensions_du_bois_d_oeuvre WHERE rowid = 1").fetchone()
     assert ligne[0] == 39
     ancienne_connexion.close()
     # Une seule base reste dans le dossier (l'ancienne est supprimée si elle n'est plus ouverte).
