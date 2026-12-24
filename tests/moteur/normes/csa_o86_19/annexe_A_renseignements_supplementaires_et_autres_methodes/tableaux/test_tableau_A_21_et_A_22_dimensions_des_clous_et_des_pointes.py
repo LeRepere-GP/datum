@@ -12,10 +12,84 @@ from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_
     clous,
     fabricants,
 )
+from moteur.normes.csa_o86_19.base_de_donnees import lire
+
+# Tableau A.21 (p. 340-341), transcrit du PDF de la norme, dans l'ordre :
+# type : [(calibre, longueur mm, longueur po, diamètre mm, diamètre po)]
+TABLEAU_A_21 = {
+    "Clous ordinaires en fil d'acier": [
+        ("15", 25.4, "1", 1.83, 0.072),
+        ("15", 28.58, "1 1/8", 1.83, 0.072),
+        ("14", 31.75, "1 1/4", 2.03, 0.083),
+        ("13", 38.1, "1 1/2", 2.34, 0.092),
+        ("12", 44.45, "1 3/4", 2.64, 0.109),
+        ("11 3/4", 50.8, "2", 2.84, 0.112),
+        ("11", 57.15, "2 1/4", 2.95, 0.116),
+        ("10", 63.5, "2 1/2", 3.25, 0.128),
+        ("10", 69.85, "2 3/4", 3.25, 0.128),
+        ("9", 76.2, "3", 3.66, 0.144),
+        ("9", 82.55, "3 1/4", 3.66, 0.144),
+        ("8", 88.9, "3 1/2", 4.06, 0.16),
+        ("6", 101.6, "4", 4.88, 0.192),
+        ("5", 114.3, "4 1/2", 5.38, 0.22),
+        ("4", 127.0, "5", 5.89, 0.238),
+        ("3", 139.7, "5 1/2", 6.4, 0.25),
+        ("2", 152.4, "6", 7.01, 0.275),
+    ],
+    "Pointes ordinaires": [
+        ("3", 101.6, "4", 6.4, 0.25),
+        ("1", 152.4, "6", 7.62, 0.3),
+        ("1", 177.8, "7", 7.62, 0.3),
+        ("0", 203.2, "8", 8.23, 0.324),
+        ("0", 228.6, "9", 8.23, 0.325),
+        ("0", 254.0, "10", 8.84, 0.348),
+        ("0", 304.8, "12", 8.84, 0.348),
+    ],
+    "Clous ordinaires vrillés": [
+        ("10 1/2", 63.5, "2 1/2", 2.77, 0.109),
+        ("9 3/4", 76.2, "3", 3.1, 0.122),
+        ("9 3/4", 82.55, "3 1/4", 3.1, 0.122),
+        ("8", 88.9, "3 1/2", 3.86, 0.152),
+        ("7", 101.6, "4", 4.33, 0.17),
+        ("5", 127.0, "5", 4.88, 0.192),
+    ],
+}
+
+# Tableau A.22 (p. 341-342), type « Ordinaire » : (longueur po, pennyweight, diamètre mm)
+TABLEAU_A_22 = [
+    ("2", "6d", 2.87),
+    ("2 1/4", "7d", 2.87),
+    ("2 1/2", "8d", 3.33),
+    ("3", "10d", 3.76),
+    ("3 1/4", "12d", 3.76),
+    ("3 1/2", "16d", 4.11),
+    ("4", "20d", 4.88),
+    ("4 1/2", "30d", 5.26),
+    ("5", "40d", 5.72),
+    ("5 1/2", "50d", 6.2),
+    ("6", "60d", 6.68),
+]
 
 
 def _par_type(norme: str, type_de_clou: str) -> list:
     return [c for c in clous() if c.norme_de_fabrication == norme and c.type == type_de_clou]
+
+
+def test_tables_comme_la_norme():
+    # Chaque ligne des deux tables, dans l'ordre, sans la dernière colonne (reference)
+    lignes = lire("SELECT * FROM clous_et_pointes_selon_csa_b111 ORDER BY rowid")
+    assert [tuple(ligne)[:-1] for ligne in lignes] == [
+        (type_de_clou, *valeurs) for type_de_clou, clous_du_type in TABLEAU_A_21.items()
+        for valeurs in clous_du_type]
+    lignes = lire("SELECT * FROM clous_selon_astm_f1667 ORDER BY rowid")
+    assert [tuple(ligne)[:-1] for ligne in lignes] == [("Ordinaire", *valeurs) for valeurs in TABLEAU_A_22]
+
+
+def test_numeros_des_clous():
+    # Les entrées gardées par l'utilisateur contiennent ces numéros : 1 à 30 (A.21), 31 à 41 (A.22)
+    assert [c.identifiant for c in clous()] == list(range(1, 42))
+    assert clou(10).designation == "calibre 9" and clou(10).longueur_po == "3"
+    assert clou(36).designation == "16d"
 
 
 def test_nombre_de_lignes_des_tableaux():
