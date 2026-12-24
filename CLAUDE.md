@@ -316,6 +316,9 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
   CSV change ; l'app lit toujours la base SQLite directement (`structure.sql` ne sert qu'à la construire). Ne jamais modifier le .db à la main.
   Une valeur ajoutée ou modifiée dans un tableau se révise dans le diff du CSV de la PR (décision de
   l'utilisateur, 17 déc. 2026 ; remplace le .db seule source de la PR #187).
+  **Les tables suivent la présentation de la norme** (décision de Gabriel, 24 déc. 2026, issue #189) : une
+  table par tableau de la norme, avec ses colonnes, leur ordre et ses libellés (ex. tableaux 6.4 à 6.9) ; le
+  lien avec les codes du moteur se fait dans le code de l'article.
 
 ## Graphe du code (graphify, essai)
 

@@ -1,0 +1,9 @@
+﻿groupe_d_essences;classe;f_b_MPa;f_v_MPa;f_c_MPa;f_cp_MPa;f_t_MPa;E_MPa;E_05_MPa;reference
+Sapin de Douglas-mélèze;Const.;13;3,2;16;7;6,6;10000;5500;CSA O86:19, tableau 6.5, p. 52
+Sapin de Douglas-mélèze;Stand.;7,3;3,2;13,1;7;3,7;9000;5000;CSA O86:19, tableau 6.5, p. 52
+Pruche-sapin;Const.;14,3;2,7;16,9;4,6;7;10000;6000;CSA O86:19, tableau 6.5, p. 52
+Pruche-sapin;Stand.;8;2,7;13,9;4,6;3,9;9000;5500;CSA O86:19, tableau 6.5, p. 52
+Épinette-pin-sapin;Const.;15,3;2,6;13,1;5,3;6,2;9000;5500;CSA O86:19, tableau 6.5, p. 52
+Épinette-pin-sapin;Stand.;8,6;2,6;10,8;5,3;3,5;8000;5000;CSA O86:19, tableau 6.5, p. 52
+Essences nordiques;Const.;9,9;2,2;11,9;3,5;4,5;6500;4000;CSA O86:19, tableau 6.5, p. 52
+Essences nordiques;Stand.;5,5;2,2;9,8;3,5;2,5;6000;3500;CSA O86:19, tableau 6.5, p. 52
