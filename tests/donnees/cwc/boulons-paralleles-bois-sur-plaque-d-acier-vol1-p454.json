@@ -1,0 +1,27 @@
+{
+  "source": "Manuel de calcul des charpentes en bois 2021 (CWC), vol. 1, p. 454, type 7 : boulons ou goujons de 1/2 po, cisaillement simple, bois É-P-S sur plaque d'acier de 6 mm (notes : p. 456)",
+  "contenu": "Résistance latérale pondérée P'_r, kN, charge parallèle au fil, élément en traction, K_D = K_SF = K_T = 1.0. Classe n° 1/n° 2 (38 à 102 mm) et n° 2 (114 mm ou plus), acier ASTM A36/A36M, attaches ASTM A307, trous de 2 mm de plus que l'attache. Épaisseurs de 38, 89 et 140 mm (les épaisseurs de 191 mm et plus ne sont pas transcrites).",
+  "format": "lignes : [t (mm), d (mm), nombre de files, espacement des files (mm, null pour une file), 2 attaches par file, 3 attaches par file]. Cinq valeurs par cas, dans l'ordre des espacements ; chaque valeur est suivie du mode qui gouverne : R (cisaillement de file), G (déchirement de groupe), T (traction nette) ou la lettre du mode ductile (12.4.4.3.2).",
+  "utilise_par": "test_art_12_4_4_ruptures_fragiles_validation_manuel_cwc.py",
+  "espacements_po": [2, 3, 4, 5, 6],
+  "lignes": [
+    [38, 89, 1, null, ["3.16R", "4.74R", "6.32R", "7.90R", "9.49R"], ["4.74R", "7.11R", "9.49R", "11.9R", "14.2R"]],
+    [38, 140, 2, 38, ["6.32R", "8.17G", "9.75G", "11.3G", "12.9G"], ["8.17G", "10.5G", "12.9G", "15.3G", "17.7G"]],
+    [38, 140, 2, 64, ["6.32R", "9.49R", "12.6R", "15.0G", "16.6G"], ["9.49R", "14.2R", "16.6G", "19.0G", "21.4G"]],
+    [38, 184, 2, 89, ["6.32R", "9.49R", "12.6R", "15.8R", "19.0R"], ["9.49R", "14.2R", "19.0R", "22.7G", "25.1G"]],
+    [38, 184, 3, 38, ["9.49R", "11.6G", "13.2G", "14.8G", "16.3G"], ["11.6G", "14.0G", "16.3G", "18.7G", "21.1G"]],
+    [38, 235, 3, 63, ["9.49R", "14.2R", "19.0R", "21.9G", "23.5G"], ["14.2R", "21.1G", "23.5G", "25.8G", "28.2G"]],
+    [89, 89, 1, null, ["7.41R", "11.1R", "14.8R", "15.8g", "15.8g"], ["11.1R", "16.7R", "22.2R", "23.6g", "23.6g"]],
+    [89, 140, 2, 38, ["14.8R", "19.1G", "22.8G", "26.5G", "30.2G"], ["19.1G", "24.7G", "30.2G", "35.8G", "41.3G"]],
+    [89, 140, 2, 64, ["14.8R", "22.2R", "29.6R", "31.5g", "31.5g"], ["22.2R", "33.3R", "38.9G", "44.5G", "47.3g"]],
+    [89, 184, 2, 89, ["14.8R", "22.2R", "29.6R", "31.5g", "31.5g"], ["22.2R", "33.3R", "44.4R", "47.3g", "47.3g"]],
+    [89, 184, 3, 38, ["22.2R", "27.1G", "30.8G", "34.6G", "38.3G"], ["27.1G", "32.7G", "38.3G", "43.8G", "49.4G"]],
+    [89, 235, 3, 63, ["22.2R", "33.3R", "44.4R", "47.3g", "47.3g"], ["33.3R", "49.4G", "55.0G", "60.5G", "66.1G"]],
+    [140, 140, 1, null, ["9.32R", "14.0R", "15.8g", "15.8g", "15.8g"], ["14.0R", "21.0R", "23.6g", "23.6g", "23.6g"]],
+    [140, 140, 2, 38, ["15.3G", "19.9G", "24.6G", "29.3G", "31.5g"], ["19.9G", "26.9G", "33.9G", "40.9G", "47.1T"]],
+    [140, 140, 2, 64, ["18.6R", "26.4G", "31.1G", "31.5g", "31.5g"], ["26.4G", "33.4G", "40.4G", "47.1T", "47.1T"]],
+    [140, 191, 2, 89, ["18.6R", "28.0R", "31.5g", "31.5g", "31.5g"], ["28.0R", "39.9G", "46.9G", "47.3g", "47.3g"]],
+    [140, 191, 3, 38, ["21.2G", "25.9G", "30.6G", "35.2G", "39.9G"], ["25.9G", "32.9G", "39.9G", "46.9G", "53.9G"]],
+    [140, 191, 3, 63, ["28.0R", "38.3G", "43.0G", "47.3g", "47.3g"], ["38.3G", "45.3G", "52.3G", "57.7T", "57.7T"]]
+  ]
+}

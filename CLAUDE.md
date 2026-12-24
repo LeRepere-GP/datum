@@ -187,6 +187,10 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   note dans la trace. Si « Bois traité » est coché, un **avertissement** visible rappelle que les éléments
   traités par ignifugation ou avec un produit qui réduit la résistance demandent des essais ; le calcul
   n'est **pas refusé** (décision de Gabriel, 17 déc. 2026).
+- **K_SF des boulons et goujons entre 0° et 90° (tableau 12.1, 12.4.4.3.3.1)** (issue #61, 23 déc. 2026) :
+  la norme ne donne pas de K_SF entre 0° et 90° (détail B, bois vert). Chaque direction garde le K_SF de sa
+  ligne : Hankinson combine f_iP x K_SF(0°) et f_iQ x K_SF(90°), puis K_D et K_T. Aucune vérification par
+  composante en plus. Ruptures fragiles : 12.4.4.2 b), c) et d) tel quel.
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 
