@@ -5,7 +5,8 @@ CSA O86:19 - B.6 Résistance de la section effective (annexe B, informative, p. 
     Note du tableau B.2 (p. 349) : plus petite dimension effective < 70 mm entre deux faces parallèles
     exposées
     B.6.3 Résistance de la section transversale effective : équations du chapitre 6 avec les
-        coefficients de B.3 et la section effective (flexion de 6.5.3 et compression de 6.5.5.2)
+        coefficients de B.3 et la section effective (flexion de 6.5.3, cisaillement de
+        6.5.4.3, compression de 6.5.5.2 et traction de 6.5.8)
 
 B.6.2 : « La section transversale effective doit être basée sur la section transversale initiale moins la
 profondeur de la couche carbonisée (voir l'article B.4) et la profondeur de la couche de résistance nulle
@@ -44,7 +45,9 @@ from moteur.normes.csa_o86_19.annexe_B_resistance_au_feu_des_elements_en_bois_de
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (
     art_6_5_3_resistance_au_moment_de_flexion as art_6_5_3,
+    art_6_5_4_resistance_au_cisaillement as art_6_5_4,
     art_6_5_5_resistance_a_la_compression_parallele_au_fil as art_6_5_5,
+    art_6_5_8_resistance_a_la_traction_parallele_au_fil as art_6_5_8,
 )
 
 EDITION = "csa_o86_19"
@@ -338,13 +341,13 @@ def _ajouter_la_section_effective(
     # B.6.2 : section effective (dimensions sans symbole dans la norme, figure B.3)
     largeur = r.ajouter_etape(Etape(
         "B.6.2", "Largeur de la section effective", "",
-        rf"b - n \, ({symbole_x_c} + x_t) \text{{, n = faces latérales exposées}}",
+        rf"b - \text{{faces exposées}} \times ({symbole_x_c} + x_t)",
         rf"{cs(b)} - {nombre_de_faces_exposees_selon_la_largeur} \times ({cs(x_c)} + {cs(x_t)})",
         dimension_effective(b, nombre_de_faces_exposees_selon_la_largeur, x_c, x_t), "mm", "dimension",
     ))
     hauteur = r.ajouter_etape(Etape(
         "B.6.2", "Hauteur de la section effective", "",
-        rf"d - n \, ({symbole_x_c} + x_t) \text{{, n = faces exposées (dessus et dessous)}}",
+        rf"d - \text{{faces exposées}} \times ({symbole_x_c} + x_t)",
         rf"{cs(d)} - {nombre_de_faces_exposees_selon_la_hauteur} \times ({cs(x_c)} + {cs(x_t)})",
         dimension_effective(d, nombre_de_faces_exposees_selon_la_hauteur, x_c, x_t), "mm", "dimension",
     ))
@@ -498,6 +501,121 @@ def verifier_flexion_au_feu(
             "B.7 : le degré de résistance au feu est attribué si la résistance de la section effective est "
             "supérieure au moment dû aux charges spécifiées (non pondérées) dues à la gravité ; à égalité, "
             "il n'est pas attribué."
+        )
+    return r
+
+
+@enregistrer(EDITION, "B.6.3", "Résistance au feu : cisaillement", identifiant="B.6.3-cisaillement")
+def verifier_cisaillement_au_feu(
+    b: float,
+    d: float,
+    f_v: float,
+    t: float,
+    nombre_de_faces_exposees_selon_la_largeur: int,
+    nombre_de_faces_exposees_selon_la_hauteur: int,
+    K_Sv: float = 1,
+    K_T: float = 1,
+    K_Zv: float = 1,
+    effort_tranchant_du_aux_charges_specifiees: float | None = None,
+    source_resistances: str = "Tableaux 6.4 à 6.9",
+) -> Resultat:
+    """
+    B.6.3 Résistance au cisaillement de la section effective d'une poutre en bois de sciage exposée au
+    feu et B.7 si l'effort tranchant dû aux charges spécifiées est donné.
+
+    Équations de 6.5.4.3 avec :
+    - phi = 1,0 (B.3.2), K_D de durée courte = 1,15 (B.3.3), K_H = 1,0 (B.3.4), K_fi = 1,5 (tableau B.1,
+      bois de sciage) multiplié à f_v (B.3.1) ;
+    - K_Zv selon la section **d'origine** (B.3.5) : reçu en entrée, calculé par l'appelant avec b et d ;
+    - A_n selon la section **effective** (B.6.2), sans entaille : la carbonisation dans une entaille ou un
+      perçage n'est pas calculée. La fissuration à l'entaille (6.5.4.4) n'est donc pas couverte ici.
+    Élément d'un seul pli : les éléments composés peuvent ne pas être visés par l'annexe B (B.1.5).
+
+    Args:
+        b (float): Largeur de la section initiale, mm.
+        d (float): Hauteur de la section initiale, mm.
+        f_v (float): Résistance prévue en cisaillement, MPa (tableaux 6.4 à 6.9).
+        t (float): Durée d'exposition au feu, min.
+        nombre_de_faces_exposees_selon_la_largeur (int): Faces latérales exposées : 0, 1 ou 2.
+        nombre_de_faces_exposees_selon_la_hauteur (int): Faces exposées parmi le dessus et le dessous :
+            0, 1 ou 2.
+        K_Sv, K_T (float, optional): Coefficients de 6.4 (tableaux 6.10 et 6.11). Default to 1.
+        K_Zv (float, optional): Coefficient de dimensions de la section d'origine (tableau 6.13,
+            B.3.5). Default to 1.
+        effort_tranchant_du_aux_charges_specifiees (float | None, optional): Effort tranchant dû aux
+            charges spécifiées dues à la gravité (non pondérées, B.7), kN. Pas de symbole dans la norme.
+            Default to None.
+        source_resistances (str, optional): Tableau des résistances prévues, pour la note de calcul.
+            Default to "Tableaux 6.4 à 6.9".
+
+    Returns:
+        Resultat: Trace du calcul. V_r en N ; vérification de B.7 en kN.
+
+    Raises:
+        ValueError: Si aucune face n'est exposée, si la section effective disparaît, si la note du
+            tableau B.2 s'applique (section effective de moins de 70 mm entre des faces parallèles
+            exposées).
+    """
+    if nombre_de_faces_exposees_selon_la_largeur == 0 and nombre_de_faces_exposees_selon_la_hauteur == 0:
+        raise ValueError("Aucune face exposée au feu : la section n'est pas réduite (B.6.1).")
+    produit = B3.BOIS_ET_PLATELAGE  # chapitre 6 : bois de sciage (tableaux B.1 et B.2)
+    r = Resultat(NORME, "B.6.3", "Résistance au feu : cisaillement de la section effective", "poutre")
+    for donnee in (
+        Donnee("b", "Largeur de la section initiale", b, "mm", "dimension"),
+        Donnee("d", "Hauteur de la section initiale", d, "mm", "dimension"),
+        Donnee("f_v", "Résistance prévue en cisaillement", f_v, "MPa", "contrainte", source_resistances),
+        Donnee("t", "Durée d'exposition au feu", t, "min"),
+        # Nombres de faces exposées : pas de symbole dans la norme
+        Donnee("", "Faces latérales exposées", nombre_de_faces_exposees_selon_la_largeur),
+        Donnee("", "Faces exposées (dessus et dessous)", nombre_de_faces_exposees_selon_la_hauteur),
+        Donnee("K_{Sv}", "Coefficient de conditions d'utilisation (cisaillement)", K_Sv, source="Tableau 6.10"),
+        Donnee("K_T", "Coefficient de traitement", K_T, source="Tableau 6.11"),
+        Donnee("K_{Zv}", "Coefficient de dimensions (section d'origine)", K_Zv, source="Tableau 6.13, B.3.5"),
+    ):
+        r.ajouter_donnee(donnee)
+
+    largeur, hauteur = _ajouter_la_section_effective(
+        r, produit, b, d, t, nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur
+    )
+    aire = r.ajouter_etape(Etape(
+        "6.5.4.3, B.6.2", "Aire nette de la section effective", "A_n",
+        r"A_n = b \, d \text{ (section effective)}", rf"{cs(largeur)} \times {cs(hauteur)}",
+        largeur * hauteur, "mm²", "aire",
+    ))
+
+    # B.3 : coefficients du calcul de la résistance au feu
+    k_fi = B3.K_fi(produit)
+    resistance_moyenne = r.ajouter_etape(Etape(
+        "B.3.9", "Résistance prévue en cisaillement multipliée par K_fi (tableau B.1)", "",
+        r"f_v \, K_{fi}", rf"{cs(f_v)} \times {cs(k_fi)}", resistance_prevue_moyenne(f_v, k_fi),
+        "MPa", "contrainte",
+    ))
+    k_d, k_h, phi = B3.K_D(), B3.K_H(), B3.phi()
+    resistance_corrigee = r.ajouter_etape(Etape(
+        "6.5.4.3, B.3.3, B.3.4", "Résistance corrigée en cisaillement (K_D durée courte, K_H = 1.0)", "F_v",
+        r"F_v = f_v \, K_{fi} \, (K_D \, K_H \, K_{Sv} \, K_T)",
+        rf"{cs(resistance_moyenne)} \times ({cs(k_d)} \times {cs(k_h)} \times {cs(K_Sv)} \times {cs(K_T)})",
+        art_6_5_4.F_v(resistance_moyenne, k_d, k_h, K_Sv, K_T), "MPa", "contrainte",
+    ))
+    resistance = r.ajouter_etape(Etape(
+        "6.5.4.3, B.3.2", "Résistance de la section effective", "V_r",
+        r"V_r = \phi \, F_v \, \frac{2 \, A_n}{3} \, K_{Zv} \text{, } \phi = 1.0",
+        rf"{cs(phi)} \times {cs(resistance_corrigee)} \times \frac{{2 \times {cs(aire)}}}{{3}} \times {cs(K_Zv)}",
+        art_6_5_4.V_r(resistance_corrigee, aire, K_Zv, phi), "N",
+    ))
+
+    r.ajouter_note(
+        "A_n est l'aire de la section effective, sans entaille ni perçage (B.6.2, 5.3.8). Le cisaillement "
+        "par fissuration à une entaille (6.5.4.4) n'est pas vérifié au feu."
+    )
+    if effort_tranchant_du_aux_charges_specifiees is not None:
+        r.verification = B7.verifier_degre_de_resistance_au_feu(
+            effort_tranchant_du_aux_charges_specifiees, resistance / 1000, "V_r", "kN", "force"
+        )
+        r.ajouter_note(
+            "B.7 : le degré de résistance au feu est attribué si la résistance de la section effective est "
+            "supérieure à l'effort tranchant dû aux charges spécifiées (non pondérées) dues à la gravité ; à "
+            "égalité, il n'est pas attribué."
         )
     return r
 
@@ -682,6 +800,126 @@ def verifier_compression_au_feu(
         r.ajouter_note(
             "B.7 : le degré de résistance au feu est attribué si la résistance de la section effective est "
             "supérieure à la compression due aux charges spécifiées (non pondérées) dues à la gravité ; à "
+            "égalité, il n'est pas attribué."
+        )
+    return r
+
+
+@enregistrer(EDITION, "B.6.3", "Résistance au feu : traction parallèle au fil", identifiant="B.6.3-traction")
+def verifier_traction_au_feu(
+    b: float,
+    d: float,
+    f_t: float,
+    t: float,
+    nombre_de_faces_exposees_selon_la_largeur: int,
+    nombre_de_faces_exposees_selon_la_hauteur: int,
+    K_St: float = 1,
+    K_T: float = 1,
+    K_Zt: float = 1,
+    traction_due_aux_charges_specifiees: float | None = None,
+    source_resistances: str = "Tableaux 6.4 à 6.9",
+    categorie: str = "",
+) -> Resultat:
+    """
+    B.6.3 Résistance à la traction parallèle au fil de la section effective d'un élément en bois de sciage
+    exposé au feu et B.7 si la traction due aux charges spécifiées est donnée.
+
+    Équations de 6.5.8 avec :
+    - phi = 1,0 (B.3.2), K_D de durée courte = 1,15 (B.3.3), K_H = 1,0 (B.3.4), K_fi = 1,5 (tableau B.1,
+      bois de sciage) multiplié à f_t (B.3.1) ;
+    - K_Zt selon la section **d'origine** (B.3.5) : reçu en entrée, calculé par l'appelant avec b et d ;
+    - A_n selon la section **effective** (B.6.2), sans perçage ni entaille : la carbonisation dans un trou
+      n'est pas calculée. L'assemblage aux extrémités n'est pas vérifié au feu.
+    Élément d'un seul pli : les éléments composés peuvent ne pas être visés par l'annexe B (B.1.5).
+
+    Args:
+        b (float): Largeur de la section initiale, mm.
+        d (float): Hauteur de la section initiale, mm.
+        f_t (float): Résistance prévue en traction parallèle au fil, MPa (tableaux 6.4 à 6.9).
+        t (float): Durée d'exposition au feu, min.
+        nombre_de_faces_exposees_selon_la_largeur (int): Faces latérales exposées : 0, 1 ou 2.
+        nombre_de_faces_exposees_selon_la_hauteur (int): Faces exposées parmi le dessus et le dessous :
+            0, 1 ou 2.
+        K_St, K_T (float, optional): Coefficients de 6.4 (tableaux 6.10 et 6.11). Default to 1.
+        K_Zt (float, optional): Coefficient de dimensions de la section d'origine (tableau 6.13,
+            B.3.5). Default to 1.
+        traction_due_aux_charges_specifiees (float | None, optional): Traction due aux charges spécifiées
+            dues à la gravité (non pondérées, B.7), kN. Pas de symbole dans la norme. Default to None.
+        source_resistances (str, optional): Tableau des résistances prévues, pour la note de calcul.
+            Default to "Tableaux 6.4 à 6.9".
+        categorie (str, optional): Code de la catégorie (voir art_6_2_materiaux). Sert seulement à
+            refuser le MSR de moins de 64 mm de hauteur (tableau 6.8). Default to "" (non précisée).
+
+    Returns:
+        Resultat: Trace du calcul. T_r en N ; vérification de B.7 en kN.
+
+    Raises:
+        ValueError: Si aucune face n'est exposée, si la section effective disparaît, si la note du
+            tableau B.2 s'applique (section effective de moins de 70 mm entre des faces parallèles
+            exposées) ou si la pièce est en MSR de moins de 64 mm de
+            hauteur (tableau 6.8).
+    """
+    if nombre_de_faces_exposees_selon_la_largeur == 0 and nombre_de_faces_exposees_selon_la_hauteur == 0:
+        raise ValueError("Aucune face exposée au feu : la section n'est pas réduite (B.6.1).")
+    # f_t vient de la section d'origine : la limite du tableau 6.8 la vise aussi, pas la section effective
+    art_6_5_8.verifier_hauteur_msr_en_traction(categorie, max(b, d))
+    produit = B3.BOIS_ET_PLATELAGE  # chapitre 6 : bois de sciage (tableaux B.1 et B.2)
+    r = Resultat(NORME, "B.6.3", "Résistance au feu : traction parallèle au fil de la section effective", "traction")
+    for donnee in (
+        Donnee("b", "Largeur de la section initiale", b, "mm", "dimension"),
+        Donnee("d", "Hauteur de la section initiale", d, "mm", "dimension"),
+        Donnee("f_t", "Résistance prévue en traction parallèle au fil", f_t, "MPa", "contrainte", source_resistances),
+        Donnee("t", "Durée d'exposition au feu", t, "min"),
+        # Nombres de faces exposées : pas de symbole dans la norme
+        Donnee("", "Faces latérales exposées", nombre_de_faces_exposees_selon_la_largeur),
+        Donnee("", "Faces exposées (dessus et dessous)", nombre_de_faces_exposees_selon_la_hauteur),
+        Donnee("K_{St}", "Coefficient de conditions d'utilisation (traction)", K_St, source="Tableau 6.10"),
+        Donnee("K_T", "Coefficient de traitement", K_T, source="Tableau 6.11"),
+        Donnee("K_{Zt}", "Coefficient de dimensions (section d'origine)", K_Zt, source="Tableau 6.13, B.3.5"),
+    ):
+        r.ajouter_donnee(donnee)
+
+    largeur, hauteur = _ajouter_la_section_effective(
+        r, produit, b, d, t, nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur
+    )
+    aire = r.ajouter_etape(Etape(
+        "6.5.8, B.6.2", "Aire nette de la section effective", "A_n",
+        r"A_n = b \, d \text{ (section effective)}", rf"{cs(largeur)} \times {cs(hauteur)}",
+        largeur * hauteur, "mm²", "aire",
+    ))
+
+    # B.3 : coefficients du calcul de la résistance au feu
+    k_fi = B3.K_fi(produit)
+    resistance_moyenne = r.ajouter_etape(Etape(
+        "B.3.9", "Résistance prévue en traction multipliée par K_fi (tableau B.1)", "",
+        r"f_t \, K_{fi}", rf"{cs(f_t)} \times {cs(k_fi)}", resistance_prevue_moyenne(f_t, k_fi),
+        "MPa", "contrainte",
+    ))
+    k_d, k_h, phi = B3.K_D(), B3.K_H(), B3.phi()
+    resistance_corrigee = r.ajouter_etape(Etape(
+        "6.5.8, B.3.3, B.3.4", "Résistance corrigée en traction (K_D durée courte, K_H = 1.0)", "F_t",
+        r"F_t = f_t \, K_{fi} \, (K_D \, K_H \, K_{St} \, K_T)",
+        rf"{cs(resistance_moyenne)} \times ({cs(k_d)} \times {cs(k_h)} \times {cs(K_St)} \times {cs(K_T)})",
+        art_6_5_8.F_t(resistance_moyenne, k_d, k_h, K_St, K_T), "MPa", "contrainte",
+    ))
+    resistance = r.ajouter_etape(Etape(
+        "6.5.8, B.3.2", "Résistance de la section effective", "T_r",
+        r"T_r = \phi \, F_t \, A_n \, K_{Zt} \text{, } \phi = 1.0",
+        rf"{cs(phi)} \times {cs(resistance_corrigee)} \times {cs(aire)} \times {cs(K_Zt)}",
+        art_6_5_8.T_r(resistance_corrigee, aire, K_Zt, phi), "N",
+    ))
+
+    r.ajouter_note(
+        "A_n est l'aire de la section effective, sans perçage ni entaille (B.6.2, 5.3.8). La résistance au feu "
+        "de l'assemblage aux extrémités n'est pas vérifiée."
+    )
+    if traction_due_aux_charges_specifiees is not None:
+        r.verification = B7.verifier_degre_de_resistance_au_feu(
+            traction_due_aux_charges_specifiees, resistance / 1000, "T_r", "kN", "force"
+        )
+        r.ajouter_note(
+            "B.7 : le degré de résistance au feu est attribué si la résistance de la section effective est "
+            "supérieure à la traction due aux charges spécifiées (non pondérées) dues à la gravité ; à "
             "égalité, il n'est pas attribué."
         )
     return r

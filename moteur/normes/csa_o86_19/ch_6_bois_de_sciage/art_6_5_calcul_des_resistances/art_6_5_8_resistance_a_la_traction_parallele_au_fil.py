@@ -50,7 +50,7 @@ def F_t(f_t: float, K_D: float = 1, K_H: float = 1, K_St: float = 1, K_T: float 
     return f_t * (K_D * K_H * K_St * K_T)
 
 
-def T_r(F_t: float, A_n: float, K_Zt: float = 1) -> float:
+def T_r(F_t: float, A_n: float, K_Zt: float = 1, phi: float = PHI) -> float:
     """
     6.5.8 Résistance pondérée à la traction parallèle au fil, T_r.
 
@@ -61,11 +61,13 @@ def T_r(F_t: float, A_n: float, K_Zt: float = 1) -> float:
         A_n (float): Aire de la section transversale nette, mm² (5.3.8).
         K_Zt (float, optional): Coefficient de dimensions en traction (6.4.5, tableau 6.13).
             Default to 1.
+        phi (float, optional): Coefficient de résistance : 0,9 (6.5.8) ; 1,0 pour le calcul de la
+            résistance au feu (B.3.2). Default to PHI (0.9).
 
     Returns:
         float: T_r, N.
     """
-    return PHI * F_t * A_n * K_Zt
+    return phi * F_t * A_n * K_Zt
 
 
 def verifier_hauteur_msr_en_traction(categorie: str, grande_face: float) -> None:
