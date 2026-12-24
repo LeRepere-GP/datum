@@ -43,7 +43,7 @@ def secousse(t: float, amplitude: float, oscillations: int = 3) -> float:
     return amplitude * (1 - t) * math.sin(2 * math.pi * oscillations * t)
 
 
-def _composantes(couleur: str) -> tuple[int, int, int]:
+def composantes(couleur: str) -> tuple[int, int, int]:
     """Rouge, vert et bleu (0 à 255) d'une couleur « #RRGGBB »."""
     texte = couleur.lstrip("#")
     if len(texte) != 6:
@@ -64,18 +64,22 @@ def melanger(depart: str, arrivee: str, t: float) -> str:
         str: Couleur « #rrggbb ».
     """
     t = min(max(t, 0.0), 1.0)
-    a, b = _composantes(depart), _composantes(arrivee)
+    a, b = composantes(depart), composantes(arrivee)
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
 
 
-def nombre_d_images(duree_ms: int) -> int:
+def avancement(ecoule_ms: float, duree_ms: float) -> float:
     """
-    Nombre d'images d'une animation (au moins 1, pour qu'elle arrive toujours à son état final).
+    Avancement d'une animation selon le temps écoulé. Il suit l'horloge et non le nombre d'images : sur un
+    ordinateur occupé, l'animation montre moins d'images mais ne dure pas plus longtemps.
 
     Args:
-        duree_ms (int): Durée, en millisecondes.
+        ecoule_ms (float): Temps depuis le début, en millisecondes.
+        duree_ms (float): Durée de l'animation, en millisecondes.
 
     Returns:
-        int: Nombre d'images, à raison d'une toutes les INTERVALLE_MS (16 ms).
+        float: Avancement, de 0 à 1 ; 1 (état final) dès que la durée est écoulée ou si elle est nulle.
     """
-    return max(1, round(duree_ms / INTERVALLE_MS))
+    if duree_ms <= 0:
+        return 1.0
+    return min(max(ecoule_ms / duree_ms, 0.0), 1.0)
