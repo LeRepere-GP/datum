@@ -34,6 +34,8 @@ def test_a_cri():
     assert a_cri(100, 76) == 76
     assert a_cri(60, 76) == 60
     assert a_cri(60) == 60  # une seule attache : pas de S_P
+    # Élément en compression (issue #61) : a = 50 mm remplace a_L ; S_P = 76 mm, donc a_cri = 50 mm
+    assert a_cri(50, 76) == 50
 
 
 def test_cisaillement_de_file():

@@ -32,8 +32,13 @@ def a_cri(a_L: float, S_P: float | None = None) -> float:
     """
     12.4.4.4 a_cri : « moindre des valeurs de a_L et de S_P pour la file j de l'élément i » (p. 205).
 
+    Élément en **compression** : il n'a pas d'extrémité chargée (figure 12.5 b), p. 197) et la norme ne le
+    dispense pas du cisaillement de file. Interprétation de Gabriel (issue #61, 24 déc. 2026) : a_cri = la
+    moindre de S_P et de la distance d'extrémité a, le choix prudent. Passer alors a à la place de a_L.
+
     Args:
-        a_L (float): Distance de l'extrémité chargée parallèle au fil, mm (figure 12.5).
+        a_L (float): Distance de l'extrémité chargée parallèle au fil, mm (figure 12.5 a)) ; pour un élément
+            en compression, distance de l'extrémité non chargée a, mm (figure 12.5 b)).
         S_P (float | None, optional): Espacement parallèle au fil, mm. None pour une file d'une seule
             attache, qui n'a pas d'espacement. Default to None.
 
