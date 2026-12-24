@@ -349,3 +349,9 @@ def test_petite_dimension_et_nombre_entier():
     assert formater_valeur(38, "mm", "dimension") == "38 mm (1.50 po)"
     assert formater_resultat(3) == "3"
     assert formater_resultat(1.0) == "1.00"
+
+
+def test_nombre_entier_sans_decimales():
+    """Un nombre de clous reste entier dans la note : « 11 », pas « 11.00 »."""
+    assert formater_nombre(11) == "11"
+    assert formater_nombre(11.0) == "11.00"

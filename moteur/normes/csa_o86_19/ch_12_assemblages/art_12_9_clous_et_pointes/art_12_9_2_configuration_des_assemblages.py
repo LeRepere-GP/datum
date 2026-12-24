@@ -15,6 +15,7 @@ S_R, S_C, a, a_L, e_P et e_Q au tableau 12.26 (le « a » des deux tableaux n'a 
 
 disposition_des_clous() propose une disposition des clous sur la face (rangées et longueur de chevauchement)
 qui respecte les minimums du tableau 12.25, puis vérifie si le nombre de clous entre dans les éléments.
+disposition_des_clous_a_angle() fait de même pour des pièces qui se croisent à un angle (figure 12.16).
 """
 
 import math
@@ -248,26 +249,108 @@ class Disposition:
 
     Attributes:
         rangees (int): Nombre de rangées (0 si la face est trop étroite pour une seule rangée).
-        clous_par_rangee (int): Nombre de clous de la rangée la plus longue.
+        clous_par_rangee (int): Nombre de clous de la rangée la plus longue, sans les clous décalés.
+        clous_decales (int): Clous supplémentaires, décalés entre les files (12.9.2.1). 0 : aucun.
         rangees_maximales (int): Nombre de rangées qui entrent dans la largeur de la face.
         distance_de_rive (float): Distance de la rangée extérieure à la rive, mm (rangées centrées sur
             la face, espacées de S_Q ; au moins e).
         longueur_minimale (float): Longueur de chevauchement minimale des éléments, mm : a à chaque
             extrémité, plus les espacements S_P (2 a + (clous par rangée - 1) S_P).
         longueur_de_chevauchement (float | None): Longueur entrée par l'utilisateur, mm (None : aucune).
-        nombre_maximal (int | None): Nombre de clous qui entrent dans la longueur entrée (None : aucune
-            longueur entrée).
+        nombre_maximal (int | None): Nombre de clous qui entrent dans la longueur entrée, clous décalés
+            compris (None : aucune longueur entrée).
         possible (bool): True si les n_F clous entrent dans la face (et dans la longueur entrée).
+        centree (bool): True si la disposition, centrée sur l'axe des éléments, entre dans la longueur entrée.
+            False avec possible=True : les n_F clous entrent, mais pas centrés ; un clou de plus règle le cas.
     """
 
     rangees: int
     clous_par_rangee: int
+    clous_decales: int
     rangees_maximales: int
     distance_de_rive: float
     longueur_minimale: float
     longueur_de_chevauchement: float | None
     nombre_maximal: int | None
     possible: bool
+    centree: bool
+
+
+def nombre_maximal_de_clous_decales(rangees: int, clous_par_rangee: int) -> int:
+    """
+    12.9.2.1 (p. 253) et figure 12.16 (p. 254) : nombre maximal de clous supplémentaires, décalés.
+
+    « Des attaches supplémentaires, décalées, peuvent être installées à l'intersection des diagonales tirées
+    entre les files de clous (voir la figure 12.16). » Quatre clous voisins (deux files et deux clous de
+    suite) ont une seule intersection de diagonales, donc (rangées - 1) x (clous par rangée - 1) clous.
+    Ex. figure 12.16, éléments alignés : 3 files de 3 clous, donc 2 x 2 = 4 clous décalés.
+
+    Args:
+        rangees (int): Nombre de rangées (files) de clous.
+        clous_par_rangee (int): Nombre de clous de chaque rangée.
+
+    Returns:
+        int: Nombre maximal de clous décalés (0 s'il y a moins de 2 rangées ou de 2 clous par rangée).
+    """
+    return max(rangees - 1, 0) * max(clous_par_rangee - 1, 0)
+
+
+def _nombre_de_lignes(largeur: float, rive: float, espacement: float) -> int:
+    """
+    Nombre de lignes de clous espacées d'au moins « espacement », avec au moins « rive » de chaque côté, dans
+    une largeur (mm) : plancher((largeur - 2 rive) / espacement) + 1, ou 0 si la largeur est trop petite.
+
+    Tolérance de 1e-9 : une largeur d'exactement 2 e (ou 2 e + S_Q) garde sa ligne malgré l'arrondi des
+    nombres à virgule.
+    """
+    if largeur < 2 * rive - 1e-9:
+        return 0
+    return math.floor((largeur - 2 * rive) / espacement + 1e-9) + 1
+
+
+def _disposition_alignee(n_F: int, rangees_maximales: int) -> tuple[int, int]:
+    """
+    Rangées et clous par rangée des n_F clous alignés et centrés sur l'axe des éléments : le moins de clous par
+    rangée, puis le moins de rangées. Un nombre impair de clous demande un nombre impair de rangées (voir
+    clous_de_chaque_rangee()).
+
+    Ex. 4 rangées au plus : 5 clous, 3 rangées de 2, 1 et 2 ; 7 clous, 3 rangées de 2, 3 et 2 (4 rangées de 2 ne
+    peuvent pas être symétriques avec 7 clous).
+    """
+    rangees = min(rangees_maximales, n_F)  # au moins un clou par rangée
+    if n_F % 2 and rangees % 2 == 0:
+        rangees -= 1
+    clous_par_rangee = math.ceil(n_F / rangees)
+    rangees = math.ceil(n_F / clous_par_rangee)
+    if n_F % 2 and rangees % 2 == 0:
+        rangees += 1
+    return rangees, clous_par_rangee
+
+
+def _disposition_decalee(n_F: int, rangees_maximales: int, limite: int) -> tuple[int, int, int] | None:
+    """
+    Rangées, clous par rangée et clous décalés, centrés sur l'axe des éléments, avec moins de « limite » clous
+    par rangée : le moins de clous par rangée, puis le plus de rangées (donc le moins de clous décalés).
+
+    Les clous alignés forment une grille pleine, donc symétrique. Les clous décalés sont entre les rangées
+    (rangées - 1 files) : un nombre impair de clous décalés demande une file sur l'axe, donc des rangées en nombre
+    pair. Ex. 10 clous, 4 rangées de 2 : 2 clous décalés, de part et d'autre de l'axe.
+
+    Returns:
+        tuple[int, int, int] | None: None si aucune disposition n'a moins de « limite » clous par rangée.
+    """
+    if rangees_maximales < 2:
+        return None
+    # Moins de clous par rangée que ce plafond : même avec tous les clous décalés, les n_F clous n'entrent pas
+    # (rangées x c + (rangées - 1) (c - 1) >= n_F)
+    minimum = math.ceil((n_F + rangees_maximales - 1) / (2 * rangees_maximales - 1))
+    for clous_par_rangee in range(minimum, limite):
+        for rangees in range(rangees_maximales, 1, -1):
+            decales = n_F - rangees * clous_par_rangee
+            if (0 <= decales <= nombre_maximal_de_clous_decales(rangees, clous_par_rangee)
+                    and (decales % 2 == 0 or rangees % 2 == 0)):
+                return rangees, clous_par_rangee, decales
+    return None
 
 
 def disposition_des_clous(
@@ -287,13 +370,23 @@ def disposition_des_clous(
     - rangées : autant que la largeur de la face en permet, sans dépasser le nombre de clous. Une rangée
       a e de chaque côté ; deux rangées voisines sont espacées de S_Q, donc
       rangées maximales = plancher((largeur - 2 e) / S_Q) + 1 ;
-    - clous par rangée = plafond(n_F / rangées), puis le nombre de rangées est réduit au minimum qui les
-      contient (ex. 5 clous et 4 rangées possibles : 2 clous par rangée, donc 3 rangées de 2, 2 et 1 clous) ;
+    - clous par rangée : le moins possible, puis le moins de rangées qui contiennent les n_F clous ;
+    - groupe centré (règle de Gabriel, 24 déc. 2026) : les clous sont toujours symétriques de part et d'autre de
+      l'axe des éléments (clous_de_chaque_rangee()). Un nombre impair de clous demande donc un nombre impair de
+      rangées, celle du milieu sur l'axe. Ex. 5 clous et 4 rangées possibles : 3 rangées de 2, 1 et 2 clous ;
     - longueur de chevauchement minimale = 2 a + (clous par rangée - 1) S_P : la distance d'extrémité a
       vaut pour l'extrémité de chaque élément, aux deux bouts du chevauchement (figure 12.16).
 
-    Le plus de rangées possible donne le chevauchement le plus court. Les clous en quinconce (clous
-    décalés aux intersections des diagonales, figure 12.16) ne sont pas proposés.
+    Le plus de rangées possible donne le chevauchement le plus court.
+
+    Clous décalés (décision de Gabriel, 23 déc. 2026) : si les n_F clous n'entrent pas, alignés et centrés, dans
+    la longueur de chevauchement entrée, des clous décalés aux intersections des diagonales (12.9.2.1, figure
+    12.16) sont proposés d'office : rangées x clous par rangée clous alignés, et le reste décalé, toujours
+    symétrique (_disposition_decalee()).
+
+    Clous qui entrent, mais pas centrés (ex. 7 clous dans une longueur de 2 clous par rangée, 4 rangées au plus) :
+    centree=False et la disposition retournée est celle qui demande un chevauchement plus long. Un clou de plus
+    est toujours possible et centré.
 
     Args:
         n_F (int): Nombre de clous de l'assemblage.
@@ -320,32 +413,189 @@ def disposition_des_clous(
         )
     minimums = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
     S_P, S_Q, a, e = minimums["S_P"], minimums["S_Q"], minimums["a"], minimums["e"]
-    # Tolérance de 1e-9 mm : une face d'exactement 2 e (ou 2 e + S_Q) garde sa rangée malgré l'arrondi
-    tolerance = 1e-9
-    rangees_maximales = (
-        0 if largeur_de_la_face < 2 * e - tolerance
-        else math.floor((largeur_de_la_face - 2 * e) / S_Q + tolerance) + 1
-    )
+    rangees_maximales = _nombre_de_lignes(largeur_de_la_face, e, S_Q)
     if rangees_maximales == 0:
         # Face trop étroite pour une seule rangée (largeur < 2 e) : aucun clou ne peut être posé
-        return Disposition(0, 0, 0, 0.0, 0.0, longueur_de_chevauchement,
-                           0 if longueur_de_chevauchement is not None else None, False)
+        return Disposition(0, 0, 0, 0, 0.0, 0.0, longueur_de_chevauchement,
+                           0 if longueur_de_chevauchement is not None else None, False, False)
 
-    clous_par_rangee = math.ceil(n_F / min(rangees_maximales, n_F))
-    rangees = math.ceil(n_F / clous_par_rangee)  # le moins de rangées pour ce nombre de clous par rangée
+    rangees, clous_par_rangee = _disposition_alignee(n_F, rangees_maximales)
+    clous_decales = 0
+    nombre_maximal = None
+    possible = centree = True
+    if longueur_de_chevauchement is not None:
+        # Clous par rangée qui entrent dans la longueur : a à chaque bout, puis un clou tous les S_P
+        clous_par_rangee_maximal = _nombre_de_lignes(longueur_de_chevauchement, a, S_P)
+        nombre_maximal = (rangees_maximales * clous_par_rangee_maximal
+                          + nombre_maximal_de_clous_decales(rangees_maximales, clous_par_rangee_maximal))
+        possible = n_F <= nombre_maximal
+        if clous_par_rangee > clous_par_rangee_maximal:
+            # Alignés, les clous n'entrent pas : clous décalés d'office, si le chevauchement devient plus court
+            decalee = _disposition_decalee(n_F, rangees_maximales, clous_par_rangee)
+            if decalee is not None:
+                rangees, clous_par_rangee, clous_decales = decalee
+        centree = clous_par_rangee <= clous_par_rangee_maximal
     # Rangées centrées sur la face, espacées de S_Q : il reste au moins e de chaque côté
     distance_de_rive = (largeur_de_la_face - (rangees - 1) * S_Q) / 2
     longueur_minimale = 2 * a + (clous_par_rangee - 1) * S_P
+    return Disposition(rangees, clous_par_rangee, clous_decales, rangees_maximales, distance_de_rive, longueur_minimale,
+                       longueur_de_chevauchement, nombre_maximal, possible, centree)
 
-    nombre_maximal = None
-    possible = True
-    if longueur_de_chevauchement is not None:
-        # Clous par rangée qui entrent dans la longueur : a à chaque bout, puis un clou tous les S_P
-        clous_par_rangee_maximal = (
-            0 if longueur_de_chevauchement < 2 * a - tolerance
-            else math.floor((longueur_de_chevauchement - 2 * a) / S_P + tolerance) + 1
-        )
-        nombre_maximal = rangees_maximales * clous_par_rangee_maximal
-        possible = n_F <= nombre_maximal
-    return Disposition(rangees, clous_par_rangee, rangees_maximales, distance_de_rive, longueur_minimale,
-                       longueur_de_chevauchement, nombre_maximal, possible)
+
+# --- Pièces qui se croisent à un angle (figure 12.16, p. 254)
+
+ANGLE_LIMITE = 30  # degrés : figure 12.16, « > 30° » et « <= 30° »
+
+
+@dataclass(frozen=True)
+class DispositionAAngle:
+    """
+    Disposition des clous de deux pièces qui se croisent à un angle (figure 12.16, p. 254), proposée par
+    disposition_des_clous_a_angle(). Une rangée est une file de clous parallèle au fil de l'élément incliné ;
+    ses clous sont au croisement de lignes parallèles au fil de l'élément continu.
+
+    Attributes:
+        rangees (int): Nombre de rangées (0 si une des deux faces est trop étroite).
+        clous_par_rangee (int): Nombre de clous de la rangée la plus longue, sans les clous décalés.
+        clous_decales (int): Clous supplémentaires, décalés entre les files (12.9.2.1). 0 : aucun.
+        rangees_maximales (int): Nombre de rangées qui entrent dans la largeur de l'élément incliné.
+        clous_par_rangee_maximal (int): Nombre de lignes qui entrent dans la largeur de l'élément continu.
+        symbole_dans_l_element_continu (str): "S_P" (angle > 30°) ou "S_Q" (angle <= 30°) : espacement
+            minimum des lignes, perpendiculaire au fil de l'élément continu.
+        depassement (float): Longueur minimale de l'élément incliné au-delà de la rive de l'élément continu,
+            le long de son fil, pour garder la distance d'extrémité a, mm (0 : aucune).
+        nombre_maximal (int): Nombre de clous qui entrent, clous décalés compris.
+        possible (bool): True si les n_F clous entrent.
+        centree (bool): True si la disposition est celle des n_F clous, centrée sur l'axe des deux pièces. False
+            avec possible=True : les n_F clous entrent, mais pas centrés ; la disposition est alors celle
+            de n_F + 1 clous, qui l'est.
+    """
+
+    rangees: int
+    clous_par_rangee: int
+    clous_decales: int
+    rangees_maximales: int
+    clous_par_rangee_maximal: int
+    symbole_dans_l_element_continu: str
+    depassement: float
+    nombre_maximal: int
+    possible: bool
+    centree: bool
+
+
+def _grille_centree(nombre: int, rangees_maximales: int, par_rangee_maximal: int) -> tuple[int, int, int] | None:
+    """
+    Rangées, clous par rangée et clous décalés de « nombre » clous centrés sur le croisement des deux pièces.
+
+    Clous alignés si possible (le moins de places vides, puis la grille la plus carrée) ; sinon, une grille
+    pleine et des clous décalés (le moins de clous décalés, puis la grille la plus carrée).
+
+    Returns:
+        tuple[int, int, int] | None: None si aucune disposition centrée n'existe pour ce nombre de clous.
+    """
+    grilles = [(rangees, par_rangee) for rangees in range(1, rangees_maximales + 1)
+               for par_rangee in range(1, par_rangee_maximal + 1)]
+
+    def au_centre(nombre_de_clous: int, lignes: int, colonnes: int) -> bool:
+        """Un nombre pair va par paires opposées ; un nombre impair demande une place au centre de la grille."""
+        return nombre_de_clous % 2 == 0 or (lignes % 2 == 1 and colonnes % 2 == 1)
+
+    alignees = [(r, c) for r, c in grilles if r * c >= nombre and au_centre(nombre, r, c)]
+    if alignees:
+        rangees, par_rangee = min(alignees, key=lambda g: (g[0] * g[1], abs(g[0] - g[1])))
+        return rangees, par_rangee, 0
+    decalees = [
+        (nombre - r * c, abs(r - c), r, c) for r, c in grilles
+        if 0 < nombre - r * c <= nombre_maximal_de_clous_decales(r, c)
+        # Grille pleine : toujours centrée. Clous décalés : (rangées - 1) x (clous par rangée - 1) places
+        and au_centre(nombre - r * c, r - 1, c - 1)
+    ]
+    if not decalees:
+        return None
+    clous_decales, _, rangees, par_rangee = min(decalees)
+    return rangees, par_rangee, clous_decales
+
+
+def disposition_des_clous_a_angle(
+    n_F: int,
+    largeur_de_l_element_incline: float,
+    largeur_de_l_element_continu: float,
+    angle: float,
+    d_F: float,
+    categorie_d_essences: str,
+) -> DispositionAAngle:
+    """
+    12.9.2.1, tableau 12.25 et figure 12.16 (p. 253-254) : disposition proposée des n_F clous de pièces qui se
+    croisent à un angle, puis vérification qu'ils entrent. L'élément incliné est chargé dans son fil (double
+    flèche de la figure) et se termine à l'assemblage ; l'élément continu passe tout droit.
+
+    La figure 12.16 donne les espacements selon l'angle entre les fils des deux pièces :
+
+    - dans l'élément incliné, à tout angle : e à chaque rive et S_Q (noté S_C dans la figure) entre les
+      rangées, perpendiculairement à son fil ;
+    - dans l'élément continu, perpendiculairement à son fil : e à chaque rive, puis S_P entre les lignes de
+      clous si l'angle est de plus de 30° (jusqu'à 90°) ou S_Q (S_C) s'il est de 30° ou moins ;
+    - a entre le dernier clou de chaque rangée et le bout de l'élément incliné, le long de son fil.
+
+    Les clous sont aux croisements des deux familles de lignes. L'espacement le long du fil de l'élément
+    incliné est alors S_P / sin(angle) >= S_P (plus de 30°) ou S_Q / sin(angle) >= 2 S_Q = S_P (30° ou moins,
+    parce que sin 30° = 1/2 et que S_P = 2 S_Q dans les deux colonnes du tableau 12.25) : S_P est donc
+    toujours respecté dans l'élément incliné.
+
+    Proposition : la grille qui a le moins de places vides, puis la plus carrée. Si les clous n'entrent pas,
+    des clous décalés sont ajoutés aux intersections des diagonales, comme pour des pièces alignées.
+
+    Le groupe est toujours centré sur l'axe des deux pièces, donc sur leur croisement (règle de Gabriel, 24 déc.
+    2026) : chaque clou a son opposé par rapport au centre (places_centrees()). Un nombre impair de clous
+    demande donc un clou au centre : rangées et clous par rangée tous deux impairs (clou aligné) ou tous deux
+    pairs (clou décalé).
+
+    N_r ne change pas avec l'angle : f_1, f_2 et f_3 de 12.9.3.2 n'en dépendent pas (p. 258).
+
+    Args:
+        n_F (int): Nombre de clous de l'assemblage.
+        largeur_de_l_element_incline (float): Largeur de sa face, perpendiculaire à son fil, mm.
+        largeur_de_l_element_continu (float): Largeur de sa face, perpendiculaire à son fil, mm.
+        angle (float): Angle entre les fils des deux pièces, degrés (plus de 0, jusqu'à 90).
+        d_F (float): Diamètre de l'attache, mm.
+        categorie_d_essences (str): Colonne du tableau 12.25 (voir espacements_minimaux_sur_la_face()).
+
+    Returns:
+        DispositionAAngle: Disposition proposée et vérification.
+
+    Raises:
+        ValueError: Si n_F < 1, si une largeur est nulle ou négative, ou si l'angle n'est pas entre 0 et 90°.
+    """
+    if n_F < 1:
+        raise ValueError(f"12.9.2.1 : il faut au moins un clou (n_F = {n_F}).")
+    for largeur in (largeur_de_l_element_incline, largeur_de_l_element_continu):
+        if not largeur > 0:
+            raise ValueError(f"12.9.2.1 : la largeur de la face doit être positive ({largeur:g} mm).")
+    if not 0 < angle <= 90:
+        raise ValueError(f"12.9.2.1 : l'angle entre les pièces doit être de plus de 0° à 90° ({angle:g}°).")
+    minimums = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
+    a, e = minimums["a"], minimums["e"]
+    symbole = "S_P" if angle > ANGLE_LIMITE else "S_Q"
+    espacement = minimums[symbole]
+    rangees_maximales = _nombre_de_lignes(largeur_de_l_element_incline, e, minimums["S_Q"])
+    par_rangee_maximal = _nombre_de_lignes(largeur_de_l_element_continu, e, espacement)
+    nombre_aligne = rangees_maximales * par_rangee_maximal
+    if nombre_aligne == 0:
+        return DispositionAAngle(0, 0, 0, rangees_maximales, par_rangee_maximal, symbole, 0.0, 0, False, False)
+    nombre_maximal = nombre_aligne + nombre_maximal_de_clous_decales(rangees_maximales, par_rangee_maximal)
+
+    possible = n_F <= nombre_maximal
+    grille = _grille_centree(n_F, rangees_maximales, par_rangee_maximal) if possible else None
+    centree = grille is not None
+    if grille is None:
+        # Les n_F clous entrent, mais pas centrés : un clou de plus. Trop de clous : la grille pleine et tous
+        # les clous décalés (le nombre maximal), pour la figure
+        grille = _grille_centree(n_F + 1 if possible else nombre_maximal, rangees_maximales, par_rangee_maximal)
+    rangees, par_rangee, clous_decales = grille
+
+    # Lignes centrées dans l'élément continu : distance du dernier clou à la rive, perpendiculaire au fil de
+    # l'élément continu, puis le long du fil de l'élément incliné
+    rive = (largeur_de_l_element_continu - (par_rangee - 1) * espacement) / 2
+    depassement = max(a - rive / math.sin(math.radians(angle)), 0.0)
+    return DispositionAAngle(rangees, par_rangee, clous_decales, rangees_maximales, par_rangee_maximal, symbole,
+                             depassement, nombre_maximal, possible, centree)

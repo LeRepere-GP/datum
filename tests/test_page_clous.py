@@ -394,3 +394,33 @@ def test_trois_elements_de_bois_differents():
     assert at.session_state["clous_categorie_d_essences"].startswith("Sapin de Douglas")
     _choisir(at, "clous_bois_cote_pointe", "D Fir-L (N)")
     assert _N_r(at) == 7.32
+
+
+def test_angle_entre_les_pieces():
+    """
+    datum-retours #35 : à 90°, deux 2x6 (140 mm) : 2 rangées de 2 clous, dépassement de 43.92 - 40.72 = 3.20 mm ;
+    N_r inchangée (2.83 kN). 12 clous : 4 x 2 + 3 = 11 au plus, donc une erreur. Retour à 0° : chevauchement.
+    """
+    at = _page(clous_angle=90)
+    assert _N_r(at) == 2.83
+    assert any("2 rangées de 2 clous. L'élément incliné dépasse" in s.value for s in at.success)
+    assert "clous_chevauchement" not in [c.key for c in at.text_input]
+    at = _page(clous_angle=90, clous_n_F_entre=12)
+    assert any("11 au plus" in e.value for e in at.error)
+    [n for n in at.number_input if n.key == "clous_angle"][0].set_value(0).run()
+    assert not at.exception
+    assert "clous_chevauchement" in [c.key for c in at.text_input]
+
+
+def test_clous_non_centres():
+    """7 clous dans 150 mm de chevauchement : avertissement, 8 clous proposés (groupe centré, règle de Gabriel)."""
+    at = _page(clous_n_F_entre=7, clous_chevauchement="150 mm")
+    assert any("Prendre 8 clous" in w.value and "7 clous : 2, 3 et 2" in w.value for w in at.warning)
+    at = _page(clous_n_F_entre=7, clous_angle=45)
+    assert any("Prendre 8 clous" in w.value for w in at.warning)
+
+
+def test_clous_decales_proposes():
+    """10 clous, chevauchement de 150 mm : 8 clous alignés au plus, donc 2 clous décalés (12.9.2.1)."""
+    at = _page(clous_n_F_entre=10, clous_chevauchement="150 mm")
+    assert any("4 rangées de 2 clous et 2 clous décalés entre les files" in s.value for s in at.success)

@@ -9,10 +9,12 @@ données (demande de l'utilisateur, issue #62).
 Aucune logique de calcul ici : les valeurs viennent telles quelles de la trace.
 """
 
+import math
 import re
 from html import escape
 from pathlib import Path
 
+from moteur.commun.groupe_centre import clous_de_chaque_rangee, places_centrees
 from moteur.commun.resultat import Donnee, Resultat
 
 COULEUR_PRINCIPALE = "#233614"  # élément et appuis (couleurs de la marque, marque/couleurs.md)
@@ -780,6 +782,196 @@ def _fleche_horizontale(x: float, y: float, longueur: float, accent: str) -> str
             f"stroke-linejoin='round'/>")
 
 
+def _clou_vu_de_dessus(x: float, y: float, decale: bool = False) -> str:
+    """Tête d'un clou dans la vue en plan : rond plein, ou vide pour un clou décalé (figure 12.16)."""
+    fond = "" if decale else f" fill='{NOIR}'"
+    return f"<circle cx='{x:g}' cy='{y:g}' r='3' stroke='{NOIR}' stroke-width='1.5'{fond}/>"
+
+
+def _clous_decales_dessines(clous_decales: int, rangees: int, par_rangee: int) -> int:
+    """
+    Nombre de clous décalés à dessiner quand la grille est réduite pour rester lisible : pas plus que les
+    places entre les clous, et un nombre pair si aucune place n'est au centre (le groupe reste centré).
+    """
+    nombre = min(clous_decales, (rangees - 1) * (par_rangee - 1))
+    return nombre if rangees % 2 == 0 and par_rangee % 2 == 0 else nombre - nombre % 2
+
+
+def _cote_oblique(x1: float, y1: float, x2: float, y2: float, couleur: str) -> str:
+    """Ligne de cote entre deux points, avec un trait perpendiculaire à chaque extrémité."""
+    longueur = math.hypot(x2 - x1, y2 - y1) or 1
+    dx, dy = -4 * (y2 - y1) / longueur, 4 * (x2 - x1) / longueur
+    traits = "".join(f" M{x - dx:.1f} {y - dy:.1f} L{x + dx:.1f} {y + dy:.1f}" for x, y in ((x1, y1), (x2, y2)))
+    return f"<path d='M{x1:.1f} {y1:.1f} L{x2:.1f} {y2:.1f}{traits}' stroke='{couleur}' stroke-width='1.2'/>"
+
+
+def _clous_a_angle(resultat: Resultat, trois: bool, accent: str) -> str:
+    """
+    Figure de 12.9.3 pour des pièces qui se croisent à un angle, comme la figure 12.16 (p. 254) :
+
+    - en haut, une coupe dans l'assemblage : les éléments empilés dans le sens du clou, t_1 et t_2 ;
+    - en bas, la vue en plan : l'élément continu (horizontal), l'élément incliné par-dessus, chargé dans son
+      fil (N_f), les clous aux croisements des lignes parallèles aux deux fils et les cotes du tableau 12.25
+      (e et S_Q dans l'élément incliné ; e et S_P, ou S_Q à 30° ou moins, dans l'élément continu ; a au bout).
+
+    Pas à l'échelle : un angle de moins de 25° est dessiné à 25° (l'élément incliné serait trop long). Une
+    seule cote S par direction, entre les deux premières lignes.
+
+    Args:
+        resultat (Resultat): Trace de verifier_resistance_laterale() avec un angle.
+        trois (bool): Trois éléments (deux sinon).
+        accent (str): Couleur des charges et des cotes.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    angle_reel = float(str(_sans_symbole(resultat, "Angle entre les pièces")).rstrip("°"))
+    angle = math.radians(max(angle_reel, 25))
+    sin, cos = math.sin(angle), math.cos(angle)
+    # Disposition proposée ; aucune (face trop étroite) : aucun clou dessiné
+    rangees = int(_sans_symbole(resultat, "Rangées de clous proposées, parallèles au fil de l'élément incliné") or 0)
+    par_rangee = int(_sans_symbole(resultat, "Clous par rangée proposés") or 0)
+    clous_decales = int(_etape_sans_symbole(resultat, "Clous décalés") or 0)
+    n_F = int(_donnee(resultat, "n_F") or 0)
+    # Beaucoup de clous : au plus 8 lignes dessinées dans chaque direction (figure lisible, pas à l'échelle)
+    if max(rangees, par_rangee) > 8:
+        rangees, par_rangee = min(rangees, 8), min(par_rangee, 8)
+        clous_decales = _clous_decales_dessines(clous_decales, rangees, par_rangee)
+        n_F = rangees * par_rangee + clous_decales  # grille dessinée pleine
+    trait = f"stroke='{NOIR}' stroke-width='2'"
+    cache = f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'"
+    rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+
+    # Repère : origine au centre de l'assemblage, x le long de l'élément continu, y vers le bas. Un point de
+    # l'élément incliné est donné par s (le long de son fil, vers le haut à droite) et t (en travers).
+    DEMI, RIVE = 42, 16  # demi-largeur des deux éléments ; distance de rive e dessinée
+
+    def point(s: float, t: float) -> tuple[float, float]:
+        return s * cos + t * sin, -s * sin + t * cos
+
+    def s_a_la_hauteur(y: float, t: float) -> float:
+        """Position s, sur la ligne t de l'élément incliné, du point qui est à la hauteur y."""
+        return (t * cos - y) / sin
+
+    def lignes(nombre: int) -> list[float]:
+        """Lignes de clous centrées, à RIVE des bords, ou plus rapprochées s'il y en a peu."""
+        pas = 0 if nombre < 2 else min(34, 2 * (DEMI - RIVE) / (nombre - 1))
+        return [(i - (nombre - 1) / 2) * pas for i in range(nombre)]
+
+    t_rangees, y_lignes = lignes(rangees), lignes(par_rangee)
+
+    # --- Élément incliné : bout coupé parallèle à l'élément continu, sous sa rive (dépassement) ; l'autre bout
+    # est coupé d'équerre
+    y_bout, s_haut = DEMI + 14, s_a_la_hauteur(-DEMI, -DEMI) + 58
+    s_haut = max(s_haut, s_a_la_hauteur(-DEMI, DEMI) + 58)
+    coins = [point(s_a_la_hauteur(y_bout, -DEMI), -DEMI), point(s_haut, -DEMI), point(s_haut, DEMI),
+             point(s_a_la_hauteur(y_bout, DEMI), DEMI)]
+    plan = "<path d='M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in coins) + f" Z' {trait}/>"
+
+    # --- Élément continu : rives pleines hors de l'élément incliné, en pointillé dessous
+    def x_de_la_rive(y: float, t: float) -> float:
+        return point(s_a_la_hauteur(y, t), t)[0]
+
+    x_gauche = min(x_de_la_rive(DEMI, -DEMI), coins[0][0]) - 40
+    x_droite = max(x_de_la_rive(-DEMI, DEMI), x_de_la_rive(DEMI, DEMI)) + 40
+    for y in (-DEMI, DEMI):
+        x1, x2 = x_de_la_rive(y, -DEMI), x_de_la_rive(y, DEMI)
+        plan += (f"<path d='M{x_gauche:.1f} {y} H{x1:.1f} M{x2:.1f} {y} H{x_droite:.1f}' {trait}/>"
+                 f"<path d='M{x1:.1f} {y} H{x2:.1f}' {cache}/>")
+    plan += f"<path d='M{x_gauche:.1f} {-DEMI} V{DEMI} M{x_droite:.1f} {-DEMI} V{DEMI}' {trait}/>"
+
+    # --- Clous : croisements des lignes, rangées pleines d'abord, puis les clous décalés (ronds vides)
+    grille = [[point(s_a_la_hauteur(y, t), t) for y in y_lignes] for t in t_rangees]
+    # Groupe toujours centré sur le croisement des axes des deux pièces (règle de Gabriel). Si les n_F clous ne
+    # peuvent pas l'être, la disposition proposée a un clou de plus ; trop de clous : la grille est pleine.
+    if clous_decales:
+        alignes = rangees * par_rangee
+    else:
+        alignes = min(n_F, rangees * par_rangee)
+    places = places_centrees(alignes, rangees, par_rangee) or places_centrees(alignes + 1, rangees, par_rangee)
+    for i, j in places or []:
+        x, y = grille[i][j]
+        plan += _clou_vu_de_dessus(round(x, 1), round(y, 1))
+    for i, j in places_centrees(clous_decales, rangees - 1, par_rangee - 1) or []:
+        voisins = (grille[i][j], grille[i + 1][j], grille[i][j + 1], grille[i + 1][j + 1])
+        x, y = (sum(c) / 4 for c in zip(*voisins))
+        plan += _clou_vu_de_dessus(round(x, 1), round(y, 1), decale=True)
+
+    # --- Charge N_f dans le fil de l'élément incliné, au-delà de ses cotes
+    (x1, y1), (x2, y2) = point(s_haut + 44, 0), point(s_haut + 74, 0)
+    gx, gy = cos * 7, -sin * 7  # 7 le long de la flèche ; 5 en travers pour la pointe
+    plan += (f"<path d='M{x1:.1f} {y1:.1f} L{x2:.1f} {y2:.1f} M{x2 - gx + 5 * sin:.1f} {y2 - gy + 5 * cos:.1f} "
+             f"L{x2:.1f} {y2:.1f} L{x2 - gx - 5 * sin:.1f} {y2 - gy - 5 * cos:.1f}' stroke='{accent}' "
+             f"stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>")
+    xe, ye = point(s_haut + 60, -20)
+    plan += _etiquette(round(xe, 1), round(ye + 5, 1), "N_f")
+
+    cotes = ""
+    if grille and grille[0]:
+        # Élément continu, à sa gauche : e, puis S_P (plus de 30°) ou S_Q entre les deux premières lignes
+        x_cote = x_gauche - 14
+        symbole = "S_P" if angle_reel > 30 else "S_Q"
+        for i, (ya, yb, nom) in enumerate([(-DEMI, y_lignes[0], "e"), *zip(y_lignes, y_lignes[1:], [symbole])]):
+            cotes += (_cote_verticale(round(x_cote, 1), round(ya, 1), round(yb, 1), accent)
+                      + _etiquette(round(x_cote - 7, 1), round((ya + yb) / 2 + 6, 1), nom, ancre="end")
+                      + f"<path d='M{x_cote:.1f} {yb:.1f} H{grille[0][min(i, par_rangee - 1)][0] - 5:.1f}' {rappel}/>")
+        # Élément incliné, à son bout du haut : e, puis S_Q entre les deux premières rangées
+        s_cote = s_haut + 14
+        for i, (ta, tb, nom) in enumerate([(-DEMI, t_rangees[0], "e"), *zip(t_rangees, t_rangees[1:], ["S_Q"])]):
+            (xa, ya), (xb, yb) = point(s_cote, ta), point(s_cote, tb)
+            xt, yt = point(s_cote + 14, (ta + tb) / 2)
+            xc, yc = grille[i][0]  # premier clou de la rangée (en haut)
+            cotes += (_cote_oblique(xa, ya, xb, yb, accent) + _etiquette(round(xt, 1), round(yt + 5, 1), nom)
+                      + f"<path d='M{xc:.1f} {yc:.1f} L{xb:.1f} {yb:.1f}' {rappel}/>")
+        # Distance d'extrémité a : du dernier clou de la dernière rangée au bout de l'élément incliné
+        t = t_rangees[-1]
+        s_clou, s_bout = s_a_la_hauteur(y_lignes[-1], t), s_a_la_hauteur(y_bout, t)
+        (xa, ya), (xb, yb) = point(s_clou, DEMI + 14), point(s_bout, DEMI + 14)
+        for s, (x, y) in ((s_clou, (xa, ya)), (s_bout, (xb, yb))):
+            xo, yo = point(s, t)
+            cotes += f"<path d='M{xo:.1f} {yo:.1f} L{x:.1f} {y:.1f}' {rappel}/>"
+        # Étiquette plus près du clou que du bout : elle ne tombe pas sur la rive de l'élément continu
+        xt, yt = point(0.7 * s_clou + 0.3 * s_bout, DEMI + 27)
+        cotes += _cote_oblique(xa, ya, xb, yb, accent) + _etiquette(round(xt, 1), round(yt + 5, 1), "a")
+
+    # --- Coupe dans l'assemblage, au-dessus de la vue en plan : épaisseurs, un clou, t_1 et t_2
+    y_haut = min(y for _, y in (*coins, point(s_haut + 74, 0), (xe, ye - 12)))
+    epaisseurs = (20, 28, 20) if trois else (22, 28)
+    y0 = y_haut - 28 - sum(epaisseurs)
+    ys = [y0]
+    for epaisseur in epaisseurs:
+        ys.append(ys[-1] + epaisseur)
+    y_pointe = ys[-2] + 0.75 * epaisseurs[-1]
+    coupe = "".join(f"<rect x='-60' y='{y:.1f}' width='120' height='{h}' {trait}/>" for y, h in zip(ys, epaisseurs))
+    coupe += (f"<path d='M-1.5 {y0:.1f} V{y_pointe - 3:.1f} L0 {y_pointe:.1f} L1.5 {y_pointe - 3:.1f} V{y0:.1f}' {cache}/>"
+              f"<path d='M-5 {y0 - 1.5:.1f} H5' stroke='{NOIR}' stroke-width='3'/>")
+    haut_t_1, bas_t_1 = (ys[2], y_pointe) if _t_1_est_la_penetration(resultat, trois) else (ys[0], ys[1])
+    bas_t_2 = ys[2] if trois else y_pointe
+    coupe += (
+        _cote_verticale(-74, round(haut_t_1, 1), round(bas_t_1, 1), accent)
+        + _etiquette(-81, round((haut_t_1 + bas_t_1) / 2 + 6, 1), "t_1", ancre="end")
+        + _cote_verticale(74, round(ys[1], 1), round(bas_t_2, 1), accent)
+        + _etiquette(81, round((ys[1] + bas_t_2) / 2 + 6, 1), "t_2", ancre="start")
+        + f"<path d='M{-78 if haut_t_1 == ys[2] else 3} {y_pointe:.1f} H{-3 if haut_t_1 == ys[2] else 78}' {rappel}/>"
+        * (not trois or haut_t_1 == ys[2])
+    )
+    # Cadre : tous les points, avec la place des étiquettes
+    xs = [x for x, _ in coins] + [-106, 106, x_gauche - 44, x_droite + 6, x2 + 14, xe + 16, point(s_haut + 30, DEMI)[0] + 14]
+    bas = max(y_bout, *(y for _, y in coins)) + 34
+    vue = f"{min(xs):.0f} {y0 - 12:.0f} {max(xs) - min(xs):.0f} {bas - y0 + 12:.0f}"
+    return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{vue}' fill='none'>{coupe}{plan}{cotes}</svg>"
+
+
+def _t_1_est_la_penetration(resultat: Resultat, trois: bool) -> bool:
+    """
+    Vrai si t_1 est la pénétration côté pointe : à trois éléments, t_1 est « le moindre des deux » (12.9.3.2),
+    l'épaisseur côté tête ou la pénétration côté pointe.
+    """
+    t_1 = _etape(resultat, "t_1")
+    tete = _sans_symbole(resultat, "Épaisseur de l'élément côté tête")
+    return trois and t_1 is not None and tete is not None and t_1 < tete
+
+
 def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT) -> str:
     """
     Figure de 12.9.3 (résistance latérale des clous et des pointes) : assemblage bois sur bois à deux ou
@@ -792,6 +984,8 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     - en bas, la vue en plan de la face clouée : la disposition des clous (rangées et clous par rangée de
       la trace, disposition_des_clous() de 12.9.2) et les cotes du tableau 12.25 (a, S_P, e, S_Q ; figure
       12.16). L'extrémité de l'élément caché est en pointillé.
+
+    Un clou décalé entre les files est un rond vide (figure 12.16). Pièces à un angle : _clous_a_angle().
 
     Pas à l'échelle ; symboles seulement (les valeurs sont dans la trace). Sans disposition dans la trace
     (largeur de la face non donnée) : 2 rangées de 2 clous.
@@ -806,19 +1000,24 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
         str: SVG de la figure.
     """
     trois = int(_sans_symbole(resultat, "Nombre d'éléments") or 2) == 3
-    rangees = int(_etape_sans_symbole(resultat, "Rangées de clous") or 2)
-    par_rangee = int(_etape_sans_symbole(resultat, "Clous par rangée") or 2)
+    disposition = _sans_symbole(resultat, "Clous par rangée proposés") is not None
+    rangees = int(_sans_symbole(resultat, "Rangées de clous proposées, parallèles au fil") or 2)
+    par_rangee = int(_sans_symbole(resultat, "Clous par rangée proposés") or 2)
     n_F = int(_donnee(resultat, "n_F") or rangees * par_rangee)
+    clous_decales = int(_etape_sans_symbole(resultat, "Clous décalés") or 0)
     # Un très grand nombre de clous (ex. N_f entrée en N au lieu de kN) dépasserait la limite de la note
     # PDF : au plus 31 clous par rangée et 11 rangées sont dessinés. Au-delà, les cercles se touchent de
     # toute façon (180 / 30 = 6 = 2 rayons). Les valeurs de la trace ne changent pas.
     if par_rangee > 31 or rangees > 11:
-        manquants = (rangees * par_rangee - n_F) / par_rangee  # part vide de la dernière rangée
         par_rangee, rangees = min(par_rangee, 31), min(rangees, 11)
-        n_F = rangees * par_rangee - int(manquants * par_rangee)
+        clous_decales = _clous_decales_dessines(clous_decales, rangees, par_rangee)
+        n_F = rangees * par_rangee + clous_decales  # grille dessinée pleine
     trait = f"stroke='{NOIR}' stroke-width='2'"
     cache = f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'"
     rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+
+    if _sans_symbole(resultat, "Angle entre les pièces") is not None:
+        return _clous_a_angle(resultat, trois, accent)
 
     # Le long du fil (x) : l'élément côté tête de 0 à x_fin_1, l'autre élément (central à 3 éléments) de
     # x_debut_2 au bout ; chevauchement = a + (clous par rangée - 1) S_P + a, dessiné sans échelle
@@ -857,9 +1056,7 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     # Cotes : t_1 à gauche (élément côté tête) ; t_2 à droite (pénétration ou élément central)
     # À trois éléments, t_1 est « le moindre des deux » (12.9.3.2) : l'épaisseur côté tête ou la pénétration
     # côté pointe. La cote va sur la grandeur qui donne t_1 dans la trace (de la face à la pointe du clou).
-    t_1 = _etape(resultat, "t_1")
-    tete = _sans_symbole(resultat, "Épaisseur de l'élément côté tête")
-    t_1_a_la_pointe = trois and t_1 is not None and tete is not None and t_1 < tete
+    t_1_a_la_pointe = _t_1_est_la_penetration(resultat, trois)
     haut_t_1, bas_t_1 = (y[2], y_pointe) if t_1_a_la_pointe else (y0, y[1])
     bas_t_2 = y[2] if trois else y_pointe
     cotes = (
@@ -880,11 +1077,16 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
         f"<path d='M{x_fin_1:g} {haut} V{haut + largeur}' {trait}/>"  # bout de l'élément côté tête
         f"<path d='M{x_debut_2} {haut} V{haut + largeur}' {cache}/>"  # bout de l'élément caché
     )
-    restants = n_F
-    for y_rangee in y_rangees:  # rangées pleines d'abord, la dernière avec le reste
-        for x in colonnes[:max(0, min(par_rangee, restants))]:
-            plan += f"<circle cx='{x:g}' cy='{y_rangee:g}' r='3' stroke='{NOIR}' stroke-width='1.5'/>"
-        restants -= par_rangee
+    # Groupe toujours centré sur l'axe des éléments (règle de Gabriel) : rangées symétriques, chacune centrée
+    # dans la longueur (une rangée plus courte garde l'espacement S_P). Sans disposition dans la trace : grille pleine.
+    alignes = clous_de_chaque_rangee(n_F - clous_decales, rangees) if disposition else [par_rangee] * rangees
+    for y_rangee, nombre in zip(y_rangees, alignes):
+        for j in range(nombre):
+            plan += _clou_vu_de_dessus(colonnes[0] + (j + (par_rangee - nombre) / 2) * P, y_rangee)
+    # Clous décalés (ronds vides) : au centre de quatre clous voisins, comme la figure 12.16
+    for i, j in places_centrees(clous_decales, rangees - 1, par_rangee - 1, un_seul_axe=True) or []:
+        plan += _clou_vu_de_dessus((colonnes[j] + colonnes[j + 1]) / 2, (y_rangees[i] + y_rangees[i + 1]) / 2,
+                                   decale=True)
     # Cotes au-dessus de la face : a, S_P (si 2 clous ou plus par rangée), a
     y_cote = haut - 14
     plan += (f"<path d='M{x_debut_2} {haut - 4} V{y_cote - 4} M{x_fin_1:g} {haut - 4} V{y_cote - 4}' {rappel}/>"

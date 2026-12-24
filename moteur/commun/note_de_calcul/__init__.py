@@ -87,8 +87,11 @@ class Apparence:
 def formater_nombre(valeur: float) -> str:
     """
     Nombre affiché avec un point décimal (CLAUDE.md) : entier au-delà de 1000, 2 décimales de 10 à 1000
-    et 4 chiffres significatifs en dessous de 10 (ex. coefficients).
+    et 4 chiffres significatifs en dessous de 10 (ex. coefficients). Un nombre entier (ex. nombre de clous)
+    reste entier : « 11 », pas « 11.00 ».
     """
+    if isinstance(valeur, int):
+        return str(valeur)
     absolue = abs(valeur)
     if absolue >= 1000:
         return f"{valeur:.0f}"
