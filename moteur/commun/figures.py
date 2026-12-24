@@ -986,6 +986,7 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
       12.16). L'extrémité de l'élément caché est en pointillé.
 
     Un clou décalé entre les files est un rond vide (figure 12.16). Pièces à un angle : _clous_a_angle().
+    Clouage en fil de bout ou en biais : l'élévation seulement (aucune disposition dans la norme).
 
     Pas à l'échelle ; symboles seulement (les valeurs sont dans la trace). Sans disposition dans la trace
     (largeur de la face non donnée) : 2 rangées de 2 clous.
@@ -1067,6 +1068,12 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
         + _cote_verticale(x_fin + 14, y[1], bas_t_2, accent)
         + _etiquette(x_fin + 22, (y[1] + bas_t_2) / 2 + 6, "t_2", ancre="start")
     )
+
+    # Clouage en fil de bout ou en biais : aucune disposition (12.9.2.1, note de la trace), donc pas de vue en
+    # plan. Elle montrerait des clous et des espacements qui ne sont pas ceux de l'assemblage.
+    if any("aucune disposition proposée" in note for note in resultat.notes):
+        vue = f"-84 10 {x_fin + 168:g} {y[-1]:g}"
+        return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{vue}' fill='none'>{elevation}{cotes}{charges}</svg>"
 
     # --- Vue en plan de la face clouée (côté tête), sous l'élévation, mêmes abscisses
     haut, largeur, E = y[-1] + 60, 84, 16

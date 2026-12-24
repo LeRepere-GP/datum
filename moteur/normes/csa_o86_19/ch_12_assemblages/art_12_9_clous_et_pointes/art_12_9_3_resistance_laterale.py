@@ -1179,7 +1179,10 @@ def _ajouter_la_grille(r: Resultat, n_F: int, disposition: Disposition | Disposi
     r.ajouter_donnee(Donnee("", f"Rangées de clous proposées, {direction}", disposition.rangees,
                             source="Figure 12.16"))
     r.ajouter_donnee(Donnee("", "Clous par rangée proposés", disposition.clous_par_rangee, source="Figure 12.16"))
-    if disposition.clous_decales and disposition.possible:
+    # Pièces alignées : la disposition compte toujours n_F clous, même si elle demande un chevauchement plus long
+    # que celui entré ; ses clous décalés sont donc toujours notés. À un angle, un nombre de clous qui n'entre pas
+    # n'a aucune disposition (la grille est la plus grande possible) : pas de clous décalés à noter.
+    if disposition.clous_decales and (disposition.possible or isinstance(disposition, Disposition)):
         _ajouter_les_clous_decales(r, n_F, disposition.rangees, disposition.clous_par_rangee,
                                    disposition.clous_decales)
 

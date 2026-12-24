@@ -336,6 +336,8 @@ def test_nombre_propose_centre():
     dict(n_F=5), dict(n_F=7), dict(n_F=10), dict(n_F=9, longueur_de_chevauchement=150),
     dict(n_F=10, longueur_de_chevauchement=150), dict(n_F=7, longueur_de_chevauchement=150),
     dict(n_F=5000), dict(n_F=4999),
+    # Trop de clous pour 150 mm (11 au plus) : 13 = 4 rangées de 3 et 1 clou décalé, dans un chevauchement plus long
+    *(dict(n_F=n, longueur_de_chevauchement=150) for n in (12, 13, 14, 15, 29)),
     *(dict(n_F=n, angle_entre_les_pieces=angle) for n in (1, 3, 4, 7, 9, 10, 11, 40) for angle in (20, 45, 90)),
 ])
 def test_figure_groupe_de_clous_centre(entrees):
@@ -351,7 +353,7 @@ def test_figure_groupe_de_clous_centre(entrees):
     else:
         haut, hauteur = re.findall(r"<rect x='0' y='([\d.]+)' width='[\d.]+' height='(84)'", svg)[-1]
         assert y_moyen == pytest.approx(float(haut) + float(hauteur) / 2, abs=0.1)
-        if entrees["n_F"] <= 10:
+        if entrees["n_F"] <= 40:
             assert len(centres) == entrees["n_F"]
 
 
@@ -365,6 +367,8 @@ def test_aucune_disposition_en_fil_de_bout_ou_en_biais(condition):
     assert not [e for e in r.etapes if "angée" in e.description or "chevauchement" in e.description]
     assert NOTE_SANS_DISPOSITION in r.notes
     assert r.etape("S_P").valeur == pytest.approx(58.56)  # tableau 12.25 : 16 x 3.66 mm, toujours affiché
+    svg = clous(r)  # aucune vue en plan : ni clous vus de dessus, ni cotes d'espacement
+    assert "<circle" not in svg and "S<" not in svg
 
 
 def test_clou_propose_en_fil_de_bout_sans_disposition():

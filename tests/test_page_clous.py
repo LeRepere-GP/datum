@@ -420,6 +420,15 @@ def test_clous_non_centres():
     assert any("Prendre 8 clous" in w.value for w in at.warning)
 
 
+def test_trop_de_clous_impair():
+    """
+    13 clous dans 150 mm : 11 au plus, donc une erreur (et pas de plantage). Proposé : 4 rangées de 3 clous et
+    1 clou décalé, 2 x 43.92 + 2 x 58.56 = 204.96 mm de chevauchement.
+    """
+    at = _page(clous_n_F_entre=13, clous_chevauchement="150 mm")
+    assert any("11 clous au plus" in e.value and "4 rangées de 3 clous et 1 clou décalé" in e.value for e in at.error)
+
+
 def test_clous_decales_proposes():
     """10 clous, chevauchement de 150 mm : 8 clous alignés au plus, donc 2 clous décalés (12.9.2.1)."""
     at = _page(clous_n_F_entre=10, clous_chevauchement="150 mm")
