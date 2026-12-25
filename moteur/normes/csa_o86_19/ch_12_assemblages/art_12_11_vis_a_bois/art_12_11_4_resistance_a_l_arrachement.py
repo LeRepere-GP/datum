@@ -346,7 +346,7 @@ def verifier_resistance_a_l_arrachement(
 
     r = Resultat(NORME, "12.11.4", "Résistance à l'arrachement des vis à bois")
     for donnee in (
-        Donnee("", "Calibre de la vis à bois", calibre, source="Tableau 12.27"),
+        Donnee("", "Calibre de la vis à bois", str(calibre), source="Tableau 12.27"),
         Donnee("d_F", "Diamètre nominal de l'attache", d_F, "mm", "dimension", "Tableau 12.27"),
         Donnee("", "Longueur de la vis", longueur_de_la_vis, "mm", "dimension"),
         Donnee("", "Longueur de la partie filetée", longueur_filetee, "mm", "dimension"),
@@ -403,8 +403,7 @@ def verifier_resistance_a_l_arrachement(
         raise ValueError("12.11.4.2 : aucune partie filetée de la vis n'est dans l'élément côté pointe.")
     r.ajouter_etape(Etape(
         "12.11.4.2", "Pénétration de la tige filetée dans l'élément côté pointe", "L_{pt}",
-        r"L_{pt} = \min(\text{longueur de la vis} ; \text{épaisseur totale})"
-        r" - \max(\text{longueur sans filet} ; t_1)",
+        r"L_{pt} = \min(\text{vis} ; \text{épaisseurs}) - \max(\text{tige sans filet} ; t_1)",
         rf"\min({cs(longueur_de_la_vis)} ; {cs(t_1 + epaisseur_de_l_element_cote_pointe)})"
         rf" - \max({cs(longueur_de_la_vis - longueur_filetee)} ; {cs(t_1)})",
         valeur_L_pt, "mm", "dimension",
