@@ -638,7 +638,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   et A.22 dans la base de données ; vérification bois sur bois avec trace et onglet Clous de la page
   Assemblages (bois au choix pour chaque élément), avec K_SF du tableau 12.1 dans art_12_2_exigences_generales.py ; nombre de
   clous proposé selon N_f ; à venir : figure, panneaux structuraux, acier, arrachement et déformation dans l'onglet) ;
-- 12.11 Vis à bois ;
+- 12.11 Vis à bois (fonctions simples terminées et validées avec le manuel CWC ; vérification de l'arrachement
+  à deux éléments, 12.11.4, avec trace ; à venir : vérification latérale, trois éléments, figure et onglet) ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;
 - 12.6 Tire-fond ;
 - puis le reste du chapitre 12.
