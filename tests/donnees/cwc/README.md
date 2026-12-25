@@ -21,6 +21,8 @@ automatiques de GitHub (aucun test sauté).
 | `murs-d-ossature-vol1-p263-270.json` | Tableaux de mur d'ossature, charges combinées (vol. 1, p. 263 et 270) : 192 lignes | `test_art_6_5_9_validation_manuel_cwc.py` |
 | `boulons-bois-sur-plaque-d-acier-vol1-p462.json` | Boulons et goujons, bois d'œuvre sur plaque d'acier (vol. 1, p. 462) : N'_r ductile et mode qui gouverne, 240 valeurs | `test_art_12_4_4_3_validation_manuel_cwc.py` |
 | `boulons-paralleles-bois-sur-plaque-d-acier-vol1-p454.json` | Boulons de 1/2 po, É-P-S sur plaque d'acier (vol. 1, p. 454) : P'_r parallèle au fil et mode qui gouverne (cisaillement de file, déchirement de groupe, traction nette ou ductile), 180 valeurs | `test_art_12_4_4_ruptures_fragiles_validation_manuel_cwc.py` |
+| `boulons-paralleles-bois-entre-plaques-d-acier-vol1-p469.json` | Boulons de 1/2 po, É-P-S entre deux plaques d'acier (vol. 1, p. 469) : P'_r parallèle au fil et mode qui gouverne, 180 valeurs | `test_verifier_bois_sur_plaques_d_acier.py` |
+| `fendage-bois-de-sciage-vol1-p483.json` | Fendage du bois de sciage (vol. 1, p. 483) : QS'_ri par mm d'épaisseur, 48 valeurs | `test_art_12_4_4_ruptures_fragiles_validation_manuel_cwc.py` |
 
 Les tests sont dans `tests/moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_5_calcul_des_resistances/`.
 Celui des boulons est dans `ch_12_assemblages/art_12_4_boulons_et_goujons/art_12_4_4_resistance_laterale/`.

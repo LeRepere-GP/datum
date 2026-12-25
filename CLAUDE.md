@@ -193,6 +193,9 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   composante en plus. Ruptures fragiles : 12.4.4.2 b), c) et d) tel quel.
 - **a_cri d'un élément en compression (12.4.4.4)** (issue #61, 24 déc. 2026) : pas d'extrémité chargée
   (figure 12.5 b), p. 197), donc a_cri = la moindre de S_P et de la distance d'extrémité a (choix prudent).
+- **Espacements des boulons sous charge oblique (12.4.3)** (issue #61, 25 déc. 2026, « Suit la norme ») :
+  12.4.3.1 et 12.4.3.2 visent chacun une **composante** de charge (« load component », tableaux 12.15 et
+  12.16). Une charge oblique a les deux composantes : les minimums des deux tableaux s'appliquent.
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 

@@ -640,7 +640,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   clous proposé selon N_f ; à venir : figure, panneaux structuraux, acier, arrachement et déformation dans l'onglet) ;
 - 12.11 Vis à bois ;
 - 12.4 Boulons et goujons (avec 12.2.2) (fonctions simples terminées : 12.4.3 disposition et 12.4.4
-  exigences, rupture ductile et ruptures fragiles ; à venir : la vérification avec trace) ;
+  exigences, rupture ductile et ruptures fragiles ; vérification avec trace d'un élément en bois fixé à une
+  ou deux plaques d'acier ; à venir : bois sur bois, figure et onglet) ;
 - 12.6 Tire-fond ;
 - puis le reste du chapitre 12.
 

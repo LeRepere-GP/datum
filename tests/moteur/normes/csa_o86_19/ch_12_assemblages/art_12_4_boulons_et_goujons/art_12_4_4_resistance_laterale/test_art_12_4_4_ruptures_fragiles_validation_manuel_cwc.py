@@ -32,6 +32,11 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_4_resistance_laterale.art_12_4_4_5_resistance_au_dechirement_de_groupe import (  # noqa: E501
     PG_ri,
 )
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_4_resistance_laterale.art_12_4_4_7_resistance_au_fendage import (  # noqa: E501
+    QS_i,
+    QS_ri,
+    d_e,
+)
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances.art_6_5_8_resistance_a_la_traction_parallele_au_fil import (  # noqa: E501
     F_t,
     T_r,
@@ -89,3 +94,21 @@ def test_P_r_du_manuel(t, d, n_R, S_Q, n_c, espacement_po, case):
     assert resistances[gouverne] / 1000 == pytest.approx(attendue, rel=0.006)
     if mode_attendu in "RGT":
         assert P_r(resistances["R"], groupe, resistances["T"]) == resistances[gouverne]
+
+
+# --- 12.4.4.7 Fendage : tableau 7.9 du manuel (vol. 1, p. 483)
+
+FENDAGE = json.loads((FICHIER.parent / "fendage-bois-de-sciage-vol1-p483.json").read_text(encoding="utf-8"))
+# e_P est arrondi au mm dans le tableau : 1.5 d_F pour les 5 diamètres, sinon mi-hauteur
+E_P_EXACT = {19: 19.05, 24: 23.8125, 29: 28.575, 33: 33.3375, 38: 38.1}
+
+
+def test_nombre_de_valeurs_du_fendage():
+    assert len(FENDAGE["lignes"]) == 48
+
+
+@pytest.mark.parametrize(("d", "e_P", "attendue"), FENDAGE["lignes"])
+def test_fendage_du_manuel(d, e_P, attendue):
+    e_P_exact = E_P_EXACT.get(e_P, d / 2)
+    par_mm = QS_ri(QS_i(1, d_e(d, e_P_exact), d)) / 1000  # kN pour t = 1 mm
+    assert par_mm == pytest.approx(attendue, abs=0.0011)  # 3 décimales au manuel
