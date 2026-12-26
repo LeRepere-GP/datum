@@ -90,6 +90,17 @@
   footer-descent: 0.3cm,
 )
 
+// Texte de la trace (nom, source, note) : un symbole écrit « d_F » ou « K_T » prend son indice et
+// « <= » devient « ≤ » (datum-retours #33). Jamais appliqué aux textes entrés par l'ingénieur.
+#let texte-de-la-trace(corps) = {
+  show regex("\b[A-Za-z]_[A-Za-z0-9]{1,3}\b"): it => {
+    let (base, indice) = it.text.split("_")
+    [#emph(base)#sub(indice)]
+  }
+  show "<=": "≤"
+  corps
+}
+
 // Ordre des colonnes : symbole, valeur, description, source (demande de l'utilisateur, issue #62)
 // Largeurs en parts (fr), pas « auto » : un long texte (ex. nom d'un clou, source du nombre de clous
 // proposé) passe à la ligne dans sa colonne au lieu d'écraser la description (datum-retours #33)
@@ -103,10 +114,10 @@
   ),
   ..lignes
     .map(l => (
-      mi(l.symbole),
-      text(size: 7.5pt)[#l.valeur],
+      text(size: 8pt, mi(l.symbole)),
+      text(size: 7.5pt, texte-de-la-trace(l.valeur)),
       text(size: 7.5pt)[#l.description],
-      text(size: 7pt, fill: accent)[#l.source],
+      text(size: 7pt, fill: accent, texte-de-la-trace(l.source)),
     ))
     .flatten(),
 )
@@ -282,7 +293,7 @@
       v(0.1cm)
       titre(9.5pt, principale, [Notes])
       set text(size: 7.5pt)
-      list(..notes.map(n => [#n]))
+      list(..notes.map(texte-de-la-trace))
     }
   ]
 }
