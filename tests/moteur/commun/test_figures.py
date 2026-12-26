@@ -476,3 +476,31 @@ def test_traction_element_compose():
     un_pli = figure_avant_le_calcul("6.5.8").count(motif)
     assert figure_avant_le_calcul("6.5.8", plis=3).count(motif) == un_pli + 2
 
+
+
+def test_clous_t_1_cote_sur_la_grandeur_qui_le_donne():
+    """
+    12.9.3.2, trois éléments : t_1 = min(épaisseur côté tête ; pénétration côté pointe). Clou de 101.6 mm et
+    d_F = 4.33 mm, éléments de 38 mm : pénétration = 101.6 - 76 = 25.6 mm < 38 mm, donc la cote t_1 est sur
+    l'élément côté pointe (y de 88 à 103, avec une ligne de rappel). Élément côté tête de 19 mm et élément
+    central de 38 mm : pénétration = min(101.6 - 57 ; 38) = 38 mm > 19 mm, donc la cote est sur l'élément côté
+    tête (y de 40 à 60).
+    """
+    from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux.tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes import (  # noqa: E501
+        clou_entre_a_la_main,
+    )
+    from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes import (
+        art_12_9_2_configuration_des_assemblages as art_12_9_2,
+        art_12_9_3_resistance_laterale as art_12_9_3,
+    )
+
+    def hauteur_de_t_1(cote_tete: float) -> float:
+        svg = figure(art_12_9_3.verifier_resistance_laterale(
+            clou_entre_a_la_main(4.33, 101.6), 3, cote_tete, 38, 0.42, 4, art_12_9_2.ESSENCES_EPS_ET_NORDIQUES,
+            epaisseur_de_l_element_cote_pointe=38,
+        ))
+        # Position de l'étiquette « t_1 » : au milieu de sa cote, 6 plus bas
+        return float(re.search(r"<text x='-20' y='([\d.]+)'[^>]*>t<tspan[^>]*>1<", svg).group(1)) - 6
+
+    assert hauteur_de_t_1(38) == (88 + 103) / 2
+    assert hauteur_de_t_1(19) == (40 + 60) / 2

@@ -146,7 +146,7 @@ def test_d_F_nul_ou_negatif_refuse(fonction, d_F):
     [
         ("df", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # sapin de Douglas-mélèze : 1re colonne
         ("hf", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # pruche-sapin : 1re colonne
-        ("ns", ESSENCES_DOUGLAS_PRUCHE_ET_THUYA),  # essences nordiques : 1re colonne, la plus prudente
+        ("ns", ESSENCES_EPS_ET_NORDIQUES),  # essences nordiques : 2e colonne, qui les nomme (Gabriel, 23 déc. 2026)
         ("spf", ESSENCES_EPS_ET_NORDIQUES),
         ("courant", ESSENCES_EPS_ET_NORDIQUES),  # MSR (S-P-F dans la page)
         ("normal", ESSENCES_EPS_ET_NORDIQUES),  # MEL
@@ -191,18 +191,22 @@ def test_disposition_trop_de_clous_pour_la_longueur_entree():
     # Face de 89 mm, Douglas : plancher((89 - 36.6) / 36.6) + 1 = plancher(1.43) + 1 = 2 rangées
     # 10 clous : 5 par rangée ; L min = 2 x 54.9 + 4 x 73.2 = 402.6 mm
     # Longueur de 300 mm : plancher((300 - 109.8) / 73.2) + 1 = plancher(2.60) + 1 = 3 clous par rangée,
-    # donc 2 x 3 = 6 clous au maximum : 10 clous n'entrent pas
+    # donc 2 x 3 = 6 clous alignés et 1 x 2 = 2 clous décalés, 8 au maximum : 10 clous n'entrent pas.
+    # Avec des clous décalés : plafond((10 + 1) / 3) = 4 par rangée, 2 x 4 + 2 décalés ;
+    # L min = 109.8 + 3 x 73.2 = 329.4 mm
     d = disposition_des_clous(10, 89, 3.66, DOUGLAS, longueur_de_chevauchement=300)
-    assert (d.rangees, d.clous_par_rangee) == (2, 5)
-    assert d.longueur_minimale == pytest.approx(402.6)
-    assert d.nombre_maximal == 6
+    assert (d.rangees, d.clous_par_rangee, d.clous_decales) == (2, 4, 2)
+    assert d.longueur_minimale == pytest.approx(329.4)
+    assert d.nombre_maximal == 8
     assert not d.possible
 
 
 def test_disposition_longueur_exactement_au_minimum():
     # L = 402.6 mm exactement : 5 clous par rangée entrent (seuil inclus), 2 x 5 = 10 clous
+    # alignés, sans clou décalé ; au maximum 10 + 1 x 4 = 14 clous
     d = disposition_des_clous(10, 89, 3.66, DOUGLAS, longueur_de_chevauchement=402.6)
-    assert d.nombre_maximal == 10
+    assert (d.rangees, d.clous_par_rangee, d.clous_decales) == (2, 5, 0)
+    assert d.nombre_maximal == 14
     assert d.possible
 
 
@@ -231,3 +235,72 @@ def test_disposition_face_trop_etroite():
 def test_disposition_entrees_refusees(n_F, largeur, longueur):
     with pytest.raises(ValueError):
         disposition_des_clous(n_F, largeur, 3.66, EPS, longueur)
+
+
+# --- Clous décalés et pièces à un angle (12.9.2.1, figure 12.16), É-P-S, d_F = 3.66 mm
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (  # noqa: E402,E501
+    disposition_des_clous_a_angle,
+    nombre_maximal_de_clous_decales,
+)
+
+
+@pytest.mark.parametrize("rangees, par_rangee, attendu", [(3, 3, 4), (2, 2, 1), (1, 5, 0), (4, 1, 0), (0, 0, 0)])
+def test_nombre_maximal_de_clous_decales(rangees, par_rangee, attendu):
+    # Figure 12.16 : 3 files de 3 clous -> 4 clous décalés ; 2 files de 2 clous -> 1
+    assert nombre_maximal_de_clous_decales(rangees, par_rangee) == attendu
+
+
+@pytest.mark.parametrize("n_F, decales, possible", [(8, 0, True), (9, 1, True), (11, 3, True), (12, None, False)])
+def test_clous_decales_seulement_s_ils_n_entrent_pas_alignes(n_F, decales, possible):
+    # Face de 140 mm (4 rangées), chevauchement de 150 mm (2 clous par rangée) : 4 x 2 = 8 alignés, plus
+    # 3 x 1 = 3 décalés, 11 au maximum
+    d = disposition_des_clous(n_F, 140, 3.66, EPS, 150)
+    assert d.nombre_maximal == 11 and d.possible is possible
+    if possible:
+        assert (d.rangees, d.clous_par_rangee, d.clous_decales) == (4, 2, decales)
+        assert d.longueur_minimale == pytest.approx(146.4)  # 2 x 43.92 + 58.56 mm
+
+
+@pytest.mark.parametrize(
+    "angle, symbole, par_rangee_maximal, maximum",
+    [
+        (90, "S_P", 2, 11),  # plancher((140 - 29.28) / 58.56) + 1 = 2 ; 4 x 2 + 3 x 1 = 11
+        (31, "S_P", 2, 11),
+        (30, "S_Q", 4, 25),  # « <= 30° » : plancher((140 - 29.28) / 29.28) + 1 = 4 ; 4 x 4 + 3 x 3 = 25
+        (1, "S_Q", 4, 25),
+    ],
+)
+def test_angle_espacement_dans_l_element_continu(angle, symbole, par_rangee_maximal, maximum):
+    d = disposition_des_clous_a_angle(4, 140, 140, angle, 3.66, EPS)
+    assert d.symbole_dans_l_element_continu == symbole
+    assert (d.rangees_maximales, d.clous_par_rangee_maximal, d.nombre_maximal) == (4, par_rangee_maximal, maximum)
+    assert (d.rangees, d.clous_par_rangee, d.clous_decales) == (2, 2, 0)  # la grille la plus carrée
+
+
+def test_angle_depassement_de_l_element_incline():
+    # 90° : 2 lignes, rive = (140 - 58.56) / 2 = 40.72 mm ; a - rive = 43.92 - 40.72 = 3.20 mm
+    assert disposition_des_clous_a_angle(4, 140, 140, 90, 3.66, EPS).depassement == pytest.approx(3.20)
+    # 45° : 40.72 / sin 45° = 57.59 mm > a : aucun dépassement
+    assert disposition_des_clous_a_angle(4, 140, 140, 45, 3.66, EPS).depassement == 0
+
+
+@pytest.mark.parametrize("n_F, decales, possible", [(8, 0, True), (11, 3, True), (12, 3, False)])
+def test_angle_clous_decales(n_F, decales, possible):
+    d = disposition_des_clous_a_angle(n_F, 140, 140, 45, 3.66, EPS)
+    assert (d.rangees, d.clous_par_rangee, d.clous_decales, d.possible) == (4, 2, decales, possible)
+
+
+def test_angle_largeurs_differentes_et_face_trop_etroite():
+    # Incliné de 38 mm : plancher((38 - 29.28) / 29.28) + 1 = 1 rangée ; continu de 235 mm :
+    # plancher((235 - 29.28) / 58.56) + 1 = 4 clous
+    d = disposition_des_clous_a_angle(3, 38, 235, 60, 3.66, EPS)
+    assert (d.rangees, d.clous_par_rangee, d.nombre_maximal) == (1, 3, 4)
+    d = disposition_des_clous_a_angle(1, 140, 29, 60, 3.66, EPS)  # 29 mm < 2 e = 29.28 mm
+    assert d.nombre_maximal == 0 and not d.possible
+
+
+@pytest.mark.parametrize("n_F, incline, continu, angle", [(0, 140, 140, 45), (4, 0, 140, 45), (4, 140, 0, 45),
+                                                          (4, 140, 140, 0), (4, 140, 140, 91)])
+def test_angle_entrees_refusees(n_F, incline, continu, angle):
+    with pytest.raises(ValueError, match="12.9.2.1"):
+        disposition_des_clous_a_angle(n_F, incline, continu, angle, 3.66, EPS)

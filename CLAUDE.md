@@ -56,6 +56,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   pondérée**. Ne pas utiliser « effet ».
 - **Formules en LaTeX** dans la trace des calculs ; chaque vérification a une **figure schématique**
   (SVG, pas à l'échelle). Format de la note de calcul : voir `ARCHITECTURE.md`, section 8.
+- **Groupe de clous centré** (règle de Gabriel, 24 déc. 2026) : le groupe de clous est toujours centré sur l'axe
+  neutre de l'élément (des deux pièces si elles sont à un angle), dans le calcul comme dans les figures
+  (`moteur/commun/groupe_centre.py`). Si un nombre de clous ne peut pas l'être, un clou de plus est proposé.
 - **Lignes des figures en noir** (règle de Gabriel, 17 déc. 2026) : les traits des figures schématiques
   (éléments, attaches, appuis) sont noirs, pas verts. Une nouvelle figure ou icône est montrée à Gabriel
   avant d'être commitée ; il peut fournir des exemples concrets à suivre.
@@ -181,6 +184,8 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
   « Épinette-pin-sapin et essences nordiques ». Ne pas proposer les 4 groupes d'essences.
+  Essences nordiques : la **2e colonne** est proposée par défaut (décision de Gabriel, 23 déc. 2026) ; le thuya
+  géant demande la 1re colonne, à choisir à la main.
 - **Déformation des clous (12.9.3.3, A.12.9.3.3)** (PR #187) : la formule ne vaut que pour P <= n_u / 3 ;
   au-delà, **calcul refusé** (ni estimation ni avertissement).
 - **K_T des assemblages (12.2.1.7.3)** (PR #190) : la norme ne donne pas de valeur ; K_T = 1,00 avec une
