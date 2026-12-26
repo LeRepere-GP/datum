@@ -20,6 +20,7 @@ def verifier_etat_limite_ultime(
     symbole_resistance: str = "",
     unite: str = "",
     grandeur: str | None = None,
+    nom_charge: str = "",
 ) -> Verification:
     """
     5.1.2 États limites ultimes : la charge pondérée ne doit pas dépasser la résistance pondérée.
@@ -34,6 +35,7 @@ def verifier_etat_limite_ultime(
         symbole_resistance (str, optional): Symbole de la résistance en LaTeX (ex. "P_r").
         unite (str, optional): Unité métrique commune (ex. "kN").
         grandeur (str | None, optional): Grandeur pour l'affichage en impérial.
+        nom_charge (str, optional): Nom de la charge, si la norme ne lui donne pas de symbole.
 
     Returns:
         Verification: Ratio et état (respecté ou dépassé).
@@ -61,4 +63,5 @@ def verifier_etat_limite_ultime(
         respecte=respecte,
         unite=unite,
         grandeur=grandeur,
+        nom_charge=nom_charge,
     )

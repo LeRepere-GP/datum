@@ -1,0 +1,34 @@
+{
+  "source": "Manuel de calcul des charpentes en bois 2021 (CWC), vol. 1, p. 411, notes p. 414 : tableaux de sélection de vis, cisaillement simple, élément principal en bois de sciage, plaque de jonction en OSB",
+  "format": "lignes : [t_1 (mm), calibre, longueur de la vis (po), N'_r n_s (kN) par essence, en texte pour garder les chiffres imprimés]. Deux éléments, une vis, K_D = K_SF = K_T = 1.0. lignes_minimale : pénétration minimale (5 d_F). lignes_maximale : la moindre de la longueur de la vis moins t_1 et de la pénétration à partir de laquelle N'_r n'augmente plus. Les pénétrations imprimées (arrondies au mm) ne sont pas transcrites.",
+  "utilise_par": "test_art_12_11_validation_manuel_cwc.py",
+  "essences": ["Douglas-mélèze", "Pruche-sapin", "É-P-S", "Nordiques"],
+  "lignes_minimale": [
+    [11, 6, 1.5, "0.407", "0.392", "0.373", "0.340"],
+    [11, 6, 2, "0.407", "0.392", "0.373", "0.340"],
+    [11, 6, 2.5, "0.407", "0.392", "0.373", "0.340"],
+    [15, 8, 2, "0.580", "0.560", "0.533", "0.487"],
+    [15, 8, 2.5, "0.580", "0.560", "0.533", "0.487"],
+    [15, 8, 3, "0.580", "0.560", "0.533", "0.487"],
+    [15, 10, 2, "0.695", "0.669", "0.633", "0.571"],
+    [15, 10, 2.5, "0.695", "0.669", "0.633", "0.571"],
+    [15, 10, 3, "0.695", "0.669", "0.633", "0.571"],
+    [18, 12, 2, "0.868", "0.834", "0.788", "0.709"],
+    [18, 12, 2.5, "0.868", "0.834", "0.788", "0.709"],
+    [18, 12, 3, "0.868", "0.834", "0.788", "0.709"]
+  ],
+  "lignes_maximale": [
+    [11, 6, 1.5, "0.534", "0.512", "0.482", "0.431"],
+    [11, 6, 2, "0.574", "0.563", "0.546", "0.511"],
+    [11, 6, 2.5, "0.574", "0.563", "0.546", "0.511"],
+    [15, 8, 2, "0.774", "0.760", "0.734", "0.654"],
+    [15, 8, 2.5, "0.774", "0.760", "0.739", "0.695"],
+    [15, 8, 3, "0.774", "0.760", "0.739", "0.695"],
+    [15, 10, 2, "0.896", "0.866", "0.814", "0.722"],
+    [15, 10, 2.5, "0.896", "0.880", "0.856", "0.805"],
+    [15, 10, 3, "0.896", "0.880", "0.856", "0.805"],
+    [18, 12, 2, "0.978", "0.937", "0.882", "0.787"],
+    [18, 12, 2.5, "1.10", "1.08", "1.05", "0.971"],
+    [18, 12, 3, "1.10", "1.08", "1.05", "0.992"]
+  ]
+}

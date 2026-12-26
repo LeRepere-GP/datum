@@ -432,3 +432,14 @@ def test_nombre_trop_grand(texte):
 )
 def test_x_multiplication(texte, nom, attendu):
     assert lire_grandeur(texte, nom) == pytest.approx(attendu)
+
+
+# Attaches, plaques et panneaux : jamais arrondis au mm. mm / 25.4 mm/po, à la main
+@pytest.mark.parametrize(("valeur", "attendu"), [
+    (12.7, "12.7 mm (0.500 po)"),  # boulon de 1/2 po (deux_unites() écrirait « 13 mm »)
+    (12.5, "12.5 mm (0.492 po)"),  # panneau : 12.5 / 25.4 = 0.4921 po
+    (6, "6 mm (0.236 po)"),
+    (19.05, "19.05 mm (0.750 po)"),  # boulon de 3/4 po : les centièmes sont gardés
+])
+def test_dimension_sans_arrondi_au_mm(valeur, attendu):
+    assert unites.dimension_sans_arrondi_au_mm(valeur) == attendu

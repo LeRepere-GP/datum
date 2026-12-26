@@ -68,4 +68,5 @@ def verifier_degre_de_resistance_au_feu(
         respecte=respecte,
         unite=unite,
         grandeur=grandeur,
+        nom_charge="Charge spécifiée",
     )
