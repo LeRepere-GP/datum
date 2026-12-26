@@ -590,7 +590,7 @@ def afficher_figures(*noms: str, echelle: float = 440 / 360) -> None:
             st.image(svg, width=round(echelle * largeur_de_la_vue(svg)))
 
 
-def _choisir(cle: str, valeur: int | None) -> None:
+def _choisir(cle: str, valeur: int | bool | None) -> None:
     st.session_state[cle] = valeur
 
 
@@ -1215,20 +1215,24 @@ if "compression_perpendiculaire" in ONGLETS:
                     if CATEGORY in ("MSR", "MEL")
                     else tableau_A_11.G(ESSENCE)
                 )
-                # G suit le bois choisi tant que l'utilisateur ne l'a pas changée à la main. Sinon, le champ
+                # G suit le bois choisi tant que l'utilisateur ne l'a pas entrée à la main. Sinon, le champ
                 # garderait la densité du bois précédent (ex. 0.42 pour l'É-P-S au lieu de 0.35 pour les
-                # essences nordiques : non conservateur).
-                if st.session_state.get("cp_density") in (None, st.session_state.get("cp_density_defaut")):
+                # essences nordiques : non conservateur). « cp_density_a_la_main » dit si elle a été entrée
+                # à la main : comparer les valeurs ne suffit pas, parce qu'une ancienne densité peut être
+                # remise après un changement de page (memoire_des_entrees.py).
+                st.session_state.setdefault("cp_density_a_la_main", False)
+                if not st.session_state["cp_density_a_la_main"] or "cp_density" not in st.session_state:
                     st.session_state["cp_density"] = G_PROPOSEE
-                st.session_state["cp_density_defaut"] = G_PROPOSEE
                 with col1:
                     density = st.number_input(
                         "Densité moyenne du bois anhydre, $G$",
                         min_value=0.30,
                         max_value=0.80,
-                        # Valeur proposée : G du tableau A.11 (E en MPa pour le MSR et le MEL)
+                        # Valeur proposée : G du tableau A.11 (G_PROPOSEE, plus haut)
                         step=0.01,
                         key="cp_density",
+                        on_change=_choisir,
+                        args=("cp_density_a_la_main", True),
                         help="Valeur proposée selon le tableau A.11",
                     )
                 with col2:
@@ -1248,6 +1252,9 @@ if "compression_perpendiculaire" in ONGLETS:
                         width=550,
                         icon=":material/warning:",
                     )
+            else:
+                # Option décochée : la densité entrée à la main est oubliée, G sera proposée de nouveau
+                st.session_state["cp_density_a_la_main"] = False
             SOURCE_FCP = "A.6.5.6 (densité G)" if use_density else SOURCE_F_CP
 
             col1, col2 = st.columns(2, width=550)

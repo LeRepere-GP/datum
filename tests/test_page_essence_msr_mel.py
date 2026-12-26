@@ -8,8 +8,10 @@ K_Zv = 1.4 (tableau 6.13).
 """
 
 import re
+from pathlib import Path
 
 import pytest
+from streamlit.testing.v1 import AppTest
 
 from tests.test_acces import _connecte
 
@@ -90,3 +92,67 @@ def test_densite_G_entree_a_la_main_gardee():
     at.number_input(key="cp_density").set_value(0.40).run()
     at.segmented_control(key="materiau_groupe_d_essences").set_value("Hem-Fir (N)").run()
     assert at.number_input(key="cp_density").value == 0.40
+
+
+# --- Densité G et changement de page (issue #196, memoire_des_entrees.py) ---
+
+# AppTest n'exécute pas Accueil.py après un changement de page dans Datum (voir test_memoire_des_entrees.py).
+# Cette mini-app affiche la vraie page Bois de sciage, avec la mémoire des entrées appelée comme dans Accueil.py ;
+# le paramètre « page » de l'adresse choisit la page ouverte.
+MINI_APP = """
+import runpy
+import streamlit as st
+import memoire_des_entrees as memoire
+# Connecté, entrées du navigateur déjà relues (AppTest n'a pas de navigateur)
+st.session_state["compte"] = "admin"
+st.session_state.setdefault(memoire.CLE_DEJA_RESTAUREES, "admin")
+memoire.restaurer()
+page = st.query_params.get("page", "Bois de sciage")
+memoire.garder_au_changement_de_page(st.session_state, page)
+if page == "Bois de sciage":
+    runpy.run_path({page_bois_de_sciage!r})
+memoire.garder()
+"""
+PAGE_BOIS_DE_SCIAGE = Path(__file__).parents[1] / "pages" / "1_Bois de sciage.py"
+
+
+def _mini_app():
+    script = MINI_APP.replace("{page_bois_de_sciage!r}", repr(str(PAGE_BOIS_DE_SCIAGE)))
+    at = AppTest.from_string(script, default_timeout=60).run()
+    assert not at.exception
+    return at
+
+
+def _aller_retour(at):
+    """Ouvre une autre page, puis revient à la page Bois de sciage."""
+    for page in ("Autre page", "Bois de sciage"):
+        at.query_params["page"] = page
+        at.run()
+    assert not at.exception
+
+
+def test_ancienne_densite_G_jamais_remise_apres_un_changement_de_page():
+    # Trouvé par la revue de code de la PR #206 : G = 0.42 (S-P-F) revenait pour les essences nordiques
+    at = _mini_app()
+    at.checkbox(key="cp_use_density").check().run()
+    assert at.number_input(key="cp_density").value == 0.42
+    at.checkbox(key="cp_use_density").uncheck().run()
+    at.segmented_control(key="materiau_groupe_d_essences").set_value("N. Species").run()
+    _aller_retour(at)
+    assert at.segmented_control(key="materiau_groupe_d_essences").value == "N. Species"
+    at.checkbox(key="cp_use_density").check().run()
+    assert at.number_input(key="cp_density").value == 0.35
+    at.segmented_control(key="materiau_groupe_d_essences").set_value("Hem-Fir (N)").run()
+    assert at.number_input(key="cp_density").value == 0.46
+
+
+def test_densite_G_entree_a_la_main_gardee_apres_un_changement_de_page():
+    at = _mini_app()
+    at.checkbox(key="cp_use_density").check().run()
+    at.number_input(key="cp_density").set_value(0.40).run()
+    _aller_retour(at)
+    assert at.number_input(key="cp_density").value == 0.40
+    # Option décochée puis cochée : la densité du bois choisi est proposée de nouveau
+    at.checkbox(key="cp_use_density").uncheck().run()
+    at.checkbox(key="cp_use_density").check().run()
+    assert at.number_input(key="cp_density").value == 0.42
