@@ -962,6 +962,12 @@ def _clous_a_angle(resultat: Resultat, trois: bool, accent: str) -> str:
     return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{vue}' fill='none'>{coupe}{plan}{cotes}</svg>"
 
 
+def _cote_tete_en_acier(resultat: Resultat) -> bool | None:
+    """True si une plaque d'acier est côté tête, False si c'est un panneau structural, None si c'est du bois."""
+    materiau = _sans_symbole(resultat, "Matériau de l'élément côté tête")
+    return None if materiau is None else str(materiau).startswith("Plaque")
+
+
 def _t_1_est_la_penetration(resultat: Resultat, trois: bool) -> bool:
     """
     Vrai si t_1 est la pénétration côté pointe : à trois éléments, t_1 est « le moindre des deux » (12.9.3.2),
@@ -984,6 +990,9 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     - en bas, la vue en plan de la face clouée : la disposition des clous (rangées et clous par rangée de
       la trace, disposition_des_clous() de 12.9.2) et les cotes du tableau 12.25 (a, S_P, e, S_Q ; figure
       12.16). L'extrémité de l'élément caché est en pointillé.
+
+    Plaque côté tête (12.9.3.2) : élément plus mince, hachuré s'il est en acier, comme à la figure 12.17
+    (approuvé par Gabriel, 25 déc. 2026).
 
     Un clou décalé entre les files est un rond vide (figure 12.16). Pièces à un angle : _clous_a_angle().
     Clouage en fil de bout ou en biais : l'élévation seulement (aucune disposition dans la norme).
@@ -1032,6 +1041,10 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     # --- Élévation : épaisseurs dans le sens du clou (vers le bas), éléments empilés
     y0 = 40
     epaisseurs = (20, 28, 20) if trois else (22, 28)
+    acier = _cote_tete_en_acier(resultat)
+    if acier is not None:
+        # Plaque (hachurée si elle est en acier) ou panneau : plus mince que l'élément en bois
+        epaisseurs = (10 if acier else 14, 36)
     y = [y0]
     for t in epaisseurs:
         y.append(y[-1] + t)
@@ -1040,6 +1053,8 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
         f"<rect x='{x1}' y='{y[i]}' width='{x2 - x1}' height='{epaisseurs[i]}' {trait}/>"
         for i, (x1, x2) in enumerate(etendues)
     )
+    if acier:
+        elevation += _hachures(0, y0, x_fin_1, epaisseurs[0], NOIR)  # acier en coupe (figure 12.17)
     # Clou caché (pointillé) : de la face côté tête à la pointe, aux 3/4 de l'élément côté pointe
     y_pointe = y[-2] + 0.75 * epaisseurs[-1]
     for x in colonnes:
@@ -1205,7 +1220,8 @@ def modes_de_rupture_des_clous(
     valeurs = {e.article.split()[-1].rstrip(")"): e.valeur for e in resultat.etapes
                if e.description.startswith("Mode de rupture")}
     gouverne = min(valeurs, key=valeurs.get) if valeurs else None
-    epaisseurs = (16, 24, 16) if trois else (22, 26)
+    acier = _cote_tete_en_acier(resultat)
+    epaisseurs = (16, 24, 16) if trois else (22, 26) if acier is None else (10 if acier else 14, 34)
     cellule, haut, hauteur, glissement = 86, 14, 76, 10
     contenu = ""
     for k, mode in enumerate(modes):
@@ -1228,6 +1244,8 @@ def modes_de_rupture_des_clous(
                 contenu += f"<polygon points='{poly}' fill='#BBBBBB' stroke='none'/>"
             contenu += (f"<rect x='{x:g}' y='{haut + decale}' width='{t}' height='{hauteur}' "
                         f"stroke='{NOIR}' stroke-width='1.6'/>")
+            if acier and i == 0:
+                contenu += _hachures(x, haut + decale, t, hauteur, NOIR)
             x += t
         chemin = " ".join(f"{'M' if i == 0 else 'L'}{px:g} {py:g}" for i, (px, py) in enumerate(ligne))
         contenu += (f"<path d='{chemin}' stroke='{NOIR}' stroke-width='3' stroke-linejoin='round'/>"

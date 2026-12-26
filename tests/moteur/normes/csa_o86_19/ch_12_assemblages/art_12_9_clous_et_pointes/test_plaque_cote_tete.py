@@ -10,6 +10,7 @@ test_art_12_9_3_validation_manuel_cwc.py.
 
 import pytest
 
+from moteur.commun.figures import clous, modes_de_rupture_des_clous
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux.tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes import (  # noqa: E501
     clou_entre_a_la_main,
 )
@@ -150,3 +151,16 @@ def test_f_u_de_la_note():
     """Note de 12.9.3.2 (p. 259) : a) A36, 400 MPa ; b) 300W et 350W, 450 MPa ; c) SS 230, 310 MPa."""
     assert list(F_U_DE_LA_NOTE[ACIER_DOUX_CSA_S16].values()) == [450, 400]
     assert list(F_U_DE_LA_NOTE[ACIER_FORME_A_FROID_CSA_S136].values()) == [310]
+
+
+def test_figures_acier_hachure():
+    """Figure 12.17 : seul l'acier est hachuré, une fois dans l'assemblage et une fois dans chacun des 6 modes."""
+    hachures = "stroke-width='0.8'/>"  # traits des hachures ; les lignes de rappel ont un pointillé en plus
+
+    def nombre_de_hachures(svg):
+        return svg.count(f"stroke='#000000' {hachures}")
+
+    for plaque, epaisseur, attendu in ((ACIER_350W, 6, 1), (OSB, 12.5, 0), (None, 38, 0)):
+        r = _verifier(plaque, epaisseur, largeur_de_la_face=140)
+        assert nombre_de_hachures(clous(r)) == attendu
+        assert nombre_de_hachures(modes_de_rupture_des_clous(r)) == 6 * attendu
