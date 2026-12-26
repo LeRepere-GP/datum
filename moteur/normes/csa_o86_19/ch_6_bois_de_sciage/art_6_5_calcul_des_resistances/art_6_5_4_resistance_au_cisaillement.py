@@ -44,7 +44,7 @@ def F_v(f_v: float, K_D: float = 1, K_H: float = 1, K_Sv: float = 1, K_T: float 
     return f_v * (K_D * K_H * K_Sv * K_T)
 
 
-def V_r(F_v: float, A_n: float, K_Zv: float = 1) -> float:
+def V_r(F_v: float, A_n: float, K_Zv: float = 1, phi: float = PHI) -> float:
     """
     6.5.4.3 Résistance pondérée au cisaillement, V_r.
 
@@ -54,11 +54,13 @@ def V_r(F_v: float, A_n: float, K_Zv: float = 1) -> float:
         F_v (float): Résistance corrigée en cisaillement, MPa.
         A_n (float): Aire de la section transversale nette, mm² (5.3.8).
         K_Zv (float, optional): Coefficient de dimensions en cisaillement (6.4.5). Default to 1.
+        phi (float, optional): Coefficient de résistance : 0,9 (6.5.4.3) ; 1,0 pour le calcul de la
+            résistance au feu (B.3.2). Default to PHI (0.9).
 
     Returns:
         float: V_r, N.
     """
-    return PHI * F_v * (2 * A_n / 3) * K_Zv
+    return phi * F_v * (2 * A_n / 3) * K_Zv
 
 
 def F_f(K_D: float = 1, K_H: float = 1, K_Sf: float = 1, K_T: float = 1) -> float:
