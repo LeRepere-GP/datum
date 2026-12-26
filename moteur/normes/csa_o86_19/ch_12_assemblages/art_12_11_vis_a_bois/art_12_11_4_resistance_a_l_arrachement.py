@@ -275,6 +275,7 @@ def verifier_resistance_a_l_arrachement(
     K_SF: float = 1,
     vis_posees_dans_le_fil_de_bout: bool = False,
     charge_ponderee: float | None = None,
+    G_de_l_element_cote_tete: float | None = None,
     source_G: str = "Tableau A.11",
     source_K_D: str = "Tableau 5.1",
 ) -> Resultat:
@@ -321,6 +322,9 @@ def verifier_resistance_a_l_arrachement(
         vis_posees_dans_le_fil_de_bout (bool, optional): Vis dans le fil de bout. Default to False.
         charge_ponderee (float | None, optional): Charge d'arrachement pondérée sur l'assemblage, kN.
             Default to None (pas de vérification).
+        G_de_l_element_cote_tete (float | None, optional): Densité relative moyenne de l'élément côté tête,
+            s'il est en bois d'œuvre (tableau A.11). Sert seulement à la note des avant-trous (12.11.2.1), jamais
+            à P_rw ni à P_pt. Default to None (même densité G que l'élément côté pointe).
         source_G (str, optional): Source de G pour la note. Default to "Tableau A.11".
         source_K_D (str, optional): Source de K_D pour la note. Default to "Tableau 5.1".
 
@@ -344,6 +348,12 @@ def verifier_resistance_a_l_arrachement(
     # L_pt() vérifie aussi que les longueurs et les épaisseurs sont positives
     valeur_L_pt = L_pt(longueur_de_la_vis, longueur_filetee, t_1, epaisseur_de_l_element_cote_pointe)
     _verifier_positif(G=G, n_F=n_F, K_D=K_D, K_SF=K_SF)
+    # 12.11.2.1 vise la densité « des éléments en bois », donc aussi celle de l'élément côté tête en bois. Un
+    # panneau n'en change rien : sa densité (0,42 ou 0,49 selon 12.9.3.2) est toujours inférieure à 0,50.
+    densites_du_bois = [G]
+    if materiau_cote_tete == BOIS and G_de_l_element_cote_tete is not None:
+        _verifier_positif(G_de_l_element_cote_tete=G_de_l_element_cote_tete)
+        densites_du_bois.append(G_de_l_element_cote_tete)
 
     r = Resultat(NORME, "12.11.4", "Résistance à l'arrachement des vis à bois")
     for donnee in (
@@ -361,6 +371,8 @@ def verifier_resistance_a_l_arrachement(
            Donnee("f_u", "Résistance ultime en traction de l'acier", f_u, "MPa", "contrainte")] if acier else []),
         Donnee("", "Épaisseur de l'élément côté pointe", epaisseur_de_l_element_cote_pointe, "mm", "dimension"),
         Donnee("G", "Densité relative moyenne, élément côté pointe", G, source=source_G),
+        *([Donnee("G", "Densité relative moyenne, élément côté tête", G_de_l_element_cote_tete, source=source_G)]
+          if len(densites_du_bois) == 2 else []),
         Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F),
         Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
         Donnee("K_{SF}", "Coefficient de conditions d'utilisation", K_SF, source="Tableau 12.1"),
@@ -459,7 +471,8 @@ def verifier_resistance_a_l_arrachement(
         "produits chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais "
         "documentés (4.3.2) : ce calcul ne les couvre pas."
     )
-    if avant_trous_exiges(G):
+    # Un seul élément en bois de G >= 0,50 suffit pour exiger des avant-trous
+    if any(avant_trous_exiges(densite) for densite in densites_du_bois):
         r.ajouter_note(
             "12.11.2.1 : G >= 0.50, des avant-trous au moins aussi profonds que la longueur de la partie filetée "
             "sont exigés (diamètre au tableau 12.28)."

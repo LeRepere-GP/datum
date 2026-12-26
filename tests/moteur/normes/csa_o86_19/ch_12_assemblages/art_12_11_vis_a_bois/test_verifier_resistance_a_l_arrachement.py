@@ -124,6 +124,20 @@ def test_note_des_avant_trous():
     assert any("12.11.2.1" in n for n in verifier(**ENTREES | dict(G=0.50)).notes)
 
 
+def test_note_des_avant_trous_selon_l_element_cote_tete():
+    def note(**changements):
+        return any("12.11.2.1" in n for n in verifier(**ENTREES, **changements).notes)
+
+    assert note(G_de_l_element_cote_tete=0.50)  # élément côté pointe à 0.42 : l'autre suffit
+    assert not note(G_de_l_element_cote_tete=0.49)
+    # Élément côté tête en panneau : la densité entrée pour le bois ne s'applique pas
+    assert not note(G_de_l_element_cote_tete=0.50, materiau_cote_tete=CONTREPLAQUE_OU_OSB)
+    # La résistance ne dépend que de la densité de l'élément côté pointe
+    assert verifier(**ENTREES, G_de_l_element_cote_tete=0.50).etape("y_w").valeur == pytest.approx(46.143, abs=0.002)
+    with pytest.raises(ValueError, match="12.11.4"):
+        verifier(**ENTREES, G_de_l_element_cote_tete=0)
+
+
 def test_registre():
     assert registre.calcul("csa_o86_19", "12.11.4").fonction is verifier
 
