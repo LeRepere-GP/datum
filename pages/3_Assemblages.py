@@ -58,6 +58,78 @@ DUREES = {
 }
 
 
+# Matériau de l'élément côté tête (12.9.3.2, datum-retours #32) : texte affiché -> (matériau de
+# art_12_9_3.Plaque, None pour le bois ; épaisseur par défaut en mm ; fin de la clé du champ d'épaisseur).
+# Chaque matériau a son propre champ d'épaisseur : une épaisseur de bois entrée (ex. 38 mm) ne devient
+# jamais celle d'une plaque d'acier. Épaisseurs proposées courantes : plaque de 6 mm (exemple de Gabriel),
+# tôle de 1.9 mm (calibre 14) et panneau de 12.5 mm.
+MATERIAU_BOIS = "Bois"
+MATERIAUX_COTE_TETE = {
+    MATERIAU_BOIS: (None, 38.0, ""),
+    "Plaque d'acier doux (CSA S16)": (art_12_9_3.ACIER_DOUX_CSA_S16, 6.0, "_acier_doux"),
+    "Tôle d'acier formé à froid (CSA S136)": (art_12_9_3.ACIER_FORME_A_FROID_CSA_S136, 1.9, "_acier_mince"),
+    "Contreplaqué en sapin de Douglas": (
+        art_12_9_3.PANNEAU_CONTREPLAQUE_SAPIN_DE_DOUGLAS, 12.5, "_contreplaque_douglas"),
+    "Contreplaqué de résineux canadiens ou OSB": (
+        art_12_9_3.PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB, 12.5, "_contreplaque_ou_osb"),
+}
+# Dernier choix de la nuance d'acier : f_u entrée à la main
+AUTRE_NUANCE = "Autre acier"
+
+
+def champ_garde(widget, libelle: str, key: str, defaut, **kwargs):
+    """
+    Champ qui n'est pas toujours affiché (selon le matériau ou le nombre d'éléments) et qui retrouve sa valeur
+    quand il revient. Streamlit oublie la valeur d'un champ qui n'est plus affiché : sans cette copie, un
+    aller-retour (bois, plaque, bois) remettrait l'essence ou f_u par défaut, parfois plus résistante.
+
+    Args:
+        widget: Fonction du champ (ex. st.selectbox ou colonne.number_input).
+        libelle (str): Libellé du champ.
+        key (str): Clé du champ (« clous_… »). La copie va sous « _clous_garde_… » (memoire_des_entrees.py).
+        defaut: Valeur au premier affichage.
+        **kwargs: Autres arguments du champ, sans sa valeur par défaut.
+
+    Returns:
+        La valeur du champ.
+    """
+    copie = f"_clous_garde_{key}"
+    if key not in st.session_state:
+        st.session_state[key] = st.session_state.get(copie, defaut)
+    valeur = widget(libelle, key=key, **kwargs)
+    st.session_state[copie] = valeur
+    return valeur
+
+
+def choisir_l_acier(materiau: str, cle: str, colonne) -> art_12_9_3.Plaque | None:
+    """
+    Nuance de l'acier de la plaque, avec les f_u de la note de 12.9.3.2 (p. 259), ou f_u entrée à la main.
+
+    Args:
+        materiau (str): Acier de art_12_9_3.Plaque (CSA S16 ou CSA S136).
+        cle (str): Fin de la clé des champs (une nuance gardée par sorte d'acier).
+        colonne: Colonne de la page où placer les champs.
+
+    Returns:
+        Plaque | None: La plaque, ou None tant que f_u n'est pas entrée.
+    """
+    nuances = art_12_9_3.F_U_DE_LA_NOTE[materiau]
+    nuance = champ_garde(
+        colonne.selectbox, "Nuance de l'acier", f"clous_nuance{cle}", next(iter(nuances)),
+        options=[*nuances, AUTRE_NUANCE],
+        help="Résistance ultime en traction $f_u$ de la note de 12.9.3.2.",
+    )
+    if nuance != AUTRE_NUANCE:
+        colonne.caption(f"$f_u$ = {iu.texte(nuances[nuance], 'contrainte')}")
+        return art_12_9_3.Plaque(materiau, nuances[nuance])
+    f_u = champ_garde(
+        colonne.number_input, "$f_u$ (MPa)", f"clous_f_u{cle}", None, min_value=0.0, value=None, step=10.0,
+        placeholder="Résistance ultime",
+        help="Résistance ultime en traction minimale prévue de l'acier, selon la norme de l'acier.",
+    )
+    return art_12_9_3.Plaque(materiau, f_u) if f_u else None
+
+
 def G_du_bois(bois: str) -> float:
     """Densité G du tableau A.11 pour un bois de la liste (ESSENCES)."""
     essence, E = ESSENCES[bois]
@@ -319,22 +391,34 @@ if "clous" in ONGLETS:
                     "l'élément côté tête et sa pointe pénètre dans l'élément côté pointe.",
                 ) or 2  # aucun choix (bouton désélectionné) : 2 éléments
                 TROIS = nombre_d_elements == 3
+                # Plaque d'acier ou panneau côté tête : à deux éléments seulement (figure 12.17)
+                materiau_cote_tete = MATERIAU_BOIS if TROIS else champ_garde(
+                    st.selectbox, "Matériau, côté tête", "clous_materiau_cote_tete", MATERIAU_BOIS,
+                    options=list(MATERIAUX_COTE_TETE),
+                    help="Élément traversé par le clou, du côté de sa tête : bois, plaque d'acier ou panneau "
+                    "structural (12.9.3.2). L'élément où pénètre la pointe est toujours en bois.",
+                )
+                MATERIAU_DE_LA_PLAQUE, epaisseur_proposee, cle_du_materiau = MATERIAUX_COTE_TETE[materiau_cote_tete]
+                AVEC_PLAQUE = MATERIAU_DE_LA_PLAQUE is not None
                 noms_des_epaisseurs = (
                     [("clous_t_tete", "côté tête"), ("clous_t_central", "central"), ("clous_t_pointe", "côté pointe")]
-                    if TROIS else [("clous_t_tete", "côté tête"), ("clous_t_principal", "principal (côté pointe)")]
+                    if TROIS else [(f"clous_t_tete{cle_du_materiau}", "côté tête"), ("clous_t_principal", "principal (côté pointe)")]
                 )
                 epaisseurs = []
                 EPAISSEUR_INVALIDE = False
                 for colonne, (cle, nom) in zip(st.columns(len(noms_des_epaisseurs)), noms_des_epaisseurs):
+                    # Épaisseur par défaut : celle du matériau côté tête, 38 mm pour les éléments en bois
+                    par_defaut = epaisseur_proposee if nom == "côté tête" else EPAISSEUR_PAR_DEFAUT
                     epaisseur = iu.champ(
                         f"Élément {nom} ({{unite}})", "dimension", key=cle, conteneur=colonne, min_value=0.0,
-                        placeholder=iu.texte(EPAISSEUR_PAR_DEFAUT, "dimension"),
-                        help="Épaisseur de l'élément, dans le sens du clou. Vide : 38 mm (2x sec).",
+                        placeholder=iu.texte(par_defaut, "dimension"),
+                        help="Épaisseur de l'élément, dans le sens du clou. "
+                        f"Vide : {iu.texte(par_defaut, 'dimension')}.",
                     )
                     if not str(st.session_state.get(cle, "")).strip():
                         # Champ vide : la valeur proposée, écrite en gris dans le champ et répétée
                         # dessous pour que l'épaisseur calculée soit claire (datum-retours #32)
-                        epaisseur = EPAISSEUR_PAR_DEFAUT
+                        epaisseur = par_defaut
                         colonne.caption(f"= {iu.texte(epaisseur, 'dimension')}, par défaut")
                     elif not epaisseur:
                         # Texte illisible, hors des bornes ou 0 : message sous le champ (iu.champ) et aucun
@@ -344,23 +428,33 @@ if "clous" in ONGLETS:
 
                 # Bois de chaque élément (datum-retours #30) : G du tableau A.11, dans l'ordre des épaisseurs
                 c1, c2, *autres_colonnes = st.columns(3 if TROIS else 2)
-                bois_lateral = c1.selectbox(
-                    "Bois, côté tête",
-                    options=BOIS_OFFERTS, index=BOIS_OFFERTS.index(BOIS_PAR_DEFAUT), key="clous_bois_lateral",
-                    help="Densité G du tableau A.11. Élément traversé par le clou, du côté de sa tête.",
-                )
+                plaque = None
+                if not AVEC_PLAQUE:
+                    bois_lateral = champ_garde(
+                        c1.selectbox, "Bois, côté tête", "clous_bois_lateral", BOIS_PAR_DEFAUT, options=BOIS_OFFERTS,
+                        help="Densité G du tableau A.11. Élément traversé par le clou, du côté de sa tête.",
+                    )
+                elif MATERIAU_DE_LA_PLAQUE in art_12_9_3.F_U_DE_LA_NOTE:
+                    plaque = choisir_l_acier(MATERIAU_DE_LA_PLAQUE, cle_du_materiau, c1)
+                else:
+                    plaque = art_12_9_3.Plaque(MATERIAU_DE_LA_PLAQUE)
+                    c1.caption(f"Panneau : $G$ = {plaque.G} (12.9.3.2)")
+                F_U_MANQUANTE = AVEC_PLAQUE and plaque is None
                 bois_principal = c2.selectbox(
                     "Bois, élément central" if TROIS else "Bois, élément principal",
                     options=BOIS_OFFERTS, index=BOIS_OFFERTS.index(BOIS_PAR_DEFAUT), key="clous_bois_principal",
                     help="Densité G du tableau A.11. "
                     + ("Élément entre les deux autres." if TROIS else "Élément où pénètre la pointe du clou."),
                 )
+                if AVEC_PLAQUE:
+                    # Un seul élément en bois : lui seul donne G et la colonne du tableau 12.25
+                    bois_lateral = bois_principal
                 les_bois = [bois_lateral, bois_principal]
                 G_lateral, G_principal = G_du_bois(bois_lateral), G_du_bois(bois_principal)
                 if TROIS:
-                    bois_cote_pointe = autres_colonnes[0].selectbox(
-                        "Bois, côté pointe",
-                        options=BOIS_OFFERTS, index=BOIS_OFFERTS.index(BOIS_PAR_DEFAUT), key="clous_bois_cote_pointe",
+                    bois_cote_pointe = champ_garde(
+                        autres_colonnes[0].selectbox, "Bois, côté pointe", "clous_bois_cote_pointe",
+                        BOIS_PAR_DEFAUT, options=BOIS_OFFERTS,
                         help="Densité G du tableau A.11. Élément où pénètre la pointe du clou. S'il est différent "
                         "de l'élément côté tête, la plus petite des deux densités est utilisée.",
                     )
@@ -394,8 +488,9 @@ if "clous" in ONGLETS:
                 # vérifie que les n_F clous y entrent (12.9.2.1, tableau 12.25)
                 # Angle entre les pièces (datum-retours #35, figure 12.16) : change la disposition et la figure,
                 # jamais N_r
-                angle = st.number_input(
-                    "Angle entre les pièces (°)", min_value=0, max_value=90, value=0, step=15, key="clous_angle",
+                # Plaque : aucun fil, donc pas d'angle (la figure 12.16 montre deux pièces de bois)
+                angle = 0 if AVEC_PLAQUE else champ_garde(
+                    st.number_input, "Angle entre les pièces (°)", "clous_angle", 0, min_value=0, max_value=90, step=15,
                     help="Angle entre les fils des deux pièces, de 0° (alignées) à 90°. Il change la "
                     "disposition des clous (figure 12.16), pas $N_r$.",
                 )
@@ -518,11 +613,14 @@ if "clous" in ONGLETS:
                 longueur_de_chevauchement=longueur_de_chevauchement,
                 angle_entre_les_pieces=angle or 0,
                 largeur_de_l_element_continu=largeur_continue,
+                plaque=plaque,
             )
             # Nombre de clous entré par l'utilisateur, lu avant la création de son champ (plus bas). Vide :
             # le plus petit nombre tel que N_f <= N_r, ou NOMBRE_DE_CLOUS_PAR_DEFAUT sans charge N_f.
             n_F_entre = st.session_state.get("clous_n_F_entre")
             NOMBRE_A_PROPOSER = n_F_entre is None and bool(N_f_clous)
+            # Dimension illisible ou f_u à entrer : rien n'est calculé, ni clou proposé ni N_r
+            ENTREE_MANQUANTE = EPAISSEUR_INVALIDE or F_U_MANQUANTE
             n_F_entre_ou_par_defaut = n_F_entre or NOMBRE_DE_CLOUS_PAR_DEFAUT
 
             def verifier_le_clou(clou):
@@ -533,9 +631,8 @@ if "clous" in ONGLETS:
 
             if not A_LA_MAIN:
                 # Clou proposé : le clou de 3 po s'il convient, sinon le premier qui convient (None : aucun).
-                # Une épaisseur entrée illisible : rien n'est calculé, ni clou proposé ni N_r.
                 # Nombre de clous proposé aussi : un autre clou est proposé si les clous n'entrent pas.
-                if EPAISSEUR_INVALIDE:
+                if ENTREE_MANQUANTE:
                     propose = None
                 elif NOMBRE_A_PROPOSER:
                     propose = art_12_9_3.proposer_un_assemblage(CLOUS_A_PROPOSER, **entrees_des_clous)
@@ -549,7 +646,7 @@ if "clous" in ONGLETS:
                         options=[CLOU_PROPOSE, *LISTE_DES_CLOUS],
                         format_func=lambda i: (
                             (f"Proposé : {propose[0].nom}" if propose
-                             else "Proposé" if EPAISSEUR_INVALIDE else "Proposé : aucun clou ne convient")
+                             else "Proposé" if ENTREE_MANQUANTE else "Proposé : aucun clou ne convient")
                             if i == CLOU_PROPOSE else LISTE_DES_CLOUS[i].nom
                         ),
                         key="clous_clou",
@@ -565,6 +662,8 @@ if "clous" in ONGLETS:
             with st.container(width=550):
                 if EPAISSEUR_INVALIDE:
                     st.info("Corrigez la dimension entrée pour calculer $N_r$.", icon=":material/info:")
+                elif F_U_MANQUANTE:
+                    st.info("Entrez $f_u$ de l'acier pour calculer $N_r$.", icon=":material/info:")
                 elif CLOU is None and not A_LA_MAIN:
                     st.error(
                         "Aucun clou de la liste ne respecte les épaisseurs et la pénétration minimales de "
@@ -604,6 +703,9 @@ if "clous" in ONGLETS:
                                 "d'essais documentés (4.3.2) : la $N_r$ affichée ne s'applique pas.",
                                 icon=":material/warning:",
                             )
+                        if AVEC_PLAQUE:
+                            # N_r ne couvre que les clous : le dire clairement (décision de Gabriel, 23 déc. 2026)
+                            st.warning(art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE, icon=":material/warning:")
                         with COL_RESISTANCE:  # à côté du champ N_f
                             afficher_resistance_et_verification(clous_verifies, "N_r")
                         if NOMBRE_A_PROPOSER:

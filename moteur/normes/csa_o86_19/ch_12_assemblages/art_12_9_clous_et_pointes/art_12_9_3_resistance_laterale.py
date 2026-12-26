@@ -7,10 +7,11 @@ CSA O86:19 - 12.9.3 Résistance latérale (p. 256 à 259).
     12.9.3.3 Déformation des assemblages : renvoie à A.12.9.3.3 (annexe A, fichier
              annexe_A_.../art_A_12_assemblages/art_A_12_9_3_3_...py), sans formule ici
 
-Fonctions simples (une équation ou un coefficient chacune), puis la vérification d'un assemblage bois
-sur bois à la fin (verifier_resistance_laterale(), trace pour l'onglet Clous, la note de calcul et la
-figure) : t_1 et t_2 de 12.9.3.2 renvoient à 12.9.2.2 (épaisseurs et pénétrations minimales, dans
-art_12_9_2_configuration_des_assemblages.py), appelé par la vérification.
+Fonctions simples (une équation ou un coefficient chacune), puis la vérification d'un assemblage à la fin
+(verifier_resistance_laterale(), trace pour l'onglet Clous, la note de calcul et la figure) : bois sur bois,
+ou une plaque d'acier ou un panneau structural (Plaque) cloué sur du bois. t_1 et t_2 de 12.9.3.2 renvoient à
+12.9.2.2 (épaisseurs et pénétrations minimales, dans art_12_9_2_configuration_des_assemblages.py), appelé par
+la vérification.
 
 Symboles de 3.2 (p. 35 à 38) : d_F = diamètre de l'attache ; N_r = « résistance latérale pondérée de
 l'assemblage » (3.2 donne aussi N_r de 6.5.7, la compression oblique : même symbole, autre article) ;
@@ -21,11 +22,13 @@ autres symboles (n_u, n_S, J_E, J_A, J_B, J_D, J_F, J_x, f_1, f_2, f_3, f_y, G, 
 """
 
 import math
+from dataclasses import dataclass
 
 from moteur.commun.groupe_centre import clous_de_chaque_rangee
 from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
+from moteur.commun.unites import vers_imperial
 from moteur.normes.csa_o86_19 import NORME
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux.tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes import (  # noqa: E501
     Clou,
@@ -35,6 +38,7 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (  # noqa: E501
     ANGLE_LIMITE,
+    EPAISSEUR_MINIMALE_PLAQUE_D_ACIER,
     Disposition,
     DispositionAAngle,
     disposition_des_clous,
@@ -64,6 +68,64 @@ ACIER_FORME_A_FROID_CSA_S136 = "acier de faible épaisseur formé à froid visé
 _K_SP = {ACIER_DOUX_CSA_S16: 3.0, ACIER_FORME_A_FROID_CSA_S136: 2.7}
 _PHI_ACIER = {ACIER_DOUX_CSA_S16: 0.80, ACIER_FORME_A_FROID_CSA_S136: 0.4}
 PHI_BOIS = 0.8  # 12.9.3.2 (p. 259) : phi_bois des éléments en bois d'assemblages par clous et pointes
+
+# 12.9.3.2 (p. 258) : deux sortes de panneaux structuraux, chacune avec sa densité relative G
+PANNEAU_CONTREPLAQUE_SAPIN_DE_DOUGLAS = "contreplaqué en sapin de Douglas"
+PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB = "contreplaqué de résineux canadiens ou OSB"
+_G_DES_PANNEAUX = {
+    PANNEAU_CONTREPLAQUE_SAPIN_DE_DOUGLAS: G_CONTREPLAQUE_SAPIN_DE_DOUGLAS,
+    PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB: G_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB,
+}
+
+# 12.9.3.2, note (p. 259) : « La résistance en traction minimale prévue de l'acier, f_u, est précisée dans
+# les normes pertinentes, p. ex. » ces trois nuances. MPa, par sorte d'acier.
+F_U_DE_LA_NOTE = {
+    ACIER_DOUX_CSA_S16: {"300W ou 350W (CSA G40.21)": 450, "A36 (ASTM A36/A36M)": 400},
+    ACIER_FORME_A_FROID_CSA_S136: {"SS 230": 310},
+}
+
+
+@dataclass(frozen=True)
+class Plaque:
+    """
+    Élément côté tête qui n'est pas en bois de sciage : plaque d'acier ou panneau structural (12.9.3.2).
+
+    Attributes:
+        materiau (str): ACIER_DOUX_CSA_S16, ACIER_FORME_A_FROID_CSA_S136,
+            PANNEAU_CONTREPLAQUE_SAPIN_DE_DOUGLAS ou PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB.
+        f_u (float | None): Résistance ultime en traction de l'acier, MPa (note de 12.9.3.2 : F_U_DE_LA_NOTE).
+            Obligatoire pour l'acier ; None pour un panneau, dont G vient de l'article.
+
+    Raises:
+        ValueError: Si le matériau est inconnu, si f_u manque ou n'est pas positive pour l'acier, ou si f_u est
+            donnée pour un panneau.
+    """
+
+    materiau: str
+    f_u: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.materiau not in _K_SP and self.materiau not in _G_DES_PANNEAUX:
+            raise ValueError(f"12.9.3.2 : matériau de la plaque inconnu ({self.materiau!r}).")
+        if self.en_acier and (self.f_u is None or not self.f_u > 0):
+            raise ValueError("12.9.3.2 : entrer f_u, la résistance ultime en traction de l'acier (plus grande que 0 MPa).")
+        if not self.en_acier and self.f_u is not None:
+            raise ValueError("12.9.3.2 : f_u ne vaut que pour l'acier, pas pour un panneau structural.")
+
+    @property
+    def en_acier(self) -> bool:
+        """True pour les deux aciers, False pour les panneaux structuraux."""
+        return self.materiau in _K_SP
+
+    @property
+    def G(self) -> float | None:
+        """Densité relative G du panneau (12.9.3.2, p. 258) ; None pour l'acier."""
+        return _G_DES_PANNEAUX.get(self.materiau)
+
+    @property
+    def nom(self) -> str:
+        """Nom de l'élément pour la trace, ex. « Plaque en acier doux visé par CSA S16 »."""
+        return f"{'Plaque en' if self.en_acier else 'Panneau en'} {self.materiau}"
 
 
 def _verifier_positif(**valeurs: float) -> None:
@@ -707,17 +769,20 @@ def verifier_resistance_laterale(
     G_de_l_element_principal: float | None = None,
     angle_entre_les_pieces: float = 0,
     largeur_de_l_element_continu: float | None = None,
+    plaque: Plaque | None = None,
 ) -> Resultat:
     """
-    12.9.3 Résistance latérale pondérée d'un assemblage bois sur bois cloué (clous et pointes), à deux ou
-    à trois éléments, avec les exigences de configuration de 12.9.2.
+    12.9.3 Résistance latérale pondérée d'un assemblage cloué (clous et pointes), avec les exigences de
+    configuration de 12.9.2 : bois sur bois à deux ou à trois éléments, ou plaque (acier ou panneau
+    structural) côté tête sur un élément en bois.
 
     Étapes, dans l'ordre de la norme :
 
-    1. 12.9.2.2 et figure 12.17 (p. 254 et 256) : épaisseurs et profondeur de pénétration minimales
-       (bois sur bois, autres produits que le contreplaqué et l'OSB) : élément côté tête >= 3 d_F,
-       pénétration dans l'élément côté pointe >= 5 d_F et, à trois éléments, élément central >= 8 d_F.
-       Une exigence non respectée refuse le calcul (« doivent être telles que précisées »).
+    1. 12.9.2.2 et figure 12.17 (p. 254 et 256) : épaisseurs et profondeur de pénétration minimales :
+       élément côté tête >= 3 d_F (bois de sciage), >= 2,5 d_F et au moins 7,5 mm (panneau structural)
+       ou >= 0,9 mm (acier) ; pénétration dans l'élément côté pointe >= 5 d_F et, à trois éléments,
+       élément central >= 8 d_F. Une exigence non respectée refuse le calcul (« doivent être telles que
+       précisées »).
     2. 12.9.3.2 (p. 257-259) : t_1, t_2, f_1, f_2, f_3, f_y, les modes de rupture à considérer et n_u, la
        valeur moindre.
     3. 12.9.3.1 (p. 256-257) : N_u = n_u (K_D K_SF K_T), J_F = J_E J_A J_B J_D et
@@ -753,7 +818,8 @@ def verifier_resistance_laterale(
     G_de_l_element_principal. À trois éléments, la norme n'a qu'un seul f_1 pour les deux éléments
     latéraux (côté tête et côté pointe) : ils ont ici la même densité G.
 
-    Portée : éléments en bois de sciage (J_x = 1,0, sans bois lamellé-croisé). Les panneaux structuraux et l'acier (12.9.3.2) ne sont pas offerts ici.
+    Portée : éléments en bois de sciage (J_x = 1,0, sans bois lamellé-croisé). L'acier et les
+    panneaux structuraux (12.9.3.2) sont offerts côté tête d'un assemblage à deux éléments (Plaque).
     K_T = 1,00 : 12.2.1.7.3 ne donne pas de valeur ; les assemblages d'éléments traités par ignifugation
     ou avec d'autres produits chimiques qui réduisent la résistance demandent des essais (note de la
     trace).
@@ -796,6 +862,11 @@ def verifier_resistance_laterale(
         largeur_de_l_element_continu (float | None, optional): Avec un angle seulement : largeur de la face
             de l'élément qui passe tout droit, perpendiculaire à son fil, mm. Default to None (même largeur
             que l'élément incliné).
+        plaque (Plaque | None, optional): Élément côté tête en acier ou en panneau structural, à deux
+            éléments et sans angle seulement. Son épaisseur est epaisseur_de_l_element_cote_tete. L'élément
+            principal reste en bois : sa densité est G_de_l_element_principal, ou G si elle n'est pas donnée
+            (G ne sert alors pas à la plaque). La résistance de la plaque elle-même n'est pas vérifiée
+            (NOTE_PLAQUE_NON_VERIFIEE). Default to None (élément côté tête en bois).
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -804,7 +875,8 @@ def verifier_resistance_laterale(
         ValueError: Si le nombre d'éléments n'est pas 2 ou 3, si une valeur est nulle ou négative, si
             une exigence de 12.9.2.2 n'est pas respectée, si le clou n'atteint pas l'élément côté
             pointe, si des clous rivetés ne traversent pas l'assemblage, si l'angle n'est pas entre 0 et
-            90°, ou si une longueur de chevauchement est donnée avec un angle.
+            90°, si une longueur de chevauchement est donnée avec un angle, ou si une plaque est donnée avec
+            trois éléments ou avec un angle.
     """
     if nombre_d_elements not in (2, 3):
         raise ValueError(
@@ -819,6 +891,17 @@ def verifier_resistance_laterale(
             "largeurs des deux pièces qui limitent les clous."
         )
     trois_elements = nombre_d_elements == 3
+    if plaque is not None and trois_elements:
+        # Figure 12.17 (p. 256) : l'acier est montré seulement côté tête d'un assemblage à deux éléments, et
+        # f_3 (12.9.3.2) n'est donnée que pour le bois. Deux plaques, une sur chaque face, se calculent comme
+        # deux assemblages à deux éléments, chacun avec ses clous.
+        raise ValueError(
+            "12.9.2.2 (figure 12.17) : une plaque se calcule côté tête d'un assemblage à deux éléments seulement."
+        )
+    if plaque is not None and angle_entre_les_pieces > 0:
+        raise ValueError(
+            "12.9.2.1 (figure 12.16) : l'angle est celui des fils de deux pièces de bois ; une plaque n'en a pas."
+        )
     if trois_elements and epaisseur_de_l_element_cote_pointe is None:
         raise ValueError("12.9.3.2 : entrer l'épaisseur de l'élément côté pointe (trois éléments).")
     if G_de_l_element_principal is None:
@@ -841,15 +924,26 @@ def verifier_resistance_laterale(
         Donnee("d_F", "Diamètre de l'attache", d_F, "mm", "dimension", clou.reference),
         Donnee("", "Longueur du clou", clou.longueur, "mm", "dimension", clou.reference),
         Donnee("", "Nombre d'éléments", nombre_d_elements),
-        Donnee("", "Épaisseur de l'élément côté tête", epaisseur_de_l_element_cote_tete, "mm", "dimension"),
+        # Plaque : épaisseur écrite sans arrondi au mm (ex. 12.5 mm), l'arrondi des dimensions du bois de sciage
+        # serait trompeur pour un élément aussi mince
+        Donnee("", "Épaisseur de l'élément côté tête", epaisseur_de_l_element_cote_tete, "mm", "dimension")
+        if plaque is None else
+        Donnee("", "Épaisseur de l'élément côté tête",
+               f"{round(epaisseur_de_l_element_cote_tete, 2):g} mm "
+               f"({vers_imperial(epaisseur_de_l_element_cote_tete, 'dimension'):.3f} po)"),
         Donnee("", "Épaisseur de l'élément central" if trois_elements
                else "Épaisseur de l'élément principal (côté pointe)", epaisseur_de_l_element_principal, "mm",
                "dimension"),
         *([Donnee("", "Épaisseur de l'élément côté pointe", epaisseur_de_l_element_cote_pointe, "mm",
                   "dimension")] if trois_elements else []),
-        # Une seule ligne si les éléments sont du même bois ; sinon une par bois. Le symbole reste G : la
+        # Plaque : les données de son matériau (12.9.3.2), puis la densité du bois de l'élément principal
+        *(_donnees_de_la_plaque(plaque) if plaque is not None else []),
+        *([Donnee("G", "Densité relative moyenne, élément principal en bois", G_de_l_element_principal,
+                  source=source_G)] if plaque is not None else []),
+        # Bois sur bois. Une seule ligne si les éléments sont du même bois ; sinon une par bois. Le symbole reste G : la
         # norme n'en donne pas d'autre (12.9.3.2), la description dit de quel élément il s'agit.
-        *([Donnee("G", "Densité relative moyenne", G, source=source_G)] if G == G_de_l_element_principal else [
+        *([] if plaque is not None else
+          [Donnee("G", "Densité relative moyenne", G, source=source_G)] if G == G_de_l_element_principal else [
             Donnee("G", "Densité relative moyenne, éléments latéraux" if trois_elements
                    else "Densité relative moyenne, élément côté tête", G, source=source_G),
             Donnee("G", f"Densité relative moyenne, élément {nom_principal}", G_de_l_element_principal,
@@ -867,15 +961,25 @@ def verifier_resistance_laterale(
         r.ajouter_donnee(donnee)
     n_S = 2 if trois_elements else 1
 
-    # --- 1. 12.9.2.2 et figure 12.17 : épaisseurs et pénétration minimales (bois sur bois)
+    # --- 1. 12.9.2.2 et figure 12.17 : épaisseurs et pénétration minimales
+    # Élément côté tête : trois minimums dans la figure, selon son matériau
+    if plaque is None:
+        formule, substitution, regle = r"3 \, d_F", rf"3 \times {cs(d_F)}", "3 d_F = "
+        minimum = epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=False)
+    elif plaque.en_acier:
+        minimum = EPAISSEUR_MINIMALE_PLAQUE_D_ACIER  # valeur fixe, sans formule
+        formule, substitution, regle = r"\text{plaque d'acier}", "0.9", ""
+    else:
+        formule, substitution = r"\max(2.5 \, d_F ; 7.5)", rf"\max(2.5 \times {cs(d_F)} ; 7.5)"
+        regle = "2.5 d_F et 7.5 mm (panneau structural), soit "
+        minimum = epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=True)
     minimum_cote_tete = r.ajouter_etape(Etape(
         "12.9.2.2", "Épaisseur minimale de l'élément côté tête (figure 12.17)", "",
-        r"3 \, d_F", rf"3 \times {cs(d_F)}",
-        epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=False), "mm", "dimension",
+        formule, substitution, minimum, "mm", "dimension",
     ))
     if _sous_le_minimum(epaisseur_de_l_element_cote_tete, minimum_cote_tete):
         raise ValueError(
-            f"12.9.2.2 (figure 12.17) : l'élément côté tête doit avoir au moins 3 d_F = "
+            f"12.9.2.2 (figure 12.17) : l'élément côté tête doit avoir au moins {regle}"
             f"{minimum_cote_tete:.1f} mm d'épaisseur (épaisseur entrée : {epaisseur_de_l_element_cote_tete:g} mm)."
         )
     if trois_elements:
@@ -968,9 +1072,22 @@ def verifier_resistance_laterale(
     def substitution_f(G_de_l_element: float) -> str:
         return rf"50 \times {cs(G_de_l_element)} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0"
 
+    if plaque is None:
+        formule, substitution = r"f_1 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G)
+        valeur_f_1 = f_1_bois(G, d_F)
+    elif plaque.en_acier:
+        K, phi = K_sp(plaque.materiau), phi_acier(plaque.materiau)
+        formule = r"f_1 = K_{sp} \, (\phi_{acier} / \phi_{bois}) \, f_u"
+        substitution = rf"{cs(K)} \times ({cs(phi)} / {cs(PHI_BOIS)}) \times {cs(plaque.f_u)}"
+        valeur_f_1 = f_1_acier(K, phi, plaque.f_u)
+    else:
+        # Attention : 0,1 d_F pour un panneau, 0,01 d_F pour le bois de sciage
+        formule = r"f_1 = 104 \, G \, (1 - 0.1 \, d_F)"
+        substitution = rf"104 \times {cs(plaque.G)} \times (1 - 0.1 \times {cs(d_F)})"
+        valeur_f_1 = f_1_panneau_structural(plaque.G, d_F)
     f_1 = r.ajouter_etape(Etape(
         "12.9.3.2", "Résistance à l'enfoncement de l'élément latéral", "f_1",
-        r"f_1 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G), f_1_bois(G, d_F), "MPa", "contrainte",
+        formule, substitution, valeur_f_1, "MPa", "contrainte",
     ))
     f_2 = r.ajouter_etape(Etape(
         "12.9.3.2", f"Résistance à l'enfoncement de l'élément {nom_principal}", "f_2",
@@ -1049,6 +1166,9 @@ def verifier_resistance_laterale(
         _ajouter_la_disposition(r, n_F, largeur_de_la_face, d_F, categorie_d_essences, longueur_de_chevauchement)
 
     # Notes de la norme, sans valeur calculée
+    if plaque is not None:
+        r.ajouter_note(NOTE_PLAQUE_NON_VERIFIEE)
+        r.ajouter_note(NOTE_ESPACEMENTS_AVEC_UNE_PLAQUE)
     r.ajouter_note(
         "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres "
         "produits chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais "
@@ -1065,6 +1185,31 @@ def verifier_resistance_laterale(
         r.verification = verifier_etat_limite_ultime(N_f, N_r_valeur / 1000, "N_f", "N_r", "kN", "force")
     return r
 
+
+def _donnees_de_la_plaque(plaque: Plaque) -> list[Donnee]:
+    """Données de la trace propres à la plaque : matériau et valeurs de 12.9.3.2 (p. 258 et 259)."""
+    donnees = [Donnee("", "Matériau de l'élément côté tête", plaque.nom, source="12.9.3.2")]
+    if not plaque.en_acier:
+        return donnees + [Donnee("G", "Densité relative du panneau structural", plaque.G, source="12.9.3.2")]
+    return donnees + [
+        Donnee("f_u", "Résistance ultime en traction de l'acier", plaque.f_u, "MPa", "contrainte"),
+        Donnee("K_{sp}", "Coefficient de l'acier", K_sp(plaque.materiau), source="12.9.3.2"),
+        Donnee(r"\phi_{acier}", "Coefficient de résistance de l'acier", phi_acier(plaque.materiau), source="12.9.3.2"),
+        Donnee(r"\phi_{bois}", "Coefficient de résistance du bois", PHI_BOIS, source="12.9.3.2"),
+    ]
+
+
+# Avec une plaque : limite du calcul, affichée aussi en avertissement à l'écran. Le mode a) couvre seulement
+# l'enfoncement du clou dans la plaque (f_1) ; le reste vient de CSA S16, CSA S136 ou du chapitre 9.
+NOTE_PLAQUE_NON_VERIFIEE = (
+    "La résistance de la plaque elle-même n'est pas vérifiée (traction, cisaillement, déchirure, distances aux "
+    "bords de la plaque) : à vérifier selon CSA S16 (acier doux), CSA S136 (acier formé à froid) ou le chapitre 9 "
+    "de CSA O86 (panneaux structuraux)."
+)
+NOTE_ESPACEMENTS_AVEC_UNE_PLAQUE = (
+    "12.9.2.1 : le tableau 12.25 vise le bois. Les espacements sont ceux de l'élément en bois, selon son fil. La "
+    "disposition proposée garde aussi a et e jusqu'aux bords de la plaque."
+)
 
 # Début des notes de la trace quand les n_F clous n'entrent pas (lu par les_clous_entrent())
 DEBUT_NOTE_IMPOSSIBLE = "Disposition impossible (12.9.2.1)"

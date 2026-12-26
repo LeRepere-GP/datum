@@ -433,3 +433,84 @@ def test_clous_decales_proposes():
     """10 clous, chevauchement de 150 mm : 8 clous alignés au plus, donc 2 clous décalés (12.9.2.1)."""
     at = _page(clous_n_F_entre=10, clous_chevauchement="150 mm")
     assert any("4 rangées de 2 clous et 2 clous décalés entre les files" in s.value for s in at.success)
+
+
+def test_plaque_d_acier_cote_tete():
+    """
+    Acier doux choisi : un résultat est déjà affiché avec 6 mm d'acier 350W sur 38 mm de S-P-F.
+    t_2 = min(76.2 mm - 6 mm ; 38 mm) = 38 mm ; mode g) = 1270.68 N (test_plaque_cote_tete.py), N_r = 0.8 x
+    1270.68 N x 4 = 4066 N = 4.07 kN. L'avertissement sur la plaque est visible, le bois côté tête et l'angle non.
+    """
+    at = _page()
+    _choisir(at, "clous_materiau_cote_tete", "Plaque d'acier doux (CSA S16)")
+    assert _N_r(at) == 4.07
+    assert any("la plaque elle-même n'est pas vérifiée" in w.value for w in at.warning)
+    assert "clous_bois_lateral" not in [s.key for s in at.selectbox]
+    assert "clous_angle" not in [n.key for n in at.number_input]
+    # A36, f_u = 400 MPa : f_1 = 1200 MPa ; g) = 1200 x 13.3956 x racine(2/3 x 22.2356 / 1222.2356 x 617 / 1200)
+    # = 16074.72 x racine(0.00623607) = 16074.72 x 0.0789688 = 1269.40 N ; N_r = 4062 N = 4.06 kN
+    _choisir(at, "clous_nuance_acier_doux", "A36 (ASTM A36/A36M)")
+    assert _N_r(at) == 4.06
+
+
+def test_plaque_f_u_entree_a_la_main():
+    """« Autre acier » : aucun calcul sans f_u, puis N_r avec la valeur entrée (450 MPa : 4.07 kN)."""
+    at = _page()
+    _choisir(at, "clous_materiau_cote_tete", "Plaque d'acier doux (CSA S16)")
+    _choisir(at, "clous_nuance_acier_doux", "Autre acier")
+    assert any("Entrez $f_u$" in i.value for i in at.info)
+    next(n for n in at.number_input if n.key == "clous_f_u_acier_doux").set_value(450.0)
+    at.run()
+    assert not at.exception
+    assert _N_r(at) == 4.07
+
+
+def test_chaque_materiau_a_son_epaisseur():
+    """Une épaisseur de bois entrée (64 mm) ne devient pas celle de la plaque ; elle ne sert qu'au bois."""
+    at = _page(clous_t_tete="64 mm")
+    _choisir(at, "clous_materiau_cote_tete", "Contreplaqué de résineux canadiens ou OSB")
+    assert next(t.value for t in at.text_input if t.key == "clous_t_tete_contreplaque_ou_osb") == ""
+    assert any(c.value.startswith("= 12.5 mm") and "par défaut" in c.value for c in at.caption)
+    assert any("la plaque elle-même n'est pas vérifiée" in w.value for w in at.warning)
+
+
+def test_plaque_absente_a_trois_elements():
+    at = _page()
+    _choisir(at, "clous_materiau_cote_tete", "Tôle d'acier formé à froid (CSA S136)")
+    next(b for b in at.button_group if b.key == "clous_nombre_d_elements").set_value(3)
+    at.run()
+    assert not at.exception
+    assert "clous_materiau_cote_tete" not in [s.key for s in at.selectbox]
+    assert not any("la plaque elle-même" in w.value for w in at.warning)
+
+
+def test_aller_retour_de_materiau_garde_les_entrees():
+    """
+    Revue de la PR #203 : bois, plaque, bois garde l'essence et l'angle ; une f_u entrée à la main survit à un
+    changement de matériau ; la plaque choisie revient après un passage à 3 éléments.
+    """
+    def valeur(champs, cle):
+        return next(c.value for c in champs if c.key == cle)
+
+    def elements(nombre):
+        next(b for b in at.button_group if b.key == "clous_nombre_d_elements").set_value(nombre).run()
+        assert not at.exception
+
+    materiau, acier, tole = "clous_materiau_cote_tete", "Plaque d'acier doux (CSA S16)", "Tôle d'acier formé à froid (CSA S136)"
+    at = _page(clous_angle=45)
+    _choisir(at, "clous_bois_lateral", "N. Species")
+    N_r_du_bois = _N_r(at)
+    _choisir(at, materiau, acier)
+    _choisir(at, "clous_nuance_acier_doux", "Autre acier")
+    next(n for n in at.number_input if n.key == "clous_f_u_acier_doux").set_value(300.0).run()
+    _choisir(at, materiau, tole)
+    _choisir(at, materiau, acier)
+    assert valeur(at.selectbox, "clous_nuance_acier_doux") == "Autre acier"
+    assert valeur(at.number_input, "clous_f_u_acier_doux") == 300
+    elements(3)
+    elements(2)
+    assert valeur(at.selectbox, materiau) == acier
+    _choisir(at, materiau, "Bois")
+    assert valeur(at.selectbox, "clous_bois_lateral") == "N. Species"
+    assert valeur(at.number_input, "clous_angle") == 45
+    assert _N_r(at) == N_r_du_bois
