@@ -213,7 +213,10 @@ def test_ratio_exactement_1():
         (dict(S_Q=None), "S_Q"),
         (dict(f_v=None), "12.4.4.4"),
         (dict(f_t=None), "12.4.4.5"),
-        (dict(categorie="MSR"), "MSR"),
+        (dict(categorie="MSR", K_Zt=1.2), "6.4.5.3"),  # K_Zt = 1.00 (MSR et MEL)
+        (dict(categorie="MEL", K_Zt=1.2), "6.4.5.3"),
+        # MSR de moins de 64 mm de hauteur : pas de f_t au tableau 6.8 (une file, S_Q sans objet)
+        (dict(categorie="MSR", d=63, d_F=12.7, nombre_de_files=1), "tableau 6.8"),
         (dict(G=0), "G doit"),
         (dict(N_f=-1), "positive"),
     ],
@@ -223,11 +226,50 @@ def test_calcul_refuse(changements, article):
         calculer(**changements)
 
 
+# Bois MSR et MEL : 38 x 184 mm entre deux plaques A36, 2 files de 2 boulons A307 de 1/2 po (12.7 mm),
+# S_P = S_Q = 60 mm, a_L = 100 mm, trous de 14.7 mm. f_v = 1.5 MPa : tableau 6.4, É-P-S (6.3.2)
+CLASSE_MECANIQUEMENT = dict(t=38, d=184, d_F=12.7, S_P=60, S_Q=60, f_v=1.5)
+
+
+@pytest.mark.parametrize(
+    ("categorie", "f_t", "PG_rT", "tableau"),
+    [
+        # PR_ij = 1.2 x 1.5 x 1.0 x 38 x 2 x 60 = 8208 N ; A_PG = (60 - 14.7) x 38 = 1721.4 mm²
+        # 1650Fb-1,5E (tableau 6.8) : 0.7 x (8208 + 11.4 x 1721.4) = 19 482 N, sans facteur 0.65
+        ("MSR", 11.4, 19482.4, "Tableau 6.8"),
+        # M-10 (tableau 6.9) : 0.7 x (8208 + 9.0 x 1721.4) = 16 590 N
+        ("MEL", 9.0, 16590.4, "Tableau 6.9"),
+    ],
+)
+def test_msr_et_mel_f_t_des_tableaux_6_8_et_6_9(categorie, f_t, PG_rT, tableau):
+    r = calculer(**CLASSE_MECANIQUEMENT, categorie=categorie, f_t=f_t)
+    assert r.etape("PR_{ij}").valeur == pytest.approx(8208)  # f_v du tableau 6.4, sans facteur 0.6
+    assert r.etape("PG_{rT}").valeur == pytest.approx(PG_rT, abs=0.1)
+    # Traction nette (6.5.8) : 0.9 x f_t x 38 x (184 - 2 x 14.7) x 1.00
+    assert r.etape("TN_{rT}").valeur == pytest.approx(0.9 * f_t * 5874.8)
+    sources = {donnee.symbole: donnee.source for donnee in r.donnees}
+    assert sources["f_t"] == tableau
+    assert sources["f_v"] == "Tableau 6.4 (6.3.2)"
+    assert any("12.4.4.5 (p. 206)" in note for note in r.notes)  # l'interprétation est dans la note de calcul
+
+
+def test_note_msr_seulement_si_le_dechirement_de_groupe_est_calcule():
+    def note(**changements):
+        r = calculer(**{**CLASSE_MECANIQUEMENT, "categorie": "MSR", "f_t": 11.4, **changements})
+        return any("12.4.4.5 (p. 206)" in n for n in r.notes)
+
+    assert note() and note(theta=45, distance_d_extremite=100)
+    assert not note(nombre_de_files=1)  # une file : pas de groupe
+    assert not note(element_en_traction=False, f_t=None, K_Zt=1.2)  # compression : ni f_t ni K_Zt
+    assert not any("12.4.4.5 (p. 206)" in n for n in calculer().notes)  # bois classé visuellement
+
+
 def test_limites_exactes_acceptees():
     calculer(S_P=4 * 19.05, distance_d_extremite=5 * 19.05)
     calculer(theta=90, S_P=3 * 19.05, distance_d_extremite=4 * 19.05, e_P=241 - 80 - 4 * 19.05)
     calculer(S_Q=125, d=292)
     calculer(S_Q=150, d=342, plaque_distincte_par_file=True)  # 12.4.3.4 vise une même plaque seulement
+    calculer(categorie="MSR", f_t=11.4, d=64, d_F=12.7, nombre_de_files=1)  # hauteur minimale du tableau 6.8
     calculer(theta=90, categorie="MSR")  # perpendiculaire : ni f_v ni f_t
 
 

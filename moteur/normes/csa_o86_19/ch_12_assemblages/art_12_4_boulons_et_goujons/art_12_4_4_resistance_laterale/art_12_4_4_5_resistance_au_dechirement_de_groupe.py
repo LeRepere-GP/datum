@@ -34,7 +34,9 @@ def PG_ri(
             groupe, N (fonction PR_ij() de 12.4.4.4, donc sans phi_w).
         f_ti (float): Résistance prévue en traction parallèle au fil, MPa : valeur des tableaux 6.4, 6.6 ou
             6.7, valeur pour la section nette du tableau 7.2, ou « 0,65 × les valeurs précisées au tableau
-            6.5 » (charpente légère) : ce 0,65 est à appliquer avant d'appeler la fonction.
+            6.5 » (charpente légère) : ce 0,65 est à appliquer avant d'appeler la fonction. Bois MSR et MEL :
+            tableaux 6.8 et 6.9, sans facteur ; l'article ne les nomme pas, c'est le choix de Gabriel (26 déc.
+            2026, issue #61).
         A_PGi (float): Aire nette critique perpendiculaire entre les files 1 et n_R, mm² (trous déduits).
             Nulle s'il n'y a qu'une file : il n'y a alors pas de groupe à déchirer entre deux files.
         K_D (float, optional): Durée d'application de la charge (5.3.2). Default to 1.

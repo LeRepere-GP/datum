@@ -25,6 +25,7 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_3_conditions_et_coe
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances.art_6_5_8_resistance_a_la_traction_parallele_au_fil import (  # noqa: E501
     F_t,
     T_r,
+    verifier_hauteur_msr_en_traction,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_2_exigences_generales import (
     DETAIL_A,
@@ -208,9 +209,17 @@ def verifier_bois_sur_plaques_d_acier(
     Un seul élément est en bois : les sommes « des éléments en bois qui résistent à la charge » n'ont qu'un
     terme. Les **files** sont ici les rangées d'attaches parallèles au fil (figure 12.5).
 
-    Non couvert : bois lamellé-collé ou lamellé-croisé, éléments composés, bois traité (K_T = 1,00), files
-    décalées et bois MSR ou MEL chargé parallèlement au fil (12.4.4.4 et 12.4.4.5 ne renvoient pas aux
-    tableaux 6.8 et 6.9). La plaque d'acier elle-même n'est pas vérifiée (12.4.2.2, CSA S16 ou S136).
+    Bois MSR et MEL :
+
+    - f_t (12.4.4.5) : tableau 6.8 (MSR) ou 6.9 (MEL), sans facteur. **Choix de Gabriel** (26 déc. 2026,
+      issue #61) : 12.4.4.5 (p. 206) nomme seulement les tableaux 6.4 à 6.7 et 7.2. Une note le dit dans la
+      trace.
+    - f_v (12.4.4.4) : tableau 6.4, sans facteur. C'est la norme : 6.3.2 (p. 50) y renvoie pour le cisaillement
+      du bois MSR et MEL et 12.4.4.4 (p. 204) nomme ce tableau.
+    - K_Zt = 1,00 (6.4.5.3) et, en traction, hauteur d'au moins 64 mm pour le MSR (tableau 6.8).
+
+    Non couvert : bois lamellé-collé ou lamellé-croisé, éléments composés, bois traité (K_T = 1,00) et files
+    décalées. La plaque d'acier elle-même n'est pas vérifiée (12.4.2.2, CSA S16 ou S136).
 
     Args:
         nombre_de_plaques_d_acier (int): 1 (deux éléments) ou 2 (trois éléments, bois au centre).
@@ -290,15 +299,21 @@ def verifier_bois_sur_plaques_d_acier(
     # Le déchirement de groupe et la traction nette visent l'élément en traction (12.4.4.5, p. 206)
     en_traction = composante_parallele and element_en_traction
     if composante_parallele:
-        if categorie in ("MSR", "MEL"):
-            raise ValueError(
-                f"12.4.4.4 et 12.4.4.5 : bois {categorie} non couvert parallèlement au fil (f_v et f_t y "
-                f"viennent des tableaux 6.4 à 6.7 ou 7.2, pas des tableaux 6.8 et 6.9)."
-            )
         if f_v is None or not f_v > 0:
             raise ValueError("12.4.4.4 : entrer f_v, plus grande que 0 MPa (charge parallèle au fil).")
         if en_traction and (f_t is None or not f_t > 0):
             raise ValueError("12.4.4.5 : entrer f_t, plus grande que 0 MPa (élément en traction).")
+    # Bois MSR et MEL : exigences propres à leurs tableaux et sources de f_v et de f_t
+    source_f_v = source_f_t = source_resistances
+    classe_mecaniquement = categorie in ("MSR", "MEL")
+    if classe_mecaniquement:
+        source_f_v = "Tableau 6.4 (6.3.2)"
+        source_f_t = "Tableau 6.8" if categorie == "MSR" else "Tableau 6.9"
+        if en_traction:
+            # f_t sert au déchirement de groupe et à la traction nette : mêmes limites qu'en 6.5.8
+            verifier_hauteur_msr_en_traction(categorie, d)
+            if K_Zt != 1:
+                raise ValueError(f"6.4.5.3 : K_Zt = 1.00 pour le bois {categorie} (valeur reçue : {K_Zt:g}).")
 
     # Trou dans le bois (12.2.2.2.1)
     if diametre_du_trou is None:
@@ -352,9 +367,9 @@ def verifier_bois_sur_plaques_d_acier(
           [Donnee("e_P", "Distance de rive non chargée, la plus petite", min(e_P, e_Q), "mm", "dimension")]),
         Donnee("", "Diamètre du trou dans le bois", diametre_du_trou, "mm", "dimension", "12.2.2.2.1"),
         *([Donnee("f_v", "Résistance prévue en cisaillement longitudinal", f_v, "MPa", "contrainte",
-                  source_resistances)] if composante_parallele else []),
+                  source_f_v)] if composante_parallele else []),
         *([Donnee("f_t", "Résistance prévue en traction parallèle au fil", f_t, "MPa", "contrainte",
-                  source_resistances)] if en_traction else []),
+                  source_f_t)] if en_traction else []),
         Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
         Donnee("", "Détail d'assemblage", detail, source="Tableau 12.1"),
         *([Donnee("K_{SF}", "Coefficient de conditions d'utilisation, à 0°", K_SF_parallele,
@@ -565,6 +580,12 @@ def verifier_bois_sur_plaques_d_acier(
                     rf"({n_R} - 1) \times ({cs(S_Q)} - {cs(diametre_du_trou)}) \times {cs(t)}",
                     (n_R - 1) * (S_Q - diametre_du_trou) * t, "mm²", "aire",
                 ))
+                if classe_mecaniquement:
+                    # Choix de Gabriel (26 déc. 2026, issue #61) : la norme ne nomme pas ces tableaux ici
+                    r.ajouter_note(
+                        f"f_t du bois {categorie} au déchirement de groupe : valeur du {source_f_t.lower()}, sans "
+                        "facteur. Interprétation : 12.4.4.5 (p. 206) nomme seulement les tableaux 6.4 à 6.7 et 7.2."
+                    )
                 PG_rT = r.ajouter_etape(Etape(
                     "12.4.4.5", "Résistance pondérée au déchirement de groupe", "PG_{rT}",
                     r"PG_{rT} = \phi_w \left[ \frac{PR_1 + PR_{nR}}{2} + f_t \, (K_D \, K_{St} \, K_T) \, "
