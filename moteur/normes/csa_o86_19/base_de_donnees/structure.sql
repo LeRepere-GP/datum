@@ -126,21 +126,22 @@ CREATE TABLE "tableau_6_9_bois_mel" (
     PRIMARY KEY("classe")
 );
 
--- Tableau A.3 Dimensions minimales après rabotage du bois d'œuvre (p. 302-303). La norme ne donne pas de
--- symbole à ces grandeurs : les noms sont descriptifs, avec l'unité.
--- Cellule vide (NULL) : dimension absente du tableau A.3 (ex. 7 et 9 po : gros bois vert seulement).
--- CHECK accepte une valeur NULL : il refuse seulement un nombre nul ou négatif.
--- brute_milieu_sec_mm et brute_vert_mm ne viennent PAS du tableau A.3 : ce sont les dimensions du mode
--- « dimensions brutes », une convention de l'utilisateur conservée telle quelle (CLAUDE.md).
+-- Tableau A.3 Dimensions minimales après rabotage du bois d'œuvre (p. 302-303) : mêmes colonnes, mêmes lignes
+-- et même ordre que la norme (décision de Gabriel, 24 déc. 2026, issue #189). La norme ne donne pas de symbole
+-- à ces grandeurs : les noms sont ses titres de colonnes, avec l'unité.
+-- Cellule vide (NULL) : « — » dans la norme. CHECK accepte NULL : il refuse seulement un nombre <= 0.
+-- 'Gros bois' : la version française imprime seulement « bois » (p. 303), mais la version anglaise dit
+-- « Timbers », le gros bois.
+-- Les dimensions nominales en po et les dimensions brutes ne sont pas au tableau A.3 : elles sont dans le code
+-- (tableau_A_3_...py). La clé primaire interdit les doublons.
 CREATE TABLE "dimensions_du_bois_d_oeuvre" (
-    "dimension_nominale_po"    INTEGER NOT NULL UNIQUE,
-    "milieu_sec_mm"    INTEGER CHECK("milieu_sec_mm" > 0),
-    "vert_mm"    INTEGER CHECK("vert_mm" > 0),
-    "gros_bois_vert_mm"    INTEGER CHECK("gros_bois_vert_mm" > 0),
-    "brute_milieu_sec_mm"    INTEGER NOT NULL CHECK("brute_milieu_sec_mm" > 0),
-    "brute_vert_mm"    INTEGER NOT NULL CHECK("brute_vert_mm" > 0),
-    "reference"    TEXT,
-    PRIMARY KEY("dimension_nominale_po")
+    "bois"    TEXT NOT NULL CHECK("bois" IN ('Bois de dimension', 'Gros bois')),
+    "face_etroite_milieu_sec_mm"    INTEGER CHECK("face_etroite_milieu_sec_mm" > 0),
+    "face_etroite_vert_mm"    INTEGER CHECK("face_etroite_vert_mm" > 0),
+    "grande_face_milieu_sec_mm"    INTEGER CHECK("grande_face_milieu_sec_mm" > 0),
+    "grande_face_vert_mm"    INTEGER NOT NULL CHECK("grande_face_vert_mm" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("bois", "grande_face_vert_mm")
 );
 
 -- Tableaux A.21 et A.22 : une table par tableau, avec les mêmes colonnes, les mêmes lignes et le même ordre que
