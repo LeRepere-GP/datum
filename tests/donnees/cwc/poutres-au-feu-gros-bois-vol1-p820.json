@@ -1,0 +1,50 @@
+{
+ "source": "Manuel de calcul des charpentes en bois 2021 (CWC), vol. 1, p. 820 : tableau de sélection de poutre pour la résistance au feu, gros bois d'œuvre, 60 min. Transcription à la main ; le document original (« Do not distribute ») reste dans le dépôt privé datum-retours.",
+ "format": "Par groupe d'essences (code de Datum), une ligne par section : b (mm), d (mm), V_r (kN). Même V_r au manuel pour les classes SS, n° 1 et n° 2.",
+ "utilise_par": "tests/moteur/normes/csa_o86_19/annexe_B_resistance_au_feu_des_elements_en_bois_de_grande_section_transversale/test_art_B_6_3_validation_manuel_cwc.py",
+ "duree_min": 60,
+ "V_r": {
+  "df": [
+   "191 191 24.7",
+   "191 241 31.2",
+   "191 292 36.4",
+   "191 343 40.2",
+   "191 394 42.6",
+   "241 241 50.4",
+   "241 292 58.9",
+   "241 343 65.1",
+   "241 394 68.9",
+   "292 292 81.8",
+   "292 343 90.4",
+   "292 394 95.8",
+   "343 343 116",
+   "343 394 123",
+   "394 394 149"
+  ],
+  "hf": [
+   "191 191 19.8",
+   "191 241 24.9",
+   "191 292 29.1",
+   "191 343 32.2",
+   "191 394 34.1",
+   "241 241 40.4",
+   "241 292 47.1",
+   "241 343 52.1",
+   "241 394 55.2",
+   "292 292 65.5",
+   "292 343 72.3",
+   "292 394 76.6",
+   "343 343 92.6"
+  ],
+  "spf": [
+   "191 191 19.8",
+   "191 241 24.9",
+   "241 241 40.4"
+  ],
+  "ns": [
+   "191 191 16.5",
+   "191 241 20.8",
+   "241 241 33.6"
+  ]
+ }
+}

@@ -35,6 +35,7 @@ def test_poteau_quatre_faces_60_min():
     # x_c,n = 0,80 mm/min × 60 min = 48 mm ; x_t = 7 mm : 55 mm par face exposée
     # largeur = 241 - 110 = 131 mm ; hauteur = 292 - 110 = 182 mm ; A = 23 842 mm²
     assert r.etape("A").valeur == pytest.approx(23_842.0)
+    assert r.etape("A").grandeur == "aire"  # affichée aussi en po² dans la note de calcul
     # F_c = 12,2 MPa × 1,5 × (1,15 × 1,0 × 1 × 1) = 21,045 MPa
     assert r.etape("F_c").valeur == pytest.approx(21.045)
     # Selon b : C_C = 2 000 / 131 = 15,267 ; K_Zc = 6,3 × (241 × 4 000)^-0,13 = 1,0505 (section d'origine)

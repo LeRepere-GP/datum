@@ -378,7 +378,7 @@ def verifier_flexion_au_feu(
 ) -> Resultat:
     """
     B.6.3 Résistance au moment de flexion de la section effective d'une poutre en bois de sciage
-    exposée au feu (selon l'axe fort), et B.7 si le moment dû aux charges spécifiées est donné.
+    exposée au feu (selon l'axe fort) et B.7 si le moment dû aux charges spécifiées est donné.
 
     B.6.3 : « Les résistances des éléments exposés au feu doivent être calculées conformément aux
     équations applicables des articles 6, 7, 8 et 15.3, en utilisant les propriétés de résistance
@@ -644,7 +644,7 @@ def verifier_compression_au_feu(
 ) -> Resultat:
     """
     B.6.3 Résistance à la compression parallèle au fil de la section effective d'un élément simple en
-    bois de sciage exposé au feu, selon les deux axes, et B.7 si la compression due aux charges
+    bois de sciage exposé au feu, selon les deux axes et B.7 si la compression due aux charges
     spécifiées est donnée.
 
     Équations de 6.5.5.2 avec :
@@ -721,7 +721,7 @@ def verifier_compression_au_feu(
     aire = r.ajouter_etape(Etape(
         "6.5.5.2.4, B.6.2", "Aire de la section effective", "A",
         r"A = b \, d \text{ (section effective)}", rf"{cs(largeur)} \times {cs(hauteur)}",
-        largeur * hauteur, "mm²",
+        largeur * hauteur, "mm²", "aire",  # aire : affichée aussi en po²
     ))
 
     # B.3 : coefficients du calcul de la résistance au feu
@@ -856,8 +856,7 @@ def verifier_traction_au_feu(
     Raises:
         ValueError: Si aucune face n'est exposée, si la section effective disparaît, si la note du
             tableau B.2 s'applique (section effective de moins de 70 mm entre des faces parallèles
-            exposées) ou si la pièce est en MSR de moins de 64 mm de
-            hauteur (tableau 6.8).
+            exposées) ou si la pièce est en MSR de moins de 64 mm de hauteur (tableau 6.8).
     """
     if nombre_de_faces_exposees_selon_la_largeur == 0 and nombre_de_faces_exposees_selon_la_hauteur == 0:
         raise ValueError("Aucune face exposée au feu : la section n'est pas réduite (B.6.1).")
