@@ -24,6 +24,8 @@ automatiques de GitHub (aucun test sauté).
 | `boulons-paralleles-bois-entre-plaques-d-acier-vol1-p469.json` | Boulons de 1/2 po, É-P-S entre deux plaques d'acier (vol. 1, p. 469) : P'_r parallèle au fil et mode qui gouverne, 180 valeurs | `test_verifier_bois_sur_plaques_d_acier.py` |
 | `fendage-bois-de-sciage-vol1-p483.json` | Fendage du bois de sciage (vol. 1, p. 483) : QS'_ri par mm d'épaisseur, 48 valeurs | `test_art_12_4_4_ruptures_fragiles_validation_manuel_cwc.py` |
 | `clous-et-plaques-vol1-p374-384.json` | Tableaux de sélection de clous, plaque d'acier, contreplaqué ou OSB sur bois de sciage (vol. 1, p. 374 à 384, pages de pénétration maximale) : résistance d'un clou, 680 valeurs | `test_art_12_9_3_validation_manuel_cwc.py` |
+| `vis-a-bois-arrachement-vol1-p401.json` | Vis à bois (vol. 1, p. 401) : phi y_w et P_pt, 56 valeurs | `test_art_12_11_validation_manuel_cwc.py` |
+| `vis-a-bois-laterale-bois-vol1-p408.json`, `-osb-vol1-p411.json`, `-acier-mince-vol1-p412.json` | Tableaux de sélection de vis, cisaillement simple (vol. 1, p. 408, 411 et 412) : N'_r n_s, 248 valeurs | `test_art_12_11_validation_manuel_cwc.py` |
 | `poteaux-au-feu-gros-bois-vol1-p852-860.json` | Tableaux de sélection de poteau pour la résistance au feu, gros bois d'œuvre, Douglas-mélèze n° 1 et n° 2 (vol. 1, p. 852 et 860) : P_r, 420 cases | `test_art_B_6_3_validation_manuel_cwc.py` |
 | `poutres-au-feu-gros-bois-vol1-p820.json` | Tableau de sélection de poutre pour la résistance au feu, gros bois d'œuvre, 60 min (vol. 1, p. 820) : V_r, 34 valeurs | `test_art_B_6_3_validation_manuel_cwc.py` |
 

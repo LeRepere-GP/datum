@@ -28,7 +28,7 @@ from moteur.commun.groupe_centre import clous_de_chaque_rangee
 from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
-from moteur.commun.unites import vers_imperial
+from moteur.commun.unites import dimension_sans_arrondi_au_mm
 from moteur.normes.csa_o86_19 import NORME
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux.tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes import (  # noqa: E501
     Clou,
@@ -929,8 +929,7 @@ def verifier_resistance_laterale(
         Donnee("", "Épaisseur de l'élément côté tête", epaisseur_de_l_element_cote_tete, "mm", "dimension")
         if plaque is None else
         Donnee("", "Épaisseur de l'élément côté tête",
-               f"{round(epaisseur_de_l_element_cote_tete, 2):g} mm "
-               f"({vers_imperial(epaisseur_de_l_element_cote_tete, 'dimension'):.3f} po)"),
+               dimension_sans_arrondi_au_mm(epaisseur_de_l_element_cote_tete)),
         Donnee("", "Épaisseur de l'élément central" if trois_elements
                else "Épaisseur de l'élément principal (côté pointe)", epaisseur_de_l_element_principal, "mm",
                "dimension"),
