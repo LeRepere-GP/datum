@@ -56,6 +56,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   pondérée**. Ne pas utiliser « effet ».
 - **Formules en LaTeX** dans la trace des calculs ; chaque vérification a une **figure schématique**
   (SVG, pas à l'échelle). Format de la note de calcul : voir `ARCHITECTURE.md`, section 8.
+- **Groupe de clous centré** (règle de Gabriel, 24 déc. 2026) : le groupe de clous est toujours centré sur l'axe
+  neutre de l'élément (des deux pièces si elles sont à un angle), dans le calcul comme dans les figures
+  (`moteur/commun/groupe_centre.py`). Si un nombre de clous ne peut pas l'être, un clou de plus est proposé.
 - **Lignes des figures en noir** (règle de Gabriel, 17 déc. 2026) : les traits des figures schématiques
   (éléments, attaches, appuis) sont noirs, pas verts. Une nouvelle figure ou icône est montrée à Gabriel
   avant d'être commitée ; il peut fournir des exemples concrets à suivre.
@@ -177,10 +180,16 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   12.9.3.2) ; plus de 3 éléments : calcul refusé. Le clou est choisi dans une **liste de clous de la base de
   données**, conçue pour recevoir plus tard les clous d'autres fabricants ; si le clou voulu n'y est pas,
   l'utilisateur peut entrer ses caractéristiques à la main.
+- **Plaques clouées (12.9.3.2, figure 12.17)** (datum-retours #32, décision de Gabriel, 23 déc. 2026) : acier doux
+  (CSA S16), acier formé à froid (CSA S136) et panneaux structuraux, **côté tête d'un assemblage à deux éléments
+  seulement** (la seule position de l'acier à la figure 12.17). La résistance de la plaque elle-même n'est **pas
+  vérifiée** : un avertissement le dit dans la page et une note le dit dans la note de calcul.
 - **Espacement des clous (12.9.2.1, tableau 12.25)** (PR #186) : l'espacement dépend de la densité du bois,
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
   « Épinette-pin-sapin et essences nordiques ». Ne pas proposer les 4 groupes d'essences.
+  Essences nordiques : la **2e colonne** est proposée par défaut (décision de Gabriel, 23 déc. 2026) ; le thuya
+  géant demande la 1re colonne, à choisir à la main.
 - **Déformation des clous (12.9.3.3, A.12.9.3.3)** (PR #187) : la formule ne vaut que pour P <= n_u / 3 ;
   au-delà, **calcul refusé** (ni estimation ni avertissement).
 - **K_T des assemblages (12.2.1.7.3)** (PR #190) : la norme ne donne pas de valeur ; K_T = 1,00 avec une
@@ -325,6 +334,11 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
   CSV change ; l'app lit toujours la base SQLite directement (`structure.sql` ne sert qu'à la construire). Ne jamais modifier le .db à la main.
   Une valeur ajoutée ou modifiée dans un tableau se révise dans le diff du CSV de la PR (décision de
   l'utilisateur, 17 déc. 2026 ; remplace le .db seule source de la PR #187).
+  **Toutes les tables suivent la norme à la lettre** (décision de Gabriel, 24 déc. 2026, issue #189) : une
+  table par tableau de la norme, avec ses colonnes, leur ordre, ses lignes et ses libellés, sans colonne
+  ajoutée sauf `reference`. Une valeur que la norme écrit une fois pour plusieurs lignes est répétée. Ce que
+  la norme ne donne pas dans le tableau (codes du moteur, dimensions nominales, conventions) reste dans le
+  code de l'article.
 
 ## Graphe du code (graphify, essai)
 

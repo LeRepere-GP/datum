@@ -176,21 +176,57 @@ def test_colonne_changee_a_la_main_gardee():
 
 def test_densite_de_chaque_bois_offert():
     """
-    G du tableau A.11 (p. 330) dans la note, pour chaque bois de la liste (mêmes bois aux deux éléments) :
-    f_1 = 50 G (1 - 0.01 x 3.66 mm) = 48.17 G MPa.
+    G du tableau A.11 (p. 330) pour chaque bois de la liste, le même aux deux éléments : N_r de 4 clous de
+    3 po, mode g) = 50 G x 0.9634 x (3.66 mm)² x R(2/3) (calcul en tête du fichier) :
+    G = 0.49 : g) = 982.63 N, N_r = 0.8 x 982.63 N x 4 = 3.14 kN ; 0.46 : 941.26 N, 3.01 kN ;
+    0.42 : 884.24 N, 2.83 kN ; 0.35 : 778.60 N, 2.49 kN ; 0.47 : 955.18 N, 3.06 kN ; 0.50 : 996.17 N, 3.19 kN.
     """
     attendus = {
-        "D Fir-L (N)": 0.49, "Hem-Fir (N)": 0.46, "S-P-F": 0.42, "N. Species": 0.35,
-        "S-P-F MSR ou MEL, E de 8300 à 11 700 MPa": 0.42,
-        "S-P-F MSR ou MEL, E de 12 400 à 13 100 MPa": 0.47,
-        "S-P-F MSR ou MEL, E de 13 800 à 16 500 MPa": 0.50,
+        "D Fir-L (N)": 3.14, "Hem-Fir (N)": 3.01, "S-P-F": 2.83, "N. Species": 2.49,
+        "S-P-F MSR ou MEL, E de 8300 à 11 700 MPa": 2.83,
+        "S-P-F MSR ou MEL, E de 12 400 à 13 100 MPa": 3.06,
+        "S-P-F MSR ou MEL, E de 13 800 à 16 500 MPa": 3.19,
     }
     at = _page()
     assert next(s for s in at.selectbox if s.key == "clous_bois_lateral").options == list(attendus)
-    for bois, G in attendus.items():
+    for bois, N_r in attendus.items():
         _choisir(at, "clous_bois_lateral", bois)
-        etape = next(m.value for m in at.markdown if "l'enfoncement de l'élément latéral" in m.value)
-        assert f"50 \\times {G:.3f} " in etape or f"50 \\times {G} " in etape, etape
+        _choisir(at, "clous_bois_principal", bois)
+        assert _N_r(at) == N_r, bois
+
+
+def test_essences_nordiques_deuxieme_colonne():
+    """Essences nordiques : colonne « Épinette-pin-sapin et essences nordiques » (Gabriel, 23 déc. 2026)."""
+    at = _page()
+    _choisir(at, "clous_bois_lateral", "N. Species")
+    assert at.session_state["clous_categorie_d_essences"].startswith("Épinette")
+
+
+def test_voir_plus_quatre_lignes_et_un_tableau():
+    """
+    datum-retours #31 : « Voir plus » = n_u (mode qui gouverne), N_u, J_F et N_r, puis les valeurs des autres
+    modes sans leurs formules : a) = b) = 2813.8 N, d) = e) = 1004.9 N, f) = 1125.5 N (en tête du fichier).
+    """
+    voir_plus = next(e for e in _page().expander if e.label == "Voir plus:")
+    *lignes, tableau = [m.value for m in voir_plus.markdown]
+    assert len(lignes) == 4
+    for ligne, debut in zip(lignes, ("n_u", "N_u", "J_F", "N_r")):
+        assert f"${debut} = " in ligne
+    assert "Mode g)" in lignes[0] and "= 884$ N" in lignes[0] and "2.83 kN" in lignes[3]
+    rangees = tableau.splitlines()[2:]
+    assert [r.split("|")[1].strip() for r in rangees] == ["a)", "b)", "d)", "e)", "f)"]
+    assert [r.split("|")[2].strip() for r in rangees] == ["2810 N", "2810 N", "1000 N", "1000 N", "1130 N"]
+    assert "frac" not in tableau
+
+
+def test_fil_de_bout_sans_disposition():
+    """Clouage en fil de bout : aucune disposition proposée (figure 12.16), N_r = 2829.6 N x 0.67 = 1.90 kN."""
+    at = _connecte_aux_assemblages()
+    [c for c in at.checkbox if c.key == "clous_fil_de_bout"][0].check().run()
+    assert not at.exception
+    assert _N_r(at) == 1.90
+    assert not [s for s in at.success if "Disposition proposée" in s.value]
+    assert any("aucune disposition proposée" in c.value for c in at.caption)
 
 
 def test_conditions_de_l_assemblage():
@@ -358,3 +394,123 @@ def test_trois_elements_de_bois_differents():
     assert at.session_state["clous_categorie_d_essences"].startswith("Sapin de Douglas")
     _choisir(at, "clous_bois_cote_pointe", "D Fir-L (N)")
     assert _N_r(at) == 7.32
+
+
+def test_angle_entre_les_pieces():
+    """
+    datum-retours #35 : à 90°, deux 2x6 (140 mm) : 2 rangées de 2 clous, dépassement de 43.92 - 40.72 = 3.20 mm ;
+    N_r inchangée (2.83 kN). 12 clous : 4 x 2 + 3 = 11 au plus, donc une erreur. Retour à 0° : chevauchement.
+    """
+    at = _page(clous_angle=90)
+    assert _N_r(at) == 2.83
+    assert any("2 rangées de 2 clous. L'élément incliné dépasse" in s.value for s in at.success)
+    assert "clous_chevauchement" not in [c.key for c in at.text_input]
+    at = _page(clous_angle=90, clous_n_F_entre=12)
+    assert any("11 au plus" in e.value for e in at.error)
+    [n for n in at.number_input if n.key == "clous_angle"][0].set_value(0).run()
+    assert not at.exception
+    assert "clous_chevauchement" in [c.key for c in at.text_input]
+
+
+def test_clous_non_centres():
+    """7 clous dans 150 mm de chevauchement : avertissement, 8 clous proposés (groupe centré, règle de Gabriel)."""
+    at = _page(clous_n_F_entre=7, clous_chevauchement="150 mm")
+    assert any("Prendre 8 clous" in w.value and "7 clous : 2, 3 et 2" in w.value for w in at.warning)
+    at = _page(clous_n_F_entre=7, clous_angle=45)
+    assert any("Prendre 8 clous" in w.value for w in at.warning)
+
+
+def test_trop_de_clous_impair():
+    """
+    13 clous dans 150 mm : 11 au plus, donc une erreur (et pas de plantage). Proposé : 4 rangées de 3 clous et
+    1 clou décalé, 2 x 43.92 + 2 x 58.56 = 204.96 mm de chevauchement.
+    """
+    at = _page(clous_n_F_entre=13, clous_chevauchement="150 mm")
+    assert any("11 clous au plus" in e.value and "4 rangées de 3 clous et 1 clou décalé" in e.value for e in at.error)
+
+
+def test_clous_decales_proposes():
+    """10 clous, chevauchement de 150 mm : 8 clous alignés au plus, donc 2 clous décalés (12.9.2.1)."""
+    at = _page(clous_n_F_entre=10, clous_chevauchement="150 mm")
+    assert any("4 rangées de 2 clous et 2 clous décalés entre les files" in s.value for s in at.success)
+
+
+def test_plaque_d_acier_cote_tete():
+    """
+    Acier doux choisi : un résultat est déjà affiché avec 6 mm d'acier 350W sur 38 mm de S-P-F.
+    t_2 = min(76.2 mm - 6 mm ; 38 mm) = 38 mm ; mode g) = 1270.68 N (test_plaque_cote_tete.py), N_r = 0.8 x
+    1270.68 N x 4 = 4066 N = 4.07 kN. L'avertissement sur la plaque est visible, le bois côté tête et l'angle non.
+    """
+    at = _page()
+    _choisir(at, "clous_materiau_cote_tete", "Plaque d'acier doux (CSA S16)")
+    assert _N_r(at) == 4.07
+    assert any("la plaque elle-même n'est pas vérifiée" in w.value for w in at.warning)
+    assert "clous_bois_lateral" not in [s.key for s in at.selectbox]
+    assert "clous_angle" not in [n.key for n in at.number_input]
+    # A36, f_u = 400 MPa : f_1 = 1200 MPa ; g) = 1200 x 13.3956 x racine(2/3 x 22.2356 / 1222.2356 x 617 / 1200)
+    # = 16074.72 x racine(0.00623607) = 16074.72 x 0.0789688 = 1269.40 N ; N_r = 4062 N = 4.06 kN
+    _choisir(at, "clous_nuance_acier_doux", "A36 (ASTM A36/A36M)")
+    assert _N_r(at) == 4.06
+
+
+def test_plaque_f_u_entree_a_la_main():
+    """« Autre acier » : aucun calcul sans f_u, puis N_r avec la valeur entrée (450 MPa : 4.07 kN)."""
+    at = _page()
+    _choisir(at, "clous_materiau_cote_tete", "Plaque d'acier doux (CSA S16)")
+    _choisir(at, "clous_nuance_acier_doux", "Autre acier")
+    assert any("Entrez $f_u$" in i.value for i in at.info)
+    next(n for n in at.number_input if n.key == "clous_f_u_acier_doux").set_value(450.0)
+    at.run()
+    assert not at.exception
+    assert _N_r(at) == 4.07
+
+
+def test_chaque_materiau_a_son_epaisseur():
+    """Une épaisseur de bois entrée (64 mm) ne devient pas celle de la plaque ; elle ne sert qu'au bois."""
+    at = _page(clous_t_tete="64 mm")
+    _choisir(at, "clous_materiau_cote_tete", "Contreplaqué de résineux canadiens ou OSB")
+    assert next(t.value for t in at.text_input if t.key == "clous_t_tete_contreplaque_ou_osb") == ""
+    assert any(c.value.startswith("= 12.5 mm") and "par défaut" in c.value for c in at.caption)
+    assert any("la plaque elle-même n'est pas vérifiée" in w.value for w in at.warning)
+
+
+def test_plaque_absente_a_trois_elements():
+    at = _page()
+    _choisir(at, "clous_materiau_cote_tete", "Tôle d'acier formé à froid (CSA S136)")
+    next(b for b in at.button_group if b.key == "clous_nombre_d_elements").set_value(3)
+    at.run()
+    assert not at.exception
+    assert "clous_materiau_cote_tete" not in [s.key for s in at.selectbox]
+    assert not any("la plaque elle-même" in w.value for w in at.warning)
+
+
+def test_aller_retour_de_materiau_garde_les_entrees():
+    """
+    Revue de la PR #203 : bois, plaque, bois garde l'essence et l'angle ; une f_u entrée à la main survit à un
+    changement de matériau ; la plaque choisie revient après un passage à 3 éléments.
+    """
+    def valeur(champs, cle):
+        return next(c.value for c in champs if c.key == cle)
+
+    def elements(nombre):
+        next(b for b in at.button_group if b.key == "clous_nombre_d_elements").set_value(nombre).run()
+        assert not at.exception
+
+    materiau, acier, tole = "clous_materiau_cote_tete", "Plaque d'acier doux (CSA S16)", "Tôle d'acier formé à froid (CSA S136)"
+    at = _page(clous_angle=45)
+    _choisir(at, "clous_bois_lateral", "N. Species")
+    N_r_du_bois = _N_r(at)
+    _choisir(at, materiau, acier)
+    _choisir(at, "clous_nuance_acier_doux", "Autre acier")
+    next(n for n in at.number_input if n.key == "clous_f_u_acier_doux").set_value(300.0).run()
+    _choisir(at, materiau, tole)
+    _choisir(at, materiau, acier)
+    assert valeur(at.selectbox, "clous_nuance_acier_doux") == "Autre acier"
+    assert valeur(at.number_input, "clous_f_u_acier_doux") == 300
+    elements(3)
+    elements(2)
+    assert valeur(at.selectbox, materiau) == acier
+    _choisir(at, materiau, "Bois")
+    assert valeur(at.selectbox, "clous_bois_lateral") == "N. Species"
+    assert valeur(at.number_input, "clous_angle") == 45
+    assert _N_r(at) == N_r_du_bois

@@ -23,6 +23,8 @@ automatiques de GitHub (aucun test sauté).
 | `boulons-paralleles-bois-sur-plaque-d-acier-vol1-p454.json` | Boulons de 1/2 po, É-P-S sur plaque d'acier (vol. 1, p. 454) : P'_r parallèle au fil et mode qui gouverne (cisaillement de file, déchirement de groupe, traction nette ou ductile), 180 valeurs | `test_art_12_4_4_ruptures_fragiles_validation_manuel_cwc.py` |
 | `boulons-paralleles-bois-entre-plaques-d-acier-vol1-p469.json` | Boulons de 1/2 po, É-P-S entre deux plaques d'acier (vol. 1, p. 469) : P'_r parallèle au fil et mode qui gouverne, 180 valeurs | `test_verifier_bois_sur_plaques_d_acier.py` |
 | `fendage-bois-de-sciage-vol1-p483.json` | Fendage du bois de sciage (vol. 1, p. 483) : QS'_ri par mm d'épaisseur, 48 valeurs | `test_art_12_4_4_ruptures_fragiles_validation_manuel_cwc.py` |
+| `clous-et-plaques-vol1-p374-384.json` | Tableaux de sélection de clous, plaque d'acier, contreplaqué ou OSB sur bois de sciage (vol. 1, p. 374 à 384, pages de pénétration maximale) : résistance d'un clou, 680 valeurs | `test_art_12_9_3_validation_manuel_cwc.py` |
 
-Les tests sont dans `tests/moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_5_calcul_des_resistances/`.
-Celui des boulons est dans `ch_12_assemblages/art_12_4_boulons_et_goujons/art_12_4_4_resistance_laterale/`.
+Les tests du chapitre 6 sont dans
+`tests/moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_5_calcul_des_resistances/` ; ceux du chapitre 12, dans
+le dossier de leur article, sous `tests/moteur/normes/csa_o86_19/ch_12_assemblages/`.

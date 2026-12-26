@@ -637,11 +637,13 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   12.9.3.3 déformation (A.12.9.3.3, tableau A.23), 12.9.4 arrachement et liste de clous des tableaux A.21
   et A.22 dans la base de données ; vérification bois sur bois avec trace et onglet Clous de la page
   Assemblages (bois au choix pour chaque élément), avec K_SF du tableau 12.1 dans art_12_2_exigences_generales.py ; nombre de
-  clous proposé selon N_f ; à venir : figure, panneaux structuraux, acier, arrachement et déformation dans l'onglet) ;
+  clous proposé selon N_f ; plaque d'acier ou panneau
+  structural côté tête, sans vérifier la plaque elle-même ; à venir : arrachement et déformation dans l'onglet) ;
 - 12.11 Vis à bois ;
-- 12.4 Boulons et goujons (avec 12.2.2) (fonctions simples terminées : 12.4.3 disposition et 12.4.4
-  exigences, rupture ductile et ruptures fragiles ; vérification avec trace d'un élément en bois fixé à une
-  ou deux plaques d'acier ; à venir : bois sur bois, figure et onglet) ;
+- 12.4 Boulons et goujons (avec 12.2.2) ;
+  fonctions simples terminées : 12.4.3 disposition et 12.4.4 exigences, rupture ductile et ruptures fragiles ;
+  vérification avec trace d'un élément en bois fixé à une ou deux plaques d'acier ; à venir : bois sur bois,
+  figure et onglet ;
 - 12.6 Tire-fond ;
 - puis le reste du chapitre 12.
 

@@ -7,7 +7,11 @@ Notations des formules (12.9.3.2) : f_1 = f_2 = 50 G (1 - 0,01 d_F) ; f_3 = 110 
 f_y = 50 (16 - d_F) ; R(k) = racine(k x f_3 / (f_1 + f_3) x f_y / f_1).
 """
 
+import re
+
 import pytest
+
+from moteur.commun.figures import clous
 
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux.tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes import (  # noqa: E501
     clou_entre_a_la_main,
@@ -19,6 +23,8 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (  # noqa: E501
     DEBUT_NOTE_AUTRE_CLOU,
     N_r,
+    les_clous_entrent,
+    NOTE_SANS_DISPOSITION,
     nombre_de_clous_requis,
     premier_clou_accepte,
     proposer_un_assemblage,
@@ -251,16 +257,132 @@ def test_disposition_dans_la_trace():
     Largeur de la face de 140 mm, 10 clous, É-P-S (d_F = 3.66 mm) : 4 rangées possibles ;
     plafond(10 / 4) = 3 clous par rangée, plafond(10 / 3) = 4 rangées ; rive = (140 - 3 x 29.28) / 2
     = 26.08 mm ; chevauchement minimal = 2 x 43.92 + 2 x 58.56 = 204.96 mm. Chevauchement de 150 mm :
-    plancher((150 - 87.84) / 58.56) + 1 = 2 clous par rangée, 4 x 2 = 8 clous au plus (note).
+    plancher((150 - 87.84) / 58.56) + 1 = 2 clous par rangée, 4 x 2 + 3 x 1 = 11 clous au plus : 10 clous
+    entrent avec 10 - 8 = 2 clous décalés ; 12 clous n'entrent pas (note).
     """
-    r = _deux_elements(n_F=10, largeur_de_la_face=140, longueur_de_chevauchement=150)
+    r = _deux_elements(n_F=10, largeur_de_la_face=140)
     valeurs = {e.description: e.valeur for e in r.etapes}
-    assert valeurs["Rangées de clous parallèles au fil (proposées, figure 12.16)"] == 4
-    assert valeurs["Clous par rangée"] == 3
+    donnees = {d.description: d.valeur for d in r.donnees}
+    assert donnees["Rangées de clous proposées, parallèles au fil"] == 4
+    assert donnees["Clous par rangée proposés"] == 3
+    assert donnees["Clous de chaque rangée, centrés sur l'axe des éléments"] == "3, 2, 2 et 3"
     assert valeurs["Distance de rive des rangées centrées sur la face"] == pytest.approx(26.08)
     assert valeurs["Longueur de chevauchement minimale"] == pytest.approx(204.96)
-    assert valeurs["Nombre maximal de clous dans la longueur de chevauchement"] == 8
-    assert any("au plus 8 clous" in note for note in r.notes)
+    r = _deux_elements(n_F=10, largeur_de_la_face=140, longueur_de_chevauchement=150)
+    valeurs = {e.description: e.valeur for e in r.etapes}
+    assert next(d.valeur for d in r.donnees if d.description == "Clous par rangée proposés") == 2
+    assert valeurs["Clous décalés entre les files (intersections des diagonales, figure 12.16)"] == 2
+    assert valeurs["Clous par rangée, maximum dans la longueur de chevauchement"] == 2
+    assert valeurs["Nombre maximal de clous dans la longueur de chevauchement"] == 11
+    assert les_clous_entrent(r)
+    r = _deux_elements(n_F=12, largeur_de_la_face=140, longueur_de_chevauchement=150)
+    assert any("au plus 11 clous" in note for note in r.notes)
+    assert not les_clous_entrent(r)
+
+
+@pytest.mark.parametrize("angle", [20, 45, 90])
+def test_angle_ne_change_pas_N_r(angle):
+    """12.9.3.2 : f_1, f_2 et f_3 ne dépendent pas de l'angle. N_r = 2829.6 N (test_deux_elements_s_p_f)."""
+    r = _deux_elements(largeur_de_la_face=140, angle_entre_les_pieces=angle)
+    assert r.etape("N_r").valeur == pytest.approx(2829.6, abs=0.1)
+    assert les_clous_entrent(r)
+
+
+def test_angle_refus():
+    with pytest.raises(ValueError, match="0 à 90"):
+        _deux_elements(angle_entre_les_pieces=91)
+    with pytest.raises(ValueError, match="chevauchement"):
+        _deux_elements(largeur_de_la_face=140, angle_entre_les_pieces=45, longueur_de_chevauchement=150)
+    assert not les_clous_entrent(_deux_elements(n_F=12, largeur_de_la_face=140, angle_entre_les_pieces=45))
+    assert not les_clous_entrent(_deux_elements(largeur_de_la_face=29, angle_entre_les_pieces=45))
+
+
+def test_disposition_moins_de_rangees_que_possible():
+    """
+    5 clous, face de 140 mm, É-P-S : 4 rangées possibles, mais 3 rangées de 2, 1 et 2 clous (2 clous par rangée
+    au plus) : le groupe est centré sur l'axe des éléments (règle de Gabriel, 24 déc. 2026).
+    """
+    r = _deux_elements(n_F=5, largeur_de_la_face=140)
+    donnees = {d.description: d.valeur for d in r.donnees}
+    assert r.etapes and next(e.valeur for e in r.etapes if e.description == "Nombre maximal de rangées dans la face") == 4
+    assert donnees["Rangées de clous proposées, parallèles au fil"] == 3
+    assert donnees["Clous par rangée proposés"] == 2
+    assert donnees["Clous de chaque rangée, centrés sur l'axe des éléments"] == "2, 1 et 2"
+
+
+def test_clous_non_centres():
+    """
+    7 clous, face de 140 mm, 150 mm de chevauchement (4 rangées de 2 clous au plus) : ils entrent, mais 7 clous ne
+    sont pas symétriques en 4 rangées de 2 et 3 rangées de 2 laissent 1 clou décalé pour 2 files. La note propose
+    8 clous, ou 3 rangées de 2, 3 et 2 : 2 x 43.92 + 2 x 58.56 = 204.96 mm.
+    """
+    r = _deux_elements(n_F=7, largeur_de_la_face=140, longueur_de_chevauchement=150)
+    assert any("Prendre 8 clous" in n and "205 mm" in n for n in r.notes)
+    assert not les_clous_entrent(r)
+    # À 45° (4 rangées de 2 clous au plus) : aucun clou au centre possible avec 7 clous
+    r = _deux_elements(n_F=7, largeur_de_la_face=140, angle_entre_les_pieces=45)
+    assert any("Prendre 8 clous" in n for n in r.notes)
+
+
+def test_nombre_propose_centre():
+    """N_f = 4.5 kN : 4500 / 707.4 = 6.36, 7 clous, non centrés dans 150 mm : 8 clous sont proposés."""
+    r = verifier_avec_le_nombre_requis(CLOU_3_PO, 4.5, largeur_de_la_face=140, longueur_de_chevauchement=150,
+                                       **ENTREES_DE_LA_PROPOSITION)
+    assert _n_F(r).valeur == 8 and "centrer" in _n_F(r).source
+    assert les_clous_entrent(r)
+
+
+@pytest.mark.parametrize("entrees", [
+    dict(n_F=5), dict(n_F=7), dict(n_F=10), dict(n_F=9, longueur_de_chevauchement=150),
+    dict(n_F=10, longueur_de_chevauchement=150), dict(n_F=7, longueur_de_chevauchement=150),
+    dict(n_F=5000), dict(n_F=4999),
+    # Trop de clous pour 150 mm (11 au plus) : 13 = 4 rangées de 3 et 1 clou décalé, dans un chevauchement plus long
+    *(dict(n_F=n, longueur_de_chevauchement=150) for n in (12, 13, 14, 15, 29)),
+    *(dict(n_F=n, angle_entre_les_pieces=angle) for n in (1, 3, 4, 7, 9, 10, 11, 40) for angle in (20, 45, 90)),
+])
+def test_figure_groupe_de_clous_centre(entrees):
+    """
+    « Il faut toujours que le groupe de clous soit centré sur l'axe neutre de l'élément » (Gabriel, 24 déc. 2026).
+    Pièces alignées : axe à la mi-hauteur de la face dessinée. À un angle : les axes se croisent à l'origine.
+    """
+    svg = clous(_deux_elements(largeur_de_la_face=140, **entrees))
+    centres = [(float(x), float(y)) for x, y in re.findall(r"<circle cx='([-\d.e]+)' cy='([-\d.e]+)'", svg)]
+    x_moyen, y_moyen = (sum(c) / len(centres) for c in zip(*centres))
+    if "angle_entre_les_pieces" in entrees:
+        assert (x_moyen, y_moyen) == pytest.approx((0, 0), abs=0.1)
+    else:
+        haut, hauteur = re.findall(r"<rect x='0' y='([\d.]+)' width='[\d.]+' height='(84)'", svg)[-1]
+        assert y_moyen == pytest.approx(float(haut) + float(hauteur) / 2, abs=0.1)
+        if entrees["n_F"] <= 40:
+            assert len(centres) == entrees["n_F"]
+
+
+@pytest.mark.parametrize("condition", ["clouage_en_fil_de_bout", "clouage_en_biais"])
+def test_aucune_disposition_en_fil_de_bout_ou_en_biais(condition):
+    """
+    12.9.2.1 et figure 12.16 : clous sur la face d'éléments qui se chevauchent seulement. En fil de bout ou
+    en biais, aucune disposition (une note le dit), même si la longueur de chevauchement est trop petite.
+    """
+    r = _deux_elements(largeur_de_la_face=140, longueur_de_chevauchement=10, **{condition: True})
+    assert not [e for e in r.etapes if "angée" in e.description or "chevauchement" in e.description]
+    assert NOTE_SANS_DISPOSITION in r.notes
+    assert r.etape("S_P").valeur == pytest.approx(58.56)  # tableau 12.25 : 16 x 3.66 mm, toujours affiché
+    svg = clous(r)  # aucune vue en plan : ni clous vus de dessus, ni cotes d'espacement
+    assert "<circle" not in svg and "S<" not in svg
+
+
+def test_clou_propose_en_fil_de_bout_sans_disposition():
+    """
+    En fil de bout, un chevauchement trop court (10 mm) ne fait pas proposer un autre clou :
+    N_r d'un clou = 0.8 x 884.24 N x 0.67 = 473.95 N ; 4000 N / 473.95 N = 8.44, donc 9 clous.
+    """
+    clou, r = proposer_un_assemblage(
+        [CLOU_3_PO, CLOU_VRILLE_4_PO], 4, nombre_d_elements=2, epaisseur_de_l_element_cote_tete=38,
+        epaisseur_de_l_element_principal=38, G=0.42, categorie_d_essences=ESSENCES_EPS_ET_NORDIQUES,
+        largeur_de_la_face=140, longueur_de_chevauchement=10, clouage_en_fil_de_bout=True,
+    )
+    assert clou is CLOU_3_PO
+    assert next(d.valeur for d in r.donnees if d.symbole == "n_F") == 9
 
 
 def test_sans_largeur_de_la_face_aucune_disposition():
