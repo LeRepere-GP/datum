@@ -373,6 +373,7 @@ def _noter_l_excentricite(
     déplace de la moitié de la profondeur perdue. Une charge axiale centrée sur la section initiale devient
     alors excentrique et cause une flexion. L'annexe B n'en parle pas : P_r et T_r supposent une charge
     centrée sur la section effective ; la note le dit pour que l'ingénieur en tienne compte.
+    Décision de Gabriel (PR #204, 26 déc. 2026) : note, sans refuser le calcul.
 
     Args:
         r (Resultat): Trace à compléter.
