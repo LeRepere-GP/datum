@@ -9,8 +9,9 @@ CSA O86:19 - 12.2 Exigences générales (à partir de la p. 173).
                    assemblages d'éléments traités par ignifugation ou avec d'autres produits chimiques
                    qui réduisent la résistance)
 
-Seules les lignes « Clous, pointes et vis à bois » du tableau 12.1 sont codées pour l'instant (12.9,
-clous et pointes) ; les autres attaches viendront avec leur article (ex. 12.4 boulons et goujons).
+Lignes du tableau 12.1 codées pour l'instant : « Clous, pointes et vis à bois » (fonction K_SF()) et
+« Boulons, goujons, goujons forcés, tire-fond » (fonction K_SF_boulons_goujons_et_tire_fond()) ; les autres
+attaches viendront avec leur article.
 
 Symbole (12.2.1.7.2) : K_SF = coefficient de conditions d'utilisation des assemblages.
 """
@@ -76,6 +77,72 @@ def K_SF(
     if charge not in _TABLEAU_12_1[attache]:
         raise ValueError(f"Tableau 12.1 : charge inconnue pour {attache} ({charge!r}).")
     sec_sec, sec_humide, vert_sec, vert_humide = _TABLEAU_12_1[attache][charge]
+    if bois_vert_a_la_fabrication:
+        return vert_humide if milieu_humide else vert_sec
+    return sec_humide if milieu_humide else sec_sec
+
+
+# Détails d'assemblage du tableau 12.1 (légende, p. 175) pour les boulons, les goujons et les tire-fond
+DETAIL_A = "A"  # une seule attache ou une seule file parallèle au fil, plaques de jonction en acier
+DETAIL_B = "B"  # une file, plaques en bois ; deux files à 127 mm au maximum, plaque commune en bois ; ou
+#                 plusieurs files avec une plaque distincte (bois ou acier) pour chaque file
+DETAIL_C = "C"  # tout autre agencement
+
+# Tableau 12.1 (p. 175), « Boulons, goujons, goujons forcés, tire-fond » : mêmes colonnes que _TABLEAU_12_1.
+# Le détail B a une ligne à 0° et une ligne à 90° ; les détails A et C valent pour tous les angles.
+_KSF_SANS_REDUCTION_POUR_LE_BOIS_VERT = (1.00, 0.67, 1.00, 0.67)
+_KSF_AVEC_REDUCTION_POUR_LE_BOIS_VERT = (1.00, 0.67, 0.40, 0.27)
+
+
+def K_SF_boulons_goujons_et_tire_fond(
+    detail_d_assemblage: str,
+    theta: float,
+    bois_vert_a_la_fabrication: bool = False,
+    milieu_humide: bool = False,
+) -> float:
+    """
+    12.2.1.7.2 K_SF des boulons, goujons, goujons forcés et tire-fond : tableau 12.1 (p. 174 et 175).
+
+    Colonnes : (sec, milieu sec ; sec, milieu humide ; vert, milieu sec ; vert, milieu humide)
+
+    - détail A, tous les angles : 1,00 ; 0,67 ; 1,00 ; 0,67 ;
+    - détail B, 0° : 1,00 ; 0,67 ; 1,00 ; 0,67 ;
+    - détail B, 90° : 1,00 ; 0,67 ; 0,40 ; 0,27 ;
+    - détail C, tous les angles : 1,00 ; 0,67 ; 0,40 ; 0,27.
+
+    Note † du tableau : pour la résistance latérale des boulons et des goujons, ce K_SF s'applique à la
+    rupture ductile (12.4.4.3) et au fendage (12.4.4.7) seulement ; le cisaillement et la traction
+    parallèles au fil prennent K_Sv et K_St.
+
+    Entre 0° et 90°, la norme ne donne pas de K_SF pour le détail B. Interprétation validée avec Gabriel
+    (23 déc. 2026, issue #61) : chaque direction garde le K_SF de sa ligne et la formule de Hankinson de
+    12.4.4.3.3.1 les combine (f_i_theta()). Cette fonction ne donne donc que les deux lignes du tableau,
+    0° et 90° ; l'angle réel de la charge n'est donné qu'à f_i_theta().
+
+    Args:
+        detail_d_assemblage (str): DETAIL_A, DETAIL_B ou DETAIL_C (légende du tableau 12.1).
+        theta (float): Ligne du tableau, degrés : 0 (parallèle au fil) ou 90 (perpendiculaire au fil).
+        bois_vert_a_la_fabrication (bool, optional): Teneur en humidité du bois de plus de 19 % à la
+            fabrication de l'assemblage. Default to False (sec, 19 % ou moins).
+        milieu_humide (bool, optional): Assemblage utilisé en milieu humide. Default to False.
+
+    Returns:
+        float: K_SF.
+
+    Raises:
+        ValueError: Si le détail est inconnu ou si theta n'est ni 0° ni 90°.
+    """
+    if detail_d_assemblage not in (DETAIL_A, DETAIL_B, DETAIL_C):
+        raise ValueError(f"Tableau 12.1 : détail d'assemblage inconnu ({detail_d_assemblage!r}).")
+    if theta not in (0, 90):
+        raise ValueError(
+            f"Tableau 12.1 : K_SF est donné à 0° et à 90° seulement (angle reçu : {theta:g}°). Entre les "
+            f"deux, donner le K_SF de chaque direction à f_i_theta (12.4.4.3.3.1)."
+        )
+    sans_reduction = detail_d_assemblage == DETAIL_A or (detail_d_assemblage == DETAIL_B and theta == 0)
+    sec_sec, sec_humide, vert_sec, vert_humide = (
+        _KSF_SANS_REDUCTION_POUR_LE_BOIS_VERT if sans_reduction else _KSF_AVEC_REDUCTION_POUR_LE_BOIS_VERT
+    )
     if bois_vert_a_la_fabrication:
         return vert_humide if milieu_humide else vert_sec
     return sec_humide if milieu_humide else sec_sec

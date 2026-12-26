@@ -642,6 +642,9 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
 - 12.11 Vis à bois (fonctions simples terminées et validées avec le manuel CWC ; vérification de l'arrachement
   à deux éléments, 12.11.4, avec trace ; à venir : vérification latérale, trois éléments, figure et onglet) ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;
+  fonctions simples terminées : 12.4.3 disposition et 12.4.4 exigences, rupture ductile et ruptures fragiles ;
+  vérification avec trace d'un élément en bois fixé à une ou deux plaques d'acier ; à venir : bois sur bois,
+  figure et onglet ;
 - 12.6 Tire-fond ;
 - puis le reste du chapitre 12.
 

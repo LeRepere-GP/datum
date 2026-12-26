@@ -201,6 +201,19 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   note dans la trace. Si « Bois traité » est coché, un **avertissement** visible rappelle que les éléments
   traités par ignifugation ou avec un produit qui réduit la résistance demandent des essais ; le calcul
   n'est **pas refusé** (décision de Gabriel, 17 déc. 2026).
+- **K_SF des boulons et goujons entre 0° et 90° (tableau 12.1, 12.4.4.3.3.1)** (issue #61, 23 déc. 2026) :
+  la norme ne donne pas de K_SF entre 0° et 90° (détail B, bois vert). Chaque direction garde le K_SF de sa
+  ligne : Hankinson combine f_iP x K_SF(0°) et f_iQ x K_SF(90°), puis K_D et K_T. Aucune vérification par
+  composante en plus. Ruptures fragiles : 12.4.4.2 b), c) et d) tel quel.
+- **a_cri d'un élément en compression (12.4.4.4)** (issue #61, 24 déc. 2026) : pas d'extrémité chargée
+  (figure 12.5 b), p. 197), donc a_cri = la moindre de S_P et de la distance d'extrémité a (choix prudent).
+- **Espacements des boulons sous charge oblique (12.4.3)** (issue #61, 25 déc. 2026, « Suit la norme ») :
+  12.4.3.1 et 12.4.3.2 visent chacun une **composante** de charge (« load component », tableaux 12.15 et
+  12.16). Une charge oblique a les deux composantes : les minimums des deux tableaux s'appliquent.
+- **Boulons et goujons dans du bois MSR ou MEL (12.4.4.5)** (issue #61, décision de Gabriel, 26 déc. 2026) :
+  f_t du déchirement de groupe vient des tableaux 6.8 (MSR) et 6.9 (MEL), sans facteur, même si 12.4.4.5
+  (p. 206) nomme seulement les tableaux 6.4 à 6.7 et 7.2 ; une note le dit dans la trace. f_v vient du
+  tableau 6.4 (6.3.2, p. 50 ; 12.4.4.4, p. 204).
 - **Essence du bois MSR et MEL (6.3.2, note † du tableau 6.8, note * du tableau 6.9)** (issue #180, décision de
   Gabriel, 26 déc. 2026) : le groupe d'essences est un **choix** de la page Bois de sciage (É-P-S par défaut). f_v
   vient toujours du tableau 6.4 ; f_cp vient des tableaux 6.8 et 6.9 pour l'É-P-S et pour le pruche-sapin de
