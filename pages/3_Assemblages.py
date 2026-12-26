@@ -38,7 +38,8 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes import
 # Bois offerts pour chaque élément : texte affiché -> (groupe d'essences, module E en MPa) de
 # tableau_A_11.G() et de categorie_d_essences_par_defaut(). Bois classé visuellement : G selon le groupe
 # d'essences (E inutile, 0). MSR et MEL (S-P-F) : G selon la classe E ; le E donné ici est le plus petit de
-# sa plage du tableau A.11 (p. 330), toute la plage a le même G.
+# sa plage du tableau A.11 (p. 330), toute la plage a le même G. MSR et MEL d'une autre essence : « utiliser
+# les valeurs du bois de charpente classé visuellement » (note * du tableau A.11), donc les 4 premiers choix.
 ESSENCES = {
     "D Fir-L (N)": ("df", 0),
     "Hem-Fir (N)": ("hf", 0),
@@ -50,6 +51,11 @@ ESSENCES = {
 }
 BOIS_OFFERTS = list(ESSENCES)
 BOIS_PAR_DEFAUT = "S-P-F"
+# Aide des champs du bois : où trouver le MSR et le MEL des autres essences (note * du tableau A.11)
+AIDE_DU_BOIS = (
+    "Densité G du tableau A.11. MSR ou MEL d'une autre essence que S-P-F : choisir l'essence (même G que le "
+    "bois classé visuellement). "
+)
 # Durées d'application de la charge (tableau 5.1) : texte affiché -> durée de art_5_3
 DUREES = {
     "Courte (≤ 7 jours)": "courte",
@@ -432,7 +438,7 @@ if "clous" in ONGLETS:
                 if not AVEC_PLAQUE:
                     bois_lateral = champ_garde(
                         c1.selectbox, "Bois, côté tête", "clous_bois_lateral", BOIS_PAR_DEFAUT, options=BOIS_OFFERTS,
-                        help="Densité G du tableau A.11. Élément traversé par le clou, du côté de sa tête.",
+                        help=AIDE_DU_BOIS + "Élément traversé par le clou, du côté de sa tête.",
                     )
                 elif MATERIAU_DE_LA_PLAQUE in art_12_9_3.F_U_DE_LA_NOTE:
                     plaque = choisir_l_acier(MATERIAU_DE_LA_PLAQUE, cle_du_materiau, c1)
@@ -443,7 +449,7 @@ if "clous" in ONGLETS:
                 bois_principal = c2.selectbox(
                     "Bois, élément central" if TROIS else "Bois, élément principal",
                     options=BOIS_OFFERTS, index=BOIS_OFFERTS.index(BOIS_PAR_DEFAUT), key="clous_bois_principal",
-                    help="Densité G du tableau A.11. "
+                    help=AIDE_DU_BOIS
                     + ("Élément entre les deux autres." if TROIS else "Élément où pénètre la pointe du clou."),
                 )
                 if AVEC_PLAQUE:
@@ -455,7 +461,7 @@ if "clous" in ONGLETS:
                     bois_cote_pointe = champ_garde(
                         autres_colonnes[0].selectbox, "Bois, côté pointe", "clous_bois_cote_pointe",
                         BOIS_PAR_DEFAUT, options=BOIS_OFFERTS,
-                        help="Densité G du tableau A.11. Élément où pénètre la pointe du clou. S'il est différent "
+                        help=AIDE_DU_BOIS + "Élément où pénètre la pointe du clou. S'il est différent "
                         "de l'élément côté tête, la plus petite des deux densités est utilisée.",
                     )
                     les_bois.append(bois_cote_pointe)

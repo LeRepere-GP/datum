@@ -214,6 +214,11 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   f_t du déchirement de groupe vient des tableaux 6.8 (MSR) et 6.9 (MEL), sans facteur, même si 12.4.4.5
   (p. 206) nomme seulement les tableaux 6.4 à 6.7 et 7.2 ; une note le dit dans la trace. f_v vient du
   tableau 6.4 (6.3.2, p. 50 ; 12.4.4.4, p. 204).
+- **Essence du bois MSR et MEL (6.3.2, note † du tableau 6.8, note * du tableau 6.9)** (issue #180, décision de
+  Gabriel, 26 déc. 2026) : le groupe d'essences est un **choix** de la page Bois de sciage (É-P-S par défaut). f_v
+  vient toujours du tableau 6.4 ; f_cp vient des tableaux 6.8 et 6.9 pour l'É-P-S et pour le pruche-sapin de
+  E >= 10 300 MPa, sinon du tableau 6.4. G du tableau A.11 : classe E pour l'É-P-S, valeur du bois classé
+  visuellement pour les autres essences (note *).
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 
