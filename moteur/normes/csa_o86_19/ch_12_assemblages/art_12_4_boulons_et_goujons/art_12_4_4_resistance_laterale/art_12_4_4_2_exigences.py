@@ -15,6 +15,7 @@ import math
 from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
+from moteur.commun.unites import dimension_sans_arrondi_au_mm
 from moteur.normes.csa_o86_19 import NORME
 from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats_limites import (
     verifier_etat_limite_ultime,
@@ -345,7 +346,8 @@ def verifier_bois_sur_plaques_d_acier(
     r = Resultat(NORME, "12.4.4", "Résistance latérale des boulons et des goujons")
     for donnee in (
         Donnee("", "Attaches", "Goujons" if goujons else "Boulons"),
-        Donnee("d_F", "Diamètre nominal de l'attache", d_F, "mm", "dimension"),
+        # Diamètres sans arrondi au mm : un boulon de 1/2 po (12.7 mm) serait écrit « 13 mm »
+        Donnee("d_F", "Diamètre nominal de l'attache", dimension_sans_arrondi_au_mm(d_F)),
         Donnee("f_y", "Limite d'élasticité de l'attache en flexion", f_y, "MPa", "contrainte", "12.4.4.3.3.3"),
         Donnee("", "Nombre de plaques d'acier", nombre_de_plaques_d_acier),
         Donnee("", "Acier des plaques", acier),
@@ -365,7 +367,8 @@ def verifier_bois_sur_plaques_d_acier(
            Donnee("e_Q", "Distance de la rive chargée", e_Q, "mm", "dimension")]
           if composante_perpendiculaire else
           [Donnee("e_P", "Distance de rive non chargée, la plus petite", min(e_P, e_Q), "mm", "dimension")]),
-        Donnee("", "Diamètre du trou dans le bois", diametre_du_trou, "mm", "dimension", "12.2.2.2.1"),
+        Donnee("", "Diamètre du trou dans le bois", dimension_sans_arrondi_au_mm(diametre_du_trou),
+               source="12.2.2.2.1"),
         *([Donnee("f_v", "Résistance prévue en cisaillement longitudinal", f_v, "MPa", "contrainte",
                   source_f_v)] if composante_parallele else []),
         *([Donnee("f_t", "Résistance prévue en traction parallèle au fil", f_t, "MPa", "contrainte",

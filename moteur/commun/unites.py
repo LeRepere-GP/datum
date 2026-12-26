@@ -88,6 +88,18 @@ def deux_unites(valeur: float, nom_grandeur: str) -> str:
     )
 
 
+def dimension_sans_arrondi_au_mm(valeur: float) -> str:
+    """
+    Formate une dimension d'attache, de plaque ou de panneau, en mm (0.01 mm près) et en po (0.001 po près).
+
+    deux_unites() arrondit au mm, comme les dimensions du bois de sciage. Ce serait trompeur pour un boulon de
+    1/2 po (12.7 mm, écrit « 13 mm ») ou un panneau de 12.5 mm (écrit « 12 mm »).
+
+    Exemple : dimension_sans_arrondi_au_mm(12.7) -> "12.7 mm (0.500 po)".
+    """
+    return f"{round(valeur, 2):g} mm ({vers_imperial(valeur, 'dimension'):.3f} po)"
+
+
 # --- Saisie des valeurs : calculatrice avec unités (PR #99) ---
 # Fonction générale, sans interface : reçoit le texte entré dans un champ (n'importe quelles unités, même
 # mélangées, avec des opérations) et rend la valeur métrique utilisée dans les calculs (mm, kN, kN·m).

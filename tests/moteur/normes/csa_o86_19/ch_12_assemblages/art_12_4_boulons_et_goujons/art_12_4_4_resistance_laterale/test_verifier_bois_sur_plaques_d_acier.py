@@ -273,6 +273,12 @@ def test_limites_exactes_acceptees():
     calculer(theta=90, categorie="MSR")  # perpendiculaire : ni f_v ni f_t
 
 
+def test_diametres_non_arrondis_dans_la_note():
+    donnees = {donnee.description: donnee.valeur for donnee in calculer(d_F=12.7).donnees}
+    assert donnees["Diamètre nominal de l'attache"] == "12.7 mm (0.500 po)"  # et non « 13 mm »
+    assert donnees["Diamètre du trou dans le bois"] == "14.7 mm (0.579 po)"  # d_F + 2 mm
+
+
 def test_goujons_trou_du_diametre_du_goujon():
     assert calculer(goujons=True).etape("A_n").valeur == pytest.approx(140 * (241 - 2 * 19.05))
 
