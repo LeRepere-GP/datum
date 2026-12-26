@@ -34,6 +34,8 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import (
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et_modules_d_elasticite import (  # noqa: E501
     classes,
     resistances_prevues,
+    source_de_f_cp,
+    source_de_f_v,
     tableau_des_resistances,
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (
@@ -256,13 +258,8 @@ with st.container(horizontal_alignment="center"):
             key="materiau_charges_sur_la_grande_face",
         )
 
-    # --- choix de la classe ou essence de bois ---
-    if MSR or MEL:
-        st.caption(
-            """Le groupe d'essences S-P-F est utilisé par défaut pour caractériser le bois classé 
-            mécaniquement""",
-            width=550,
-        )
+    # --- choix du groupe d'essences et de la classe ---
+    # Codes du moteur (6.3) : groupes d'essences, puis groupes de classes du MSR et du MEL
     specie = {
         "Courant": "courant",
         "Normal": "normal",
@@ -272,6 +269,29 @@ with st.container(horizontal_alignment="center"):
         "S-P-F": "spf",
         "N. Species": "ns",
     }
+    # Le même champ pour tout le bois de sciage : l'essence choisie reste la même si on passe du bois
+    # classé visuellement au MSR ou au MEL (décision de Gabriel, 26 déc. 2026, issue #180).
+    GROUPE_D_ESSENCES = st.segmented_control(
+        label="Groupe d'essences:",
+        options=("D Fir-L (N)", "Hem-Fir (N)", "S-P-F", "N. Species"),
+        default="S-P-F",
+        width=650,
+        key="materiau_groupe_d_essences",
+        help="Si aucune essence n'est sélectionnée, le groupe 'S-P-F' est utilisé par défaut",
+    )
+    if not GROUPE_D_ESSENCES:
+        GROUPE_D_ESSENCES = "S-P-F"
+    ESSENCE = specie[GROUPE_D_ESSENCES]  # code du moteur : "df", "hf", "spf" ou "ns"
+
+    # SPECIE : groupe des classes offertes. Bois classé visuellement : le groupe d'essences (tableaux 6.4
+    # à 6.7). MSR et MEL : les tableaux 6.8 et 6.9 ont les mêmes classes pour toutes les essences.
+    if MSR or MEL:
+        st.caption(
+            """L'essence change $f_v$ et $f_{cp}$ du bois classé mécaniquement (6.3.2, tableaux 6.4, 6.8
+            et 6.9). Les autres résistances dépendent seulement de la classe. Vérifier auprès du
+            fournisseur que la classe est offerte dans cette essence.""",
+            width=650,
+        )
     if MSR:
         SPECIE = st.segmented_control(
             label="Groupe:",
@@ -286,16 +306,7 @@ with st.container(horizontal_alignment="center"):
     elif MEL:
         SPECIE = "Normal"
     else:
-        SPECIE = st.segmented_control(
-            label="Groupe d'essences:",
-            options=("D Fir-L (N)", "Hem-Fir (N)", "S-P-F", "N. Species"),
-            default="S-P-F",
-            width=650,
-            key="materiau_groupe_d_essences",
-            help="Si aucune essence n'est sélectionnée, le groupe 'S-P-F' est utilisé par défaut",
-        )
-        if not SPECIE:
-            SPECIE = "S-P-F"
+        SPECIE = GROUPE_D_ESSENCES
 
     # --- choix du grade ---
     # Classes offertes pour la catégorie et le groupe d'essences, dans l'ordre des tableaux 6.4 à 6.9
@@ -338,7 +349,10 @@ st.subheader("Résistances prévues et modules d'élasticité", anchor=False)
 # 6.3, tableaux 6.4 à 6.9, avec le tableau 6.6 (note *) pour les poutres chargées sur leur grande face
 # (nouveau moteur, étape 7). Le tuple garde l'ordre de l'ancienne fonction specified_strengths, utilisé
 # plus bas par indice : f_b, f_v, f_c, f_cp, f_t, E et E_05 (MPa).
-resistances = resistances_prevues(CATEGORY, specie[SPECIE], grade, charges_sur_grande_face=SIDE)
+# MSR et MEL : le groupe d'essences choisit f_v et f_cp (6.3.2, notes des tableaux 6.8 et 6.9).
+resistances = resistances_prevues(
+    CATEGORY, specie[SPECIE], grade, charges_sur_grande_face=SIDE, groupe_d_essences=ESSENCE
+)
 compute_resistance = (
     resistances.f_b,
     resistances.f_v,
@@ -548,6 +562,9 @@ st.subheader("Calcul des résistances", anchor=False)
 # Vérifications pour la note de calcul PDF (issue #50) : traces du nouveau moteur, mêmes entrées
 NOTE = {}
 SOURCE = tableau_des_resistances(CATEGORY)  # tableau des résistances prévues (6.3)
+# MSR et MEL : f_v et parfois f_cp viennent du tableau 6.4, selon l'essence (6.3.2)
+SOURCE_F_V = source_de_f_v(CATEGORY, ESSENCE)
+SOURCE_F_CP = source_de_f_cp(CATEGORY, resistances.E, ESSENCE)
 
 
 def afficher_figures(*noms: str, echelle: float = 440 / 360) -> None:
@@ -813,7 +830,7 @@ if "cisaillement" in ONGLETS:
                     b=width * built_up, d=depth, f_v=compute_resistance[1], plis=built_up,
                     d_n=notch_depth if entaille else 0,
                     K_D=kd, K_H=kh, K_Sv=ksv, K_T=kt, K_Zv=kzv,
-                    V_f=vf, source_resistances=SOURCE, source_K_D=SOURCE_KD,
+                    V_f=vf, source_resistances=SOURCE_F_V, source_K_D=SOURCE_KD,
                 )
                 NOTE["Cisaillement (6.5.4.3)"] = cisaillement
                 afficher_resistance_et_verification(cisaillement, "V_r")
@@ -1076,11 +1093,9 @@ if "compression_parallele" in ONGLETS:
                                 f_c=compute_resistance[2], E_05=e05,
                                 distance_des_connecteurs=distance_des_connecteurs,
                                 K_D=kd, K_H=kh_piece_seule, K_Sc=ksc, K_T=kt, K_SE=kse,
-                                # Constante du tableau A.5 (information) : groupes D.Fir-L, Hem-Fir,
-                                # S-P-F et Northern seulement ; autres (MSR, MEL) : non calculée
-                                groupe_d_essences=(
-                                    specie[SPECIE] if specie[SPECIE] in art_A_6_5_5_3.TABLEAU_A_5 else None
-                                ),
+                                # Constante du tableau A.5 (information) : le tableau dépend du groupe
+                                # d'essences seulement, donc aussi connue pour le MSR et le MEL
+                                groupe_d_essences=ESSENCE,
                                 P_f=pf, source_resistances=SOURCE, source_K_D=SOURCE_KD,
                             )
                         else:
@@ -1193,13 +1208,25 @@ if "compression_perpendiculaire" in ONGLETS:
                     tableaux 6.4 à 6.9""",
                 )
             if use_density:
+                # G du tableau A.11 (p. 330). MSR et MEL : selon la classe E pour l'É-P-S, valeur du bois
+                # classé visuellement pour les autres essences (note * du tableau).
+                G_PROPOSEE = (
+                    tableau_A_11.G_du_bois_classe_mecaniquement(ESSENCE, resistances.E)
+                    if CATEGORY in ("MSR", "MEL")
+                    else tableau_A_11.G(ESSENCE)
+                )
+                # G suit le bois choisi tant que l'utilisateur ne l'a pas changée à la main. Sinon, le champ
+                # garderait la densité du bois précédent (ex. 0.42 pour l'É-P-S au lieu de 0.35 pour les
+                # essences nordiques : non conservateur).
+                if st.session_state.get("cp_density") in (None, st.session_state.get("cp_density_defaut")):
+                    st.session_state["cp_density"] = G_PROPOSEE
+                st.session_state["cp_density_defaut"] = G_PROPOSEE
                 with col1:
                     density = st.number_input(
                         "Densité moyenne du bois anhydre, $G$",
                         min_value=0.30,
                         max_value=0.80,
                         # Valeur proposée : G du tableau A.11 (E en MPa pour le MSR et le MEL)
-                        value=tableau_A_11.G(specie[SPECIE], compute_resistance[5]),
                         step=0.01,
                         key="cp_density",
                         help="Valeur proposée selon le tableau A.11",
@@ -1221,7 +1248,7 @@ if "compression_perpendiculaire" in ONGLETS:
                         width=550,
                         icon=":material/warning:",
                     )
-            SOURCE_FCP = "A.6.5.6 (densité G)" if use_density else SOURCE
+            SOURCE_FCP = "A.6.5.6 (densité G)" if use_density else SOURCE_F_CP
 
             col1, col2 = st.columns(2, width=550)
             with col1:
@@ -1532,7 +1559,7 @@ if "compression_oblique" in ONGLETS:
                             hors_fortes_contraintes_de_flexion=hors_fortes_contraintes,
                             piece_principale_de_plusieurs_plis=built_up > 1,
                             charge_axiale=charge_axiale,
-                            source_resistances=SOURCE, source_K_D=SOURCE_KD,
+                            source_resistances=SOURCE, source_f_cp=SOURCE_F_CP, source_K_D=SOURCE_KD,
                         )
                     except ValueError as error:
                         # Ex. entaille aussi profonde que la pièce, θ = 0° : aucun calcul, jamais

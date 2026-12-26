@@ -234,3 +234,17 @@ def test_embrevement_piece_principale_de_plusieurs_plis():
     assert len(plis.notes) == 4
     assert plis.notes[-1] == NOTE_DES_PLIS
     assert NOTE_DES_PLIS not in seul.notes
+
+
+def test_source_de_f_cp_differente_de_celle_de_f_c():
+    # MSR ou MEL dont f_cp vient du tableau 6.4 selon l'essence (note † du tableau 6.8, issue #180)
+    entrees = dict(b=38, d=140, L=3000, profondeur_de_l_entaille=30, L_b=60, theta=45, f_c=18.7, f_cp=3.5,
+                   source_resistances="Tableau 6.8")
+
+    def sources(resultat):
+        return {d.symbole: d.source for d in resultat.donnees if d.symbole in ("f_c", "f_{cp}")}
+
+    avec = verifier_compression_oblique_embrevement(**entrees, source_f_cp="Tableau 6.4 (Essences nordiques)")
+    assert sources(avec) == {"f_c": "Tableau 6.8", "f_{cp}": "Tableau 6.4 (Essences nordiques)"}
+    sans = verifier_compression_oblique_embrevement(**entrees)  # une seule source : la même pour les deux
+    assert sources(sans) == {"f_c": "Tableau 6.8", "f_{cp}": "Tableau 6.8"}

@@ -41,3 +41,21 @@ def test_G_toutes_les_classes_MSR_et_MEL():
             for classe in codes:
                 E = resistances_prevues(categorie, groupe, classe).E  # MPa
                 assert 0.30 <= tableau.G(groupe, E) <= 0.80
+
+
+@pytest.mark.parametrize(
+    "essence, E, attendu",
+    [
+        # É-P-S : colonne « Classes E du MSR (ou MEL) de É-P-S »
+        ("spf", 11700, 0.42), ("spf", 12400, 0.47), ("spf", 13800, 0.50),
+        # Autres essences : bois classé visuellement (note *), peu importe la classe E
+        ("df", 13800, 0.49), ("hf", 13800, 0.46), ("ns", 8300, 0.35), ("ns", 13800, 0.35),
+    ],
+)
+def test_G_du_bois_classe_mecaniquement(essence, E, attendu):
+    assert tableau.G_du_bois_classe_mecaniquement(essence, E) == attendu
+
+
+def test_G_du_bois_classe_mecaniquement_essence_inconnue():
+    with pytest.raises(ValueError, match="inconnu"):
+        tableau.G_du_bois_classe_mecaniquement("courant", 11000)

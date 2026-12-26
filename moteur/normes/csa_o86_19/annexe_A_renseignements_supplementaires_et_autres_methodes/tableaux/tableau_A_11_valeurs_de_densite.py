@@ -13,9 +13,8 @@ def G(essence: str, E: float = 0) -> float:
     """
     Tableau A.11 Densité moyenne du bois anhydre, G.
 
-    Bois classé visuellement : selon le groupe d'essences. MSR et MEL (É-P-S) : selon la classe E.
-    Pour les autres essences MSR ou MEL, le tableau renvoie aux valeurs du bois classé visuellement
-    (l'application utilise É-P-S pour le MSR et le MEL).
+    Bois classé visuellement : selon le groupe d'essences. MSR et MEL de É-P-S : selon la classe E.
+    MSR et MEL d'une autre essence : voir G_du_bois_classe_mecaniquement().
 
     Args:
         essence (str): Groupe d'essences : "df", "hf", "spf", "ns" ; pour le MSR et le MEL :
@@ -38,3 +37,27 @@ def G(essence: str, E: float = 0) -> float:
     if 13800 <= E <= 16500:
         return 0.50
     raise ValueError(f"Pas de densité au tableau A.11 pour {essence} avec E = {E} MPa.")
+
+
+def G_du_bois_classe_mecaniquement(groupe_d_essences: str, E: float) -> float:
+    """
+    Tableau A.11, note * (p. 330) : densité moyenne du bois anhydre, G, du bois MSR ou MEL.
+
+    « Pour les essences de bois de charpente classés mécaniquement par résistance (MSR) ou évalués par
+    machine (MEL) autres que É-P-S, utiliser les valeurs du bois de charpente classé visuellement. »
+
+    Args:
+        groupe_d_essences (str): Groupe d'essences : "df", "hf", "spf" ou "ns".
+        E (float): Module d'élasticité de la classe MSR ou MEL, MPa (sert à l'É-P-S seulement).
+
+    Returns:
+        float: G.
+
+    Raises:
+        ValueError: Si le groupe d'essences est inconnu, ou si la classe E de l'É-P-S n'est pas au tableau.
+    """
+    if groupe_d_essences not in _VISUEL:
+        raise ValueError(f"Groupe d'essences inconnu au tableau A.11 : {groupe_d_essences!r}.")
+    if groupe_d_essences == "spf":
+        return G("courant", E)  # colonne « Classes E du MSR (ou MEL) de É-P-S »
+    return G(groupe_d_essences)
