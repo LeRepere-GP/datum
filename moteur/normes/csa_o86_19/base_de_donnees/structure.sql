@@ -28,54 +28,147 @@ CREATE TABLE "panneaux_de_sous_plancher" (
     PRIMARY KEY("type_de_panneau", "t_s_mm")
 );
 
-CREATE TABLE "sawn_lumber_strengths" (
-    "index"    INTEGER NOT NULL UNIQUE,
-    "category"    TEXT NOT NULL,
-    "specie"    TEXT NOT NULL,
-    "grade"    TEXT NOT NULL,
-    "fb"    REAL NOT NULL,
-    "fv"    REAL NOT NULL,
-    "fc"    REAL NOT NULL,
-    "fcp"    REAL NOT NULL,
-    "ft"    REAL NOT NULL,
-    "e"    INTEGER NOT NULL,
-    "e05"    INTEGER NOT NULL,
-    "reference"    TEXT,
-    PRIMARY KEY("index" AUTOINCREMENT)
-);
+-- Résistances prévues et modules d'élasticité du bois de sciage : UNE TABLE PAR TABLEAU de la norme (6.4 à
+-- 6.9), avec les mêmes colonnes, le même ordre et les mêmes libellés (décision de Gabriel, 24 déc. 2026,
+-- issue #189). Chaque CSV se compare donc ligne par ligne à la page de la norme. Seules différences : une
+-- valeur commune à toutes les classes d'un groupe d'essences (f_v, f_cp) est répétée sur chaque ligne ; la
+-- colonne reference est ajoutée. art_6_3_...py fait le lien avec les codes du moteur (ex. « spf », « ss »).
+-- La clé primaire interdit les doublons et sert d'index à la recherche.
 
--- Tableau A.3 Dimensions minimales après rabotage du bois d'œuvre (p. 302-303). La norme ne donne pas de
--- symbole à ces grandeurs : les noms sont descriptifs, avec l'unité.
--- Cellule vide (NULL) : dimension absente du tableau A.3 (ex. 7 et 9 po : gros bois vert seulement).
--- CHECK accepte une valeur NULL : il refuse seulement un nombre nul ou négatif.
--- brute_milieu_sec_mm et brute_vert_mm ne viennent PAS du tableau A.3 : ce sont les dimensions du mode
--- « dimensions brutes », une convention de l'utilisateur conservée telle quelle (CLAUDE.md).
-CREATE TABLE "dimensions_du_bois_d_oeuvre" (
-    "dimension_nominale_po"    INTEGER NOT NULL UNIQUE,
-    "milieu_sec_mm"    INTEGER CHECK("milieu_sec_mm" > 0),
-    "vert_mm"    INTEGER CHECK("vert_mm" > 0),
-    "gros_bois_vert_mm"    INTEGER CHECK("gros_bois_vert_mm" > 0),
-    "brute_milieu_sec_mm"    INTEGER NOT NULL CHECK("brute_milieu_sec_mm" > 0),
-    "brute_vert_mm"    INTEGER NOT NULL CHECK("brute_vert_mm" > 0),
-    "reference"    TEXT,
-    PRIMARY KEY("dimension_nominale_po")
-);
-
-CREATE TABLE "clous" (
-    "id"    INTEGER NOT NULL UNIQUE,
-    "fabricant"    TEXT NOT NULL,
-    "norme_de_fabrication"    TEXT NOT NULL CHECK("norme_de_fabrication" IN ('CSA B111', 'ASTM F1667')),
-    "type"    TEXT NOT NULL,
-    "designation"    TEXT,
-    "longueur_mm"    REAL NOT NULL CHECK("longueur_mm" > 0),
-    "longueur_po"    TEXT NOT NULL,
-    "d_F_mm"    REAL NOT NULL CHECK("d_F_mm" > 0),
-    "d_F_po"    REAL,
+-- Tableau 6.4 (p. 51) : solives et madriers, charpente légère de structure et montants (colombages).
+CREATE TABLE "tableau_6_4_solives_madriers_et_montants" (
+    "groupe_d_essences"    TEXT NOT NULL CHECK("groupe_d_essences" IN
+        ('Sapin de Douglas-mélèze', 'Pruche-sapin', 'Épinette-pin-sapin', 'Essences nordiques')),
+    "classe"    TEXT NOT NULL CHECK("classe" IN ('SS', 'n° 1/n° 2', 'n° 3/Stud')),
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "f_v_MPa"    REAL NOT NULL CHECK("f_v_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "E_05_MPa"    INTEGER NOT NULL CHECK("E_05_MPa" > 0),
     "reference"    TEXT NOT NULL,
-    PRIMARY KEY("id" AUTOINCREMENT),
-    UNIQUE("fabricant", "norme_de_fabrication", "type", "longueur_mm", "d_F_mm")
+    PRIMARY KEY("groupe_d_essences", "classe")
 );
 
--- Index : la table est cherchée par catégorie, essence et classe (art_6_3_...py). Un index garde la
--- recherche rapide quand la table grossit (sans index, SQLite lit toutes les lignes).
-CREATE INDEX "sawn_lumber_strengths_recherche" ON "sawn_lumber_strengths" ("category", "specie", "grade");
+-- Tableau 6.5 (p. 52) : bois de charpente légère (38 x 38 mm à 89 x 89 mm).
+CREATE TABLE "tableau_6_5_charpente_legere" (
+    "groupe_d_essences"    TEXT NOT NULL CHECK("groupe_d_essences" IN
+        ('Sapin de Douglas-mélèze', 'Pruche-sapin', 'Épinette-pin-sapin', 'Essences nordiques')),
+    "classe"    TEXT NOT NULL CHECK("classe" IN ('Const.', 'Stand.')),
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "f_v_MPa"    REAL NOT NULL CHECK("f_v_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "E_05_MPa"    INTEGER NOT NULL CHECK("E_05_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("groupe_d_essences", "classe")
+);
+
+-- Tableau 6.6 (p. 53) : poutres et longerons. Coefficients de la note * (grande face, p. 54) : dans art_6_3.
+CREATE TABLE "tableau_6_6_poutres_et_longerons" (
+    "groupe_d_essences"    TEXT NOT NULL CHECK("groupe_d_essences" IN
+        ('Sapin de Douglas-mélèze', 'Pruche-sapin', 'Épinette-pin-sapin', 'Essences nordiques')),
+    "classe"    TEXT NOT NULL CHECK("classe" IN ('SS', 'n° 1', 'n° 2')),
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "f_v_MPa"    REAL NOT NULL CHECK("f_v_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "E_05_MPa"    INTEGER NOT NULL CHECK("E_05_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("groupe_d_essences", "classe")
+);
+
+-- Tableau 6.7 (p. 55) : poteaux et bois carrés.
+CREATE TABLE "tableau_6_7_poteaux_et_bois_carres" (
+    "groupe_d_essences"    TEXT NOT NULL CHECK("groupe_d_essences" IN
+        ('Sapin de Douglas-mélèze', 'Pruche-sapin', 'Épinette-pin-sapin', 'Essences nordiques')),
+    "classe"    TEXT NOT NULL CHECK("classe" IN ('SS', 'n° 1', 'n° 2')),
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "f_v_MPa"    REAL NOT NULL CHECK("f_v_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "E_05_MPa"    INTEGER NOT NULL CHECK("E_05_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("groupe_d_essences", "classe")
+);
+
+-- Tableau 6.8 (p. 57-58) : bois classé mécaniquement par résistance (MSR). Pas de f_v ni de E_05 dans ce
+-- tableau : f_v vient du tableau 6.4 (6.3.2) et E_05 = 0,82 E (6.5.5.2.5), voir art_6_3.
+-- f_t_plus_de_184_mm_MPa vide (NULL) : « — » dans la norme.
+CREATE TABLE "tableau_6_8_bois_msr" (
+    "classe"    TEXT NOT NULL,
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "f_t_64_a_184_mm_MPa"    REAL NOT NULL CHECK("f_t_64_a_184_mm_MPa" > 0),
+    "f_t_plus_de_184_mm_MPa"    REAL CHECK("f_t_plus_de_184_mm_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("classe")
+);
+
+-- Tableau 6.9 (p. 59) : bois évalué par machine (MEL). Même remarque : f_v du tableau 6.4 et E_05 = 0,75 E.
+CREATE TABLE "tableau_6_9_bois_mel" (
+    "classe"    TEXT NOT NULL,
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("classe")
+);
+
+-- Tableau A.3 Dimensions minimales après rabotage du bois d'œuvre (p. 302-303) : mêmes colonnes, mêmes lignes
+-- et même ordre que la norme (décision de Gabriel, 24 déc. 2026, issue #189). La norme ne donne pas de symbole
+-- à ces grandeurs : les noms sont ses titres de colonnes, avec l'unité.
+-- Cellule vide (NULL) : « — » dans la norme. CHECK accepte NULL : il refuse seulement un nombre <= 0.
+-- 'Gros bois' : la version française imprime seulement « bois » (p. 303), mais la version anglaise dit
+-- « Timbers », le gros bois.
+-- Les dimensions nominales en po et les dimensions brutes ne sont pas au tableau A.3 : elles sont dans le code
+-- (tableau_A_3_...py). La clé primaire interdit les doublons.
+CREATE TABLE "dimensions_du_bois_d_oeuvre" (
+    "bois"    TEXT NOT NULL CHECK("bois" IN ('Bois de dimension', 'Gros bois')),
+    "face_etroite_milieu_sec_mm"    INTEGER CHECK("face_etroite_milieu_sec_mm" > 0),
+    "face_etroite_vert_mm"    INTEGER CHECK("face_etroite_vert_mm" > 0),
+    "grande_face_milieu_sec_mm"    INTEGER CHECK("grande_face_milieu_sec_mm" > 0),
+    "grande_face_vert_mm"    INTEGER NOT NULL CHECK("grande_face_vert_mm" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("bois", "grande_face_vert_mm")
+);
+
+-- Tableaux A.21 et A.22 : une table par tableau, avec les mêmes colonnes, les mêmes lignes et le même ordre que
+-- la norme (décision de Gabriel, 24 déc. 2026, issue #189). Les noms sont ses titres de colonnes, avec l'unité.
+-- Le code (tableau_A_21_et_A_22_...py) réunit les deux tables dans la liste des clous de l'application.
+-- calibre, longueur en po et pennyweight sont du texte, tel qu'écrit dans la norme (ex. « 11 3/4 »).
+
+-- Tableau A.21 Dimensions des clous et des pointes selon CSA B111 (p. 340-341). « Longueur-étalon » : calibre,
+-- mm et po ; « Diamètre* » : mm et po (note * : diamètre effectif des clous vrillés).
+CREATE TABLE "clous_et_pointes_selon_csa_b111" (
+    "type"    TEXT NOT NULL CHECK("type" IN
+        ('Clous ordinaires en fil d''acier', 'Pointes ordinaires', 'Clous ordinaires vrillés')),
+    "calibre"    TEXT NOT NULL,
+    "longueur_etalon_mm"    REAL NOT NULL CHECK("longueur_etalon_mm" > 0),
+    "longueur_etalon_po"    TEXT NOT NULL,
+    "diametre_mm"    REAL NOT NULL CHECK("diametre_mm" > 0),
+    "diametre_po"    REAL NOT NULL CHECK("diametre_po" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("type", "longueur_etalon_mm")
+);
+
+-- Tableau A.22 Dimensions des clous selon ASTM F1667 (p. 341-342). La longueur est donnée en po seulement.
+CREATE TABLE "clous_selon_astm_f1667" (
+    "type"    TEXT NOT NULL CHECK("type" IN ('Ordinaire')),
+    "longueur_po"    TEXT NOT NULL,
+    "pennyweight"    TEXT NOT NULL,
+    "diametre_mm"    REAL NOT NULL CHECK("diametre_mm" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("type", "longueur_po")
+);
