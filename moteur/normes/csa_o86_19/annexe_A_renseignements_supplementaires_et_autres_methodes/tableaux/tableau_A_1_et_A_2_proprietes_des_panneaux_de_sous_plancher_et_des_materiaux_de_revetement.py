@@ -14,9 +14,8 @@ Notes du tableau A.1 (p. 300) :
   perpendiculaire à la portée des solives) ; « ⊥ » un angle de 90° (direction de la portée).
 - « * Les propriétés relatives au calcul sont fondées sur les valeurs des tableaux 9.1 à 9.3. »
 
-Les valeurs du tableau A.1 sont dans la base de données (table panneaux_de_sous_plancher), vérifiées
-ligne par ligne avec la norme. Une ligne est cherchée par son type de panneau et son épaisseur t_s, mm ;
-l'épaisseur nominale en pouces (ex. « 5/8 ») n'est pas au tableau A.1 et ne sert pas au calcul.
+Les valeurs du tableau A.1 sont dans la base de données (table panneaux_de_sous_plancher), qui suit le
+tableau à la lettre (issue #189). Une ligne est cherchée par son type de panneau et son épaisseur t_s, mm.
 """
 
 from dataclasses import dataclass
@@ -84,7 +83,7 @@ def epaisseurs_offertes(type_de_panneau: str) -> list[float]:
     """
     _verifier_type(type_de_panneau)
     lignes = base_de_donnees.lire(
-        "SELECT t_s_mm FROM panneaux_de_sous_plancher WHERE type_de_panneau = ? ORDER BY t_s_mm",
+        "SELECT t_s_mm FROM panneaux_de_sous_plancher WHERE type = ? ORDER BY t_s_mm",
         (type_de_panneau,),
     )
     return [ligne["t_s_mm"] for ligne in lignes]
@@ -109,7 +108,7 @@ def tableau_A_1(type_de_panneau: str, t_s: float) -> ProprietesDuPanneau:
     """
     _verifier_type(type_de_panneau)
     lignes = base_de_donnees.lire(
-        "SELECT * FROM panneaux_de_sous_plancher WHERE type_de_panneau = ? AND t_s_mm = ?",
+        "SELECT * FROM panneaux_de_sous_plancher WHERE type = ? AND t_s_mm = ?",
         (type_de_panneau, t_s),
     )
     if not lignes:
