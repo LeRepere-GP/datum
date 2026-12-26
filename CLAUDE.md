@@ -149,6 +149,11 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   catégories, y compris la charpente légère (6.4.5.2) et le MSR/MEL (6.4.5.3).
 - **KT dans KC (6.5.5.2.5)** : KT des « autres propriétés » (tableau 6.11), le même que dans Fc. Le KT
   du module d'élasticité ne sert qu'au calcul du module d'élasticité.
+- **K_C au feu (B.3.8, B.6.3, B.6.4)** (issue #30, 23 déc. 2026) : seul E_05 est remplacé par le module
+  d'élasticité moyen E ; K_SE et K_T restent dans K_C (6.5.5.2.5).
+- **Une seule de deux faces opposées exposée au feu (B.6.2)** (PR #204, 26 déc. 2026) : en compression et en
+  traction, le calcul est fait pour une charge centrée sur la section effective et une **note** donne le
+  déplacement du centre et dit que la flexion causée n'est pas calculée ; le calcul n'est pas refusé.
 - **KD (5.3.2)** (issue #58) : KD vient du **tableau 5.1** la plupart du temps ; il peut être calculé
   par 5.3.2.2 si l'utilisateur entre les charges. **P_s = max(S ; L ; S + 0,5 L ; 0,5 S + L)**, calculée
   à partir de la neige S et des surcharges L entrées. Si P_L <= P_s, KD = 1,00 (KD va de 0,65 quand

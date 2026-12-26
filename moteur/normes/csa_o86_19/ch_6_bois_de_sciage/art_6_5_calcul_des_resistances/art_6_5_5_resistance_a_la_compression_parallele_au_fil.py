@@ -101,7 +101,7 @@ def C_C(L_e: float, dimension: float) -> float:
     return c_c
 
 
-def P_r(F_c: float, A: float, K_Zc: float, K_C: float) -> float:
+def P_r(F_c: float, A: float, K_Zc: float, K_C: float, phi: float = 0.8) -> float:
     """
     6.5.5.2.4 Résistance pondérée à la compression sous charge axiale, P_r.
 
@@ -112,11 +112,12 @@ def P_r(F_c: float, A: float, K_Zc: float, K_C: float) -> float:
         A (float): Aire de la section transversale, mm².
         K_Zc (float): Coefficient de dimensions en compression.
         K_C (float): Coefficient d'élancement.
+        phi (float, optional): Coefficient de résistance : 0,8 (6.5.5.2.4) ; 1,0 pour le calcul de la
+            résistance au feu (B.3.2). Default to 0.8.
 
     Returns:
         float: P_r, N.
     """
-    phi = 0.8
     return phi * F_c * A * K_Zc * K_C
 
 
