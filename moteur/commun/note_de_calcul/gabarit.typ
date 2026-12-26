@@ -140,8 +140,12 @@
   align(right, block(breakable: false, fill: couleur.lighten(88%), stroke: 1pt + couleur, inset: 7pt, radius: 3pt, width: 100%)[
     #set align(right)
     #text(weight: "bold", fill: couleur)[Vérification (#v.article)] \
-    // Sans symbole (ex. équation d'interaction de 6.5.9) : membre de gauche, puis la limite 1
-    #if v.symbole_charge == "" [Équation d'interaction : #v.charge $<=$ #v.resistance \ ] else [
+    // Charge sans symbole dans la norme (ex. arrachement des vis, 12.11.4) : son nom à la place du symbole
+    // Ni symbole ni nom (ex. équation d'interaction de 6.5.9) : membre de gauche, puis la limite 1
+    #if v.nom_charge != "" [
+    #v.nom_charge $=$ #v.charge \
+    #mi(v.symbole_resistance) $=$ #v.resistance \
+    ] else if v.symbole_charge == "" [Équation d'interaction : #v.charge $<=$ #v.resistance \ ] else [
     #mi(v.symbole_charge) $=$ #v.charge \
     #mi(v.symbole_resistance) $=$ #v.resistance \
     ]

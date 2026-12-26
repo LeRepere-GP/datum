@@ -1,0 +1,85 @@
+"""
+CSA O86:19 - 12.11.1 Généralités (p. 261 et 262).
+
+« Les exigences de calcul précisées à l'article 12.11 visent les assemblages réalisés au moyen de vis à
+bois conformes à ASME B18.6.1. Les diamètres nominaux et les limites d'élasticité minimales de calcul
+sont présentés au tableau 12.27. »
+
+Symboles : d_F = diamètre nominal de l'attache (tableau 12.27, « diamètre extérieur des filets ») ;
+f_y = limite d'élasticité de l'attache en flexion (12.11.3.2). Le calibre d'une vis (6, 8, 10 ou 12) n'a
+pas de symbole dans la norme.
+"""
+
+# Tableau 12.27 (p. 262) : calibre de la vis -> (d_F en mm, f_y en MPa)
+_TABLEAU_12_27 = {
+    6: (3.50, 690.0),
+    8: (4.16, 620.0),
+    10: (4.82, 550.0),
+    12: (5.48, 550.0),
+}
+
+# Calibres offerts, dans l'ordre du tableau 12.27
+CALIBRES = tuple(_TABLEAU_12_27)
+
+
+def _ligne_du_tableau_12_27(calibre: int) -> tuple[float, float]:
+    """d_F (mm) et f_y (MPa) d'un calibre ; refuse un calibre absent du tableau 12.27."""
+    if calibre not in _TABLEAU_12_27:
+        # Note * du tableau 12.27 : « Pour les vis à bois de calibre supérieur à 12, effectuer les calculs
+        # selon les exigences relatives aux tire-fond, énoncées à l'article 12.6. »
+        renvoi = " Au-delà du calibre 12, la norme renvoie aux tire-fond (12.6)." if calibre > 12 else ""
+        raise ValueError(
+            f"Tableau 12.27 : calibre de vis à bois {calibre} absent du tableau "
+            f"(calibres offerts : {', '.join(str(c) for c in CALIBRES)}).{renvoi}"
+        )
+    return _TABLEAU_12_27[calibre]
+
+
+def d_F(calibre: int) -> float:
+    """
+    Tableau 12.27 Diamètres et limites d'élasticité minimales des vis à bois : diamètre nominal, d_F
+    (p. 262).
+
+    Args:
+        calibre (int): Calibre de la vis à bois : 6, 8, 10 ou 12.
+
+    Returns:
+        float: d_F, diamètre extérieur des filets, mm.
+
+    Raises:
+        ValueError: Si le calibre n'est pas au tableau 12.27.
+    """
+    return _ligne_du_tableau_12_27(calibre)[0]
+
+
+def f_y(d_F: float) -> float:
+    """
+    Tableau 12.27 Diamètres et limites d'élasticité minimales des vis à bois : limite d'élasticité
+    minimale, f_y (p. 262).
+
+    Note ‡ du tableau : « Les limites d'élasticité intermédiaires peuvent être calculées par
+    interpolation linéaire. » La formule des clous, f_y = 50 (16 - d_F) (12.9.3.2), ne vaut pas pour les
+    vis à bois.
+
+    Args:
+        d_F (float): Diamètre nominal de la vis, mm (de 3,50 à 5,48 mm).
+
+    Returns:
+        float: f_y, MPa.
+
+    Raises:
+        ValueError: Si d_F est hors du tableau 12.27 (aucune extrapolation).
+    """
+    lignes = list(_TABLEAU_12_27.values())  # en ordre croissant de d_F
+    plus_petit, plus_grand = lignes[0][0], lignes[-1][0]
+    if not plus_petit <= d_F <= plus_grand:
+        raise ValueError(
+            f"Tableau 12.27 : d_F = {d_F:g} mm est hors du tableau (de {plus_petit:g} à {plus_grand:g} mm) : "
+            f"calcul refusé."
+        )
+    # Interpolation linéaire entre les deux colonnes voisines ; à un diamètre du tableau, elle donne
+    # exactement la valeur du tableau.
+    for (d_F_avant, f_y_avant), (d_F_apres, f_y_apres) in zip(lignes, lignes[1:]):
+        if d_F <= d_F_apres:
+            break
+    return f_y_avant + (f_y_apres - f_y_avant) * (d_F - d_F_avant) / (d_F_apres - d_F_avant)

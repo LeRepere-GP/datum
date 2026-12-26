@@ -1,0 +1,22 @@
+{
+  "source": "Manuel de calcul des charpentes en bois 2021 (CWC), vol. 1, p. 401, tableaux 7.4 (phi y_w) et 7.5 (P_pt)",
+  "format": "lignes_7_4 : [calibre, d_F (mm), phi y_w (N/mm) par essence], K_D = K_SF = K_T = J_x = 1.0. lignes_7_5 : [calibre, d_w (mm), puis t_1 (mm) et P_pt (N) pour bois de sciage, contreplaqué, OSB, acier de faible épaisseur (f_u = 310 MPa) et acier ASTM A36 (f_u = 400 MPa)], une vis.",
+  "utilise_par": "test_art_12_11_validation_manuel_cwc.py",
+  "essences": ["Douglas-mélèze", "Pruche-sapin", "É-P-S", "Nordiques"],
+  "lignes_7_4": [
+    [6, 3.5, 28, 25, 21, 15],
+    [8, 4.16, 32, 29, 25, 18],
+    [10, 4.82, 36, 33, 28, 20],
+    [12, 5.48, 40, 36, 31, 22]
+  ],
+  "lignes_7_5": [
+    [6, 6.2, 38, 988, 12.5, 325, 11, 286, 0.91, 1050, 4.76, 7080],
+    [6, 6.2, 64, 1660, 15.5, 403, 15, 390, 1.9, 2190, 6, 8930],
+    [8, 7.42, 38, 988, 12.5, 325, 15, 390, 0.91, 1260, 4.76, 8480],
+    [8, 7.42, 64, 1660, 15.5, 403, 18, 468, 1.9, 2620, 6, 10700],
+    [10, 8.64, 38, 988, 15.5, 403, 15, 390, 0.91, 1460, 4.76, 9870],
+    [10, 8.64, 64, 1660, 18.5, 481, 18, 468, 1.9, 3050, 6, 12400],
+    [12, 9.88, 38, 988, 18.5, 481, 18, 468, 0.91, 1670, 4.76, 11300],
+    [12, 9.88, 64, 1660, 20.5, 533, 22, 572, 1.9, 3490, 6, 14200]
+  ]
+}

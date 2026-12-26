@@ -157,6 +157,7 @@ def _verification(v: Verification) -> dict:
     return {
         "article": v.article,
         "symbole_charge": v.symbole_charge,
+        "nom_charge": v.nom_charge,
         "symbole_resistance": v.symbole_resistance,
         "charge": formater_resultat(v.charge, v.unite, v.grandeur),
         "resistance": formater_resultat(v.resistance, v.unite, v.grandeur),
