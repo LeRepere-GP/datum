@@ -140,17 +140,31 @@ CREATE TABLE "dimensions_du_bois_d_oeuvre" (
     PRIMARY KEY("bois", "grande_face_vert_mm")
 );
 
-CREATE TABLE "clous" (
-    "id"    INTEGER NOT NULL UNIQUE,
-    "fabricant"    TEXT NOT NULL,
-    "norme_de_fabrication"    TEXT NOT NULL CHECK("norme_de_fabrication" IN ('CSA B111', 'ASTM F1667')),
-    "type"    TEXT NOT NULL,
-    "designation"    TEXT,
-    "longueur_mm"    REAL NOT NULL CHECK("longueur_mm" > 0),
-    "longueur_po"    TEXT NOT NULL,
-    "d_F_mm"    REAL NOT NULL CHECK("d_F_mm" > 0),
-    "d_F_po"    REAL,
+-- Tableaux A.21 et A.22 : une table par tableau, avec les mêmes colonnes, les mêmes lignes et le même ordre que
+-- la norme (décision de Gabriel, 24 déc. 2026, issue #189). Les noms sont ses titres de colonnes, avec l'unité.
+-- Le code (tableau_A_21_et_A_22_...py) réunit les deux tables dans la liste des clous de l'application.
+-- calibre, longueur en po et pennyweight sont du texte, tel qu'écrit dans la norme (ex. « 11 3/4 »).
+
+-- Tableau A.21 Dimensions des clous et des pointes selon CSA B111 (p. 340-341). « Longueur-étalon » : calibre,
+-- mm et po ; « Diamètre* » : mm et po (note * : diamètre effectif des clous vrillés).
+CREATE TABLE "clous_et_pointes_selon_csa_b111" (
+    "type"    TEXT NOT NULL CHECK("type" IN
+        ('Clous ordinaires en fil d''acier', 'Pointes ordinaires', 'Clous ordinaires vrillés')),
+    "calibre"    TEXT NOT NULL,
+    "longueur_etalon_mm"    REAL NOT NULL CHECK("longueur_etalon_mm" > 0),
+    "longueur_etalon_po"    TEXT NOT NULL,
+    "diametre_mm"    REAL NOT NULL CHECK("diametre_mm" > 0),
+    "diametre_po"    REAL NOT NULL CHECK("diametre_po" > 0),
     "reference"    TEXT NOT NULL,
-    PRIMARY KEY("id" AUTOINCREMENT),
-    UNIQUE("fabricant", "norme_de_fabrication", "type", "longueur_mm", "d_F_mm")
+    PRIMARY KEY("type", "longueur_etalon_mm")
+);
+
+-- Tableau A.22 Dimensions des clous selon ASTM F1667 (p. 341-342). La longueur est donnée en po seulement.
+CREATE TABLE "clous_selon_astm_f1667" (
+    "type"    TEXT NOT NULL CHECK("type" IN ('Ordinaire')),
+    "longueur_po"    TEXT NOT NULL,
+    "pennyweight"    TEXT NOT NULL,
+    "diametre_mm"    REAL NOT NULL CHECK("diametre_mm" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("type", "longueur_po")
 );
