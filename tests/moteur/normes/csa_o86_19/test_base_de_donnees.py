@@ -49,9 +49,9 @@ def test_base_generee_identique_aux_csv(tmp_path):
 def test_valeurs_connues():
     # Quelques valeurs de la base d'avant le passage aux CSV, lues par lire() (base reconstruite au
     # besoin). Tableau 6.4, sapin de Douglas-mélèze, Select structural : f_b = 16,5 MPa, E = 12 500 MPa.
-    ligne = lire("SELECT fb, e FROM sawn_lumber_strengths WHERE category = 'Lumber' AND specie = 'df' "
-                 "AND grade = 'ss'")[0]
-    assert ligne["fb"] == 16.5 and ligne["e"] == 12500
+    ligne = lire("SELECT f_b_MPa, E_MPa FROM tableau_6_4_solives_madriers_et_montants "
+                 "WHERE groupe_d_essences = 'Sapin de Douglas-mélèze' AND classe = 'SS'")[0]
+    assert ligne["f_b_MPa"] == 16.5 and ligne["E_MPa"] == 12500
     # Tableau A.3 : 2 po nominal = 38 mm sec ; pas de gros bois vert de 2 po (cellule vide, NULL).
     lignes = lire("SELECT bois FROM dimensions_du_bois_d_oeuvre WHERE grande_face_milieu_sec_mm = 38")
     assert [ligne["bois"] for ligne in lignes] == ["Bois de dimension"]
@@ -65,7 +65,7 @@ def test_lecture_du_format_anglais(tmp_path, monkeypatch):
     # pareil : le format est reconnu à l'en-tête.
     dossier = tmp_path / "tableaux"
     shutil.copytree(construction.DOSSIER_DES_TABLEAUX, dossier)
-    fichier = dossier / "sawn_lumber_strengths.csv"
+    fichier = dossier / "tableau_6_4_solives_madriers_et_montants.csv"
     with fichier.open(encoding="utf-8-sig", newline="") as flux:
         lignes = list(csv.reader(flux, delimiter=";"))
     with fichier.open("w", encoding="utf-8-sig", newline="") as flux:
@@ -73,7 +73,8 @@ def test_lecture_du_format_anglais(tmp_path, monkeypatch):
             [[cellule.replace(",", ".") for cellule in ligne] for ligne in lignes])
     monkeypatch.setattr(construction, "DOSSIER_DES_TABLEAUX", dossier)
     connexion = _base_neuve(tmp_path)
-    assert connexion.execute("SELECT fb FROM sawn_lumber_strengths WHERE \"index\" = 1").fetchone()[0] == 16.5
+    assert connexion.execute("SELECT f_b_MPa FROM tableau_6_4_solives_madriers_et_montants "
+                             "WHERE rowid = 1").fetchone()[0] == 16.5
 
 
 @pytest.mark.parametrize("ancien, nouveau, message", [
@@ -87,7 +88,7 @@ def test_lecture_du_format_anglais(tmp_path, monkeypatch):
 def test_valeur_invalide_refusee(tmp_path, monkeypatch, ancien, nouveau, message):
     dossier = tmp_path / "tableaux"
     shutil.copytree(construction.DOSSIER_DES_TABLEAUX, dossier)
-    fichier = dossier / "sawn_lumber_strengths.csv"
+    fichier = dossier / "tableau_6_4_solives_madriers_et_montants.csv"
     texte = fichier.read_text(encoding="utf-8-sig")
     assert ancien in texte
     fichier.write_text(texte.replace(ancien, nouveau, 1), encoding="utf-8-sig")
