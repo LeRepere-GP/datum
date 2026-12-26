@@ -48,7 +48,7 @@ def test_manuel_cwc_parallele_au_fil(plaques, t, d, n_R, S_Q, n_c, espacement_po
         plaques, 6, 400, t, d, 0.42, 12.7, theta=0, nombre_d_attaches_par_file=n_c, nombre_de_files=n_R,
         # À 2 po, l'espacement gouverne a_cri ; a_L garde son minimum de 5 d_F = 63.5 mm (note 3 du manuel)
         distance_d_extremite=max(espacement_po * 25.4, 63.5), S_P=espacement_po * 25.4, S_Q=S_Q_MM.get(S_Q),
-        f_v=f_v, f_t=f_t, K_Zt=K_ZT[d], N_f=1,
+        f_v=f_v, f_t=f_t, K_Zt=K_ZT[d], N_f=1, categorie="Post" if t == 140 else "Lumber",
     )
     attendue, mode = float(case[:-1]), case[-1]
     assert r.verification.resistance == pytest.approx(attendue, rel=0.006)
@@ -67,7 +67,7 @@ def test_manuel_cwc_parallele_au_fil(plaques, t, d, n_R, S_Q, n_c, espacement_po
 BASE = dict(
     nombre_de_plaques_d_acier=2, epaisseur_d_une_plaque=6, f_u=400, t=140, d=241, G=0.42, d_F=19.05,
     theta=0, nombre_d_attaches_par_file=2, nombre_de_files=2, distance_d_extremite=100, S_P=80, S_Q=80,
-    f_v=1.2, f_t=2.6,
+    f_v=1.2, f_t=2.6, categorie="Post",
 )
 
 
@@ -217,6 +217,11 @@ def test_ratio_exactement_1():
         (dict(categorie="MEL", K_Zt=1.2), "6.4.5.3"),
         # MSR de moins de 64 mm de hauteur : pas de f_t au tableau 6.8 (une file, S_Q sans objet)
         (dict(categorie="MSR", d=63, d_F=12.7, nombre_de_files=1), "tableau 6.8"),
+        # Catégorie oubliée ou mal écrite : les facteurs 0.6 et 0.65 seraient sautés
+        (dict(categorie=""), "catégorie"),
+        (dict(categorie="light"), "catégorie"),
+        (dict(theta=90, categorie="light"), "catégorie"),
+        (dict(nombre_de_files=1.5), "nombre de files"),
         (dict(G=0), "G doit"),
         (dict(N_f=-1), "positive"),
     ],
@@ -271,6 +276,28 @@ def test_limites_exactes_acceptees():
     calculer(S_Q=150, d=342, plaque_distincte_par_file=True)  # 12.4.3.4 vise une même plaque seulement
     calculer(categorie="MSR", f_t=11.4, d=64, d_F=12.7, nombre_de_files=1)  # hauteur minimale du tableau 6.8
     calculer(theta=90, categorie="MSR")  # perpendiculaire : ni f_v ni f_t
+
+
+def test_nombres_entiers_recus_en_decimal():
+    entiers = calculer(nombre_de_files=2, nombre_d_attaches_par_file=2, theta=45)
+    decimaux = calculer(nombre_de_files=2.0, nombre_d_attaches_par_file=2.0, theta=45)
+    assert decimaux.etapes == entiers.etapes
+
+
+def test_note_du_groupe_non_centre():
+    def note(**changements):
+        return [n for n in calculer(**changements).notes if "non centré" in n]
+
+    # e_P = 70 mm, donc e_Q = 241 - 80 - 70 = 91 mm ; écart des axes : (91 - 70) / 2 = 10.5 mm
+    assert "10.5 mm" in note(e_P=70)[0]
+    assert "10.5 mm" in note(e_P=91)[0]  # décalé de l'autre côté
+    assert note(e_P=70, theta=45)
+    assert not note() and not note(e_P=80.5)  # centré
+    assert not note(e_P=70, theta=90)  # aucune composante parallèle au fil
+
+
+def test_perpendiculaire_sans_categorie():
+    calculer(theta=90, categorie="")  # ni f_v ni f_t : la catégorie ne sert pas
 
 
 def test_diametres_non_arrondis_dans_la_note():

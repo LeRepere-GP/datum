@@ -107,6 +107,10 @@ def resistance_a_un_angle(P_r: float, Q_r: float, theta: float) -> float:
 
 # FONCTION DE VÉRIFICATION
 
+# Codes acceptés (art_6_2_materiaux). Un code inconnu ou oublié sauterait sans avertissement les facteurs 0,6 et
+# 0,65 de la charpente légère, ce qui serait non conservateur : le calcul est refusé.
+CATEGORIES = ("Light", "Lumber", "Beam", "Post", "MSR", "MEL")
+
 # Formules des modes de rupture de 12.4.4.3.2 (p. 202), en LaTeX, pour la trace. Mêmes formules que
 # 12.9.3.2, avec f_2 à la place de f_3 (voir art_12_4_4_3).
 _RACINE_D_E = r"\sqrt{\frac{1}{6} \, \frac{f_2}{f_1 + f_2} \, \frac{f_y}{f_1}}"
@@ -242,7 +246,8 @@ def verifier_bois_sur_plaques_d_acier(
         f_v, f_t (float | None, optional): Résistances prévues en cisaillement et en traction parallèle au
             fil, MPa, **telles que données au tableau** : les facteurs 0,6 et 0,65 de la charpente légère
             sont appliqués ici. f_v est exigée si theta < 90° ; f_t aussi, si l'élément est en traction.
-        categorie (str, optional): Code de la catégorie (voir art_6_2_materiaux), ex. "Light".
+        categorie (str, optional): Code de la catégorie (CATEGORIES, voir art_6_2_materiaux), ex. "Light".
+            Exigée si theta < 90° : elle décide des facteurs 0,6 et 0,65. Default to "" (non précisée).
         element_en_traction (bool, optional): La composante parallèle met l'élément en traction. Default to
             True.
         goujons (bool, optional): Goujons au lieu de boulons. Default to False.
@@ -285,6 +290,8 @@ def verifier_bois_sur_plaques_d_acier(
     for nom, nombre in (("d'attaches par file", nombre_d_attaches_par_file), ("de files", nombre_de_files)):
         if nombre < 1 or nombre != int(nombre):
             raise ValueError(f"12.4.4 : le nombre {nom} doit être un entier de 1 ou plus (reçu : {nombre:g}).")
+    # Un nombre entier reçu en décimal (ex. 2.0, d'un champ numérique) est accepté, puis converti
+    nombre_d_attaches_par_file, nombre_de_files = int(nombre_d_attaches_par_file), int(nombre_de_files)
     # Une file d'une attache n'a pas de S_P et une file unique n'a pas de S_Q : valeur ignorée
     if nombre_d_attaches_par_file == 1:
         S_P = None
@@ -297,6 +304,10 @@ def verifier_bois_sur_plaques_d_acier(
 
     composante_parallele = theta < 90
     composante_perpendiculaire = theta > 0
+    if categorie not in CATEGORIES and (categorie or composante_parallele):
+        raise ValueError(
+            f"12.4.4.4 et 12.4.4.5 : entrer la catégorie du bois ({', '.join(CATEGORIES)} ; reçue : {categorie!r})."
+        )
     # Le déchirement de groupe et la traction nette visent l'élément en traction (12.4.4.5, p. 206)
     en_traction = composante_parallele and element_en_traction
     if composante_parallele:
@@ -351,6 +362,7 @@ def verifier_bois_sur_plaques_d_acier(
         Donnee("f_y", "Limite d'élasticité de l'attache en flexion", f_y, "MPa", "contrainte", "12.4.4.3.3.3"),
         Donnee("", "Nombre de plaques d'acier", nombre_de_plaques_d_acier),
         Donnee("", "Acier des plaques", acier),
+        Donnee("", "Épaisseur d'une plaque d'acier", dimension_sans_arrondi_au_mm(epaisseur_d_une_plaque)),
         Donnee("f_u", "Résistance ultime en traction de l'acier", f_u, "MPa", "contrainte"),
         Donnee("t", "Épaisseur de l'élément en bois", t, "mm", "dimension"),
         Donnee("d", "Hauteur de l'élément en bois", d, "mm", "dimension"),
@@ -679,6 +691,15 @@ def verifier_bois_sur_plaques_d_acier(
             "Cisaillement de l'élément non vérifié : si l'assemblage exerce un effort tranchant sur "
             "l'élément, sa résistance (6.5.4) est à calculer avec la hauteur de cisaillement d_e de la figure "
             "12.1, mesurée à partir de la rive chargée (12.2.1.6, p. 174)."
+        )
+    # Groupe décalé de l'axe de l'élément : la composante parallèle au fil crée aussi une flexion. L'écart entre
+    # l'axe du groupe et celui de l'élément est la moitié de la différence des deux distances de rive.
+    excentricite = abs(e_Q - e_P) / 2
+    if composante_parallele and excentricite > 0.01:  # mm : au-dessous, simple arrondi des entrées
+        r.ajouter_note(
+            f"Groupe d'attaches non centré : son axe est à {excentricite:.1f} mm de celui de l'élément. La flexion "
+            "que cette excentricité cause dans l'élément n'est pas vérifiée (flexion et charge axiale combinées, "
+            "6.5.9)."
         )
     r.ajouter_note(
         "Bois non traité : pour un élément traité par ignifugation ou avec un produit qui réduit la "
