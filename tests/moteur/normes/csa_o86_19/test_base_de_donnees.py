@@ -134,7 +134,7 @@ def test_dimension_nulle_ou_negative_refusee(tmp_path, monkeypatch, colonne, val
 
 
 def _construire_avec_un_panneau_modifie(tmp_path, monkeypatch, colonne, valeur):
-    """Construit une base après avoir changé une cellule de la 1re ligne (OSB 1/2 po) des panneaux."""
+    """Construit une base après avoir changé une cellule de la 1re ligne (OSB de 12 mm) des panneaux."""
     dossier = tmp_path / "tableaux"
     shutil.copytree(construction.DOSSIER_DES_TABLEAUX, dossier)
     fichier = dossier / "panneaux_de_sous_plancher.csv"
@@ -145,6 +145,16 @@ def _construire_avec_un_panneau_modifie(tmp_path, monkeypatch, colonne, valeur):
         csv.writer(flux, delimiter=";").writerows(lignes)
     monkeypatch.setattr(construction, "DOSSIER_DES_TABLEAUX", dossier)
     construction.construire(tmp_path / "essai.db")
+
+
+def test_tableau_A_1_colonnes_de_la_norme():
+    # Tableau A.1 (p. 300) : Type, t_s, EI_s∥, EI_s⊥, EA_s∥, EA_s⊥, ρ_s, sans autre colonne que la
+    # reference. Première ligne : OSB, 12 mm, 1100, 220, 5,5 x 10⁷, 3,6 x 10⁷, 600.
+    ligne = lire("SELECT * FROM panneaux_de_sous_plancher ORDER BY rowid")[0]
+    assert ligne.keys() == [
+        "type", "t_s_mm", "EI_s_parallele_N_m2_par_m", "EI_s_perpendiculaire_N_m2_par_m",
+        "EA_s_parallele_N_par_m", "EA_s_perpendiculaire_N_par_m", "rho_s_kg_par_m3", "reference"]
+    assert tuple(ligne)[:-1] == ("OSB", 12, 1100, 220, 5.5e7, 3.6e7, 600)
 
 
 @pytest.mark.parametrize("colonne", [
@@ -158,10 +168,8 @@ def test_panneau_propriete_nulle_ou_negative_refusee(tmp_path, monkeypatch, colo
 
 
 @pytest.mark.parametrize("colonne, valeur, message", [
-    # Excel a transformé l'épaisseur « 1/2 » en date : refusée au lieu d'être gardée comme texte.
-    ("epaisseur_nominale_po", "01-févr", "CHECK.*epaisseur_nominale_po"),
     # Type absent du tableau A.1 (la casse compte).
-    ("type_de_panneau", "osb", "CHECK.*type_de_panneau"),
+    ("type", "osb", "CHECK.*type"),
     # Doublon : l'OSB de 15 mm est déjà à la 2e ligne du tableau A.1.
     ("t_s_mm", "15", "UNIQUE"),
 ])
