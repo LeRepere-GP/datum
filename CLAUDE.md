@@ -180,6 +180,10 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   12.9.3.2) ; plus de 3 éléments : calcul refusé. Le clou est choisi dans une **liste de clous de la base de
   données**, conçue pour recevoir plus tard les clous d'autres fabricants ; si le clou voulu n'y est pas,
   l'utilisateur peut entrer ses caractéristiques à la main.
+- **Plaques clouées (12.9.3.2, figure 12.17)** (datum-retours #32, décision de Gabriel, 23 déc. 2026) : acier doux
+  (CSA S16), acier formé à froid (CSA S136) et panneaux structuraux, **côté tête d'un assemblage à deux éléments
+  seulement** (la seule position de l'acier à la figure 12.17). La résistance de la plaque elle-même n'est **pas
+  vérifiée** : un avertissement le dit dans la page et une note le dit dans la note de calcul.
 - **Espacement des clous (12.9.2.1, tableau 12.25)** (PR #186) : l'espacement dépend de la densité du bois,
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
