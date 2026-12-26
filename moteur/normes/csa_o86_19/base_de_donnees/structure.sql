@@ -24,20 +24,102 @@ CREATE TABLE "panneaux_de_sous_plancher" (
     PRIMARY KEY("type", "t_s_mm")
 );
 
-CREATE TABLE "sawn_lumber_strengths" (
-    "index"    INTEGER NOT NULL UNIQUE,
-    "category"    TEXT NOT NULL,
-    "specie"    TEXT NOT NULL,
-    "grade"    TEXT NOT NULL,
-    "fb"    REAL NOT NULL,
-    "fv"    REAL NOT NULL,
-    "fc"    REAL NOT NULL,
-    "fcp"    REAL NOT NULL,
-    "ft"    REAL NOT NULL,
-    "e"    INTEGER NOT NULL,
-    "e05"    INTEGER NOT NULL,
-    "reference"    TEXT,
-    PRIMARY KEY("index" AUTOINCREMENT)
+-- Résistances prévues et modules d'élasticité du bois de sciage : UNE TABLE PAR TABLEAU de la norme (6.4 à
+-- 6.9), avec les mêmes colonnes, le même ordre et les mêmes libellés (décision de Gabriel, 24 déc. 2026,
+-- issue #189). Chaque CSV se compare donc ligne par ligne à la page de la norme. Seules différences : une
+-- valeur commune à toutes les classes d'un groupe d'essences (f_v, f_cp) est répétée sur chaque ligne ; la
+-- colonne reference est ajoutée. art_6_3_...py fait le lien avec les codes du moteur (ex. « spf », « ss »).
+-- La clé primaire interdit les doublons et sert d'index à la recherche.
+
+-- Tableau 6.4 (p. 51) : solives et madriers, charpente légère de structure et montants (colombages).
+CREATE TABLE "tableau_6_4_solives_madriers_et_montants" (
+    "groupe_d_essences"    TEXT NOT NULL CHECK("groupe_d_essences" IN
+        ('Sapin de Douglas-mélèze', 'Pruche-sapin', 'Épinette-pin-sapin', 'Essences nordiques')),
+    "classe"    TEXT NOT NULL CHECK("classe" IN ('SS', 'n° 1/n° 2', 'n° 3/Stud')),
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "f_v_MPa"    REAL NOT NULL CHECK("f_v_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "E_05_MPa"    INTEGER NOT NULL CHECK("E_05_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("groupe_d_essences", "classe")
+);
+
+-- Tableau 6.5 (p. 52) : bois de charpente légère (38 x 38 mm à 89 x 89 mm).
+CREATE TABLE "tableau_6_5_charpente_legere" (
+    "groupe_d_essences"    TEXT NOT NULL CHECK("groupe_d_essences" IN
+        ('Sapin de Douglas-mélèze', 'Pruche-sapin', 'Épinette-pin-sapin', 'Essences nordiques')),
+    "classe"    TEXT NOT NULL CHECK("classe" IN ('Const.', 'Stand.')),
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "f_v_MPa"    REAL NOT NULL CHECK("f_v_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "E_05_MPa"    INTEGER NOT NULL CHECK("E_05_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("groupe_d_essences", "classe")
+);
+
+-- Tableau 6.6 (p. 53) : poutres et longerons. Coefficients de la note * (grande face, p. 54) : dans art_6_3.
+CREATE TABLE "tableau_6_6_poutres_et_longerons" (
+    "groupe_d_essences"    TEXT NOT NULL CHECK("groupe_d_essences" IN
+        ('Sapin de Douglas-mélèze', 'Pruche-sapin', 'Épinette-pin-sapin', 'Essences nordiques')),
+    "classe"    TEXT NOT NULL CHECK("classe" IN ('SS', 'n° 1', 'n° 2')),
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "f_v_MPa"    REAL NOT NULL CHECK("f_v_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "E_05_MPa"    INTEGER NOT NULL CHECK("E_05_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("groupe_d_essences", "classe")
+);
+
+-- Tableau 6.7 (p. 55) : poteaux et bois carrés.
+CREATE TABLE "tableau_6_7_poteaux_et_bois_carres" (
+    "groupe_d_essences"    TEXT NOT NULL CHECK("groupe_d_essences" IN
+        ('Sapin de Douglas-mélèze', 'Pruche-sapin', 'Épinette-pin-sapin', 'Essences nordiques')),
+    "classe"    TEXT NOT NULL CHECK("classe" IN ('SS', 'n° 1', 'n° 2')),
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "f_v_MPa"    REAL NOT NULL CHECK("f_v_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "E_05_MPa"    INTEGER NOT NULL CHECK("E_05_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("groupe_d_essences", "classe")
+);
+
+-- Tableau 6.8 (p. 57-58) : bois classé mécaniquement par résistance (MSR). Pas de f_v ni de E_05 dans ce
+-- tableau : f_v vient du tableau 6.4 (6.3.2) et E_05 = 0,82 E (6.5.5.2.5), voir art_6_3.
+-- f_t_plus_de_184_mm_MPa vide (NULL) : « — » dans la norme.
+CREATE TABLE "tableau_6_8_bois_msr" (
+    "classe"    TEXT NOT NULL,
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "f_t_64_a_184_mm_MPa"    REAL NOT NULL CHECK("f_t_64_a_184_mm_MPa" > 0),
+    "f_t_plus_de_184_mm_MPa"    REAL CHECK("f_t_plus_de_184_mm_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("classe")
+);
+
+-- Tableau 6.9 (p. 59) : bois évalué par machine (MEL). Même remarque : f_v du tableau 6.4 et E_05 = 0,75 E.
+CREATE TABLE "tableau_6_9_bois_mel" (
+    "classe"    TEXT NOT NULL,
+    "f_b_MPa"    REAL NOT NULL CHECK("f_b_MPa" > 0),
+    "E_MPa"    INTEGER NOT NULL CHECK("E_MPa" > 0),
+    "f_t_MPa"    REAL NOT NULL CHECK("f_t_MPa" > 0),
+    "f_c_MPa"    REAL NOT NULL CHECK("f_c_MPa" > 0),
+    "f_cp_MPa"    REAL NOT NULL CHECK("f_cp_MPa" > 0),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("classe")
 );
 
 -- Tableau A.3 Dimensions minimales après rabotage du bois d'œuvre (p. 302-303). La norme ne donne pas de
@@ -71,7 +153,3 @@ CREATE TABLE "clous" (
     PRIMARY KEY("id" AUTOINCREMENT),
     UNIQUE("fabricant", "norme_de_fabrication", "type", "longueur_mm", "d_F_mm")
 );
-
--- Index : la table est cherchée par catégorie, essence et classe (art_6_3_...py). Un index garde la
--- recherche rapide quand la table grossit (sans index, SQLite lit toutes les lignes).
-CREATE INDEX "sawn_lumber_strengths_recherche" ON "sawn_lumber_strengths" ("category", "specie", "grade");
