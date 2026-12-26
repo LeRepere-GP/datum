@@ -23,6 +23,7 @@ d_w = diamètre de la tête des vis ; f_u = résistance ultime en traction de l'
 from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
+from moteur.commun.unites import dimension_sans_arrondi_au_mm
 from moteur.normes.csa_o86_19 import NORME
 from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats_limites import (
     verifier_etat_limite_ultime,
@@ -351,9 +352,12 @@ def verifier_resistance_a_l_arrachement(
         Donnee("", "Longueur de la vis", longueur_de_la_vis, "mm", "dimension"),
         Donnee("", "Longueur de la partie filetée", longueur_filetee, "mm", "dimension"),
         Donnee("", "Matériau de l'élément côté tête", materiau_cote_tete),
-        Donnee("t_1", "Épaisseur de l'élément côté tête des vis", t_1, "mm", "dimension"),
+        # Panneau ou acier : épaisseur sans arrondi au mm (ex. 12.5 mm), comme pour les clous (12.9.3)
+        Donnee("t_1", "Épaisseur de l'élément côté tête des vis", t_1, "mm", "dimension")
+        if materiau_cote_tete == BOIS else
+        Donnee("t_1", "Épaisseur de l'élément côté tête des vis", dimension_sans_arrondi_au_mm(t_1)),
         # d_w et f_u n'entrent que dans la formule de l'acier (12.11.4.3 a)
-        *([Donnee("d_w", "Diamètre de la tête des vis", d_w, "mm", "dimension"),
+        *([Donnee("d_w", "Diamètre de la tête des vis", dimension_sans_arrondi_au_mm(d_w)),
            Donnee("f_u", "Résistance ultime en traction de l'acier", f_u, "MPa", "contrainte")] if acier else []),
         Donnee("", "Épaisseur de l'élément côté pointe", epaisseur_de_l_element_cote_pointe, "mm", "dimension"),
         Donnee("G", "Densité relative moyenne, élément côté pointe", G, source=source_G),
@@ -465,5 +469,8 @@ def verifier_resistance_a_l_arrachement(
 
     if charge_ponderee is not None:
         symbole = "P_{rw}" if valeur_P_rw <= valeur_P_pt else "P_{pt}"
-        r.verification = verifier_etat_limite_ultime(charge_ponderee, resistance / 1000, "", symbole, "kN", "force")
+        r.verification = verifier_etat_limite_ultime(
+            charge_ponderee, resistance / 1000, "", symbole, "kN", "force",
+            nom_charge="Charge d'arrachement pondérée",  # 12.11.4 ne lui donne pas de symbole
+        )
     return r

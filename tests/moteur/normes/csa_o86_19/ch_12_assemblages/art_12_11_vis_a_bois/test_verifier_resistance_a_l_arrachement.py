@@ -3,7 +3,7 @@
 import pytest
 
 from moteur.commun import registre
-from moteur.commun.note_de_calcul import EnTete, produire_pdf
+from moteur.commun.note_de_calcul import EnTete, donnees_de_la_note, produire_pdf
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_4_resistance_a_l_arrachement import (
     ACIER,
     CONTREPLAQUE_OU_OSB,
@@ -132,3 +132,21 @@ def test_formules_rendues_dans_la_note_pdf():
     entete = EnTete("Client", "Projet", "Adresse", "2026-001", "2026-12-25", "Ingénieur", "000000")
     pdf = produire_pdf([("Vis", verifier(**ENTREES, charge_ponderee=2))], entete)
     assert pdf.startswith(b"%PDF")
+
+
+def test_note_nomme_la_charge_sans_symbole():
+    # 12.11.4 ne donne pas de symbole à la charge : la note écrivait « Équation d'interaction » à sa place
+    entete = EnTete("Client", "Projet", "Adresse", "2026-001", "2026-12-25", "Ingénieur", "000000")
+    donnees = donnees_de_la_note([("Vis", verifier(**ENTREES, charge_ponderee=2))], entete)
+    verification = donnees["resultats"][0]["verification"]
+    assert verification["symbole_charge"] == ""
+    assert verification["nom_charge"] == "Charge d'arrachement pondérée"
+
+
+def test_epaisseur_d_un_panneau_non_arrondie():
+    def t_1(**changements):
+        r = verifier(**ENTREES | changements)
+        return next(donnee.valeur for donnee in r.donnees if donnee.symbole == "t_1")
+
+    assert t_1(t_1=12.5, materiau_cote_tete=CONTREPLAQUE_OU_OSB) == "12.5 mm (0.492 po)"
+    assert t_1() == 38  # bois de sciage : arrondi au mm habituel, fait par la note
