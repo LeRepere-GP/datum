@@ -76,8 +76,19 @@ def afficher_la_disposition_des_clous(resultat) -> None:
     def texte(symbole: str) -> str:
         return iu.texte(resultat.etape(symbole).valeur, "dimension")
 
-    rangees, par_rangee = valeur("Rangées de clous"), valeur("Clous par rangée")
+    if art_12_9_3.NOTE_SANS_DISPOSITION in resultat.notes:
+        # Clouage en fil de bout ou en biais : pas de chevauchement, donc aucune disposition (12.9.2.1)
+        st.caption(art_12_9_3.NOTE_SANS_DISPOSITION, width=550)
+        return
+    def donnee(debut: str):
+        return next((d.valeur for d in resultat.donnees if d.description.startswith(debut)), None)
+
+    rangees, par_rangee = donnee("Rangées de clous"), donnee("Clous par rangée")
     n_F = int(next(d.valeur for d in resultat.donnees if d.symbole == "n_F"))
+    angle = any(d.description == "Angle entre les pièces" for d in resultat.donnees)
+    if angle:
+        afficher_la_disposition_a_angle(resultat, n_F)
+        return
     if rangees is None:
         # Face plus étroite que 2 e : aucune rangée possible
         st.error(f"Face trop étroite : il faut au moins 2 $e$ = {iu.texte(2 * resultat.etape('e').valeur, 'dimension')} "
@@ -86,7 +97,8 @@ def afficher_la_disposition_des_clous(resultat) -> None:
     longueur = iu.texte(valeur("Longueur de chevauchement minimale"), "dimension")
     disposition = (
         f"{int(rangees)} rangée{'s' if rangees > 1 else ''} de {int(par_rangee)} clou{'s' if par_rangee > 1 else ''}"
-        + (f" ({n_F} clous)" if rangees * par_rangee != n_F else "")
+        + texte_des_clous_restants(n_F, rangees * par_rangee, valeur("Clous décalés"),
+                                   donnee("Clous de chaque rangée"))
     )
     # Les valeurs du tableau 12.25 sont des minimums à respecter (« Espacement minimum ») : chacune est
     # écrite avec « ≥ » pour que ce soit clair à la pose, pas un seul mot à la fin (datum-retours #37)
@@ -101,10 +113,104 @@ def afficher_la_disposition_des_clous(resultat) -> None:
             f"{f'{int(maximum)} clous au plus' if maximum else 'aucun clou ne respecte a aux deux bouts'}. "
             f"Il faut un chevauchement d'au moins {longueur} ({disposition}).", icon=":material/error:", width=550,
         )
+    elif not art_12_9_3.les_clous_entrent(resultat):
+        # Le groupe de clous est toujours centré sur l'axe des éléments (règle de Gabriel, 24 déc. 2026)
+        st.warning(
+            f"{n_F} clous ne peuvent pas être centrés sur l'axe des éléments dans ce chevauchement. Prendre "
+            f"{n_F + 1} clous, ou un chevauchement d'au moins {longueur} ({disposition}).",
+            icon=":material/warning:", width=550,
+        )
     else:
         st.success(f"Disposition proposée : {disposition}, chevauchement d'au moins {longueur}.",
                    icon=":material/grid_on:", width=550)
     st.caption(espacements, width=550)
+
+
+def texte_des_clous_restants(n_F: int, places: int, clous_decales: int | None,
+                             de_chaque_rangee: str | None = None) -> str:
+    """
+    Suite de « 3 rangées de 2 clous » : clous décalés entre les files, ou total si des places sont vides (avec
+    les clous de chaque rangée s'ils sont donnés, ex. « 5 clous : 2, 1 et 2 »).
+    """
+    if clous_decales:
+        return (f" et {int(clous_decales)} clou{'s' if clous_decales > 1 else ''} "
+                f"décalé{'s' if clous_decales > 1 else ''} entre les files")
+    if places == n_F:
+        return ""
+    return f" ({n_F} clous : {de_chaque_rangee})" if de_chaque_rangee else f" ({n_F} clous)"
+
+
+def afficher_la_disposition_a_angle(resultat, n_F: int) -> None:
+    """
+    Disposition proposée des clous de pièces à un angle (figure 12.16), tirée de la trace : même phrase que
+    pour des pièces alignées, avec le dépassement de l'élément incliné au lieu du chevauchement.
+    """
+    def etape(debut: str):
+        return next((e.valeur for e in resultat.etapes if e.description.startswith(debut)), None)
+
+    def donnee(debut: str):
+        return next((d.valeur for d in resultat.donnees if d.description.startswith(debut)), None)
+
+    maximum = etape("Nombre maximal de clous") or 0
+    if n_F > maximum:
+        st.error(
+            f"Les {n_F} clous n'entrent pas à la rencontre des deux pièces : {int(maximum)} au plus "
+            "(tableau 12.25)." if maximum else
+            "Face trop étroite : il faut au moins 2 $e$ dans chaque pièce (tableau 12.25).",
+            icon=":material/error:", width=550,
+        )
+    else:
+        rangees, par_rangee = donnee("Rangées de clous"), donnee("Clous par rangée")
+        depassement = etape("Dépassement minimal")
+        if not art_12_9_3.les_clous_entrent(resultat):
+            # Groupe centré sur l'axe des deux pièces : la disposition proposée a un clou de plus
+            st.warning(f"{n_F} clous ne peuvent pas être centrés sur l'axe des deux pièces. Prendre {n_F + 1} clous.",
+                       icon=":material/warning:", width=550)
+            n_F += 1
+        st.success(
+            f"Disposition proposée : {rangees} rangée{'s' if rangees > 1 else ''} de {par_rangee} "
+            f"clou{'s' if par_rangee > 1 else ''}"
+            + texte_des_clous_restants(n_F, rangees * par_rangee, etape("Clous décalés"))
+            + (f". L'élément incliné dépasse l'autre d'au moins {iu.texte(depassement, 'dimension')}"
+               if depassement else "") + ".",
+            icon=":material/grid_on:", width=550,
+        )
+    st.caption("Espacements minimaux (tableau 12.25) : " + ", ".join(
+        f"${s}$ ≥ {iu.texte(resultat.etape(s).valeur, 'dimension')}" for s in ("S_P", "S_Q", "a", "e")
+    ) + ".", width=550)
+
+
+def afficher_voir_plus_des_clous(resultat, mode_qui_gouverne) -> None:
+    """
+    Contenu de « Voir plus » de l'onglet Clous : le chemin du calcul de la norme en 4 lignes, n_u (mode qui
+    gouverne, avec sa formule), N_u, J_F et N_r, puis un petit tableau des valeurs des autres modes de
+    rupture, sans leurs formules (décision de Gabriel, 23 déc. 2026, datum-retours #31). Les valeurs
+    viennent de la trace ; le détail complet, avec les formules de tous les modes, est dans la note PDF.
+
+    Args:
+        resultat (Resultat): Trace de verifier_resistance_laterale().
+        mode_qui_gouverne (Etape): Étape du mode de rupture dont la valeur est n_u.
+    """
+    n_u, N_u, J_F, N_r = (resultat.etape(symbole) for symbole in ("n_u", "N_u", "J_F", "N_r"))
+    mode = mode_qui_gouverne.article.split()[-1]
+    # Forces en N, comme dans la norme (12.9.3.2) ; N_r aussi dans les unités de la charge N_f (kN et lb).
+    # n_u : la formule du mode qui gouverne sans ses valeurs, trop longues pour un cellulaire (note PDF).
+    st.markdown(f"{n_u.article} Mode {mode} : $n_u = {mode_qui_gouverne.formule} = {cs(n_u.valeur)}$ N")
+    st.markdown(f"{N_u.article} ${N_u.formule} = {N_u.substitution} = {cs(N_u.valeur)}$ N")
+    st.markdown(f"{J_F.article} ${J_F.formule} = {J_F.substitution} = {cs(J_F.valeur)}$")
+    st.markdown(f"{N_r.article} ${N_r.formule} = {N_r.substitution} = {cs(N_r.valeur)}$ N "
+                f"$= {valeur_de_l_etape(N_r)}$")
+    st.markdown("\n".join([
+        "| Autres modes (12.9.3.2) | Valeur |",
+        "|---|---|",
+        *(f"| {e.article.split()[-1]} | {cs(e.valeur)} N |" for e in etapes_des_modes(resultat)
+          if e is not mode_qui_gouverne),
+    ]))
+
+
+def etapes_des_modes(resultat) -> list:
+    """Étapes de la trace qui donnent les modes de rupture de 12.9.3.2, dans l'ordre de la norme."""
+    return [e for e in resultat.etapes if e.description.startswith("Mode de rupture")]
 
 
 # ---- en-tête ----
@@ -286,9 +392,16 @@ if "clous" in ONGLETS:
                 # Face clouée et chevauchement : la disposition des clous est proposée selon la largeur de
                 # la face (vide : 140 mm, un 2x6) ; la longueur de chevauchement, si elle est entrée,
                 # vérifie que les n_F clous y entrent (12.9.2.1, tableau 12.25)
+                # Angle entre les pièces (datum-retours #35, figure 12.16) : change la disposition et la figure,
+                # jamais N_r
+                angle = st.number_input(
+                    "Angle entre les pièces (°)", min_value=0, max_value=90, value=0, step=15, key="clous_angle",
+                    help="Angle entre les fils des deux pièces, de 0° (alignées) à 90°. Il change la "
+                    "disposition des clous (figure 12.16), pas $N_r$.",
+                )
                 c1, c2 = st.columns(2)
                 largeur_de_la_face = iu.champ(
-                    "Largeur de la face ({unite})", "dimension", key="clous_largeur_de_la_face", conteneur=c1,
+                    "Largeur, élément incliné ({unite})" if angle else "Largeur de la face ({unite})", "dimension", key="clous_largeur_de_la_face", conteneur=c1,
                     min_value=0.0, placeholder=iu.texte(LARGEUR_DE_LA_FACE_PAR_DEFAUT, "dimension"),
                     help="Largeur de la face clouée, perpendiculaire au fil (la plus petite des éléments). "
                     "Vide : 140 mm (2x6 sec).",
@@ -297,16 +410,30 @@ if "clous" in ONGLETS:
                     largeur_de_la_face = LARGEUR_DE_LA_FACE_PAR_DEFAUT
                 elif not largeur_de_la_face:
                     EPAISSEUR_INVALIDE = True  # texte illisible : aucun calcul (comme une épaisseur)
-                longueur_de_chevauchement = iu.champ(
-                    "Chevauchement ({unite})", "dimension", key="clous_chevauchement", conteneur=c2,
-                    min_value=0.0, placeholder="Proposé",
-                    help="Longueur où les éléments se chevauchent, le long du fil. Vide : Datum propose la "
-                    "longueur minimale pour les n_F clous.",
-                )
-                if not str(st.session_state.get("clous_chevauchement", "")).strip():
-                    longueur_de_chevauchement = None
-                elif not longueur_de_chevauchement:
-                    EPAISSEUR_INVALIDE = True
+                largeur_continue = longueur_de_chevauchement = None
+                if angle:
+                    # À un angle, les largeurs des deux pièces limitent les clous : pas de chevauchement
+                    largeur_continue = iu.champ(
+                        "Largeur, élément continu ({unite})", "dimension", key="clous_largeur_continue",
+                        conteneur=c2, min_value=0.0, placeholder=iu.texte(LARGEUR_DE_LA_FACE_PAR_DEFAUT, "dimension"),
+                        help="Largeur de la pièce qui passe tout droit, perpendiculaire à son fil. L'élément "
+                        "incliné est chargé dans son fil. Vide : 140 mm (2x6 sec).",
+                    )
+                    if not str(st.session_state.get("clous_largeur_continue", "")).strip():
+                        largeur_continue = LARGEUR_DE_LA_FACE_PAR_DEFAUT
+                    elif not largeur_continue:
+                        EPAISSEUR_INVALIDE = True
+                else:
+                    longueur_de_chevauchement = iu.champ(
+                        "Chevauchement ({unite})", "dimension", key="clous_chevauchement", conteneur=c2,
+                        min_value=0.0, placeholder="Proposé",
+                        help="Longueur où les éléments se chevauchent, le long du fil. Vide : Datum propose la "
+                        "longueur minimale pour les n_F clous.",
+                    )
+                    if not str(st.session_state.get("clous_chevauchement", "")).strip():
+                        longueur_de_chevauchement = None
+                    elif not longueur_de_chevauchement:
+                        EPAISSEUR_INVALIDE = True
 
                 # --- 4. Conditions moins courantes, repliées : K_D, K_SF, traitement, espacements et
                 # coefficients J
@@ -336,8 +463,8 @@ if "clous" in ONGLETS:
                         "Espacements (tableau 12.25)",
                         options=CATEGORIES_D_ESSENCES_DES_CLOUS,
                         key="clous_categorie_d_essences",
-                        help="Colonne du tableau 12.25, selon la densité du bois. Essences nordiques : la "
-                        "1re colonne est proposée, la plus prudente (le thuya géant peut en faire partie).",
+                        help="Colonne du tableau 12.25, selon la densité du bois. Thuya géant : choisir la 1re "
+                        "colonne, même s'il est vendu avec les essences nordiques.",
                     ) or colonne_proposee
                     fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
                     biais = st.checkbox(
@@ -389,6 +516,8 @@ if "clous" in ONGLETS:
                 source_K_D=SOURCE_KD,
                 largeur_de_la_face=largeur_de_la_face,
                 longueur_de_chevauchement=longueur_de_chevauchement,
+                angle_entre_les_pieces=angle or 0,
+                largeur_de_l_element_continu=largeur_continue,
             )
             # Nombre de clous entré par l'utilisateur, lu avant la création de son champ (plus bas). Vide :
             # le plus petit nombre tel que N_f <= N_r, ou NOMBRE_DE_CLOUS_PAR_DEFAUT sans charge N_f.
@@ -489,12 +618,11 @@ if "clous" in ONGLETS:
                                     st.caption(note)
                         # Mode de rupture qui gouverne : celui dont la valeur est n_u (12.9.3.2)
                         n_u_clous = clous_verifies.etape("n_u").valeur
-                        mode = next(
-                            e.article.split()[-1] for e in clous_verifies.etapes
-                            if e.description.startswith("Mode de rupture") and e.valeur == n_u_clous
+                        ETAPE_DU_MODE = next(
+                            e for e in etapes_des_modes(clous_verifies) if e.valeur == n_u_clous
                         )
                         st.caption(
-                            f"Mode de rupture qui gouverne : {mode} (12.9.3.2). "
+                            f"Mode de rupture qui gouverne : {ETAPE_DU_MODE.article.split()[-1]} (12.9.3.2). "
                             f"$K_D = {cs(K_D_DE_L_ASSEMBLAGE)}$, $K_{{SF}} = {cs(K_SF_clous)}$."
                         )
                         afficher_la_disposition_des_clous(clous_verifies)
@@ -528,14 +656,7 @@ if "clous" in ONGLETS:
                                "plastiques en points, bois écrasé en gris).")
                 st.image(svg_des_modes, width=round(440 / 360 * largeur_de_la_vue(svg_des_modes) * 0.8))
                 with st.expander("Voir plus:", width=650):
-                    # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
-                    for etape in clous_verifies.etapes:
-                        st.markdown(
-                            f"{etape.article} {etape.description} : "
-                            f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
-                        )
-                    for note in clous_verifies.notes:
-                        st.caption(note)
+                    afficher_voir_plus_des_clous(clous_verifies, ETAPE_DU_MODE)
 
 
 # --- résumé et note de calcul PDF ---
