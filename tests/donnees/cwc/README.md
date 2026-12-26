@@ -19,8 +19,10 @@ automatiques de GitHub (aucun test sauté).
 | `appuis-bois-de-sciage-vol1-p344.json` | Tableau de sélection des appuis, bois de sciage (vol. 1, p. 344) : 32 + 4 valeurs | `test_art_6_5_6_validation_manuel_cwc.py` |
 | `elements-tendus-vol1-p240-241.json` | Tableaux de sélection d'élément tendu (vol. 1, p. 240 et 241) : T_r, 112 valeurs | `test_art_6_5_8_validation_manuel_cwc.py` |
 | `murs-d-ossature-vol1-p263-270.json` | Tableaux de mur d'ossature, charges combinées (vol. 1, p. 263 et 270) : 192 lignes | `test_art_6_5_9_validation_manuel_cwc.py` |
+| `clous-et-plaques-vol1-p374-384.json` | Tableaux de sélection de clous, plaque d'acier, contreplaqué ou OSB sur bois de sciage (vol. 1, p. 374 à 384, pages de pénétration maximale) : résistance d'un clou, 680 valeurs | `test_art_12_9_3_validation_manuel_cwc.py` |
 | `vis-a-bois-arrachement-vol1-p401.json` | Vis à bois (vol. 1, p. 401) : phi y_w et P_pt, 56 valeurs | `test_art_12_11_validation_manuel_cwc.py` |
 | `vis-a-bois-laterale-bois-vol1-p408.json`, `-osb-vol1-p411.json`, `-acier-mince-vol1-p412.json` | Tableaux de sélection de vis, cisaillement simple (vol. 1, p. 408, 411 et 412) : N'_r n_s, 248 valeurs | `test_art_12_11_validation_manuel_cwc.py` |
 
-Les tests sont dans `tests/moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_5_calcul_des_resistances/`.
-Ceux du chapitre 12 sont dans `tests/moteur/normes/csa_o86_19/ch_12_assemblages/`.
+Les tests du chapitre 6 sont dans
+`tests/moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_5_calcul_des_resistances/` ; ceux du chapitre 12, dans
+le dossier de leur article, sous `tests/moteur/normes/csa_o86_19/ch_12_assemblages/`.

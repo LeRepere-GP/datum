@@ -7,10 +7,11 @@ CSA O86:19 - 12.9.3 Résistance latérale (p. 256 à 259).
     12.9.3.3 Déformation des assemblages : renvoie à A.12.9.3.3 (annexe A, fichier
              annexe_A_.../art_A_12_assemblages/art_A_12_9_3_3_...py), sans formule ici
 
-Fonctions simples (une équation ou un coefficient chacune), puis la vérification d'un assemblage bois
-sur bois à la fin (verifier_resistance_laterale(), trace pour l'onglet Clous, la note de calcul et la
-figure) : t_1 et t_2 de 12.9.3.2 renvoient à 12.9.2.2 (épaisseurs et pénétrations minimales, dans
-art_12_9_2_configuration_des_assemblages.py), appelé par la vérification.
+Fonctions simples (une équation ou un coefficient chacune), puis la vérification d'un assemblage à la fin
+(verifier_resistance_laterale(), trace pour l'onglet Clous, la note de calcul et la figure) : bois sur bois,
+ou une plaque d'acier ou un panneau structural (Plaque) cloué sur du bois. t_1 et t_2 de 12.9.3.2 renvoient à
+12.9.2.2 (épaisseurs et pénétrations minimales, dans art_12_9_2_configuration_des_assemblages.py), appelé par
+la vérification.
 
 Symboles de 3.2 (p. 35 à 38) : d_F = diamètre de l'attache ; N_r = « résistance latérale pondérée de
 l'assemblage » (3.2 donne aussi N_r de 6.5.7, la compression oblique : même symbole, autre article) ;
@@ -21,10 +22,13 @@ autres symboles (n_u, n_S, J_E, J_A, J_B, J_D, J_F, J_x, f_1, f_2, f_3, f_y, G, 
 """
 
 import math
+from dataclasses import dataclass
 
+from moteur.commun.groupe_centre import clous_de_chaque_rangee
 from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
+from moteur.commun.unites import vers_imperial
 from moteur.normes.csa_o86_19 import NORME
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux.tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes import (  # noqa: E501
     Clou,
@@ -33,7 +37,12 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats
     verifier_etat_limite_ultime,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (  # noqa: E501
+    ANGLE_LIMITE,
+    EPAISSEUR_MINIMALE_PLAQUE_D_ACIER,
+    Disposition,
+    DispositionAAngle,
     disposition_des_clous,
+    disposition_des_clous_a_angle,
     epaisseur_minimale_element_central,
     epaisseur_minimale_element_cote_tete,
     espacements_minimaux_sur_la_face,
@@ -59,6 +68,64 @@ ACIER_FORME_A_FROID_CSA_S136 = "acier de faible épaisseur formé à froid visé
 _K_SP = {ACIER_DOUX_CSA_S16: 3.0, ACIER_FORME_A_FROID_CSA_S136: 2.7}
 _PHI_ACIER = {ACIER_DOUX_CSA_S16: 0.80, ACIER_FORME_A_FROID_CSA_S136: 0.4}
 PHI_BOIS = 0.8  # 12.9.3.2 (p. 259) : phi_bois des éléments en bois d'assemblages par clous et pointes
+
+# 12.9.3.2 (p. 258) : deux sortes de panneaux structuraux, chacune avec sa densité relative G
+PANNEAU_CONTREPLAQUE_SAPIN_DE_DOUGLAS = "contreplaqué en sapin de Douglas"
+PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB = "contreplaqué de résineux canadiens ou OSB"
+_G_DES_PANNEAUX = {
+    PANNEAU_CONTREPLAQUE_SAPIN_DE_DOUGLAS: G_CONTREPLAQUE_SAPIN_DE_DOUGLAS,
+    PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB: G_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB,
+}
+
+# 12.9.3.2, note (p. 259) : « La résistance en traction minimale prévue de l'acier, f_u, est précisée dans
+# les normes pertinentes, p. ex. » ces trois nuances. MPa, par sorte d'acier.
+F_U_DE_LA_NOTE = {
+    ACIER_DOUX_CSA_S16: {"300W ou 350W (CSA G40.21)": 450, "A36 (ASTM A36/A36M)": 400},
+    ACIER_FORME_A_FROID_CSA_S136: {"SS 230": 310},
+}
+
+
+@dataclass(frozen=True)
+class Plaque:
+    """
+    Élément côté tête qui n'est pas en bois de sciage : plaque d'acier ou panneau structural (12.9.3.2).
+
+    Attributes:
+        materiau (str): ACIER_DOUX_CSA_S16, ACIER_FORME_A_FROID_CSA_S136,
+            PANNEAU_CONTREPLAQUE_SAPIN_DE_DOUGLAS ou PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB.
+        f_u (float | None): Résistance ultime en traction de l'acier, MPa (note de 12.9.3.2 : F_U_DE_LA_NOTE).
+            Obligatoire pour l'acier ; None pour un panneau, dont G vient de l'article.
+
+    Raises:
+        ValueError: Si le matériau est inconnu, si f_u manque ou n'est pas positive pour l'acier, ou si f_u est
+            donnée pour un panneau.
+    """
+
+    materiau: str
+    f_u: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.materiau not in _K_SP and self.materiau not in _G_DES_PANNEAUX:
+            raise ValueError(f"12.9.3.2 : matériau de la plaque inconnu ({self.materiau!r}).")
+        if self.en_acier and (self.f_u is None or not self.f_u > 0):
+            raise ValueError("12.9.3.2 : entrer f_u, la résistance ultime en traction de l'acier (plus grande que 0 MPa).")
+        if not self.en_acier and self.f_u is not None:
+            raise ValueError("12.9.3.2 : f_u ne vaut que pour l'acier, pas pour un panneau structural.")
+
+    @property
+    def en_acier(self) -> bool:
+        """True pour les deux aciers, False pour les panneaux structuraux."""
+        return self.materiau in _K_SP
+
+    @property
+    def G(self) -> float | None:
+        """Densité relative G du panneau (12.9.3.2, p. 258) ; None pour l'acier."""
+        return _G_DES_PANNEAUX.get(self.materiau)
+
+    @property
+    def nom(self) -> str:
+        """Nom de l'élément pour la trace, ex. « Plaque en acier doux visé par CSA S16 »."""
+        return f"{'Plaque en' if self.en_acier else 'Panneau en'} {self.materiau}"
 
 
 def _verifier_positif(**valeurs: float) -> None:
@@ -700,17 +767,22 @@ def verifier_resistance_laterale(
     longueur_de_chevauchement: float | None = None,
     source_n_F: str = "",
     G_de_l_element_principal: float | None = None,
+    angle_entre_les_pieces: float = 0,
+    largeur_de_l_element_continu: float | None = None,
+    plaque: Plaque | None = None,
 ) -> Resultat:
     """
-    12.9.3 Résistance latérale pondérée d'un assemblage bois sur bois cloué (clous et pointes), à deux ou
-    à trois éléments, avec les exigences de configuration de 12.9.2.
+    12.9.3 Résistance latérale pondérée d'un assemblage cloué (clous et pointes), avec les exigences de
+    configuration de 12.9.2 : bois sur bois à deux ou à trois éléments, ou plaque (acier ou panneau
+    structural) côté tête sur un élément en bois.
 
     Étapes, dans l'ordre de la norme :
 
-    1. 12.9.2.2 et figure 12.17 (p. 254 et 256) : épaisseurs et profondeur de pénétration minimales
-       (bois sur bois, autres produits que le contreplaqué et l'OSB) : élément côté tête >= 3 d_F,
-       pénétration dans l'élément côté pointe >= 5 d_F et, à trois éléments, élément central >= 8 d_F.
-       Une exigence non respectée refuse le calcul (« doivent être telles que précisées »).
+    1. 12.9.2.2 et figure 12.17 (p. 254 et 256) : épaisseurs et profondeur de pénétration minimales :
+       élément côté tête >= 3 d_F (bois de sciage), >= 2,5 d_F et au moins 7,5 mm (panneau structural)
+       ou >= 0,9 mm (acier) ; pénétration dans l'élément côté pointe >= 5 d_F et, à trois éléments,
+       élément central >= 8 d_F. Une exigence non respectée refuse le calcul (« doivent être telles que
+       précisées »).
     2. 12.9.3.2 (p. 257-259) : t_1, t_2, f_1, f_2, f_3, f_y, les modes de rupture à considérer et n_u, la
        valeur moindre.
     3. 12.9.3.1 (p. 256-257) : N_u = n_u (K_D K_SF K_T), J_F = J_E J_A J_B J_D et
@@ -720,7 +792,8 @@ def verifier_resistance_laterale(
        disposition proposée (disposition_des_clous() de 12.9.2 : rangées, distance de rive et longueur
        de chevauchement minimale) et, si la longueur de chevauchement est donnée, le nombre maximal de
        clous qui y entrent. Les n_F clous qui n'entrent pas ne refusent pas le calcul de N_r : une note
-       de la trace le dit (l'interface l'affiche en erreur).
+       de la trace le dit (l'interface l'affiche en erreur). Clouage en fil de bout ou en biais : aucune
+       disposition proposée (voir disposition_applicable()).
     5. Vérification : N_f <= N_r (12.9.3.1 : N_r « doit être égale ou supérieure à l'effet des charges
        pondérées »). N_f = « charge pondérée sur l'assemblage », symbole défini en 12.4.4.2 a) (p. 201),
        choisi par Gabriel pour 12.9 (17 déc. 2026) : 12.9.3.1 ne donne pas de symbole.
@@ -745,7 +818,8 @@ def verifier_resistance_laterale(
     G_de_l_element_principal. À trois éléments, la norme n'a qu'un seul f_1 pour les deux éléments
     latéraux (côté tête et côté pointe) : ils ont ici la même densité G.
 
-    Portée : éléments en bois de sciage (J_x = 1,0, sans bois lamellé-croisé). Les panneaux structuraux et l'acier (12.9.3.2) ne sont pas offerts ici.
+    Portée : éléments en bois de sciage (J_x = 1,0, sans bois lamellé-croisé). L'acier et les
+    panneaux structuraux (12.9.3.2) sont offerts côté tête d'un assemblage à deux éléments (Plaque).
     K_T = 1,00 : 12.2.1.7.3 ne donne pas de valeur ; les assemblages d'éléments traités par ignifugation
     ou avec d'autres produits chimiques qui réduisent la résistance demandent des essais (note de la
     trace).
@@ -781,6 +855,18 @@ def verifier_resistance_laterale(
         G_de_l_element_principal (float | None, optional): Densité relative moyenne de l'élément
             principal (deux éléments : côté pointe) ou central (trois éléments), tableau A.11. Default to
             None (même densité G que l'élément latéral).
+        angle_entre_les_pieces (float, optional): Angle entre les fils des pièces, degrés, de 0 à 90 (figure
+            12.16). Change seulement la disposition, jamais N_r (12.9.3.2 : f_1, f_2 et f_3 n'en dépendent
+            pas). Plus de 0° : largeur_de_la_face est celle de l'élément incliné (chargé dans son fil) et la
+            longueur de chevauchement ne s'applique pas. Default to 0 (pièces alignées).
+        largeur_de_l_element_continu (float | None, optional): Avec un angle seulement : largeur de la face
+            de l'élément qui passe tout droit, perpendiculaire à son fil, mm. Default to None (même largeur
+            que l'élément incliné).
+        plaque (Plaque | None, optional): Élément côté tête en acier ou en panneau structural, à deux
+            éléments et sans angle seulement. Son épaisseur est epaisseur_de_l_element_cote_tete. L'élément
+            principal reste en bois : sa densité est G_de_l_element_principal, ou G si elle n'est pas donnée
+            (G ne sert alors pas à la plaque). La résistance de la plaque elle-même n'est pas vérifiée
+            (NOTE_PLAQUE_NON_VERIFIEE). Default to None (élément côté tête en bois).
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -788,14 +874,34 @@ def verifier_resistance_laterale(
     Raises:
         ValueError: Si le nombre d'éléments n'est pas 2 ou 3, si une valeur est nulle ou négative, si
             une exigence de 12.9.2.2 n'est pas respectée, si le clou n'atteint pas l'élément côté
-            pointe, ou si des clous rivetés ne traversent pas l'assemblage.
+            pointe, si des clous rivetés ne traversent pas l'assemblage, si l'angle n'est pas entre 0 et
+            90°, si une longueur de chevauchement est donnée avec un angle, ou si une plaque est donnée avec
+            trois éléments ou avec un angle.
     """
     if nombre_d_elements not in (2, 3):
         raise ValueError(
             f"12.9.3.2 : la norme donne la résistance des assemblages à deux ou à trois éléments "
             f"seulement (nombre d'éléments reçu : {nombre_d_elements})."
         )
+    if not 0 <= angle_entre_les_pieces <= 90:
+        raise ValueError(f"12.9.2.1 : l'angle entre les pièces doit être de 0 à 90° ({angle_entre_les_pieces:g}°).")
+    if angle_entre_les_pieces > 0 and longueur_de_chevauchement is not None:
+        raise ValueError(
+            "12.9.2.1 : la longueur de chevauchement vaut pour des pièces alignées (0°) ; à un angle, ce sont les "
+            "largeurs des deux pièces qui limitent les clous."
+        )
     trois_elements = nombre_d_elements == 3
+    if plaque is not None and trois_elements:
+        # Figure 12.17 (p. 256) : l'acier est montré seulement côté tête d'un assemblage à deux éléments, et
+        # f_3 (12.9.3.2) n'est donnée que pour le bois. Deux plaques, une sur chaque face, se calculent comme
+        # deux assemblages à deux éléments, chacun avec ses clous.
+        raise ValueError(
+            "12.9.2.2 (figure 12.17) : une plaque se calcule côté tête d'un assemblage à deux éléments seulement."
+        )
+    if plaque is not None and angle_entre_les_pieces > 0:
+        raise ValueError(
+            "12.9.2.1 (figure 12.16) : l'angle est celui des fils de deux pièces de bois ; une plaque n'en a pas."
+        )
     if trois_elements and epaisseur_de_l_element_cote_pointe is None:
         raise ValueError("12.9.3.2 : entrer l'épaisseur de l'élément côté pointe (trois éléments).")
     if G_de_l_element_principal is None:
@@ -818,15 +924,26 @@ def verifier_resistance_laterale(
         Donnee("d_F", "Diamètre de l'attache", d_F, "mm", "dimension", clou.reference),
         Donnee("", "Longueur du clou", clou.longueur, "mm", "dimension", clou.reference),
         Donnee("", "Nombre d'éléments", nombre_d_elements),
-        Donnee("", "Épaisseur de l'élément côté tête", epaisseur_de_l_element_cote_tete, "mm", "dimension"),
+        # Plaque : épaisseur écrite sans arrondi au mm (ex. 12.5 mm), l'arrondi des dimensions du bois de sciage
+        # serait trompeur pour un élément aussi mince
+        Donnee("", "Épaisseur de l'élément côté tête", epaisseur_de_l_element_cote_tete, "mm", "dimension")
+        if plaque is None else
+        Donnee("", "Épaisseur de l'élément côté tête",
+               f"{round(epaisseur_de_l_element_cote_tete, 2):g} mm "
+               f"({vers_imperial(epaisseur_de_l_element_cote_tete, 'dimension'):.3f} po)"),
         Donnee("", "Épaisseur de l'élément central" if trois_elements
                else "Épaisseur de l'élément principal (côté pointe)", epaisseur_de_l_element_principal, "mm",
                "dimension"),
         *([Donnee("", "Épaisseur de l'élément côté pointe", epaisseur_de_l_element_cote_pointe, "mm",
                   "dimension")] if trois_elements else []),
-        # Une seule ligne si les éléments sont du même bois ; sinon une par bois. Le symbole reste G : la
+        # Plaque : les données de son matériau (12.9.3.2), puis la densité du bois de l'élément principal
+        *(_donnees_de_la_plaque(plaque) if plaque is not None else []),
+        *([Donnee("G", "Densité relative moyenne, élément principal en bois", G_de_l_element_principal,
+                  source=source_G)] if plaque is not None else []),
+        # Bois sur bois. Une seule ligne si les éléments sont du même bois ; sinon une par bois. Le symbole reste G : la
         # norme n'en donne pas d'autre (12.9.3.2), la description dit de quel élément il s'agit.
-        *([Donnee("G", "Densité relative moyenne", G, source=source_G)] if G == G_de_l_element_principal else [
+        *([] if plaque is not None else
+          [Donnee("G", "Densité relative moyenne", G, source=source_G)] if G == G_de_l_element_principal else [
             Donnee("G", "Densité relative moyenne, éléments latéraux" if trois_elements
                    else "Densité relative moyenne, élément côté tête", G, source=source_G),
             Donnee("G", f"Densité relative moyenne, élément {nom_principal}", G_de_l_element_principal,
@@ -844,15 +961,25 @@ def verifier_resistance_laterale(
         r.ajouter_donnee(donnee)
     n_S = 2 if trois_elements else 1
 
-    # --- 1. 12.9.2.2 et figure 12.17 : épaisseurs et pénétration minimales (bois sur bois)
+    # --- 1. 12.9.2.2 et figure 12.17 : épaisseurs et pénétration minimales
+    # Élément côté tête : trois minimums dans la figure, selon son matériau
+    if plaque is None:
+        formule, substitution, regle = r"3 \, d_F", rf"3 \times {cs(d_F)}", "3 d_F = "
+        minimum = epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=False)
+    elif plaque.en_acier:
+        minimum = EPAISSEUR_MINIMALE_PLAQUE_D_ACIER  # valeur fixe, sans formule
+        formule, substitution, regle = r"\text{plaque d'acier}", "0.9", ""
+    else:
+        formule, substitution = r"\max(2.5 \, d_F ; 7.5)", rf"\max(2.5 \times {cs(d_F)} ; 7.5)"
+        regle = "2.5 d_F et 7.5 mm (panneau structural), soit "
+        minimum = epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=True)
     minimum_cote_tete = r.ajouter_etape(Etape(
         "12.9.2.2", "Épaisseur minimale de l'élément côté tête (figure 12.17)", "",
-        r"3 \, d_F", rf"3 \times {cs(d_F)}",
-        epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=False), "mm", "dimension",
+        formule, substitution, minimum, "mm", "dimension",
     ))
     if _sous_le_minimum(epaisseur_de_l_element_cote_tete, minimum_cote_tete):
         raise ValueError(
-            f"12.9.2.2 (figure 12.17) : l'élément côté tête doit avoir au moins 3 d_F = "
+            f"12.9.2.2 (figure 12.17) : l'élément côté tête doit avoir au moins {regle}"
             f"{minimum_cote_tete:.1f} mm d'épaisseur (épaisseur entrée : {epaisseur_de_l_element_cote_tete:g} mm)."
         )
     if trois_elements:
@@ -945,9 +1072,22 @@ def verifier_resistance_laterale(
     def substitution_f(G_de_l_element: float) -> str:
         return rf"50 \times {cs(G_de_l_element)} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0"
 
+    if plaque is None:
+        formule, substitution = r"f_1 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G)
+        valeur_f_1 = f_1_bois(G, d_F)
+    elif plaque.en_acier:
+        K, phi = K_sp(plaque.materiau), phi_acier(plaque.materiau)
+        formule = r"f_1 = K_{sp} \, (\phi_{acier} / \phi_{bois}) \, f_u"
+        substitution = rf"{cs(K)} \times ({cs(phi)} / {cs(PHI_BOIS)}) \times {cs(plaque.f_u)}"
+        valeur_f_1 = f_1_acier(K, phi, plaque.f_u)
+    else:
+        # Attention : 0,1 d_F pour un panneau, 0,01 d_F pour le bois de sciage
+        formule = r"f_1 = 104 \, G \, (1 - 0.1 \, d_F)"
+        substitution = rf"104 \times {cs(plaque.G)} \times (1 - 0.1 \times {cs(d_F)})"
+        valeur_f_1 = f_1_panneau_structural(plaque.G, d_F)
     f_1 = r.ajouter_etape(Etape(
         "12.9.3.2", "Résistance à l'enfoncement de l'élément latéral", "f_1",
-        r"f_1 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G), f_1_bois(G, d_F), "MPa", "contrainte",
+        formule, substitution, valeur_f_1, "MPa", "contrainte",
     ))
     f_2 = r.ajouter_etape(Etape(
         "12.9.3.2", f"Résistance à l'enfoncement de l'élément {nom_principal}", "f_2",
@@ -1015,10 +1155,20 @@ def verifier_resistance_laterale(
             rf"{symbole} = {multiple:g} \, d_F", rf"{multiple:g} \times {cs(d_F)}",
             espacements[symbole], "mm", "dimension",
         ))
-    if largeur_de_la_face is not None:
+    if largeur_de_la_face is not None and not disposition_applicable(clouage_en_fil_de_bout, clouage_en_biais):
+        r.ajouter_note(NOTE_SANS_DISPOSITION)
+    elif largeur_de_la_face is not None and angle_entre_les_pieces > 0:
+        _ajouter_la_disposition_a_angle(
+            r, n_F, largeur_de_la_face, largeur_de_l_element_continu or largeur_de_la_face,
+            angle_entre_les_pieces, d_F, categorie_d_essences,
+        )
+    elif largeur_de_la_face is not None:
         _ajouter_la_disposition(r, n_F, largeur_de_la_face, d_F, categorie_d_essences, longueur_de_chevauchement)
 
     # Notes de la norme, sans valeur calculée
+    if plaque is not None:
+        r.ajouter_note(NOTE_PLAQUE_NON_VERIFIEE)
+        r.ajouter_note(NOTE_ESPACEMENTS_AVEC_UNE_PLAQUE)
     r.ajouter_note(
         "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres "
         "produits chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais "
@@ -1036,6 +1186,61 @@ def verifier_resistance_laterale(
     return r
 
 
+def _donnees_de_la_plaque(plaque: Plaque) -> list[Donnee]:
+    """Données de la trace propres à la plaque : matériau et valeurs de 12.9.3.2 (p. 258 et 259)."""
+    donnees = [Donnee("", "Matériau de l'élément côté tête", plaque.nom, source="12.9.3.2")]
+    if not plaque.en_acier:
+        return donnees + [Donnee("G", "Densité relative du panneau structural", plaque.G, source="12.9.3.2")]
+    return donnees + [
+        Donnee("f_u", "Résistance ultime en traction de l'acier", plaque.f_u, "MPa", "contrainte"),
+        Donnee("K_{sp}", "Coefficient de l'acier", K_sp(plaque.materiau), source="12.9.3.2"),
+        Donnee(r"\phi_{acier}", "Coefficient de résistance de l'acier", phi_acier(plaque.materiau), source="12.9.3.2"),
+        Donnee(r"\phi_{bois}", "Coefficient de résistance du bois", PHI_BOIS, source="12.9.3.2"),
+    ]
+
+
+# Avec une plaque : limite du calcul, affichée aussi en avertissement à l'écran. Le mode a) couvre seulement
+# l'enfoncement du clou dans la plaque (f_1) ; le reste vient de CSA S16, CSA S136 ou du chapitre 9.
+NOTE_PLAQUE_NON_VERIFIEE = (
+    "La résistance de la plaque elle-même n'est pas vérifiée (traction, cisaillement, déchirure, distances aux "
+    "bords de la plaque) : à vérifier selon CSA S16 (acier doux), CSA S136 (acier formé à froid) ou le chapitre 9 "
+    "de CSA O86 (panneaux structuraux)."
+)
+NOTE_ESPACEMENTS_AVEC_UNE_PLAQUE = (
+    "12.9.2.1 : le tableau 12.25 vise le bois. Les espacements sont ceux de l'élément en bois, selon son fil. La "
+    "disposition proposée garde aussi a et e jusqu'aux bords de la plaque."
+)
+
+# Début des notes de la trace quand les n_F clous n'entrent pas (lu par les_clous_entrent())
+DEBUT_NOTE_IMPOSSIBLE = "Disposition impossible (12.9.2.1)"
+# Début de la note quand les n_F clous entrent, mais pas centrés sur l'axe des éléments (règle de Gabriel)
+DEBUT_NOTE_NON_CENTREE = "Clous non centrés"
+# Note de la trace quand aucune disposition n'est proposée (affichée aussi à l'écran)
+NOTE_SANS_DISPOSITION = (
+    "12.9.2.1 : aucune disposition proposée pour le clouage en fil de bout ou en biais. La figure 12.16 montre "
+    "seulement des clous posés sur la face d'éléments qui se chevauchent."
+)
+
+
+def disposition_applicable(clouage_en_fil_de_bout: bool = False, clouage_en_biais: bool = False) -> bool:
+    """
+    12.9.2.1 et figure 12.16 (p. 253-254) : dit si la disposition de disposition_des_clous() s'applique.
+
+    L'article vise la « disposition des clous et des pointes sur la face » et la figure 12.16 montre des
+    éléments posés l'un sur l'autre, cloués à travers leurs faces. En fil de bout (J_E = 0,67), le clou entre
+    dans le bout de l'élément ; en biais (J_A = 0,83), il traverse l'extrémité d'un élément. Il n'y a donc
+    pas de longueur de chevauchement : en proposer une serait trompeur.
+
+    Args:
+        clouage_en_fil_de_bout (bool, optional): Condition de J_E. Default to False.
+        clouage_en_biais (bool, optional): Condition de J_A. Default to False.
+
+    Returns:
+        bool: True si les clous sont posés sur la face d'éléments qui se chevauchent.
+    """
+    return not (clouage_en_fil_de_bout or clouage_en_biais)
+
+
 def _ajouter_la_disposition(r: Resultat, n_F: int, largeur_de_la_face: float, d_F: float,
                             categorie_d_essences: str, longueur_de_chevauchement: float | None) -> None:
     """
@@ -1051,21 +1256,26 @@ def _ajouter_la_disposition(r: Resultat, n_F: int, largeur_de_la_face: float, d_
         r.ajouter_donnee(Donnee("", "Longueur de chevauchement", longueur_de_chevauchement, "mm", "dimension"))
     if disposition.rangees_maximales == 0:
         r.ajouter_note(
-            f"12.9.2.1 : la face de {largeur_de_la_face:g} mm est plus étroite que 2 e : aucune rangée de clous "
-            "ne respecte la distance de rive du tableau 12.25."
+            f"{DEBUT_NOTE_IMPOSSIBLE} : la face de {largeur_de_la_face:g} mm est plus étroite que "
+            "2 e : aucune rangée de clous ne respecte la distance de rive du tableau 12.25."
         )
         return
     r.ajouter_etape(Etape(
-        "12.9.2.1", "Rangées de clous parallèles au fil (proposées, figure 12.16)", "",
-        r"\min\left(\left\lfloor \frac{\text{largeur} - 2 e}{S_Q} \right\rfloor + 1 ; n_F\right)",
-        rf"\min\left(\left\lfloor \frac{{{cs(largeur_de_la_face)} - 2 \times {cs(r.etape('e').valeur)}}}"
-        rf"{{{cs(r.etape('S_Q').valeur)}}} \right\rfloor + 1 ; {n_F}\right)",
-        disposition.rangees,
+        "12.9.2.1", "Nombre maximal de rangées dans la face", "",
+        r"\left\lfloor \frac{\text{largeur} - 2 e}{S_Q} \right\rfloor + 1",
+        rf"\left\lfloor \frac{{{cs(largeur_de_la_face)} - 2 \times {cs(r.etape('e').valeur)}}}"
+        rf"{{{cs(r.etape('S_Q').valeur)}}} \right\rfloor + 1",
+        disposition.rangees_maximales,
     ))
-    r.ajouter_etape(Etape(
-        "12.9.2.1", "Clous par rangée", "", r"\left\lceil \frac{n_F}{\text{rangées}} \right\rceil",
-        rf"\left\lceil \frac{{{n_F}}}{{{disposition.rangees}}} \right\rceil", disposition.clous_par_rangee,
-    ))
+    maximales = disposition.rangees_maximales
+    _ajouter_la_grille(r, n_F, disposition, "parallèles au fil")
+    # Clous de chaque rangée, s'ils ne sont pas tous pareils (ex. 2, 1 et 2) : à lire pour poser les clous.
+    # Au-delà de 11 rangées, la liste serait trop longue (la figure en dessine 11 aussi).
+    de_chaque_rangee = clous_de_chaque_rangee(n_F - disposition.clous_decales, disposition.rangees)
+    if len(set(de_chaque_rangee)) > 1 and len(de_chaque_rangee) <= 11:
+        *premieres, derniere = map(str, de_chaque_rangee)
+        r.ajouter_donnee(Donnee("", "Clous de chaque rangée, centrés sur l'axe des éléments",
+                                f"{', '.join(premieres)} et {derniere}"))
     r.ajouter_etape(Etape(
         "12.9.2.1", "Distance de rive des rangées centrées sur la face", "",
         r"\frac{\text{largeur} - (\text{rangées} - 1) \, S_Q}{2}",
@@ -1079,18 +1289,136 @@ def _ajouter_la_disposition(r: Resultat, n_F: int, largeur_de_la_face: float, d_
         disposition.longueur_minimale, "mm", "dimension",
     ))
     if disposition.nombre_maximal is not None:
+        # Nombre maximal = R c + (R - 1) (c - 1), donc c = (nombre + R - 1) / (2 R - 1) (0 si rien n'entre)
+        par_rangee_maximal = (
+            (disposition.nombre_maximal + maximales - 1) // (2 * maximales - 1) if disposition.nombre_maximal else 0
+        )
         r.ajouter_etape(Etape(
-            "12.9.2.1", "Nombre maximal de clous dans la longueur de chevauchement", "",
-            r"\text{rangées max.} \times \left( \left\lfloor \frac{\text{longueur} - 2 a}{S_P} \right\rfloor + 1 \right)",
-            rf"{disposition.rangees_maximales} \times \left( \left\lfloor \frac{{{cs(longueur_de_chevauchement)}"
-            rf" - 2 \times {cs(r.etape('a').valeur)}}}{{{cs(r.etape('S_P').valeur)}}} \right\rfloor + 1 \right)",
-            disposition.nombre_maximal,
+            "12.9.2.1", "Clous par rangée, maximum dans la longueur de chevauchement", "",
+            r"\left\lfloor \frac{\text{longueur} - 2 a}{S_P} \right\rfloor + 1",
+            rf"\left\lfloor \frac{{{cs(longueur_de_chevauchement)} - 2 \times {cs(r.etape('a').valeur)}}}"
+            rf"{{{cs(r.etape('S_P').valeur)}}} \right\rfloor + 1",
+            par_rangee_maximal,
         ))
+        _ajouter_le_nombre_maximal(r, maximales, par_rangee_maximal, disposition.nombre_maximal,
+                                   "Nombre maximal de clous dans la longueur de chevauchement")
     if not disposition.possible:
         r.ajouter_note(
-            f"12.9.2.1 : les {n_F} clous n'entrent pas dans l'assemblage en respectant le tableau 12.25 "
-            f"(au plus {disposition.nombre_maximal} clous dans {longueur_de_chevauchement:g} mm de chevauchement)."
+            f"{DEBUT_NOTE_IMPOSSIBLE} : les {n_F} clous n'entrent pas dans l'assemblage en "
+            f"respectant le tableau 12.25 (au plus {disposition.nombre_maximal} clous dans {longueur_de_chevauchement:g} mm de chevauchement)."
         )
+    elif not disposition.centree:
+        r.ajouter_note(
+            f"{DEBUT_NOTE_NON_CENTREE} : {n_F} clous ne peuvent pas être centrés sur l'axe des éléments dans "
+            f"{longueur_de_chevauchement:g} mm de chevauchement. Prendre {n_F + 1} clous, ou un chevauchement "
+            f"d'au moins {disposition.longueur_minimale:.0f} mm (disposition proposée)."
+        )
+
+
+def _ajouter_la_grille(r: Resultat, n_F: int, disposition: Disposition | DispositionAAngle, direction: str) -> None:
+    """
+    Rangées, clous par rangée et clous décalés proposés, ajoutés à la trace. La grille est un choix qui respecte
+    le tableau 12.25 et centre le groupe (aucune formule de la norme) : elle va dans les données, pas dans les
+    étapes. La page et la figure lisent ces données.
+    """
+    r.ajouter_donnee(Donnee("", f"Rangées de clous proposées, {direction}", disposition.rangees,
+                            source="Figure 12.16"))
+    r.ajouter_donnee(Donnee("", "Clous par rangée proposés", disposition.clous_par_rangee, source="Figure 12.16"))
+    # Pièces alignées : la disposition compte toujours n_F clous, même si elle demande un chevauchement plus long
+    # que celui entré ; ses clous décalés sont donc toujours notés. À un angle, un nombre de clous qui n'entre pas
+    # n'a aucune disposition (la grille est la plus grande possible) : pas de clous décalés à noter.
+    if disposition.clous_decales and (disposition.possible or isinstance(disposition, Disposition)):
+        _ajouter_les_clous_decales(r, n_F, disposition.rangees, disposition.clous_par_rangee,
+                                   disposition.clous_decales)
+
+
+def _ajouter_les_clous_decales(r: Resultat, n_F: int, rangees: int, par_rangee: int, clous_decales: int) -> None:
+    """Étape des clous décalés entre les files (12.9.2.1, figure 12.16) : ceux qui n'entrent pas alignés."""
+    r.ajouter_etape(Etape(
+        "12.9.2.1", "Clous décalés entre les files (intersections des diagonales, figure 12.16)", "",
+        r"\text{clous} - \text{rangées} \times \text{clous par rangée}", rf"{n_F} - {rangees} \times {par_rangee}",
+        clous_decales,
+    ))
+
+
+def _ajouter_le_nombre_maximal(r: Resultat, rangees: int, par_rangee: int, nombre_maximal: int,
+                               description: str) -> None:
+    """Étape du nombre maximal de clous : la grille pleine et tous les clous décalés (12.9.2.1)."""
+    r.ajouter_etape(Etape(
+        "12.9.2.1", description, "",
+        r"\text{rangées} \times \text{clous par rangée} + (\text{rangées} - 1)(\text{clous par rangée} - 1)",
+        rf"{rangees} \times {par_rangee} + {max(rangees - 1, 0)} \times {max(par_rangee - 1, 0)}", nombre_maximal,
+    ))
+
+
+def _ajouter_la_disposition_a_angle(r: Resultat, n_F: int, largeur_incline: float, largeur_continu: float,
+                                    angle: float, d_F: float, categorie_d_essences: str) -> None:
+    """
+    Disposition proposée des clous de pièces qui se croisent à un angle (12.9.2.1, tableau 12.25, figure
+    12.16 : disposition_des_clous_a_angle()), ajoutée à la trace, comme _ajouter_la_disposition().
+    """
+    disposition = disposition_des_clous_a_angle(n_F, largeur_incline, largeur_continu, angle, d_F,
+                                                categorie_d_essences)
+    r.ajouter_donnee(Donnee("", "Angle entre les pièces", f"{angle:g}°"))
+    r.ajouter_donnee(Donnee("", "Largeur de la face de l'élément incliné", largeur_incline, "mm", "dimension"))
+    r.ajouter_donnee(Donnee("", "Largeur de la face de l'élément continu", largeur_continu, "mm", "dimension"))
+    symbole = disposition.symbole_dans_l_element_continu
+    e, espacement = r.etape("e").valeur, r.etape(symbole).valeur
+    if disposition.nombre_maximal == 0:
+        r.ajouter_note(
+            f"{DEBUT_NOTE_IMPOSSIBLE} : une des deux faces est plus étroite que 2 e : aucun clou ne "
+            "respecte la distance de rive du tableau 12.25."
+        )
+        return
+    for description, largeur, S, valeur_de_S, valeur in (
+        ("Nombre maximal de rangées dans l'élément incliné", largeur_incline, "S_Q", r.etape("S_Q").valeur,
+         disposition.rangees_maximales),
+        (f"Clous par rangée, maximum dans l'élément continu (angle {'>' if angle > ANGLE_LIMITE else '<='} "
+         f"{ANGLE_LIMITE}°)", largeur_continu, symbole, espacement, disposition.clous_par_rangee_maximal),
+    ):
+        r.ajouter_etape(Etape(
+            "12.9.2.1", description, "",
+            rf"\left\lfloor \frac{{\text{{largeur}} - 2 e}}{{{S}}} \right\rfloor + 1",
+            rf"\left\lfloor \frac{{{cs(largeur)} - 2 \times {cs(e)}}}{{{cs(valeur_de_S)}}} \right\rfloor + 1", valeur,
+        ))
+    _ajouter_le_nombre_maximal(r, disposition.rangees_maximales, disposition.clous_par_rangee_maximal,
+                               disposition.nombre_maximal, "Nombre maximal de clous entre les deux pièces")
+    # Clous non centrés : la disposition proposée a un clou de plus
+    _ajouter_la_grille(r, n_F if disposition.centree else n_F + 1, disposition, "parallèles au fil de l'élément incliné")
+    lignes = disposition.clous_par_rangee - 1
+    r.ajouter_etape(Etape(
+        "12.9.2.1", "Dépassement minimal de l'élément incliné, le long de son fil", "",
+        rf"\max\left(a - \frac{{\text{{largeur continue}} - (\text{{clous par rangée}} - 1) \, {symbole}}}"
+        r"{2 \sin(\text{angle})} ; 0\right)",
+        rf"\max\left({cs(r.etape('a').valeur)} - \frac{{{cs(largeur_continu)} - {lignes} \times {cs(espacement)}}}"
+        rf"{{2 \sin({angle:g}°)}} ; 0\right)",
+        disposition.depassement, "mm", "dimension",
+    ))
+    if not disposition.possible:
+        r.ajouter_note(
+            f"{DEBUT_NOTE_IMPOSSIBLE} : les {n_F} clous n'entrent pas dans l'assemblage en "
+            f"respectant le tableau 12.25 (au plus {disposition.nombre_maximal} clous à la rencontre des deux pièces)."
+        )
+    elif not disposition.centree:
+        r.ajouter_note(
+            f"{DEBUT_NOTE_NON_CENTREE} : {n_F} clous ne peuvent pas être centrés sur l'axe des deux pièces. "
+            f"Prendre {n_F + 1} clous (disposition proposée)."
+        )
+
+
+def les_clous_entrent(resultat: Resultat) -> bool:
+    """
+    Dit si les n_F clous de la trace entrent dans l'assemblage (12.9.2.1) et y sont centrés sur l'axe des
+    éléments, d'après la disposition calculée.
+
+    Args:
+        resultat (Resultat): Trace de verifier_resistance_laterale().
+
+    Returns:
+        bool: True s'ils entrent, ou si aucune disposition n'est à vérifier (largeur non donnée, clouage en fil
+            de bout ou en biais).
+    """
+    return not any(note.startswith((DEBUT_NOTE_IMPOSSIBLE, DEBUT_NOTE_NON_CENTREE)) for note in resultat.notes)
 
 
 def premier_clou_accepte(clous: list[Clou], **entrees) -> tuple[Clou, Resultat] | None:
@@ -1119,6 +1447,8 @@ def premier_clou_accepte(clous: list[Clou], **entrees) -> tuple[Clou, Resultat] 
 
 # Source de n_F dans la note de calcul quand Datum propose le nombre de clous
 SOURCE_N_F_PROPOSE = "Proposé : le plus petit n_F tel que N_f <= N_r (12.9.3.1)"
+# La même, quand un clou de plus est nécessaire pour centrer le groupe sur l'axe des éléments
+SOURCE_N_F_CENTRE = "Proposé : N_f <= N_r (12.9.3.1), avec un clou de plus pour centrer le groupe"
 # Début de la note de la trace quand un autre clou que le clou préféré est proposé (affichée aussi à l'écran)
 DEBUT_NOTE_AUTRE_CLOU = "Autre clou proposé"
 
@@ -1126,7 +1456,8 @@ DEBUT_NOTE_AUTRE_CLOU = "Autre clou proposé"
 def verifier_avec_le_nombre_requis(clou: Clou, N_f: float, **entrees) -> Resultat:
     """
     verifier_resistance_laterale() avec le nombre de clous proposé : le plus petit n_F tel que N_f <= N_r
-    (nombre_de_clous_requis(), 12.9.3.1).
+    (nombre_de_clous_requis(), 12.9.3.1). Si ce nombre entre dans l'assemblage sans pouvoir être centré sur l'axe
+    des éléments, un clou de plus est proposé (voir disposition_des_clous()).
 
     Args:
         clou (Clou): Clou à vérifier.
@@ -1143,7 +1474,10 @@ def verifier_avec_le_nombre_requis(clou: Clou, N_f: float, **entrees) -> Resulta
     un_clou = verifier_resistance_laterale(clou, n_F=1, **entrees)
     n_S = next(d.valeur for d in un_clou.donnees if d.symbole == "n_S")
     n_F = nombre_de_clous_requis(N_f, un_clou.etape("N_u").valeur, n_S, un_clou.etape("J_F").valeur)
-    return verifier_resistance_laterale(clou, n_F=n_F, N_f=N_f, source_n_F=SOURCE_N_F_PROPOSE, **entrees)
+    resultat = verifier_resistance_laterale(clou, n_F=n_F, N_f=N_f, source_n_F=SOURCE_N_F_PROPOSE, **entrees)
+    if any(note.startswith(DEBUT_NOTE_NON_CENTREE) for note in resultat.notes):
+        return verifier_resistance_laterale(clou, n_F=n_F + 1, N_f=N_f, source_n_F=SOURCE_N_F_CENTRE, **entrees)
+    return resultat
 
 
 def proposer_un_assemblage(clous: list[Clou], N_f: float, **entrees) -> tuple[Clou, Resultat] | None:
@@ -1168,20 +1502,12 @@ def proposer_un_assemblage(clous: list[Clou], N_f: float, **entrees) -> tuple[Cl
     Returns:
         tuple[Clou, Resultat] | None: Le clou et sa trace, ou None si 12.9.2.2 refuse tous les clous.
     """
-    def les_clous_entrent(clou: Clou, resultat: Resultat) -> bool:
-        largeur = entrees.get("largeur_de_la_face")
-        if largeur is None:
-            return True  # aucune face donnée : aucune disposition à vérifier
-        n_F = next(d.valeur for d in resultat.donnees if d.symbole == "n_F")
-        return disposition_des_clous(n_F, largeur, clou.d_F, entrees["categorie_d_essences"],
-                                     entrees.get("longueur_de_chevauchement")).possible
-
     premier = premier_clou_accepte(clous, n_F=1, **entrees)
     if premier is None:
         return None
     clou_prefere = premier[0]
     proposition = clou_prefere, verifier_avec_le_nombre_requis(clou_prefere, N_f, **entrees)
-    if les_clous_entrent(*proposition):
+    if les_clous_entrent(proposition[1]):
         return proposition
     plus_gros = sorted((c for c in clous if c.d_F > clou_prefere.d_F), key=lambda c: (c.d_F, c.longueur))
     # Diamètre égal ou plus petit : le plus proche du clou préféré d'abord
@@ -1192,7 +1518,7 @@ def proposer_un_assemblage(clous: list[Clou], N_f: float, **entrees) -> tuple[Cl
             resultat = verifier_avec_le_nombre_requis(clou, N_f, **entrees)
         except ValueError:
             continue  # clou refusé (12.9.2.2) : le suivant
-        if les_clous_entrent(clou, resultat):
+        if les_clous_entrent(resultat):
             n_F_prefere = next(d.valeur for d in proposition[1].donnees if d.symbole == "n_F")
             resultat.ajouter_note(
                 f"{DEBUT_NOTE_AUTRE_CLOU} : les {n_F_prefere} clous requis avec {clou_prefere.nom} n'entrent "

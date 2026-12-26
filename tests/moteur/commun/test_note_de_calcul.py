@@ -336,3 +336,22 @@ def test_longue_formule_sans_symbole_sur_deux_lignes():
     formule = "x" * LONGUEUR_UNE_LIGNE
     assert calcul_en_latex(formule, "1 + 2") == rf"\begin{{aligned}} & {formule} \\ &= 1 + 2 \end{{aligned}}"
     assert calcul_en_latex("3 d_F", "3 x 4") == "3 d_F = 3 x 4"  # courte : une seule ligne
+
+
+def test_petite_dimension_et_nombre_entier():
+    """
+    datum-retours #33 : le diamètre d'un clou n'est pas arrondi au mm (3.66 mm / 25.4 = 0.1441 po) et un
+    nombre compté s'écrit sans décimales. Une dimension courante garde son format.
+    """
+    from moteur.commun.note_de_calcul import formater_resultat, formater_valeur
+
+    assert formater_valeur(3.66, "mm", "dimension") == "3.66 mm (0.144 po)"
+    assert formater_valeur(38, "mm", "dimension") == "38 mm (1.50 po)"
+    assert formater_resultat(3) == "3"
+    assert formater_resultat(1.0) == "1.00"
+
+
+def test_nombre_entier_sans_decimales():
+    """Un nombre de clous reste entier dans la note : « 11 », pas « 11.00 »."""
+    assert formater_nombre(11) == "11"
+    assert formater_nombre(11.0) == "11.00"
