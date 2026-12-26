@@ -208,7 +208,7 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
 - **Boulons et goujons dans du bois MSR ou MEL (12.4.4.5)** (issue #61, décision de Gabriel, 26 déc. 2026) :
   f_t du déchirement de groupe vient des tableaux 6.8 (MSR) et 6.9 (MEL), sans facteur, même si 12.4.4.5
   (p. 206) nomme seulement les tableaux 6.4 à 6.7 et 7.2 ; une note le dit dans la trace. f_v vient du
-  tableau 6.4 (6.3.2, p. 50, et 12.4.4.4, p. 204).
+  tableau 6.4 (6.3.2, p. 50 ; 12.4.4.4, p. 204).
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 
