@@ -357,6 +357,44 @@ def _ajouter_la_section_effective(
     return largeur, hauteur
 
 
+def _noter_l_excentricite(
+    r: Resultat,
+    b: float,
+    d: float,
+    largeur: float,
+    hauteur: float,
+    nombre_de_faces_exposees_selon_la_largeur: int,
+    nombre_de_faces_exposees_selon_la_hauteur: int,
+) -> None:
+    """
+    B.6.2 Ajoute une note si le feu décale le centre de la section effective (compression et traction).
+
+    Une seule de deux faces opposées exposée : la section ne perd du bois que d'un côté, donc son centre se
+    déplace de la moitié de la profondeur perdue. Une charge axiale centrée sur la section initiale devient
+    alors excentrique et cause une flexion. L'annexe B n'en parle pas : P_r et T_r supposent une charge
+    centrée sur la section effective ; la note le dit pour que l'ingénieur en tienne compte.
+
+    Args:
+        r (Resultat): Trace à compléter.
+        b, d (float): Largeur et hauteur de la section initiale, mm.
+        largeur, hauteur (float): Largeur et hauteur de la section effective, mm.
+        nombre_de_faces_exposees_selon_la_largeur (int): Faces qui bornent b exposées : 0, 1 ou 2.
+        nombre_de_faces_exposees_selon_la_hauteur (int): Faces qui bornent d exposées : 0, 1 ou 2.
+    """
+    for axe, nombre_de_faces, initiale, effective in (
+        ("b", nombre_de_faces_exposees_selon_la_largeur, b, largeur),
+        ("d", nombre_de_faces_exposees_selon_la_hauteur, d, hauteur),
+    ):
+        # 0 face : rien n'est perdu ; 2 faces : perte égale des deux côtés, le centre ne bouge pas
+        if nombre_de_faces == 1:
+            r.ajouter_note(
+                f"Une seule des deux faces opposées est exposée selon {axe} : le centre de la section effective "
+                f"se déplace de {cs((initiale - effective) / 2)} mm. La résistance suppose une charge centrée sur "
+                "la section effective ; la flexion causée par une charge centrée sur la section initiale n'est "
+                "pas calculée."
+            )
+
+
 @enregistrer(EDITION, "B.6.3", "Résistance au feu : flexion", identifiant="B.6.3-flexion")
 def verifier_flexion_au_feu(
     b: float,
@@ -793,6 +831,10 @@ def verifier_compression_au_feu(
             "B.3.7 : les éléments offrant un support latéral intermédiaire ne peuvent être pris en "
             "considération que s'ils ont au moins le même degré de résistance au feu que le poteau."
         )
+    _noter_l_excentricite(
+        r, b, d, largeur, hauteur,
+        nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur,
+    )
     if compression_due_aux_charges_specifiees is not None:
         r.verification = B7.verifier_degre_de_resistance_au_feu(
             compression_due_aux_charges_specifiees, p_r / 1000, "P_r", "kN", "force"
@@ -911,6 +953,10 @@ def verifier_traction_au_feu(
     r.ajouter_note(
         "A_n est l'aire de la section effective, sans perçage ni entaille (B.6.2, 5.3.8). La résistance au feu "
         "de l'assemblage aux extrémités n'est pas vérifiée."
+    )
+    _noter_l_excentricite(
+        r, b, d, largeur, hauteur,
+        nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur,
     )
     if traction_due_aux_charges_specifiees is not None:
         r.verification = B7.verifier_degre_de_resistance_au_feu(

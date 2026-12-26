@@ -73,6 +73,26 @@ def test_une_face_exposee_x_c_0():
     assert r.etape("P_r").valeur == pytest.approx(996_131.7, rel=1e-5)
 
 
+def _notes_d_excentricite(r):
+    return [note for note in r.notes if "le centre de la section effective se déplace" in note]
+
+
+def test_note_d_excentricite():
+    # Une face latérale, 30 min : perte de 0.65 mm/min x 30 min + 7 mm = 26.5 mm ; centre déplacé de 13.25 mm
+    poteau = (241.0, 292.0, 4000.0, 4000.0, 4000.0, 12.2, 10500.0, 30)
+    (note,) = _notes_d_excentricite(b6.verifier_compression_au_feu(*poteau, 1, 0))
+    assert "selon b" in note
+    # Trois faces, coin exposé : perte de 0.80 mm/min x 30 min + 7 mm = 31 mm ; centre déplacé de 15.5 mm selon d
+    (note,) = _notes_d_excentricite(b6.verifier_compression_au_feu(*poteau, 2, 1))
+    assert "selon d" in note and "15.5 mm" in note
+    # Quatre faces : perte égale de chaque côté, aucune note
+    assert _notes_d_excentricite(b6.verifier_compression_au_feu(*poteau, 2, 2)) == []
+    # Même règle en traction
+    (note,) = _notes_d_excentricite(b6.verifier_traction_au_feu(241.0, 292.0, 8.1, 30, 2, 1))
+    assert "selon d" in note and "15.5 mm" in note
+    assert _notes_d_excentricite(b6.verifier_traction_au_feu(241.0, 292.0, 8.1, 30, 2, 2)) == []
+
+
 def test_note_B_3_7_appui_intermediaire():
     assert any("B.3.7" in note for note in _poteau_quatre_faces().notes)
     assert not any("B.3.7" in note for note in _poteau_quatre_faces(L_selon_b=4000.0).notes)
