@@ -147,6 +147,7 @@ def verifier_compression_oblique_embrevement(
     charge_axiale: float | None = None,
     source_resistances: str = "Tableaux 6.4 à 6.9",
     source_K_D: str = "Tableau 5.1",
+    source_f_cp: str | None = None,
 ) -> Resultat:
     """
     6.5.7 Résistance pondérée à la compression oblique par rapport au fil, N_r, de la pièce principale
@@ -184,10 +185,12 @@ def verifier_compression_oblique_embrevement(
         charge_axiale (float | None, optional): Charge axiale pondérée de la pièce secondaire, P_f,
             kN (« charge de compression axiale pondérée », 3.2). Default to None (résistance
             seulement).
-        source_resistances (str, optional): Source de f_c et de f_cp pour la note de calcul. Default
-            to "Tableaux 6.4 à 6.9".
+        source_resistances (str, optional): Source de f_c (et de f_cp, si source_f_cp est None) pour la
+            note de calcul. Default to "Tableaux 6.4 à 6.9".
         source_K_D (str, optional): Source de K_D pour la note de calcul : « Tableau 5.1 » ou
             « 5.3.2.2 ». Default to "Tableau 5.1".
+        source_f_cp (str | None, optional): Source de f_cp si elle diffère de celle de f_c : bois MSR ou
+            MEL dont f_cp vient du tableau 6.4 selon l'essence (note † du tableau 6.8). Default to None.
 
     Returns:
         Resultat: Trace du calcul. P_r, Q_r et N_r en N ; vérification en kN.
@@ -221,7 +224,7 @@ def verifier_compression_oblique_embrevement(
         Donnee("f_c", "Résistance prévue en compression parallèle au fil", f_c, "MPa", "contrainte",
                source_resistances),
         Donnee("f_{cp}", "Résistance prévue en compression perpendiculaire au fil", f_cp, "MPa",
-               "contrainte", source_resistances),
+               "contrainte", source_f_cp or source_resistances),
         Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
         Donnee("K_H", "Coefficient de système", K_H, source="Tableau 6.12"),
         Donnee("K_{Sc}", "Coefficient de conditions d'utilisation (compression)", K_Sc,

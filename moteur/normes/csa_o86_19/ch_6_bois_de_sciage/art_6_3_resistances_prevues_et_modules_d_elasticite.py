@@ -9,6 +9,10 @@ avec les mêmes colonnes et les mêmes libellés (issue #189 ; valeurs vérifié
 PR #14 et #15 et issue #180). Ce module fait le lien entre ces libellés (ex. « Épinette-pin-sapin »,
 « n° 1/n° 2 ») et les codes du moteur (ex. "spf", "n1-n2"). Les valeurs sont pour une durée normale et
 des conditions sèches.
+
+MSR et MEL : les tableaux 6.8 et 6.9 donnent les mêmes f_b, f_c, f_t et E pour toutes les essences, mais f_v
+et f_cp dépendent du groupe d'essences (6.3.2, note † du tableau 6.8 et note * du tableau 6.9). Le groupe
+d'essences du bois classé mécaniquement est donc un choix (décision de Gabriel, 26 déc. 2026, issue #180).
 """
 
 from dataclasses import dataclass
@@ -88,6 +92,10 @@ _CLASSES_MSR_COURANTES = ("1650-1.5", "1800-1.6", "2100-1.8", "2400-2.0")
 # 6.5.5.2.5 (p. 69) : E_05 = 0,82 E (MSR) et 0,75 E (MEL), en centièmes. Les E des tableaux sont des
 # multiples de 100 MPa : E x centièmes / 100 donne la valeur exacte, sans erreur d'arrondi.
 _CENTIEMES_DE_E_05 = {"MSR": 82, "MEL": 75}
+
+# Tableau 6.8, note † (p. 58) et tableau 6.9, note * (p. 59) : les f_cp de ces tableaux s'appliquent au
+# pruche-sapin seulement « avec une classe E de 10 300 MPa ou plus ».
+_E_MINIMAL_DU_PRUCHE_SAPIN = 10_300  # MPa
 
 
 def _code_de_la_classe(categorie: str, libelle: str) -> str:
@@ -219,22 +227,92 @@ def _ligne_du_tableau(categorie: str, essence: str, classe: str):
     return next(ligne for ligne in lignes if _code_de_la_classe(categorie, ligne["classe"]) == classe)
 
 
+def f_cp_des_tableaux_6_8_et_6_9_permis(groupe_d_essences: str, E: float) -> bool:
+    """
+    Tableau 6.8, note † (p. 58) et tableau 6.9, note * (p. 59) : bois visé par les f_cp de ces tableaux.
+
+    « Les valeurs de compression perpendiculaire au fil s'appliquent aux groupes d'essences É-P-S MSR
+    (toutes classes) et pruche-sapin MSR avec une classe E de 10 300 MPa ou plus. Dans le cas d'autres
+    classes ou d'autres essences, utiliser les valeurs correspondantes pour le groupe approprié de bois de
+    charpente classé visuellement, présentées au tableau 6.4. » La note du MEL dit la même chose.
+
+    Args:
+        groupe_d_essences (str): Groupe d'essences du bois MSR ou MEL ("df", "hf", "spf" ou "ns").
+        E (float): Module d'élasticité de la classe MSR ou MEL, MPa.
+
+    Returns:
+        bool: True si f_cp vient du tableau 6.8 ou 6.9, False si f_cp vient du tableau 6.4.
+
+    Raises:
+        ValueError: Si le groupe d'essences est inconnu.
+    """
+    if groupe_d_essences not in _GROUPES_D_ESSENCES:
+        raise ValueError(
+            f"Groupe d'essences inconnu : {groupe_d_essences!r} (6.3.2). Choix : {list(_GROUPES_D_ESSENCES)}."
+        )
+    if groupe_d_essences == "hf":
+        return E >= _E_MINIMAL_DU_PRUCHE_SAPIN  # 10 300 MPa inclus (« ou plus »)
+    return groupe_d_essences == "spf"
+
+
+def source_de_f_v(categorie: str, groupe_d_essences: str = "spf") -> str:
+    """
+    Tableau d'où vient f_v, pour la note de calcul : toujours le tableau 6.4 pour le MSR et le MEL (6.3.2).
+
+    Args:
+        categorie (str): Code de la catégorie (voir art_6_2_materiaux).
+        groupe_d_essences (str, optional): Groupe d'essences du bois MSR ou MEL (sans objet pour le bois
+            classé visuellement). Default to "spf".
+
+    Returns:
+        str: Ex. « Tableau 6.5 », ou « Tableau 6.4 (Pruche-sapin) » pour le MSR et le MEL.
+    """
+    if categorie not in _CENTIEMES_DE_E_05:
+        return tableau_des_resistances(categorie)
+    return f"{TABLEAUX_DES_RESISTANCES['Lumber']} ({_GROUPES_D_ESSENCES[groupe_d_essences]})"
+
+
+def source_de_f_cp(categorie: str, E: float, groupe_d_essences: str = "spf") -> str:
+    """
+    Tableau d'où vient f_cp, pour la note de calcul (note † du tableau 6.8 et note * du tableau 6.9).
+
+    Args:
+        categorie (str): Code de la catégorie (voir art_6_2_materiaux).
+        E (float): Module d'élasticité de la classe, MPa (sert au pruche-sapin MSR ou MEL).
+        groupe_d_essences (str, optional): Groupe d'essences du bois MSR ou MEL (sans objet pour le bois
+            classé visuellement). Default to "spf".
+
+    Returns:
+        str: Ex. « Tableau 6.8 (Épinette-pin-sapin) » ou « Tableau 6.4 (Essences nordiques) ».
+    """
+    if categorie not in _CENTIEMES_DE_E_05:
+        return tableau_des_resistances(categorie)
+    permis = f_cp_des_tableaux_6_8_et_6_9_permis(groupe_d_essences, E)
+    tableau = tableau_des_resistances(categorie if permis else "Lumber")
+    return f"{tableau} ({_GROUPES_D_ESSENCES[groupe_d_essences]})"
+
+
 @cache
 def resistances_prevues(
     categorie: str,
     essence: str,
     classe: str,
     charges_sur_grande_face: bool = False,
+    groupe_d_essences: str = "spf",
 ) -> ResistancesPrevues:
     """
     6.3 Résistances prévues et modules d'élasticité (tableaux 6.4 à 6.9).
 
     Args:
         categorie (str): Code de la catégorie (voir art_6_2_materiaux).
-        essence (str): Groupe d'essences (voir classes()).
+        essence (str): Groupe de classes du tableau (voir classes()) : le groupe d'essences pour le bois
+            classé visuellement ; "courant", "normal" ou "rare" pour le MSR et le MEL.
         classe (str): Code de la classe (voir classes()).
         charges_sur_grande_face (bool, optional): Poutres et longerons chargés sur leur grande face
             (tableau 6.6, note *). Default to False.
+        groupe_d_essences (str, optional): Groupe d'essences du bois MSR ou MEL ("df", "hf", "spf" ou
+            "ns"), dont dépendent f_v et f_cp (6.3.2). Sans objet pour le bois classé visuellement, où
+            « essence » le donne déjà. Default to "spf".
 
     Le résultat (non modifiable) est gardé en mémoire : un calcul répété ne relit pas la base de données.
 
@@ -242,16 +320,24 @@ def resistances_prevues(
         ResistancesPrevues: f_b, f_v, f_c, f_cp, f_t, E et E_05, MPa.
 
     Raises:
-        ValueError: Si la combinaison catégorie, essence et classe n'existe pas.
+        ValueError: Si la combinaison catégorie, essence et classe n'existe pas, ou si le groupe
+            d'essences du bois MSR ou MEL est inconnu.
     """
     ligne = _ligne_du_tableau(categorie, essence, classe)
-    f_b, E = ligne["f_b_MPa"], ligne["E_MPa"]
+    f_b, f_cp, E = ligne["f_b_MPa"], ligne["f_cp_MPa"], ligne["E_MPa"]
     if categorie in _CENTIEMES_DE_E_05:
+        # Notes † (tableau 6.8) et * (tableau 6.9) : f_cp de ces tableaux ou celui du tableau 6.4. Vérifie
+        # aussi que le groupe d'essences est connu.
+        f_cp_du_tableau = f_cp_des_tableaux_6_8_et_6_9_permis(groupe_d_essences, E)
+        # Au tableau 6.4, f_v et f_cp ne dépendent que du groupe d'essences (mêmes valeurs pour toutes les
+        # classes, p. 51) : la ligne « SS » les donne.
+        ligne_6_4 = _ligne_du_tableau("Lumber", groupe_d_essences, "ss")
+        if not f_cp_du_tableau:
+            f_cp = ligne_6_4["f_cp_MPa"]
         # MSR et MEL : les tableaux 6.8 et 6.9 ne donnent ni f_v ni E_05.
         # 6.3.2 (p. 50) : les résistances en cisaillement « ne sont pas fonction de la classe et doivent
-        # être tirées du tableau 6.4 suivant les essences appropriées » : É-P-S, l'essence que la page
-        # utilise pour le bois classé mécaniquement (même f_v pour toutes ses classes).
-        f_v = _ligne_du_tableau("Lumber", "spf", "ss")["f_v_MPa"]
+        # être tirées du tableau 6.4 suivant les essences appropriées ».
+        f_v = ligne_6_4["f_v_MPa"]
         E_05 = E * _CENTIEMES_DE_E_05[categorie] / 100
     else:
         f_v, E_05 = ligne["f_v_MPa"], ligne["E_05_MPa"]
@@ -268,7 +354,7 @@ def resistances_prevues(
         f_b=f_b,
         f_v=f_v,
         f_c=ligne["f_c_MPa"],
-        f_cp=ligne["f_cp_MPa"],
+        f_cp=f_cp,
         f_t=f_t,
         E=E,
         E_05=E_05,
