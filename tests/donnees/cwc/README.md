@@ -22,7 +22,10 @@ automatiques de GitHub (aucun test sauté).
 | `clous-et-plaques-vol1-p374-384.json` | Tableaux de sélection de clous, plaque d'acier, contreplaqué ou OSB sur bois de sciage (vol. 1, p. 374 à 384, pages de pénétration maximale) : résistance d'un clou, 680 valeurs | `test_art_12_9_3_validation_manuel_cwc.py` |
 | `vis-a-bois-arrachement-vol1-p401.json` | Vis à bois (vol. 1, p. 401) : phi y_w et P_pt, 56 valeurs | `test_art_12_11_validation_manuel_cwc.py` |
 | `vis-a-bois-laterale-bois-vol1-p408.json`, `-osb-vol1-p411.json`, `-acier-mince-vol1-p412.json` | Tableaux de sélection de vis, cisaillement simple (vol. 1, p. 408, 411 et 412) : N'_r n_s, 248 valeurs | `test_art_12_11_validation_manuel_cwc.py` |
+| `poteaux-au-feu-gros-bois-vol1-p852-860.json` | Tableaux de sélection de poteau pour la résistance au feu, gros bois d'œuvre, Douglas-mélèze n° 1 et n° 2 (vol. 1, p. 852 et 860) : P_r, 420 cases | `test_art_B_6_3_validation_manuel_cwc.py` |
+| `poutres-au-feu-gros-bois-vol1-p820.json` | Tableau de sélection de poutre pour la résistance au feu, gros bois d'œuvre, 60 min (vol. 1, p. 820) : V_r, 34 valeurs | `test_art_B_6_3_validation_manuel_cwc.py` |
 
 Les tests du chapitre 6 sont dans
 `tests/moteur/normes/csa_o86_19/ch_6_bois_de_sciage/art_6_5_calcul_des_resistances/` ; ceux du chapitre 12, dans
-le dossier de leur article, sous `tests/moteur/normes/csa_o86_19/ch_12_assemblages/`.
+le dossier de leur article, sous `tests/moteur/normes/csa_o86_19/ch_12_assemblages/` ;
+ceux de la résistance au feu, dans `tests/moteur/normes/csa_o86_19/annexe_B_resistance_au_feu_des_elements_en_bois_de_grande_section_transversale/`.
