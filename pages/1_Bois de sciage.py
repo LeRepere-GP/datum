@@ -695,6 +695,10 @@ if "flexion" in ONGLETS:
             CATEGORY == "Beam" and not SIDE
             and art_6_3.flexion_sur_la_grande_face(width, depth, a_plat=A_PLAT)
         )
+        # Pièce entrée à plat (ex. 12x6 ou 6x2, largeur d'un pli > d) ET « Flexion à plat » : les deux
+        # s'annulent, S = d b² / 6 devient celui de l'axe fort et M_r serait trop grande pour la pièce posée à
+        # plat (non conservateur). Calcul refusé : la pièce est déjà à plat, ou elle est à entrer sur chant.
+        DEUX_FOIS_A_PLAT = A_PLAT and width > depth
 
         with st.container(horizontal_alignment="center"):
             col1, col2 = st.columns(2, width=550)
@@ -758,7 +762,13 @@ if "flexion" in ONGLETS:
                     placeholder="Moment pondéré",
                     icon=":material/input:",
                 )
-                if GRANDE_FACE_MANQUANTE:
+                if DEUX_FOIS_A_PLAT:
+                    st.error(
+                        "La pièce entrée est déjà à plat (largeur plus grande que la hauteur) : désactivez "
+                        "« Flexion à plat », ou entrez la plus petite dimension en premier (ex. 6x12).",
+                        width=650, icon=":material/error:",
+                    )
+                elif GRANDE_FACE_MANQUANTE:
                     st.error(
                         "Cette flexion vient de charges sur la grande face de la pièce : activez « Charges "
                         "appliquées sur la grande face » dans « Matériaux » (poutres et longerons, "

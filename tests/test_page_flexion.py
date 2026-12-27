@@ -92,11 +92,17 @@ def test_poutre_entree_a_plat_12x6_sans_charges_sur_la_grande_face():
     assert _M_r(at) == 7.83
 
 
-def test_poutre_entree_a_plat_12x6_flechie_sur_sa_face_etroite():
+def test_piece_deja_a_plat_avec_flexion_a_plat_refusee():
     """
-    12x6 avec « Flexion à plat » : S = 140 mm x (286 mm)² / 6 = 1 908 573 mm³ et la charge est sur la face
-    de 140 mm, la face étroite : f_b = 11.0 MPa sans correction (tableau 6.6).
-    M_r = 0.9 x 11.0 MPa x 1 908 573 mm³ x 1.1 = 20 784 360 N·mm = 20.8 kN·m, comme un 6x12 sur chant.
+    12x6 ou 6x2 (largeur plus grande que la hauteur) avec « Flexion à plat » : S = d b² / 6 serait celui de
+    l'axe fort (12x6 : 20.8 kN·m au lieu de 7.83 kN·m pour la pièce à plat). Calcul refusé, toutes catégories,
+    même avec « Charges appliquées sur la grande face ».
     """
-    assert _M_r(_page(piece="12x6", a_plat=True)) == 20.8
-    assert _M_r(_page(piece="6x12")) == 20.8
+    for piece in ("12x6", "6x2"):
+        at = _page(piece=piece, a_plat=True, M_f="1 kN·m")
+        for bascule in [t for t in at.toggle if t.key == "materiau_charges_sur_la_grande_face"]:
+            bascule.set_value(True).run()
+        assert any("déjà à plat" in m for m in _messages(at))
+        assert not [m for m in at.markdown if m.value.startswith("$M_r = ")]
+    # Section carrée (4x4) : à plat permis, aucune ambiguïté
+    assert _M_r(_page(piece="4x4", a_plat=True)) == _M_r(_page(piece="4x4"))
