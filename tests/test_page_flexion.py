@@ -74,3 +74,29 @@ def test_a_plat_poutres_et_longerons_sans_charges_sur_la_grande_face():
     [t for t in at.toggle if t.label == "Charges appliquées sur la grande face"][0].set_value(True).run()
     assert not at.exception
     assert _M_r(at) > 0
+
+
+def test_poutre_entree_a_plat_12x6_sans_charges_sur_la_grande_face():
+    """
+    12x6 (286 mm x 140 mm, poutres et longerons) : la charge est sur la face de 286 mm, la grande face, sans
+    la bascule « Flexion à plat ». Il faut donc aussi le f_b corrigé du tableau 6.6 (note *, p. 53).
+    S-P-F n° 1 : f_b = 11.0 MPa x 0.77 = 8.47 MPa ; S = 286 mm x (140 mm)² / 6 = 934 267 mm³ ;
+    K_Zb = 1.1 (tableau 6.13, grande face de 286 mm) ;
+    M_r = 0.9 x 8.47 MPa x 934 267 mm³ x 1.1 = 7 834 111 N·mm = 7.83 kN·m (et non 10.2 kN·m).
+    """
+    at = _page(piece="12x6")
+    assert any("Charges appliquées sur la grande face" in m for m in _messages(at))
+    assert not [m for m in at.markdown if m.value.startswith("$M_r = ")]
+    [t for t in at.toggle if t.key == "materiau_charges_sur_la_grande_face"][0].set_value(True).run()
+    assert not at.exception
+    assert _M_r(at) == 7.83
+
+
+def test_poutre_entree_a_plat_12x6_flechie_sur_sa_face_etroite():
+    """
+    12x6 avec « Flexion à plat » : S = 140 mm x (286 mm)² / 6 = 1 908 573 mm³ et la charge est sur la face
+    de 140 mm, la face étroite : f_b = 11.0 MPa sans correction (tableau 6.6).
+    M_r = 0.9 x 11.0 MPa x 1 908 573 mm³ x 1.1 = 20 784 360 N·mm = 20.8 kN·m, comme un 6x12 sur chant.
+    """
+    assert _M_r(_page(piece="12x6", a_plat=True)) == 20.8
+    assert _M_r(_page(piece="6x12")) == 20.8

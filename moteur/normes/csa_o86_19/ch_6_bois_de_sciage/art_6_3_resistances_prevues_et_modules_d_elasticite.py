@@ -206,6 +206,31 @@ def coefficients_charges_sur_grande_face(classe: str) -> tuple[float, float]:
     return (0.88, 1.0) if classe == "ss" else (0.77, 0.9)
 
 
+def flexion_sur_la_grande_face(largeur: float, hauteur: float, a_plat: bool = False) -> bool:
+    """
+    Tableau 6.6, note * (p. 53) : la flexion vient-elle de charges appliquées sur la grande face de la pièce ?
+
+    « Les résistances prévues des poutres et des longerons sont fondées sur des charges appliquées sur leur
+    face étroite. Si les charges sont appliquées sur leur grande face », f_b et E sont à corriger
+    (coefficients_charges_sur_grande_face()).
+
+    - Flexion normale (S = b d² / 6) : la charge est sur la face de dimension b, la grande face si b > d
+      (ex. 12x6 : 286 mm x 140 mm).
+    - Flexion à plat (S = d b² / 6) : la charge est sur la face de dimension d, la grande face si d > b
+      (ex. 6x12 : 140 mm x 286 mm).
+    - Section carrée (b = d) : aucune face n'est plus grande que l'autre ; à plat, True (choix prudent).
+
+    Args:
+        largeur (float): Largeur de la pièce, ou d'un seul pli d'un élément composé, mm.
+        hauteur (float): Hauteur d de la pièce, mm.
+        a_plat (bool, optional): Flexion à plat (axe faible, S = d b² / 6). Default to False.
+
+    Returns:
+        bool: True si les charges sont sur la grande face.
+    """
+    return hauteur >= largeur if a_plat else largeur > hauteur
+
+
 def _ligne_du_tableau(categorie: str, essence: str, classe: str):
     """
     Ligne du tableau de la norme pour une catégorie, un groupe d'essences et une classe (codes du moteur).
