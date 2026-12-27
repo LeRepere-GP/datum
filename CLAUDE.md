@@ -210,6 +210,9 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
 - **Espacements des boulons sous charge oblique (12.4.3)** (issue #61, 25 déc. 2026, « Suit la norme ») :
   12.4.3.1 et 12.4.3.2 visent chacun une **composante** de charge (« load component », tableaux 12.15 et
   12.16). Une charge oblique a les deux composantes : les minimums des deux tableaux s'appliquent.
+- **Boulons et goujons bois sur bois (12.4.4.4 à 12.4.4.7)** (issue #61, décision de Gabriel, 26 déc. 2026) : N_f
+  est comparée à la résistance de l'élément principal **seul**, puis à la **somme** des deux éléments latéraux,
+  chacun avec son propre angle ; on n'additionne jamais les trois (manuel CWC 2021, vol. 2, p. 1162 et 1163).
 - **Boulons et goujons dans du bois MSR ou MEL (12.4.4.5)** (issue #61, décision de Gabriel, 26 déc. 2026) :
   f_t du déchirement de groupe vient des tableaux 6.8 (MSR) et 6.9 (MEL), sans facteur, même si 12.4.4.5
   (p. 206) nomme seulement les tableaux 6.4 à 6.7 et 7.2 ; une note le dit dans la trace. f_v vient du
