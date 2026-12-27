@@ -299,6 +299,21 @@ def test_detail_du_tableau_12_1_en_bois_vert(files, S_Q, detail, K_SF_90):
     assert parallele[0] == pytest.approx(parallele[1] * (1.0 if detail == "B" else 0.4))
 
 
+def test_elements_perpendiculaires_en_bois_vert():
+    # Choix prudent : détail C (K_SF = 0.40) à 0° aussi, au lieu de 1.00 pour le détail B
+    commun = dict(principal=dict(theta=90, d=292), elements_perpendiculaires=True)
+    for files, S_Q in ((1, None), (2, 70)):
+        vert, sec = (calculer(**commun, nombre_de_files=files, S_Q=S_Q, bois_vert_a_la_fabrication=v)
+                     for v in (True, False))
+        assert vert.etape(r"f_{1\theta}").valeur == pytest.approx(0.4 * sec.etape(r"f_{1\theta}").valeur)
+        assert any("élément croisé" in note for note in vert.notes)
+        assert not any("élément croisé" in note for note in sec.notes)
+    # Une attache seule n'a pas de position « perpendiculaire » : détail B, K_SF = 1.00 à 0°
+    seule = dict(nombre_d_attaches_par_file=1, nombre_de_files=1, bois_vert_a_la_fabrication=True)
+    r = calculer(**commun, **seule)
+    assert r.etape(r"f_{1\theta}").valeur == pytest.approx(calculer().etape(r"f_{1\theta}").valeur)
+
+
 def test_element_en_compression():
     r = calculer(lateral=dict(en_traction=False, f_t=None, distance_d_extremite=51))  # a >= 50.8 mm
     assert r.etape("a_{cr1}").valeur == 51  # la moindre de a et de S_P

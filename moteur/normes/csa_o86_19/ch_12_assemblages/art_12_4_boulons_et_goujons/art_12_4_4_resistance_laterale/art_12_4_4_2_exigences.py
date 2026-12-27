@@ -1099,7 +1099,7 @@ def verifier_bois_sur_plaques_d_acier(
 ESPACEMENT_MAXIMAL_DE_DEUX_FILES_DETAIL_B = 127.0  # mm
 
 
-def _detail_bois_sur_bois(groupe: _Disposition) -> str:
+def _detail_bois_sur_bois(groupe: _Disposition, elements_perpendiculaires: bool) -> str:
     """
     Tableau 12.1 (légende, p. 175) Détail d'assemblage d'un élément fixé à du bois.
 
@@ -1111,9 +1111,16 @@ def _detail_bois_sur_bois(groupe: _Disposition) -> str:
     avec plaques de jonction en acier ». Le texte ne dit pas si « en acier » vise aussi l'attache seule. Choix
     prudent : détail B (K_SF plus petit à 90° en bois vert, égal au détail A dans les autres cas).
 
+    **Plusieurs attaches entre éléments perpendiculaires** : le détail B vise des « plaques de jonction en bois ».
+    Le texte ne dit pas si un élément qui en croise un autre en est une. Choix prudent : détail C (« tout autre
+    agencement »), car l'élément croisé, qui ne bouge presque pas le long de son fil, peut retenir le retrait
+    de l'autre entre ses files.
+
     Le détail B avec une plaque de bois distincte pour chaque file n'est pas offert : ElementEnBois décrit un
     seul élément pour toutes les files.
     """
+    if groupe.n_c * groupe.n_R > 1 and elements_perpendiculaires:
+        return DETAIL_C
     if groupe.n_R == 1:
         return DETAIL_B
     if groupe.n_R == 2 and groupe.S_Q <= ESPACEMENT_MAXIMAL_DE_DEUX_FILES_DETAIL_B + 1e-9:
@@ -1241,7 +1248,9 @@ def verifier_bois_sur_bois(
     }
 
     # K_SF de chaque élément, à 0° et à 90° (tableau 12.1), selon le détail vu dans cet élément
-    details = {numero: _detail_bois_sur_bois(groupe) for numero, groupe in groupes.items()}
+    details = {
+        numero: _detail_bois_sur_bois(groupe, elements_perpendiculaires) for numero, groupe in groupes.items()
+    }
     K_SF = {
         numero: tuple(
             K_SF_boulons_goujons_et_tire_fond(detail, ligne, bois_vert_a_la_fabrication, milieu_humide)
@@ -1368,6 +1377,12 @@ def verifier_bois_sur_bois(
         r.ajouter_note(
             "K_SF d'une seule attache entre éléments en bois verts : la légende du tableau 12.1 (p. 175) ne dit pas "
             "clairement si le détail A vise une attache seule sans plaque d'acier. Choix prudent : détail B."
+        )
+    if n_F > 1 and elements_perpendiculaires and bois_vert_a_la_fabrication:
+        r.ajouter_note(
+            "K_SF de plusieurs attaches entre éléments perpendiculaires en bois verts : la légende du tableau 12.1 "
+            "(p. 175) ne dit pas si un élément croisé est une plaque de jonction en bois (détail B). Choix "
+            "prudent : détail C."
         )
     for numero, element in elements.items():
         _notes_de_l_element(r, element, groupes[numero], precisions[numero])
