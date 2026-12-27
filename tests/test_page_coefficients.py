@@ -158,3 +158,27 @@ def test_K_H_piece_seule_avec_cales():
     # L'élément de 2 plis lui-même garde la colonne « Poutres composées » : compression parallèle 1.00
     at.segmented_control(key="coef_propriete_affichee").set_value("Compression parallèle au fil").run()
     assert _coefficients_affiches(at)[3] == "1.0"
+
+
+@pytest.mark.parametrize(
+    "piece, propriete, K_T",
+    [
+        # Tableau 6.11 (p. 62), « bois traité d'au plus 89 mm, incisé », milieu sec
+        ("2x6", "Flexion", 0.75),
+        ("2x6", "Module d'élasticité", 0.90),
+        # Plus de 89 mm d'épaisseur : absent du tableau, K_T = 1.00 (issue #45)
+        ("6x6", "Flexion", 1.00),
+    ],
+)
+def test_bois_incise_considere_comme_traite(piece, propriete, K_T):
+    # « Bois incisé » coché sans « Bois traité » : traité d'office (décision de Gabriel, issue #210)
+    at = _page(piece, cas_1_et_2=False)
+    at.checkbox(key="coef_bois_incise").check()
+    at.segmented_control(key="coef_propriete_affichee").set_value(propriete).run()
+    assert not at.exception
+    assert not at.checkbox(key="coef_bois_traite").value
+    assert float(_coefficients_affiches(at)[2]) == K_T
+    assert any("considéré comme traité" in c.value for c in at.caption)
+    if piece == "2x6" and propriete == "Flexion":
+        # M_r = 0.9 x 11.8 MPa x (38 x 140² / 6) mm³ x 1.4 (K_Zb) x 0.75 (K_T) = 1 384 211 N·mm
+        assert any(m.value.startswith("$M_r = \\text{1.38 kN") for m in at.markdown)

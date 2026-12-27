@@ -439,7 +439,14 @@ with st.container(horizontal_alignment="center"):
     incised = col2.checkbox(
         "Bois incisé",
         key="coef_bois_incise",
+        help="L'incision sert au traitement : le bois incisé est toujours considéré comme traité (tableau 6.11).",
     )
+    # Le tableau 6.11 (p. 62) ne donne K_T que pour le bois « traité [...], incisé ». L'incision sert au
+    # traitement : incisé sans « Bois traité » est donc pris comme traité, plutôt que K_T = 1.00, non
+    # conservateur (décision de Gabriel, 27 déc. 2026, issue #210).
+    if incised and not treated:
+        treated = True
+        col2.caption("Incisé, donc considéré comme traité ($K_T$, tableau 6.11)")
     group = col2.checkbox(
         "3 éléments ou + @ ≤ 2 pi c/c",
         key="coef_cas_1",
@@ -1078,6 +1085,14 @@ if "compression_parallele" in ONGLETS:
                 else:
                     le_b = art_6_5_5.L_e(K_e_selon_b, L_selon_b) if L_selon_b is not None else None
                     le_d = art_6_5_5.L_e(K_e_selon_d, L_selon_d) if L_selon_d is not None else None
+                # Un entraxe plus grand que l'élément est impossible : L ou l'entraxe est mal entré. Si c'est L,
+                # K_Zc serait trop grand (6.5.5.2.4, non conservateur) : calcul refusé (issue #210).
+                # depasse() laisse l'arrondi des unités (ex. L = 2438 mm et L_(d) = 8 pi = 2438.4 mm).
+                entraxes_trop_grands = [
+                    f"$L_{{({axe})}}$ = {iu.texte(L_selon_axe, 'longueur')}"
+                    for axe, L_selon_axe in (("b", L_selon_b), ("d", L_selon_d))
+                    if length is not None and L_selon_axe is not None and iu.depasse(L_selon_axe, length)
+                ]
                 # Hypothèses à écrire dans l'onglet et dans la note (textes sans LaTeX : même texte aux deux)
                 if L_par_defaut:
                     HYPOTHESES_DE_COMPRESSION.append(
@@ -1139,6 +1154,15 @@ if "compression_parallele" in ONGLETS:
                         else "Corrigez $L$, $L_{(b)}$ ou $L_{(d)}$ pour calculer $P_r$",
                         width=650,
                         icon=":material/info:",
+                    )
+                elif entraxes_trop_grands:
+                    st.error(
+                        f"{' et '.join(entraxes_trop_grands)} : plus grand que la longueur de l'élément, "
+                        f"$L$ = {iu.texte(length, 'longueur')}"
+                        f"{' (valeur par défaut)' if L_par_defaut else ''}. Corrigez la longueur ou l'entraxe des "
+                        "appuis latéraux pour calculer $P_r$.",
+                        width=650,
+                        icon=":material/error:",
                     )
                 elif cales_annexe and (epaisseur_des_cales is None or distance_des_connecteurs is None):
                     st.info(
@@ -1332,7 +1356,9 @@ if "compression_perpendiculaire" in ONGLETS:
                 # A.6.5.6 : f_cp (MPa) à partir de G ; la limite de tolérance de 0,9 ne s'applique
                 # pas à une densité marquée NLGA
                 fcp = art_A_6_5_6.f_cp(density, limite_de_tolerance=not nlga)
-                if fcp > fcp_table:
+                # Comparés tels qu'affichés : pas d'avertissement pour deux valeurs identiques à l'écran (ex.
+                # essences nordiques, G = 0.35 : 3.50 MPa et 3.50 MPa, issue #210)
+                if fcp > fcp_table and iu.texte(fcp, "contrainte") != iu.texte(fcp_table, "contrainte"):
                     st.warning(
                         f"""$f_{{cp}}$ calculé à partir de $G$ ({iu.texte(fcp, "contrainte")}) est plus
                         élevé que la valeur des tableaux 6.4 à 6.9 ({iu.texte(fcp_table, "contrainte")}) :

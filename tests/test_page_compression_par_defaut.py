@@ -78,6 +78,31 @@ def test_valeur_refusee_jamais_remplacee_par_le_defaut():
         assert any(i.value.startswith("Corrigez $L$") for i in at.info), cle
 
 
+def test_entraxe_plus_grand_que_L_refuse():
+    # Issue #210 : L = 4 pi avec L_(d) = 8 pi est impossible ; K_Zc dépend de L (6.5.5.2.4)
+    at = _entrer(_connecte("admin", "mot-admin"), cpa_L="4 pi", cpa_L_selon_d="8 pi")
+    assert _p_r(at) == []
+    erreurs = [e.value for e in at.error if "plus grand que la longueur de l'élément" in e.value]
+    assert len(erreurs) == 1 and "$L_{(d)}$" in erreurs[0] and "$L_{(b)}$" not in erreurs[0]
+    # L vide : la longueur par défaut (8 pi) est nommée comme telle
+    at = _entrer(_connecte("admin", "mot-admin"), cpa_L_selon_b="10 pi")
+    assert _p_r(at) == []
+    assert any("$L_{(b)}$" in e.value and "(valeur par défaut)" in e.value for e in at.error)
+
+
+def test_entraxe_egal_a_L_a_l_arrondi_pres_accepte():
+    # 8 pi = 2438.4 mm et L = 2438 mm : même longueur à l'arrondi des unités, calcul fait
+    at = _entrer(_connecte("admin", "mot-admin"), cpa_L="2438 mm", cpa_L_selon_d="8 pi")
+    assert _p_r(at) == ["$P_r = 44.5 kN$"]
+
+
+def test_cales_de_l_annexe_entraxe_plus_grand_que_L_refuse():
+    at = _cales(_connecte("admin", "mot-admin"), "cales_annexe")
+    at = _entrer(at, cpa_L="2000 mm")  # L_(b) = L_(d) = 3000 mm
+    assert _p_r(at) == []
+    assert any("$L_{(b)}$" in e.value and "$L_{(d)}$" in e.value for e in at.error)
+
+
 def test_cales_de_l_annexe_longueurs_toujours_requises():
     # A.6.5.5.3 : pas de géométrie courante, donc aucune valeur par défaut
     at = _cales(_connecte("admin", "mot-admin"), "cales_annexe", L="")
