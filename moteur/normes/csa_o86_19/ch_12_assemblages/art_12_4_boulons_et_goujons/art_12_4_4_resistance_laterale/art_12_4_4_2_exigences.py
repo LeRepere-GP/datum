@@ -1099,28 +1099,36 @@ def verifier_bois_sur_plaques_d_acier(
 ESPACEMENT_MAXIMAL_DE_DEUX_FILES_DETAIL_B = 127.0  # mm
 
 
-def _detail_bois_sur_bois(groupe: _Disposition, elements_perpendiculaires: bool) -> str:
+def _detail_bois_sur_bois(groupe: _Disposition) -> str:
     """
-    Tableau 12.1 (légende, p. 175) Détail d'assemblage d'un élément fixé à du bois.
+    Tableau 12.1 (légende, p. 175) Détail d'assemblage d'un élément fixé à du bois. Lecture demandée par Gabriel :
+    « Suivre la norme » (27 déc. 2026).
 
     - Détail B : « une seule file d'attaches parallèle au fil avec plaques de jonction en bois, deux files
       d'attaches parallèles au fil avec plaque de jonction commune en bois et espacées de 127 mm au maximum ».
     - Détail C : « tout autre agencement ».
 
-    **Une seule attache** : le détail A dit « une seule attache ou une seule file d'attaches parallèle au fil
-    avec plaques de jonction en acier ». Le texte ne dit pas si « en acier » vise aussi l'attache seule. Choix
-    prudent : détail B (K_SF plus petit à 90° en bois vert, égal au détail A dans les autres cas).
+    Le détail est celui des files vues **dans chaque élément**, parallèles à son propre fil.
 
-    **Plusieurs attaches entre éléments perpendiculaires** : le détail B vise des « plaques de jonction en bois ».
-    Le texte ne dit pas si un élément qui en croise un autre en est une. Choix prudent : détail C (« tout autre
-    agencement »), car l'élément croisé, qui ne bouge presque pas le long de son fil, peut retenir le retrait
-    de l'autre entre ses files.
+    **Éléments perpendiculaires** : la légende ne parle pas de la position des plaques, donc les mêmes critères
+    s'appliquent. La note du tableau 12.1 renvoie au Commentaire du CCB, dont la figure du détail B (manuel CWC
+    2021, vol. 2, p. 1151) montre des plaques de bois fixées à une pièce perpendiculaire, « charge
+    perpendiculaire au fil ».
+
+    **Une seule attache** : c'est une file d'une attache, avec des pièces en bois, donc le détail B. Le détail A
+    (« une seule attache ou une seule file d'attaches parallèle au fil avec plaques de jonction en acier ») n'est
+    pas pris sans plaque d'acier : le Commentaire ne montre le détail A qu'avec de l'acier. C'est aussi le choix
+    prudent (0.40 au lieu de 1.00 à 90° en bois vert).
 
     Le détail B avec une plaque de bois distincte pour chaque file n'est pas offert : ElementEnBois décrit un
     seul élément pour toutes les files.
+
+    Args:
+        groupe (_Disposition): Groupe d'attaches vu dans l'élément (files parallèles à son fil).
+
+    Returns:
+        str: DETAIL_B ou DETAIL_C.
     """
-    if groupe.n_c * groupe.n_R > 1 and elements_perpendiculaires:
-        return DETAIL_C
     if groupe.n_R == 1:
         return DETAIL_B
     if groupe.n_R == 2 and groupe.S_Q <= ESPACEMENT_MAXIMAL_DE_DEUX_FILES_DETAIL_B + 1e-9:
@@ -1248,9 +1256,7 @@ def verifier_bois_sur_bois(
     }
 
     # K_SF de chaque élément, à 0° et à 90° (tableau 12.1), selon le détail vu dans cet élément
-    details = {
-        numero: _detail_bois_sur_bois(groupe, elements_perpendiculaires) for numero, groupe in groupes.items()
-    }
+    details = {numero: _detail_bois_sur_bois(groupe) for numero, groupe in groupes.items()}
     K_SF = {
         numero: tuple(
             K_SF_boulons_goujons_et_tire_fond(detail, ligne, bois_vert_a_la_fabrication, milieu_humide)
@@ -1375,14 +1381,8 @@ def verifier_bois_sur_bois(
         element_lateral.composante_perpendiculaire or element_principal.composante_perpendiculaire
     ):
         r.ajouter_note(
-            "K_SF d'une seule attache entre éléments en bois verts : la légende du tableau 12.1 (p. 175) ne dit pas "
-            "clairement si le détail A vise une attache seule sans plaque d'acier. Choix prudent : détail B."
-        )
-    if n_F > 1 and elements_perpendiculaires and bois_vert_a_la_fabrication:
-        r.ajouter_note(
-            "K_SF de plusieurs attaches entre éléments perpendiculaires en bois verts : la légende du tableau 12.1 "
-            "(p. 175) ne dit pas si un élément croisé est une plaque de jonction en bois (détail B). Choix "
-            "prudent : détail C."
+            "K_SF d'une seule attache entre éléments en bois verts : détail B du tableau 12.1 (p. 175), une file avec "
+            "plaques de jonction en bois. Le détail A n'est pris qu'avec des plaques de jonction en acier."
         )
     for numero, element in elements.items():
         _notes_de_l_element(r, element, groupes[numero], precisions[numero])

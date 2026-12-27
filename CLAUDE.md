@@ -205,6 +205,10 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   la norme ne donne pas de K_SF entre 0° et 90° (détail B, bois vert). Chaque direction garde le K_SF de sa
   ligne : Hankinson combine f_iP x K_SF(0°) et f_iQ x K_SF(90°), puis K_D et K_T. Aucune vérification par
   composante en plus. Ruptures fragiles : 12.4.4.2 b), c) et d) tel quel.
+- **Détail du tableau 12.1 des boulons bois sur bois en bois vert** (PR #212, « Suivre la norme », 27 déc. 2026) :
+  les critères de la légende (p. 175) s'appliquent aux files vues dans chaque élément, même entre pièces
+  perpendiculaires (une file, ou deux files à 127 mm ou moins : détail B ; sinon C). Un seul boulon sans plaque
+  d'acier : détail B (le détail A demande des plaques de jonction en acier).
 - **a_cri d'un élément en compression (12.4.4.4)** (issue #61, 24 déc. 2026) : pas d'extrémité chargée
   (figure 12.5 b), p. 197), donc a_cri = la moindre de S_P et de la distance d'extrémité a (choix prudent).
 - **Espacements des boulons sous charge oblique (12.4.3)** (issue #61, 25 déc. 2026, « Suit la norme ») :

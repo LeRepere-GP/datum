@@ -299,19 +299,31 @@ def test_detail_du_tableau_12_1_en_bois_vert(files, S_Q, detail, K_SF_90):
     assert parallele[0] == pytest.approx(parallele[1] * (1.0 if detail == "B" else 0.4))
 
 
-def test_elements_perpendiculaires_en_bois_vert():
-    # Choix prudent : détail C (K_SF = 0.40) à 0° aussi, au lieu de 1.00 pour le détail B
-    commun = dict(principal=dict(theta=90, d=292), elements_perpendiculaires=True)
-    for files, S_Q in ((1, None), (2, 70)):
-        vert, sec = (calculer(**commun, nombre_de_files=files, S_Q=S_Q, bois_vert_a_la_fabrication=v)
-                     for v in (True, False))
-        assert vert.etape(r"f_{1\theta}").valeur == pytest.approx(0.4 * sec.etape(r"f_{1\theta}").valeur)
-        assert any("élément croisé" in note for note in vert.notes)
-        assert not any("élément croisé" in note for note in sec.notes)
-    # Une attache seule n'a pas de position « perpendiculaire » : détail B, K_SF = 1.00 à 0°
-    seule = dict(nombre_d_attaches_par_file=1, nombre_de_files=1, bois_vert_a_la_fabrication=True)
-    r = calculer(**commun, **seule)
-    assert r.etape(r"f_{1\theta}").valeur == pytest.approx(calculer().etape(r"f_{1\theta}").valeur)
+@pytest.mark.parametrize(("par_file", "files", "S_Q", "details"), [
+    (2, 1, None, ["B", "B"]),  # principal : 2 files d'un boulon, espacées de S_P (moins de 127 mm)
+    (2, 2, 70, ["B", "B"]),
+    (3, 2, 70, ["B", "C"]),  # principal : 3 files de 2 boulons
+])
+def test_elements_perpendiculaires_en_bois_vert(par_file, files, S_Q, details):
+    """
+    Mêmes critères que pour des éléments parallèles (tableau 12.1, p. 175 ; figure du détail B, manuel CWC 2021,
+    vol. 2, p. 1151) : le détail dépend des files vues dans chaque élément.
+    """
+    commun = dict(principal=dict(theta=90, d=292), elements_perpendiculaires=True, nombre_d_attaches_par_file=par_file,
+                  nombre_de_files=files, S_Q=S_Q)
+    vert, sec = (calculer(**commun, bois_vert_a_la_fabrication=v) for v in (True, False))
+    assert [x.valeur for x in vert.donnees if x.description.startswith("Détail d'assemblage")] == details
+    # Latéral à 0°, détail B : K_SF = 1.00 ; principal à 90°, détail B ou C : K_SF = 0.40
+    assert vert.etape(r"f_{1\theta}").valeur == pytest.approx(sec.etape(r"f_{1\theta}").valeur)
+    assert vert.etape(r"f_{2\theta}").valeur == pytest.approx(0.4 * sec.etape(r"f_{2\theta}").valeur)
+
+
+def test_une_seule_attache_perpendiculaire_en_bois_vert():
+    # File d'une attache, sans plaque d'acier : détail B, K_SF = 1.00 à 0° et 0.40 à 90°
+    commun = dict(principal=dict(theta=90, d=292), nombre_d_attaches_par_file=1, nombre_de_files=1, S_P=None, S_Q=None)
+    vert, sec = (calculer(**commun, bois_vert_a_la_fabrication=v) for v in (True, False))
+    assert vert.etape(r"f_{1\theta}").valeur == pytest.approx(sec.etape(r"f_{1\theta}").valeur)
+    assert vert.etape(r"f_{2\theta}").valeur == pytest.approx(0.4 * sec.etape(r"f_{2\theta}").valeur)
 
 
 def test_element_en_compression():
