@@ -1,6 +1,8 @@
 """Paramètres partagés de l'interface : nom du produit et image de marque (voir marque/)."""
 
+import functools
 import json
+import os
 import re
 import tomllib
 from pathlib import Path
@@ -216,10 +218,31 @@ def apparence_du_compte(compte: str, dossier: Path = DOSSIER_COMPTES) -> Apparen
     Raises:
         ValueError: Si une couleur de couleurs.toml n'est pas au format #RRGGBB.
     """
-    defaut = Apparence()
     if not compte or not re.fullmatch(r"[a-z_]+", compte):
-        return defaut
-    dossier_du_compte = dossier / compte
+        return Apparence()
+    return _lire_l_apparence(dossier / compte, _etat_du_dossier(dossier / compte))
+
+
+def _etat_du_dossier(dossier: Path) -> tuple:
+    """
+    Nom, date de modification et taille de chaque fichier du dossier (vide si le dossier n'existe pas). Change
+    dès qu'un fichier est ajouté, modifié ou retiré, sans lire son contenu.
+    """
+    try:
+        with os.scandir(dossier) as fichiers:
+            return tuple(sorted((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in fichiers))
+    except FileNotFoundError:
+        return ()
+
+
+@functools.lru_cache(maxsize=16)
+def _lire_l_apparence(dossier_du_compte: Path, etat: tuple) -> Apparence:
+    """
+    Lecture de apparence_du_compte(), gardée en mémoire : la page la demande 18 fois par passage (titres et
+    figures des onglets) et le logo peut dépasser 100 ko. « etat » (_etat_du_dossier()) ne sert que de clé : un
+    logo ou une couleur modifié est relu au passage suivant, sans reboot.
+    """
+    defaut = Apparence()
     logo = next(
         (f.read_bytes() for nom in LOGOS_DU_COMPTE if (f := dossier_du_compte / nom).is_file()), None
     )
