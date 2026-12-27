@@ -22,6 +22,7 @@ from moteur.commun.figures import (
     figure_avant_le_calcul,
     icones_des_degres_de_retenue,
     largeur_de_la_vue,
+    section_au_feu,
     section_de_l_element,
 )
 from moteur.commun.piece import lire_piece
@@ -1980,6 +1981,12 @@ if "feu" in ONGLETS:
                 help="""1 : ex. dessous exposé et dessus protégé par un plancher. Une face est protégée
                 seulement si elle l'est pendant toute la durée d'exposition (note de B.6.1).""",
             )
+
+            # Figure selon les faces choisies : une seule pour toutes les vérifications de l'onglet, affichée même si
+            # la pièce est trop mince (elle montre ce que le feu enlève)
+            if faces_laterales or faces_dessus_dessous:
+                svg_au_feu = section_au_feu(faces_laterales, faces_dessus_dessous)
+                st.image(svg_au_feu, width=round(440 / 360 * largeur_de_la_vue(svg_au_feu)))
 
             # --- 2. Les entrées propres au type d'élément, puis le résultat
             # Coefficients : K_D, K_H et phi du feu viennent du moteur (B.3) ; K_S et K_T restent ceux de la

@@ -8,11 +8,13 @@ K_fi = 1.5 (B.3), donc chaque résistance prévue est multipliée par 1.15 × 1.
 60 min avec un coin exposé : x_c,n + x_t = 0.80 mm/min × 60 min + 7 mm = 55 mm par face exposée.
 """
 
+import base64
 from unittest import mock
 
 import pytest
 
 import acces
+from moteur.commun.figures import figure, section_au_feu
 from tests.test_acces import _connecte
 
 
@@ -256,3 +258,27 @@ def test_msr_et_mel_38_mm_de_largeur_seulement(classement):
     assert not at.exception
     assert not any(b.key == "bouton_feu_piece_proposee" for b in at.button)
     assert any("classé visuellement" in c.value for c in _onglet(at).caption)
+
+
+@pytest.mark.parametrize("type_d_element", ["poutre", "poteau", "tirant"])
+def test_chaque_trace_a_sa_figure(type_d_element):
+    """La figure de la note PDF est tirée de la trace : toutes les vérifications au feu doivent en avoir une."""
+    vues = []
+
+    def _figure(resultat, *args, **kwargs):
+        vues.append(figure(resultat, *args, **kwargs))
+        return vues[-1]
+
+    charge = {"poutre": {"feu_moment": "2 kN·m", "feu_cisaillement": "5 kN"}, "poteau": {"feu_compression": "5 kN"},
+              "tirant": {"feu_traction": "5 kN"}}[type_d_element]
+    with mock.patch("moteur.commun.note_de_calcul.figure", _figure):
+        _page(type_d_element=type_d_element, **charge)
+    faces = (2, 1) if type_d_element == "poutre" else (2, 2)
+    assert vues and set(vues) == {section_au_feu(*faces)}
+
+
+def test_figure_visible_meme_si_la_piece_est_trop_mince():
+    svg_en_base64 = base64.b64encode(section_au_feu(2, 1).encode("utf-8")).decode("ascii")
+    for piece in ("2x6", "8x8"):
+        images = _onglet(_page(piece)).get("image")
+        assert any(svg_en_base64 in str(image.proto) for image in images), piece
