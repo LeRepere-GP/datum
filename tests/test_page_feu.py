@@ -110,6 +110,20 @@ def test_poteau_longueur_illisible_aucun_calcul():
     assert _resistance(at, "P_r") is None
 
 
+def test_poteau_longueur_refusee_dans_l_onglet_compression():
+    """L illisible dans l'onglet Compression : aucun calcul avec les 3000 mm par défaut ; L entrée ici : oui."""
+    at = _page(type_d_element="poteau", cpa_L="abc")
+    assert _resistance(at, "P_r") is None and "Corrigez $L$" in _erreurs(at)
+    _champ(at, "feu_L").set_value("3000 mm").run()
+    assert "17.5 kN" in _resistance(at, "P_r")
+
+
+def test_poutre_entree_a_plat_refusee():
+    """12x8 (poutres et longerons, charge sur la face de 12 po) : f_b du tableau 6.6 serait à corriger."""
+    at = _page("12x8")
+    assert _resistance(at, "M_r") is None and "à plat" in _erreurs(at)
+
+
 def test_traction():
     """T_r = 5.6 × 1.725 MPa × 5476 mm² × 1.2 = 63 478 N -> 63.5 kN ; 63.478 kN > 60 kN : 94.52 %."""
     at = _page(type_d_element="tirant", feu_traction="60 kN")

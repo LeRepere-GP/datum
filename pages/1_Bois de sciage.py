@@ -2053,8 +2053,10 @@ if "feu" in ONGLETS:
                                 "Rive inférieure maintenue", key="feu_rive_inferieure_maintenue"
                             ),
                         )
-                    # La flexion au feu est codée selon l'axe fort seulement : à plat, M_r serait trop élevé
-                    if SIDE or ("flexion" in ONGLETS and A_PLAT):
+                    # La flexion au feu est codée selon l'axe fort seulement : à plat, M_r serait trop élevé.
+                    # Poutres et longerons entrés à plat (ex. 12x8) : charge aussi sur la grande face, donc
+                    # f_b serait à corriger (note * du tableau 6.6, p. 53)
+                    if SIDE or ("flexion" in ONGLETS and A_PLAT) or (CATEGORY == "Beam" and width > depth):
                         st.error(
                             "Flexion à plat (charges sur la grande face) : pas encore offerte au feu.",
                             width=650, icon=":material/error:",
@@ -2117,7 +2119,19 @@ if "feu" in ONGLETS:
                         f"$K_{{e(b)}} = {K_e_au_feu[0]:.2f}$ et $K_{{e(d)}} = {K_e_au_feu[1]:.2f}$"
                         + (" (onglet Compression parallèle au fil)" if compression_offerte else "")
                     )
-                    if None not in (L_au_feu, *appuis_au_feu.values()):
+                    # L de l'onglet Compression refusée (texte illisible) et champ vide ici : ne pas calculer
+                    # avec la longueur par défaut, qui n'est pas celle que l'utilisateur voulait entrer
+                    longueur_refusee = (
+                        compression_offerte and length is None
+                        and bool(str(st.session_state.get("cpa_L") or "").strip())
+                        and not str(st.session_state.get("feu_L") or "").strip()
+                    )
+                    if longueur_refusee:
+                        st.info(
+                            "Corrigez $L$ dans l'onglet Compression parallèle au fil ou entrez-la ici.",
+                            width=650, icon=":material/info:",
+                        )
+                    elif None not in (L_au_feu, *appuis_au_feu.values()):
                         ksc, kt, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE, **CHOIX_6_4)
                         kse, _, _ = K_S_K_T_K_H(art_6_4.MODULE_D_ELASTICITE, **CHOIX_6_4)
                         verifier_au_feu(
