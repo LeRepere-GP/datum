@@ -331,6 +331,32 @@ def saisie_refusee(key: str, valeur: float | None) -> bool:
     return valeur is None and bool(str(st.session_state.get(key) or "").strip())
 
 
+def champ_avec_defaut(
+    libelle: str, nom_grandeur: str, key: str, defaut: float, conteneur=st, **kwargs
+) -> tuple[float | None, bool]:
+    """
+    champ() avec une valeur par défaut quand il est vide (application proactive, issue #209) : un résultat est
+    affiché dès l'ouverture. La valeur par défaut est écrite en gris dans le champ et répétée dessous avec
+    « par défaut », pour que la valeur calculée soit toujours claire (comme les épaisseurs de l'onglet Clous).
+
+    Args:
+        libelle, nom_grandeur, key, conteneur, **kwargs: Voir champ() (« placeholder » est donné ici).
+        defaut (float): Valeur par défaut, en métrique (mm, kN, kN·m).
+
+    Returns:
+        tuple[float | None, bool]: La valeur en métrique et True si c'est la valeur par défaut. Un texte refusé
+            (illisible ou hors des bornes) donne (None, False) : jamais la valeur par défaut à la place d'une
+            valeur entrée.
+    """
+    valeur = champ(
+        libelle, nom_grandeur, key, conteneur, placeholder=texte(defaut, nom_grandeur), **kwargs
+    )
+    if valeur is not None or saisie_refusee(key, valeur):
+        return valeur, False
+    conteneur.caption(f"= {texte(defaut, nom_grandeur)}, par défaut")
+    return defaut, True
+
+
 def remplir(key: str, valeur_metrique: float | None) -> None:
     """
     Remplit un champ créé par champ() (ex. largeur d'appui préremplie avec la largeur de l'élément),
