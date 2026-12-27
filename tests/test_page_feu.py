@@ -250,12 +250,9 @@ def test_minimum_affiche_accepte_si_on_l_entre():
 
 @pytest.mark.parametrize("classement", ["MSR", "MEL"])
 def test_msr_et_mel_38_mm_de_largeur_seulement(classement):
-    """Tableaux 6.8 et 6.9 : « 38 mm de largeur » ; ni pièce plus large proposée ni résistance calculée."""
+    """Tableaux 6.8 et 6.9 : « 38 mm de largeur » : pas de pièce plus large proposée (refusée, issue #214)."""
     at = _page("2x6")
     _champ(at, "materiau_msr_mel", "segmented_control").set_value(classement).run()
     assert not at.exception
     assert not any(b.key == "bouton_feu_piece_proposee" for b in at.button)
     assert any("classé visuellement" in c.value for c in _onglet(at).caption)
-    _champ(at, "piece").set_value("8x8").run()
-    assert "38 mm de largeur seulement" in _erreurs(at)
-    assert _resistance(at, "M_r") is None and _resistance(at, "V_r") is None

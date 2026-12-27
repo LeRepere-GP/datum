@@ -226,6 +226,18 @@ with st.container(horizontal_alignment="center"):
                 celles du tableau 6.5 (Construction, Standard).""",
             )
 
+    # MSR et MEL : résistances données pour 38 mm de largeur seulement (tableaux 6.8 et 6.9). Au-delà, refus de
+    # tout calcul (décision de Gabriel, 27 déc. 2026, issue #214) : un 8x8 « MSR » donnait M_r = 24.4 kN·m au
+    # lieu de 11.7 kN·m. width est la largeur d'un pli : les éléments composés de plis de 38 mm restent permis.
+    if (MSR or MEL) and not largeur_des_tableaux_6_8_et_6_9(width, depth):
+        st.error(
+            f"Bois {msr_mel} de plus de 38 mm de largeur : les tableaux 6.8 et 6.9 (p. 57 à 59) donnent des "
+            "résistances pour 38 mm de largeur seulement. Choisissez du bois classé visuellement (désactivez "
+            f"« {msr_mel} ») ou une pièce de 38 mm de largeur.",
+            icon=":material/error:",
+        )
+        st.stop()
+
     # --- calcul pour déterminer la catégorie (6.2.2, tableau 6.3) ---
     # Grande face de plus de 412 mm : avertissement, puis catégorie « Beam » (comportement conservé)
     try:
@@ -1999,14 +2011,6 @@ if "feu" in ONGLETS:
                     "Élément composé de plusieurs plis : peut ne pas être visé par l'annexe B (B.1.5, p. 345). "
                     "Les plis peuvent se séparer pendant le feu. Calcul non offert.",
                     width=650, icon=":material/info:",
-                )
-            elif CATEGORY in ("MSR", "MEL") and not largeur_des_tableaux_6_8_et_6_9(width, depth):
-                # Une pièce assez grosse pour le feu dépasse souvent 38 mm : f_b, f_t et f_c du MSR et du MEL n'y
-                # sont pas donnés et sont plus élevés que ceux du bois classé visuellement (non conservateur)
-                st.error(
-                    f"Bois {CATEGORY} de plus de 38 mm de largeur : les tableaux 6.8 et 6.9 (p. 57 à 59) donnent des "
-                    "résistances pour 38 mm de largeur seulement. Choisissez du bois classé visuellement.",
-                    width=650, icon=":material/error:",
                 )
             elif faces_laterales == 0 and faces_dessus_dessous == 0:
                 st.info("Choisissez au moins une face exposée au feu.", width=650, icon=":material/info:")
