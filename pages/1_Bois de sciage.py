@@ -11,6 +11,7 @@ from interface_commune import (
     afficher_titre_de_l_onglet,
     afficher_verification,
     avec_les_symboles,
+    champ_garde,
     choisir_les_charges_de_K_D,
     show_verification,
     valeur_de_l_etape,
@@ -40,6 +41,7 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import (
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et_modules_d_elasticite import (  # noqa: E501
     classes,
+    largeur_des_tableaux_6_8_et_6_9,
     resistances_prevues,
     source_de_f_cp,
     source_de_f_v,
@@ -1944,21 +1946,24 @@ if "feu" in ONGLETS:
                 key="feu_duree",
                 width=550,
             )
-            # Une clé par type d'élément : chaque type garde ses faces exposées par défaut
-            faces_laterales = st.radio(
+            # Une clé par type d'élément : chaque type a ses faces exposées par défaut et retrouve celles
+            # qui étaient choisies quand on y revient (champ_garde)
+            faces_laterales = champ_garde(
+                st.radio,
                 "Faces latérales exposées (de part et d'autre de $b$)",
-                options=(0, 1, 2),
-                index=faces_laterales_par_defaut,
-                horizontal=True,
                 key=f"feu_faces_laterales_{TYPE_AU_FEU}",
+                defaut=faces_laterales_par_defaut,
+                options=(0, 1, 2),
+                horizontal=True,
                 width=550,
             )
-            faces_dessus_dessous = st.radio(
+            faces_dessus_dessous = champ_garde(
+                st.radio,
                 "Dessus et dessous exposés (de part et d'autre de $d$)",
-                options=(0, 1, 2),
-                index=faces_dessus_dessous_par_defaut,
-                horizontal=True,
                 key=f"feu_faces_dessus_dessous_{TYPE_AU_FEU}",
+                defaut=faces_dessus_dessous_par_defaut,
+                options=(0, 1, 2),
+                horizontal=True,
                 width=550,
                 help="""1 : ex. dessous exposé et dessus protégé par un plancher. Une face est protégée
                 seulement si elle l'est pendant toute la durée d'exposition (note de B.6.1).""",
@@ -1995,6 +2000,14 @@ if "feu" in ONGLETS:
                     "Les plis peuvent se séparer pendant le feu. Calcul non offert.",
                     width=650, icon=":material/info:",
                 )
+            elif CATEGORY in ("MSR", "MEL") and not largeur_des_tableaux_6_8_et_6_9(width, depth):
+                # Une pièce assez grosse pour le feu dépasse souvent 38 mm : f_b, f_t et f_c du MSR et du MEL n'y
+                # sont pas donnés et sont plus élevés que ceux du bois classé visuellement (non conservateur)
+                st.error(
+                    f"Bois {CATEGORY} de plus de 38 mm de largeur : les tableaux 6.8 et 6.9 (p. 57 à 59) donnent des "
+                    "résistances pour 38 mm de largeur seulement. Choisissez du bois classé visuellement.",
+                    width=650, icon=":material/error:",
+                )
             elif faces_laterales == 0 and faces_dessus_dessous == 0:
                 st.info("Choisissez au moins une face exposée au feu.", width=650, icon=":material/info:")
             else:
@@ -2009,7 +2022,7 @@ if "feu" in ONGLETS:
                     # 70 mm est accepté entre deux faces exposées (« au moins ») ; sinon « plus de » (B.6.2).
                     comparaison = "au moins" if 2 in (faces_laterales, faces_dessus_dessous) else "plus de"
                     exigences = " et ".join(
-                        f"${symbole}$ : {comparaison} {iu.texte(minimum, 'dimension')}"
+                        f"${symbole}$ : {comparaison} {iu.texte_du_minimum(minimum)}"
                         for symbole, minimum in zip(("b", "d"), minimums) if minimum > 0
                     )
                     # Information et non erreur : la pièce par défaut de la page (2x6) est déjà dans ce cas
@@ -2019,7 +2032,13 @@ if "feu" in ONGLETS:
                         width=650, icon=":material/local_fire_department:",
                     )
                     piece_proposee = art_B_6.plus_petite_piece_nominale(*minimums)
-                    if piece_proposee:
+                    if piece_proposee and CATEGORY in ("MSR", "MEL"):
+                        # Pas de bouton : la pièce proposée (plus de 38 mm) resterait classée MSR ou MEL
+                        st.caption(
+                            f"Le bois {CATEGORY} a 38 mm de largeur (tableaux 6.8 et 6.9). Pour une pièce plus "
+                            f"large (ex. {piece_proposee}), choisissez du bois classé visuellement."
+                        )
+                    elif piece_proposee:
                         st.button(
                             f"Prendre une pièce {piece_proposee}",
                             key="bouton_feu_piece_proposee",
@@ -2040,19 +2059,21 @@ if "feu" in ONGLETS:
                         # Entrées propres au feu, pas celles de l'onglet Moment de flexion : un support
                         # intermédiaire ne compte que s'il résiste au feu autant que la poutre (B.3.6)
                         st.caption("Seulement s'ils ont au moins la même résistance au feu que la poutre (B.3.6).")
-                        supports_au_feu = dict(
-                            support_lateral_aux_appuis=st.toggle(
-                                "Support latéral aux appuis", value=True, key="feu_support_lateral_aux_appuis"
-                            ),
-                            pannes_ou_tirants=st.toggle("Pannes ou tirants", key="feu_pannes_ou_tirants"),
-                            rive_comprimee_maintenue=st.toggle(
-                                "Rive supérieure maintenue", key="feu_rive_superieure_maintenue"
-                            ),
-                            entretoises_ou_entremises=st.toggle("Entremises", key="feu_entremises"),
-                            rive_tendue_maintenue=st.toggle(
-                                "Rive inférieure maintenue", key="feu_rive_inferieure_maintenue"
-                            ),
-                        )
+                        # champ_garde : ces bascules disparaissent si la pièce devient trop mince ou si le type
+                        # d'élément change ; elles gardent la valeur choisie
+                        supports_au_feu = {
+                            nom: champ_garde(st.toggle, libelle, key=f"feu_{cle}", defaut=defaut)
+                            for nom, libelle, cle, defaut in (
+                                ("support_lateral_aux_appuis", "Support latéral aux appuis",
+                                 "support_lateral_aux_appuis", True),
+                                ("pannes_ou_tirants", "Pannes ou tirants", "pannes_ou_tirants", False),
+                                ("rive_comprimee_maintenue", "Rive supérieure maintenue",
+                                 "rive_superieure_maintenue", False),
+                                ("entretoises_ou_entremises", "Entremises", "entremises", False),
+                                ("rive_tendue_maintenue", "Rive inférieure maintenue",
+                                 "rive_inferieure_maintenue", False),
+                            )
+                        }
                     # La flexion au feu est codée selon l'axe fort seulement : à plat, M_r serait trop élevé.
                     # Poutres et longerons entrés à plat (ex. 12x8) : charge aussi sur la grande face, donc
                     # f_b serait à corriger (note * du tableau 6.6, p. 53)

@@ -7,6 +7,7 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et
     classes,
     coefficients_charges_sur_grande_face,
     f_cp_des_tableaux_6_8_et_6_9_permis,
+    largeur_des_tableaux_6_8_et_6_9,
     resistances_prevues,
     source_de_f_cp,
     source_de_f_v,
@@ -174,3 +175,12 @@ def test_tableau_des_resistances():
         assert tableau_des_resistances(categorie) == f"Tableau {tableau}"
     with pytest.raises(ValueError, match="inconnue"):
         tableau_des_resistances("Autre")
+
+
+def test_largeur_des_tableaux_6_8_et_6_9():
+    """Titre des tableaux 6.8 et 6.9 : 38 mm de largeur, toutes hauteurs ; au mm près."""
+    assert largeur_des_tableaux_6_8_et_6_9(38, 286)
+    assert largeur_des_tableaux_6_8_et_6_9(38.1, 140)  # « 1.5 po »
+    assert largeur_des_tableaux_6_8_et_6_9(140, 38)  # à plat
+    assert not largeur_des_tableaux_6_8_et_6_9(39, 140)
+    assert not largeur_des_tableaux_6_8_et_6_9(184, 184)

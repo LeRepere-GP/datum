@@ -82,6 +82,32 @@ def avec_les_symboles(texte: str) -> str:
     return re.sub(r"\b([A-Za-z])_([A-Za-z0-9]{1,3})\b", r"$\1_{\2}$", texte)
 
 
+def champ_garde(widget, libelle: str, key: str, defaut, **kwargs):
+    """
+    Champ qui n'est pas toujours affiché (selon le matériau, le type d'élément...) et qui retrouve sa valeur
+    quand il revient. Streamlit oublie la valeur d'un champ qui n'est plus affiché : sans cette copie, un
+    aller-retour (ex. bois, plaque, bois, ou poutre, poteau, poutre) remettrait la valeur par défaut, parfois
+    plus favorable que la valeur choisie (résistance trop grande, non conservateur).
+
+    Args:
+        widget: Fonction du champ (ex. st.selectbox ou colonne.number_input).
+        libelle (str): Libellé du champ.
+        key (str): Clé du champ (ex. « clous_… », « feu_… »). La copie va sous « _clous_garde_… » ou
+            « _feu_garde_… » : le début de la clé dit à quel outil elle appartient (memoire_des_entrees.py).
+        defaut: Valeur au premier affichage.
+        **kwargs: Autres arguments du champ, sans sa valeur par défaut.
+
+    Returns:
+        La valeur du champ.
+    """
+    copie = f"_{key.split('_')[0]}_garde_{key}"
+    if key not in st.session_state:
+        st.session_state[key] = st.session_state.get(copie, defaut)
+    valeur = widget(libelle, key=key, **kwargs)
+    st.session_state[copie] = valeur
+    return valeur
+
+
 def afficher_titre_de_l_onglet(titre: str, article: str) -> None:
     """
     Titre d'un onglet, précédé d'une seule petite icône (issue #89, retour de la PR #91), dans les

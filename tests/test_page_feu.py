@@ -214,3 +214,48 @@ def test_feu_sans_les_autres_onglets():
         _champ(at, "feu_type_d_element", "radio").set_value("poteau").run()
         assert not at.exception
         assert "17.5 kN" in _resistance(at, "P_r")
+
+
+def test_faces_et_supports_gardes_apres_un_aller_retour():
+    """
+    8x12 (184 mm × 286 mm), poutre dont le dessus et le dessous sont exposés et sans support latéral aux
+    appuis. Poutre, poteau, poutre, puis 60, 120 et 60 min : rien ne revient à la valeur par défaut (sinon M_r
+    monterait sans avertissement : dessus de nouveau protégé).
+    """
+    at = _page("8x12", faces=(2, 2))
+    _champ(at, "feu_support_lateral_aux_appuis", "toggle").set_value(False).run()
+    M_r = _resistance(at, "M_r")
+
+    def verifier():
+        assert not at.exception
+        assert _champ(at, "feu_faces_dessus_dessous_poutre", "radio").value == 2
+        assert _champ(at, "feu_support_lateral_aux_appuis", "toggle").value is False
+        assert _resistance(at, "M_r") == M_r
+
+    for type_d_element in ("poteau", "poutre"):
+        _champ(at, "feu_type_d_element", "radio").set_value(type_d_element).run()
+    verifier()
+    for duree in (120, 60):  # 120 min : pièce trop mince, les bascules disparaissent
+        _champ(at, "feu_duree", "number_input").set_value(duree).run()
+    verifier()
+
+
+def test_minimum_affiche_accepte_si_on_l_entre():
+    """b minimal de 180 mm : « 7 1/8 po » (180.975 mm) et non « 7 1/16 po » (179.4 mm), qui serait refusé."""
+    at = _page("2x6")
+    assert "180 mm (7 1/8 po)" in _erreurs(at)
+    _champ(at, "piece").set_value("7 1/8 x 8").run()
+    assert _resistance(at, "M_r") is not None
+
+
+@pytest.mark.parametrize("classement", ["MSR", "MEL"])
+def test_msr_et_mel_38_mm_de_largeur_seulement(classement):
+    """Tableaux 6.8 et 6.9 : « 38 mm de largeur » ; ni pièce plus large proposée ni résistance calculée."""
+    at = _page("2x6")
+    _champ(at, "materiau_msr_mel", "segmented_control").set_value(classement).run()
+    assert not at.exception
+    assert not any(b.key == "bouton_feu_piece_proposee" for b in at.button)
+    assert any("classé visuellement" in c.value for c in _onglet(at).caption)
+    _champ(at, "piece").set_value("8x8").run()
+    assert "38 mm de largeur seulement" in _erreurs(at)
+    assert _resistance(at, "M_r") is None and _resistance(at, "V_r") is None

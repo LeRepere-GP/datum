@@ -16,6 +16,7 @@ import interface_unites as iu
 from interface_commune import (
     afficher_resistance_et_verification,
     afficher_titre_de_l_onglet,
+    champ_garde,
     choisir_les_charges_de_K_D,
     valeur_de_l_etape,
 )
@@ -81,30 +82,6 @@ MATERIAUX_COTE_TETE = {
 }
 # Dernier choix de la nuance d'acier : f_u entrée à la main
 AUTRE_NUANCE = "Autre acier"
-
-
-def champ_garde(widget, libelle: str, key: str, defaut, **kwargs):
-    """
-    Champ qui n'est pas toujours affiché (selon le matériau ou le nombre d'éléments) et qui retrouve sa valeur
-    quand il revient. Streamlit oublie la valeur d'un champ qui n'est plus affiché : sans cette copie, un
-    aller-retour (bois, plaque, bois) remettrait l'essence ou f_u par défaut, parfois plus résistante.
-
-    Args:
-        widget: Fonction du champ (ex. st.selectbox ou colonne.number_input).
-        libelle (str): Libellé du champ.
-        key (str): Clé du champ (« clous_… »). La copie va sous « _clous_garde_… » (memoire_des_entrees.py).
-        defaut: Valeur au premier affichage.
-        **kwargs: Autres arguments du champ, sans sa valeur par défaut.
-
-    Returns:
-        La valeur du champ.
-    """
-    copie = f"_clous_garde_{key}"
-    if key not in st.session_state:
-        st.session_state[key] = st.session_state.get(copie, defaut)
-    valeur = widget(libelle, key=key, **kwargs)
-    st.session_state[copie] = valeur
-    return valeur
 
 
 def choisir_l_acier(materiau: str, cle: str, colonne) -> art_12_9_3.Plaque | None:
