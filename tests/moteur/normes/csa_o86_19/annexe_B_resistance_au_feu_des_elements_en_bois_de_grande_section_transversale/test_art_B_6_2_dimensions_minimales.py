@@ -67,3 +67,15 @@ def test_plus_petite_piece_nominale():
 def test_7_et_9_po_jamais_proposees():
     """7 et 9 po : gros bois vert seulement (CLAUDE.md), jamais une pièce sèche proposée."""
     assert not any({"7", "9"} & set(nom.split("x")) for *_, nom in b6._pieces_nominales())
+
+
+@pytest.mark.parametrize("t", range(1, 241))
+def test_dimensions_minimales_acceptees_a_toutes_les_durees(t):
+    """
+    Exactement 70 mm entre deux faces exposées est accepté, malgré l'arrondi binaire. Ex. 61 min :
+    0,80 × 61 + 7 = 55,8 mm par face ; 70 + 2 × 55,8 = 181,6 mm, affiché au dixième de mm et entré tel quel.
+    """
+    minimum = b6.dimensions_initiales_minimales(BOIS, t, 2, 2)[0]
+    assert b6.section_initiale_suffisante(BOIS, minimum, minimum, t, 2, 2)
+    if t >= 20:  # x_t = 7 mm : le minimum tombe juste au dixième de mm
+        assert b6.section_initiale_suffisante(BOIS, round(minimum, 1), round(minimum, 1), t, 2, 2)

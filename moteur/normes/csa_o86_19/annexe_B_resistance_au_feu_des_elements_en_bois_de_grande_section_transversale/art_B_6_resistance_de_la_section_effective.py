@@ -131,7 +131,9 @@ def dimension_effective(dimension_initiale: float, nombre_de_faces_exposees: int
             f"Nombre de faces exposées : 0, 1 ou 2 (deux faces opposées), pas {nombre_de_faces_exposees!r} (B.6.2)."
         )
     perte = perte_par_face_exposee(x_c, x_t)
-    resultat = dimension_initiale - nombre_de_faces_exposees * perte
+    # Au millionième de mm : sans cet arrondi, 181,6 mm - 2 × 55,8 mm donne 69,99999999999999 mm en binaire et une
+    # section d'exactement 70 mm serait refusée (note du tableau B.2)
+    resultat = round(dimension_initiale - nombre_de_faces_exposees * perte, 6)
     if resultat <= 0:
         # Toute l'épaisseur est carbonisée ou sans résistance : il ne reste aucune section effective.
         raise ValueError(
