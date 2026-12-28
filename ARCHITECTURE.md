@@ -640,7 +640,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   clous proposé selon N_f ; plaque d'acier ou panneau
   structural côté tête, sans vérifier la plaque elle-même ; à venir : arrachement et déformation dans l'onglet) ;
 - 12.11 Vis à bois (fonctions simples terminées et validées avec le manuel CWC ; vérification de l'arrachement
-  à deux éléments, 12.11.4, avec trace ; à venir : vérification latérale, trois éléments, figure et onglet) ;
+  à deux éléments, 12.11.4 et vérification latérale à deux ou à trois éléments, 12.11.3, avec trace ; à venir :
+  arrachement à trois éléments, figure et onglet) ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;
   fonctions simples terminées : 12.4.3 disposition et 12.4.4 exigences, rupture ductile et ruptures fragiles ;
   vérification avec trace d'un élément en bois fixé à une ou deux plaques d'acier ; à venir : bois sur bois,

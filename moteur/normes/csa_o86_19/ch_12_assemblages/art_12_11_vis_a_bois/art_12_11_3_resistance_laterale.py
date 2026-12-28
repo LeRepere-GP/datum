@@ -6,13 +6,15 @@ CSA O86:19 - 12.11.3 Résistance latérale (p. 263 à 265).
     12.11.3.2 Résistance latérale unitaire : n_u = la valeur moindre des modes de rupture a) à g)
     12.11.3.3 Déformation des assemblages : renvoie à A.12.9.3.3 (annexe A), sans formule ici
 
-Fonctions simples seulement ; la vérification d'un assemblage (trace, note de calcul et figure) viendra
-avec l'interface.
+Fonctions simples, puis la vérification avec trace d'un assemblage à deux ou à trois éléments
+(verifier_resistance_laterale()) : bois sur bois, ou une plaque d'acier ou un panneau structural (Plaque)
+vissé sur du bois. La figure et la disposition proposée des vis viendront avec l'interface.
 
 Ce qui est pareil aux clous : les formules de 12.11.3.2 (modes a) à g), f_1, f_2 et f_3 du bois, des
 panneaux structuraux et de l'acier, J_x, K_sp, phi_acier et phi_bois) ont été comparées une à une à celles
 de 12.9.3.2 (p. 257 à 259) : elles sont identiques. Elles sont donc importées de 12.9.3, sans être
-recopiées. N_u, J_A et J_E aussi (mêmes formules et mêmes valeurs en 12.9.3.1).
+recopiées. N_u, J_A et J_E aussi (mêmes formules et mêmes valeurs en 12.9.3.1), ainsi que les étapes de la
+trace communes aux clous et aux vis (Attache et les fonctions ajouter_...() de 12.9.3).
 
 Ce qui diffère des clous :
     - f_y vient du tableau 12.27 (art_12_11_1_generalites.f_y()), pas de 50 (16 - d_F) ;
@@ -21,12 +23,33 @@ Ce qui diffère des clous :
 Symboles : n_s = nombre de plans de cisaillement par attache (s minuscule en 12.11.3.1 ; n_S en 12.9.3.1).
 """
 
+from moteur.commun.nombres import cs
+from moteur.commun.registre import enregistrer
+from moteur.commun.resultat import Donnee, Etape, Resultat
+from moteur.normes.csa_o86_19 import NORME
+from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats_limites import (
+    verifier_etat_limite_ultime,
+)
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_1_generalites import (
+    d_F as d_F_du_calibre,
+    f_y as f_y_du_tableau_12_27,
+)
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_2_configuration_des_assemblages import (  # noqa: E501
+    avant_trous_exiges,
+)
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (  # noqa: E501
+    NOTE_PLAQUE_NON_VERIFIEE,
+    Attache,
     J_A,
     J_E,
     J_x,
     K_sp,
     N_u,
+    Plaque,
+    ajouter_la_configuration,
+    ajouter_la_resistance_unitaire,
+    ajouter_les_espacements_minimaux,
+    donnees_des_elements,
     f_1_acier,
     f_1_bois,
     f_1_panneau_structural,
@@ -35,11 +58,12 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     phi_acier,
 )
 
+EDITION = "csa_o86_19"
 PHI = 0.8  # 12.11.3.1 (p. 263)
 
 __all__ = [
-    "PHI", "J_A", "J_E", "J_x", "K_sp", "N_r", "N_u", "f_1_acier", "f_1_bois", "f_1_panneau_structural",
-    "f_3", "modes_de_rupture", "n_u", "phi_acier",
+    "PHI", "J_A", "J_E", "J_x", "K_sp", "N_r", "N_u", "Plaque", "f_1_acier", "f_1_bois",
+    "f_1_panneau_structural", "f_3", "modes_de_rupture", "n_u", "phi_acier", "verifier_resistance_laterale",
 ]
 
 
@@ -146,3 +170,195 @@ def n_u(
         float: n_u, N.
     """
     return min(modes_de_rupture(nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3, f_y).values())
+
+
+# --- Vérification d'un assemblage à deux ou à trois éléments (12.11.2 et 12.11.3)
+
+@enregistrer(EDITION, "12.11.3", "Résistance latérale des vis à bois")
+def verifier_resistance_laterale(
+    calibre: int,
+    longueur_de_la_vis: float,
+    nombre_d_elements: int,
+    epaisseur_de_l_element_cote_tete: float,
+    epaisseur_de_l_element_principal: float,
+    G: float,
+    n_F: int,
+    categorie_d_essences: str,
+    epaisseur_de_l_element_cote_pointe: float | None = None,
+    G_de_l_element_principal: float | None = None,
+    plaque: Plaque | None = None,
+    K_D: float = 1,
+    K_SF: float = 1,
+    vis_posees_dans_le_fil_de_bout: bool = False,
+    vissage_en_biais: bool = False,
+    N_f: float | None = None,
+    source_G: str = "Tableau A.11",
+    source_K_D: str = "Tableau 5.1",
+) -> Resultat:
+    """
+    12.11.3 Résistance latérale pondérée d'un assemblage réalisé au moyen de vis à bois (p. 263 à 265), avec
+    les exigences de configuration de 12.11.2 (p. 262).
+
+    Étapes :
+
+    1. 12.11.2.4 et figure 12.17 (p. 256) : épaisseurs minimales (élément côté tête : 3 d_F en bois de sciage,
+       2,5 d_F et au moins 7,5 mm en panneau structural, 0,9 mm en acier ; élément central : 8 d_F) et
+       pénétration d'au moins 5 d_F dans l'élément côté pointe. Une exigence non respectée refuse le calcul.
+    2. 12.11.3.2 : t_1, t_2, f_1, f_2, f_3, f_y (tableau 12.27), les modes de rupture à considérer et n_u, la
+       valeur moindre.
+    3. 12.11.3.1 : N_u = n_u (K_D K_SF K_T) et N_r = phi N_u n_F n_s J_A J_E, phi = 0,8.
+    4. 12.11.2.2, qui renvoie au tableau 12.25 : espacements minimaux S_P, S_Q, a et e, affichés pour la pose
+       (aucune entrée à comparer).
+    5. Vérification : N_f <= N_r. 12.11.3.1 ne donne pas de symbole à la charge : N_f est celui de
+       12.4.4.2 a) (p. 201), choisi par Gabriel pour les clous (12.9.3, 17 déc. 2026).
+
+    Sens de t_1 et t_2 (p. 264), le même que pour les clous :
+
+    - deux éléments : t_1 = épaisseur de l'élément côté tête ; t_2 = profondeur de pénétration dans l'élément
+      côté pointe (élément principal) ;
+    - trois éléments : t_1 = la moindre de l'épaisseur côté tête et de la pénétration côté pointe ;
+      t_2 = épaisseur de l'élément central.
+
+    La pénétration compte toute la vis, filetée ou non : 12.11.3.2 parle de « profondeur de pénétration », alors
+    que 12.11.4.2 (arrachement) demande celle « de la tige filetée ».
+
+    Portée : éléments en bois de sciage (J_x = 1,0) ; acier ou panneau structural côté tête d'un assemblage à
+    deux éléments seulement (figure 12.17). K_T = 1,00 : 12.2.1.7.3 ne donne aucune valeur (note de la trace).
+
+    Args:
+        calibre (int): Calibre de la vis (tableau 12.27) : 6, 8, 10 ou 12.
+        longueur_de_la_vis (float): Longueur de la vis, mm.
+        nombre_d_elements (int): 2 ou 3 (pas de symbole dans la norme).
+        epaisseur_de_l_element_cote_tete (float): Épaisseur de l'élément côté tête, mm.
+        epaisseur_de_l_element_principal (float): Épaisseur de l'élément côté pointe (deux éléments) ou de
+            l'élément central (trois éléments), mm.
+        G (float): Densité relative moyenne de l'élément latéral (deux éléments : côté tête ; trois éléments :
+            côté tête et côté pointe), tableau A.11.
+        n_F (int): Nombre d'attaches dans l'assemblage.
+        categorie_d_essences (str): Colonne du tableau 12.25 (CATEGORIES_D_ESSENCES de 12.9.2).
+        epaisseur_de_l_element_cote_pointe (float | None, optional): Trois éléments seulement : épaisseur de
+            l'élément côté pointe, mm. Default to None.
+        G_de_l_element_principal (float | None, optional): Densité relative moyenne de l'élément principal ou
+            central. Default to None (même densité G que l'élément latéral).
+        plaque (Plaque | None, optional): Élément côté tête en acier ou en panneau structural ; G est alors la
+            densité de l'élément principal, sauf si G_de_l_element_principal est donnée. Default to None (bois).
+        K_D (float, optional): Coefficient de durée d'application de la charge (12.2.1.7.1). Default to 1.
+        K_SF (float, optional): Coefficient de conditions d'utilisation (tableau 12.1). Default to 1.
+        vis_posees_dans_le_fil_de_bout (bool, optional): Condition de J_E = 0,67. Default to False.
+        vissage_en_biais (bool, optional): Condition de J_A = 0,83. Default to False.
+        N_f (float | None, optional): Charge pondérée sur l'assemblage, kN. Default to None (pas de
+            vérification).
+        source_G (str, optional): Source de G pour la note. Default to "Tableau A.11".
+        source_K_D (str, optional): Source de K_D pour la note. Default to "Tableau 5.1".
+
+    Returns:
+        Resultat: Trace du calcul. Forces en N ; vérification en kN.
+
+    Raises:
+        ValueError: Si le nombre d'éléments n'est pas 2 ou 3, si le calibre est absent du tableau 12.27, si une
+            valeur est nulle, négative ou manquante, si une exigence de la figure 12.17 n'est pas respectée ou
+            si une plaque est donnée avec trois éléments.
+    """
+    if nombre_d_elements not in (2, 3):
+        raise ValueError(
+            f"12.11.3.2 : la norme donne la résistance des assemblages à deux ou à trois éléments seulement "
+            f"(nombre d'éléments reçu : {nombre_d_elements})."
+        )
+    trois_elements = nombre_d_elements == 3
+    if plaque is not None and trois_elements:
+        # Figure 12.17 : l'acier est montré seulement côté tête d'un assemblage à deux éléments ; f_3 n'est
+        # donnée que pour le bois
+        raise ValueError(
+            "12.11.2.4 (figure 12.17) : une plaque se calcule côté tête d'un assemblage à deux éléments seulement."
+        )
+    if trois_elements and epaisseur_de_l_element_cote_pointe is None:
+        raise ValueError("12.11.3.2 : entrer l'épaisseur de l'élément côté pointe (trois éléments).")
+    if G_de_l_element_principal is None:
+        G_de_l_element_principal = G  # tous les éléments du même bois
+    _verifier_positif(
+        longueur_de_la_vis=longueur_de_la_vis,
+        epaisseur_de_l_element_cote_tete=epaisseur_de_l_element_cote_tete,
+        epaisseur_de_l_element_principal=epaisseur_de_l_element_principal,
+        G=G, G_de_l_element_principal=G_de_l_element_principal, n_F=n_F, K_D=K_D, K_SF=K_SF,
+        **({"epaisseur_de_l_element_cote_pointe": epaisseur_de_l_element_cote_pointe} if trois_elements else {}),
+    )
+    d_F = d_F_du_calibre(calibre)
+    f_y = f_y_du_tableau_12_27(d_F)
+    attache = Attache(
+        d_F, longueur_de_la_vis, f_y, r"f_y : \text{tableau 12.27}", cs(f_y),
+        article_configuration="12.11.2.4", article_resistance="12.11.3.2",
+        le="la vis", du="de la vis", plus_long="une vis plus longue",
+    )
+    valeur_J_A, valeur_J_E = J_A(vissage_en_biais), J_E(vis_posees_dans_le_fil_de_bout)
+    n_s = 2 if trois_elements else 1  # un plan de cisaillement entre deux éléments voisins
+
+    r = Resultat(NORME, "12.11.3", "Résistance latérale des vis à bois")
+    for donnee in (
+        Donnee("", "Calibre de la vis à bois", str(calibre), source="Tableau 12.27"),
+        Donnee("d_F", "Diamètre nominal de l'attache", d_F, "mm", "dimension", "Tableau 12.27"),
+        Donnee("", "Longueur de la vis", longueur_de_la_vis, "mm", "dimension"),
+        *donnees_des_elements(nombre_d_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
+                              epaisseur_de_l_element_cote_pointe, G, G_de_l_element_principal, plaque, source_G,
+                              attache.article_resistance),
+        Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F),
+        Donnee("n_s", "Nombre de plans de cisaillement par attache", n_s, source="12.11.3.1"),
+        Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
+        Donnee("K_{SF}", "Coefficient de conditions d'utilisation", K_SF, source="Tableau 12.1"),
+        Donnee("K_T", "Coefficient de traitement", 1.0, source="12.2.1.7.3"),
+        Donnee("J_A", "Coefficient relatif au vissage en biais", valeur_J_A, source="12.11.3.1"),
+        Donnee("J_E", "Coefficient relatif à l'attache en bout", valeur_J_E, source="12.11.3.1"),
+        Donnee("", "Catégorie d'essences (espacements)", categorie_d_essences, source="Tableau 12.25"),
+    ):
+        r.ajouter_donnee(donnee)
+
+    # --- 1. 12.11.2.4 et figure 12.17
+    penetration = ajouter_la_configuration(
+        r, attache, nombre_d_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
+        epaisseur_de_l_element_cote_pointe, plaque,
+    )
+    # --- 2. 12.11.3.2
+    valeur_n_u = ajouter_la_resistance_unitaire(
+        r, attache, nombre_d_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal, penetration,
+        G, G_de_l_element_principal, plaque,
+    )
+    # --- 3. 12.11.3.1 : N_u et N_r
+    valeur_N_u = r.ajouter_etape(Etape(
+        "12.11.3.1", "Résistance latérale de l'assemblage", "N_u",
+        r"N_u = n_u \, (K_D \, K_{SF} \, K_T)",
+        rf"{cs(valeur_n_u)} \times ({cs(K_D)} \times {cs(K_SF)} \times 1.00)", N_u(valeur_n_u, K_D, K_SF, 1.0), "N",
+    ))
+    valeur_N_r = r.ajouter_etape(Etape(
+        "12.11.3.1", "Résistance latérale pondérée de l'assemblage", "N_r",
+        r"N_r = \phi \, N_u \, n_F \, n_s \, J_A \, J_E",
+        rf"{cs(PHI)} \times {cs(valeur_N_u)} \times {n_F} \times {n_s} \times {cs(valeur_J_A)} \times {cs(valeur_J_E)}",
+        N_r(valeur_N_u, n_F, n_s, valeur_J_A, valeur_J_E), "N",
+    ))
+    # --- 4. 12.11.2.2 : espacements minimaux pour la pose
+    ajouter_les_espacements_minimaux(r, "12.11.2.2", d_F, categorie_d_essences)
+
+    if plaque is not None:
+        r.ajouter_note(NOTE_PLAQUE_NON_VERIFIEE)
+        r.ajouter_note("12.11.2.2 : le tableau 12.25 vise le bois. Les espacements sont ceux de l'élément en bois, "
+                       "selon son fil.")
+    r.ajouter_note(
+        "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres "
+        "produits chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais "
+        "documentés (4.3.2) : ce calcul ne les couvre pas."
+    )
+    # 12.11.2.1 vise les éléments en bois : avec une plaque, seul l'élément principal en est un (un panneau
+    # structural a toujours G < 0,50 selon 12.11.3.2)
+    densites_du_bois = [G_de_l_element_principal] if plaque is not None else [G, G_de_l_element_principal]
+    if any(avant_trous_exiges(densite) for densite in densites_du_bois):
+        r.ajouter_note(
+            "12.11.2.1 : G >= 0.50, des avant-trous au moins aussi profonds que la longueur de la partie filetée "
+            "sont exigés (charge latérale : 0.85 d_S si G <= 0.6, d_S si G > 0.6, tableau 12.28)."
+        )
+    r.ajouter_note("12.11.1 : vis à bois conformes à ASME B18.6.1 seulement.")
+    r.ajouter_note(
+        "12.11.2.2 et 12.9.2.1 : espacements du tableau 12.25 pour une teneur en humidité de 10 % ou plus lors de la "
+        "pose et pour des vis posées sur la face des éléments. Ils sont à respecter lors de la pose : ce calcul ne "
+        "vérifie pas que les vis entrent dans l'assemblage."
+    )
+    if N_f is not None:
+        r.verification = verifier_etat_limite_ultime(N_f, valeur_N_r / 1000, "N_f", "N_r", "kN", "force")
+    return r

@@ -744,6 +744,316 @@ def _substitution_du_mode(lettre: str, d_F: float, t_1: float, t_2: float, f_1: 
     }[lettre]
 
 
+@dataclass(frozen=True)
+class Attache:
+    """
+    Attache chargée latéralement : ce qui change d'un clou à une vis à bois dans les étapes communes.
+
+    Les règles de 12.9.2.2 et 12.9.3.2 (clous) et de 12.11.2.4 et 12.11.3.2 (vis à bois) sont les mêmes ; seuls
+    d_F, f_y et les numéros d'articles diffèrent. Les étapes sont donc écrites une seule fois
+    (donnees_des_elements(), ajouter_la_configuration(), ajouter_la_resistance_unitaire() et
+    ajouter_les_espacements_minimaux()).
+
+    Attributes:
+        d_F (float): Diamètre nominal de l'attache, mm.
+        longueur (float): Longueur de l'attache, mm (pas de symbole dans la norme).
+        f_y (float): Limite d'élasticité de l'attache en flexion, MPa.
+        formule_de_f_y, substitution_de_f_y (str): Formule de f_y et valeurs remplacées, en LaTeX.
+        article_configuration (str): Article des épaisseurs et de la pénétration (figure 12.17).
+        article_resistance (str): Article de la résistance latérale unitaire n_u.
+        le, du, plus_long (str): Nom de l'attache dans les messages (ex. « le clou », « du clou » et
+            « un clou plus long »).
+    """
+
+    d_F: float
+    longueur: float
+    f_y: float
+    formule_de_f_y: str
+    substitution_de_f_y: str
+    article_configuration: str
+    article_resistance: str
+    le: str
+    du: str
+    plus_long: str
+
+
+def donnees_des_elements(
+    nombre_d_elements: int, epaisseur_de_l_element_cote_tete: float, epaisseur_de_l_element_principal: float,
+    epaisseur_de_l_element_cote_pointe: float | None, G: float, G_de_l_element_principal: float,
+    plaque: Plaque | None, source_G: str, article: str,
+) -> list[Donnee]:
+    """
+    Données de la trace sur les éléments assemblés : nombre, épaisseurs, plaque et densités relatives.
+
+    Args:
+        article (str): Article de la résistance latérale unitaire (Attache.article_resistance).
+        Les autres : voir verifier_resistance_laterale() (épaisseurs en mm).
+
+    Returns:
+        list[Donnee]: Données, dans l'ordre de la note de calcul.
+    """
+    trois_elements = nombre_d_elements == 3
+    nom_principal = "central" if trois_elements else "principal"
+    return [
+        Donnee("", "Nombre d'éléments", nombre_d_elements),
+        # Plaque : épaisseur écrite sans arrondi au mm (ex. 12.5 mm), l'arrondi des dimensions du bois de sciage
+        # serait trompeur pour un élément aussi mince
+        Donnee("", "Épaisseur de l'élément côté tête", epaisseur_de_l_element_cote_tete, "mm", "dimension")
+        if plaque is None else
+        Donnee("", "Épaisseur de l'élément côté tête",
+               dimension_sans_arrondi_au_mm(epaisseur_de_l_element_cote_tete)),
+        Donnee("", "Épaisseur de l'élément central" if trois_elements
+               else "Épaisseur de l'élément principal (côté pointe)", epaisseur_de_l_element_principal, "mm",
+               "dimension"),
+        *([Donnee("", "Épaisseur de l'élément côté pointe", epaisseur_de_l_element_cote_pointe, "mm",
+                  "dimension")] if trois_elements else []),
+        # Plaque : les données de son matériau (12.9.3.2), puis la densité du bois de l'élément principal
+        *(_donnees_de_la_plaque(plaque, article) if plaque is not None else []),
+        *([Donnee("G", "Densité relative moyenne, élément principal en bois", G_de_l_element_principal,
+                  source=source_G)] if plaque is not None else []),
+        # Bois sur bois. Une seule ligne si les éléments sont du même bois ; sinon une par bois. Le symbole
+        # reste G : la norme n'en donne pas d'autre (12.9.3.2), la description dit de quel élément il s'agit.
+        *([] if plaque is not None else
+          [Donnee("G", "Densité relative moyenne", G, source=source_G)] if G == G_de_l_element_principal else [
+            Donnee("G", "Densité relative moyenne, éléments latéraux" if trois_elements
+                   else "Densité relative moyenne, élément côté tête", G, source=source_G),
+            Donnee("G", f"Densité relative moyenne, élément {nom_principal}", G_de_l_element_principal,
+                   source=source_G),
+        ]),
+    ]
+
+
+def ajouter_la_configuration(
+    r: Resultat, attache: Attache, nombre_d_elements: int, epaisseur_de_l_element_cote_tete: float,
+    epaisseur_de_l_element_principal: float, epaisseur_de_l_element_cote_pointe: float | None,
+    plaque: Plaque | None, clous_rivetes: bool = False,
+) -> float:
+    """
+    Figure 12.17 (p. 256 ; 12.9.2.2 et 12.11.2.4) : étapes des épaisseurs minimales et de la profondeur de
+    pénétration, ajoutées à la trace.
+
+    Args:
+        r (Resultat): Trace à compléter.
+        attache (Attache): Clou ou vis à bois.
+        clous_rivetes (bool, optional): Clous rivetés du côté éloigné (12.9.3.1). Default to False.
+        Les autres : voir verifier_resistance_laterale() (épaisseurs en mm).
+
+    Returns:
+        float: Profondeur de pénétration dans l'élément côté pointe, mm.
+
+    Raises:
+        ValueError: Si une épaisseur ou la pénétration est sous le minimum de la figure 12.17, si l'attache
+            n'atteint pas l'élément côté pointe ou si des clous rivetés ne traversent pas l'assemblage.
+    """
+    d_F, article = attache.d_F, attache.article_configuration
+    trois_elements = nombre_d_elements == 3
+    # Élément côté tête : trois minimums dans la figure, selon son matériau
+    if plaque is None:
+        formule, substitution, regle = r"3 \, d_F", rf"3 \times {cs(d_F)}", "3 d_F = "
+        minimum = epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=False)
+    elif plaque.en_acier:
+        minimum = EPAISSEUR_MINIMALE_PLAQUE_D_ACIER  # valeur fixe, sans formule
+        formule, substitution, regle = r"\text{plaque d'acier}", "0.9", ""
+    else:
+        formule, substitution = r"\max(2.5 \, d_F ; 7.5)", rf"\max(2.5 \times {cs(d_F)} ; 7.5)"
+        regle = "2.5 d_F et 7.5 mm (panneau structural), soit "
+        minimum = epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=True)
+    minimum_cote_tete = r.ajouter_etape(Etape(
+        article, "Épaisseur minimale de l'élément côté tête (figure 12.17)", "",
+        formule, substitution, minimum, "mm", "dimension",
+    ))
+    if _sous_le_minimum(epaisseur_de_l_element_cote_tete, minimum_cote_tete):
+        raise ValueError(
+            f"{article} (figure 12.17) : l'élément côté tête doit avoir au moins {regle}"
+            f"{minimum_cote_tete:.1f} mm d'épaisseur (épaisseur entrée : {epaisseur_de_l_element_cote_tete:g} mm)."
+        )
+    if trois_elements:
+        minimum_central = r.ajouter_etape(Etape(
+            article, "Épaisseur minimale de l'élément central (figure 12.17)", "",
+            r"8 \, d_F", rf"8 \times {cs(d_F)}",
+            epaisseur_minimale_element_central(d_F, contreplaque_ou_osb=False), "mm", "dimension",
+        ))
+        if _sous_le_minimum(epaisseur_de_l_element_principal, minimum_central):
+            raise ValueError(
+                f"{article} (figure 12.17) : l'élément central doit avoir au moins 8 d_F = "
+                f"{minimum_central:.1f} mm d'épaisseur (épaisseur entrée : "
+                f"{epaisseur_de_l_element_principal:g} mm)."
+            )
+        # L'attache traverse l'élément côté tête et l'élément central, puis pénètre dans l'élément côté
+        # pointe, sans dépasser son épaisseur
+        longueur_restante = attache.longueur - epaisseur_de_l_element_cote_tete - epaisseur_de_l_element_principal
+        epaisseur_cote_pointe = epaisseur_de_l_element_cote_pointe
+        formule_penetration = (
+            rf"\min(\text{{longueur {attache.du}}} - \text{{épaisseurs traversées}} ; "
+            r"\text{épaisseur côté pointe})"
+        )
+        substitution_penetration = (
+            rf"\min({cs(attache.longueur)} - {cs(epaisseur_de_l_element_cote_tete)} - "
+            rf"{cs(epaisseur_de_l_element_principal)} ; {cs(epaisseur_cote_pointe)})"
+        )
+    else:
+        longueur_restante = attache.longueur - epaisseur_de_l_element_cote_tete
+        epaisseur_cote_pointe = epaisseur_de_l_element_principal
+        formule_penetration = (
+            rf"\min(\text{{longueur {attache.du}}} - \text{{épaisseur côté tête}} ; \text{{épaisseur côté pointe}})"
+        )
+        substitution_penetration = (
+            rf"\min({cs(attache.longueur)} - {cs(epaisseur_de_l_element_cote_tete)} ; "
+            rf"{cs(epaisseur_cote_pointe)})"
+        )
+    if longueur_restante <= 0:
+        raise ValueError(
+            f"{article} : {attache.le} de {attache.longueur:g} mm n'atteint pas l'élément côté pointe "
+            f"(épaisseurs traversées : {attache.longueur - longueur_restante:g} mm)."
+        )
+    # J_B = 1,6 (12.9.3.1) vise les clous « rivetés du côté éloigné » : le clou doit traverser
+    # l'assemblage pour être riveté. À trois éléments, J_B = 1,0 de toute façon (fonction J_B()).
+    if clous_rivetes and not trois_elements and longueur_restante <= epaisseur_cote_pointe:
+        raise ValueError(
+            "12.9.3.1 : des clous rivetés du côté éloigné doivent traverser l'assemblage (longueur du "
+            f"clou de {attache.longueur:g} mm, épaisseurs de "
+            f"{attache.longueur - longueur_restante + epaisseur_cote_pointe:g} mm)."
+        )
+    penetration = r.ajouter_etape(Etape(
+        article, "Profondeur de pénétration dans l'élément côté pointe", "",
+        formule_penetration, substitution_penetration, min(longueur_restante, epaisseur_cote_pointe),
+        "mm", "dimension",
+    ))
+    minimum_penetration = r.ajouter_etape(Etape(
+        article, "Profondeur de pénétration minimale (figure 12.17)", "",
+        r"5 \, d_F", rf"5 \times {cs(d_F)}", penetration_minimale_element_cote_pointe(d_F), "mm", "dimension",
+    ))
+    if _sous_le_minimum(penetration, minimum_penetration):
+        raise ValueError(
+            f"{article} (figure 12.17) : la pointe doit pénétrer d'au moins 5 d_F = {minimum_penetration:.1f} mm "
+            f"dans l'élément côté pointe (pénétration : {penetration:.1f} mm). Choisir {attache.plus_long}."
+        )
+    return penetration
+
+
+def ajouter_la_resistance_unitaire(
+    r: Resultat, attache: Attache, nombre_d_elements: int, epaisseur_de_l_element_cote_tete: float,
+    epaisseur_de_l_element_principal: float, penetration: float, G: float, G_de_l_element_principal: float,
+    plaque: Plaque | None,
+) -> float:
+    """
+    12.9.3.2 (p. 257 à 259) et 12.11.3.2 (p. 263 à 265) : étapes de t_1, t_2, f_1, f_2, f_3, f_y, des modes de
+    rupture et de n_u, ajoutées à la trace.
+
+    Args:
+        r (Resultat): Trace à compléter.
+        attache (Attache): Clou ou vis à bois.
+        penetration (float): Profondeur de pénétration dans l'élément côté pointe, mm
+            (ajouter_la_configuration()).
+        Les autres : voir verifier_resistance_laterale() (épaisseurs en mm).
+
+    Returns:
+        float: n_u, N.
+    """
+    d_F, article = attache.d_F, attache.article_resistance
+    trois_elements = nombre_d_elements == 3
+    nom_principal = "central" if trois_elements else "principal"
+    if trois_elements:
+        t_1 = r.ajouter_etape(Etape(
+            article, "Épaisseur de l'élément côté tête ou pénétration côté pointe, le moindre", "t_1",
+            r"t_1 = \min(\text{épaisseur côté tête} ; \text{pénétration côté pointe})",
+            rf"\min({cs(epaisseur_de_l_element_cote_tete)} ; {cs(penetration)})",
+            min(epaisseur_de_l_element_cote_tete, penetration), "mm", "dimension",
+        ))
+        t_2 = r.ajouter_etape(Etape(
+            article, "Épaisseur de l'élément central", "t_2",
+            r"t_2 = \text{épaisseur centrale}", cs(epaisseur_de_l_element_principal),
+            epaisseur_de_l_element_principal, "mm", "dimension",
+        ))
+    else:
+        t_1 = r.ajouter_etape(Etape(
+            article, "Épaisseur de l'élément côté tête", "t_1",
+            r"t_1 = \text{épaisseur côté tête}", cs(epaisseur_de_l_element_cote_tete),
+            epaisseur_de_l_element_cote_tete, "mm", "dimension",
+        ))
+        t_2 = r.ajouter_etape(Etape(
+            article, "Profondeur de pénétration dans l'élément côté pointe", "t_2",
+            r"t_2 = \text{pénétration côté pointe}", cs(penetration), penetration, "mm", "dimension",
+        ))
+    # Éléments en bois : f_1 = f_2 = 50 G (1 - 0,01 d_F) J_x, J_x = 1,0 (bois de sciage).
+    # Chacune avec le G de son élément : f_1, l'élément latéral ; f_2 et f_3, l'élément côté pointe
+    # (deux éléments) ou central (trois éléments).
+    def substitution_f(G_de_l_element: float) -> str:
+        return rf"50 \times {cs(G_de_l_element)} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0"
+
+    if plaque is None:
+        formule, substitution = r"f_1 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G)
+        valeur_f_1 = f_1_bois(G, d_F)
+    elif plaque.en_acier:
+        K, phi = K_sp(plaque.materiau), phi_acier(plaque.materiau)
+        formule = r"f_1 = K_{sp} \, (\phi_{acier} / \phi_{bois}) \, f_u"
+        substitution = rf"{cs(K)} \times ({cs(phi)} / {cs(PHI_BOIS)}) \times {cs(plaque.f_u)}"
+        valeur_f_1 = f_1_acier(K, phi, plaque.f_u)
+    else:
+        # Attention : 0,1 d_F pour un panneau, 0,01 d_F pour le bois de sciage
+        formule = r"f_1 = 104 \, G \, (1 - 0.1 \, d_F)"
+        substitution = rf"104 \times {cs(plaque.G)} \times (1 - 0.1 \times {cs(d_F)})"
+        valeur_f_1 = f_1_panneau_structural(plaque.G, d_F)
+    f_1 = r.ajouter_etape(Etape(
+        article, "Résistance à l'enfoncement de l'élément latéral", "f_1",
+        formule, substitution, valeur_f_1, "MPa", "contrainte",
+    ))
+    f_2 = r.ajouter_etape(Etape(
+        article, f"Résistance à l'enfoncement de l'élément {nom_principal}", "f_2",
+        r"f_2 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G_de_l_element_principal),
+        f_1_bois(G_de_l_element_principal, d_F), "MPa", "contrainte",
+    ))
+    f_3_bois = r.ajouter_etape(Etape(
+        article, f"Résistance à l'enfoncement de l'élément {nom_principal}, modes d), e) et g)", "f_3",
+        r"f_3 = 110 \, G^{1.8} \, (1 - 0.01 \, d_F) \, J_x",
+        rf"110 \times {cs(G_de_l_element_principal)}^{{1.8}} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0",
+        f_3(G_de_l_element_principal, d_F), "MPa", "contrainte",
+    ))
+    f_y_attache = r.ajouter_etape(Etape(
+        article, "Limite d'élasticité de l'attache en flexion", "f_y",
+        attache.formule_de_f_y, attache.substitution_de_f_y, attache.f_y, "MPa", "contrainte",
+    ))
+    modes = modes_de_rupture(nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y_attache)
+    for lettre, valeur in modes.items():
+        r.ajouter_etape(Etape(
+            f"{article} {lettre})", f"Mode de rupture {lettre})", "",
+            _FORMULES_DES_MODES[lettre],
+            _substitution_du_mode(lettre, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y_attache), valeur, "N",
+        ))
+    lettres = " ; ".join(f"{lettre})" for lettre in modes)
+    return r.ajouter_etape(Etape(
+        article, "Résistance latérale unitaire, par plan de cisaillement (valeur moindre)", "n_u",
+        rf"n_u = \min(\text{{{lettres}}})", rf"\min({' ; '.join(cs(v) for v in modes.values())})",
+        n_u(nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y_attache), "N",
+    ))
+
+
+def ajouter_les_espacements_minimaux(r: Resultat, article: str, d_F: float, categorie_d_essences: str) -> None:
+    """
+    Tableau 12.25 (p. 253) : étapes des espacements minimaux S_P, S_Q, a et e, ajoutées à la trace.
+
+    Args:
+        r (Resultat): Trace à compléter.
+        article (str): « 12.9.2.1 » (clous) ou « 12.11.2.2 » (vis à bois, qui renvoie à 12.9.2.1).
+        d_F (float): Diamètre nominal de l'attache, mm.
+        categorie_d_essences (str): Colonne du tableau 12.25 (CATEGORIES_D_ESSENCES de 12.9.2).
+    """
+    descriptions = {
+        "S_P": "Espacement parallèle au fil, minimum (tableau 12.25)",
+        "S_Q": "Espacement perpendiculaire au fil, minimum (tableau 12.25)",
+        "a": "Distance d'extrémité parallèle au fil, minimum (tableau 12.25)",
+        "e": "Distance de rive perpendiculaire au fil, minimum (tableau 12.25)",
+    }
+    espacements = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
+    for symbole in descriptions:
+        multiple = espacements[symbole] / d_F
+        r.ajouter_etape(Etape(
+            article, descriptions[symbole], symbole,
+            rf"{symbole} = {multiple:g} \, d_F", rf"{multiple:g} \times {cs(d_F)}",
+            espacements[symbole], "mm", "dimension",
+        ))
+
+
 @enregistrer(EDITION, "12.9.3", "Résistance latérale des clous et des pointes")
 def verifier_resistance_laterale(
     clou: Clou,
@@ -915,7 +1225,11 @@ def verifier_resistance_laterale(
         **({"epaisseur_de_l_element_cote_pointe": epaisseur_de_l_element_cote_pointe} if trois_elements else {}),
     )
     d_F = clou.d_F
-    nom_principal = "central" if trois_elements else "principal"
+    attache = Attache(
+        d_F, clou.longueur, f_y(d_F), r"f_y = 50 \, (16 - d_F)", rf"50 \times (16 - {cs(d_F)})",
+        article_configuration="12.9.2.2", article_resistance="12.9.3.2",
+        le="le clou", du="du clou", plus_long="un clou plus long",
+    )
 
     r = Resultat(NORME, "12.9.3", "Résistance latérale des clous et des pointes", "clous")
     # Données : symboles de la norme seulement ; les épaisseurs et la longueur du clou n'ont pas de symbole
@@ -923,31 +1237,9 @@ def verifier_resistance_laterale(
         Donnee("", "Clou", clou.nom, source=clou.reference),
         Donnee("d_F", "Diamètre de l'attache", d_F, "mm", "dimension", clou.reference),
         Donnee("", "Longueur du clou", clou.longueur, "mm", "dimension", clou.reference),
-        Donnee("", "Nombre d'éléments", nombre_d_elements),
-        # Plaque : épaisseur écrite sans arrondi au mm (ex. 12.5 mm), l'arrondi des dimensions du bois de sciage
-        # serait trompeur pour un élément aussi mince
-        Donnee("", "Épaisseur de l'élément côté tête", epaisseur_de_l_element_cote_tete, "mm", "dimension")
-        if plaque is None else
-        Donnee("", "Épaisseur de l'élément côté tête",
-               dimension_sans_arrondi_au_mm(epaisseur_de_l_element_cote_tete)),
-        Donnee("", "Épaisseur de l'élément central" if trois_elements
-               else "Épaisseur de l'élément principal (côté pointe)", epaisseur_de_l_element_principal, "mm",
-               "dimension"),
-        *([Donnee("", "Épaisseur de l'élément côté pointe", epaisseur_de_l_element_cote_pointe, "mm",
-                  "dimension")] if trois_elements else []),
-        # Plaque : les données de son matériau (12.9.3.2), puis la densité du bois de l'élément principal
-        *(_donnees_de_la_plaque(plaque) if plaque is not None else []),
-        *([Donnee("G", "Densité relative moyenne, élément principal en bois", G_de_l_element_principal,
-                  source=source_G)] if plaque is not None else []),
-        # Bois sur bois. Une seule ligne si les éléments sont du même bois ; sinon une par bois. Le symbole reste G : la
-        # norme n'en donne pas d'autre (12.9.3.2), la description dit de quel élément il s'agit.
-        *([] if plaque is not None else
-          [Donnee("G", "Densité relative moyenne", G, source=source_G)] if G == G_de_l_element_principal else [
-            Donnee("G", "Densité relative moyenne, éléments latéraux" if trois_elements
-                   else "Densité relative moyenne, élément côté tête", G, source=source_G),
-            Donnee("G", f"Densité relative moyenne, élément {nom_principal}", G_de_l_element_principal,
-                   source=source_G),
-        ]),
+        *donnees_des_elements(nombre_d_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
+                              epaisseur_de_l_element_cote_pointe, G, G_de_l_element_principal, plaque, source_G,
+                              attache.article_resistance),
         Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F, source=source_n_F),
         # n_S : un plan de cisaillement par élément ajouté (2 éléments : 1 ; 3 éléments : 2)
         Donnee("n_S", "Nombre de plans de cisaillement par attache", 2 if trois_elements else 1,
@@ -961,161 +1253,16 @@ def verifier_resistance_laterale(
     n_S = 2 if trois_elements else 1
 
     # --- 1. 12.9.2.2 et figure 12.17 : épaisseurs et pénétration minimales
-    # Élément côté tête : trois minimums dans la figure, selon son matériau
-    if plaque is None:
-        formule, substitution, regle = r"3 \, d_F", rf"3 \times {cs(d_F)}", "3 d_F = "
-        minimum = epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=False)
-    elif plaque.en_acier:
-        minimum = EPAISSEUR_MINIMALE_PLAQUE_D_ACIER  # valeur fixe, sans formule
-        formule, substitution, regle = r"\text{plaque d'acier}", "0.9", ""
-    else:
-        formule, substitution = r"\max(2.5 \, d_F ; 7.5)", rf"\max(2.5 \times {cs(d_F)} ; 7.5)"
-        regle = "2.5 d_F et 7.5 mm (panneau structural), soit "
-        minimum = epaisseur_minimale_element_cote_tete(d_F, contreplaque_ou_osb=True)
-    minimum_cote_tete = r.ajouter_etape(Etape(
-        "12.9.2.2", "Épaisseur minimale de l'élément côté tête (figure 12.17)", "",
-        formule, substitution, minimum, "mm", "dimension",
-    ))
-    if _sous_le_minimum(epaisseur_de_l_element_cote_tete, minimum_cote_tete):
-        raise ValueError(
-            f"12.9.2.2 (figure 12.17) : l'élément côté tête doit avoir au moins {regle}"
-            f"{minimum_cote_tete:.1f} mm d'épaisseur (épaisseur entrée : {epaisseur_de_l_element_cote_tete:g} mm)."
-        )
-    if trois_elements:
-        minimum_central = r.ajouter_etape(Etape(
-            "12.9.2.2", "Épaisseur minimale de l'élément central (figure 12.17)", "",
-            r"8 \, d_F", rf"8 \times {cs(d_F)}",
-            epaisseur_minimale_element_central(d_F, contreplaque_ou_osb=False), "mm", "dimension",
-        ))
-        if _sous_le_minimum(epaisseur_de_l_element_principal, minimum_central):
-            raise ValueError(
-                f"12.9.2.2 (figure 12.17) : l'élément central doit avoir au moins 8 d_F = "
-                f"{minimum_central:.1f} mm d'épaisseur (épaisseur entrée : "
-                f"{epaisseur_de_l_element_principal:g} mm)."
-            )
-        # Le clou traverse l'élément côté tête et l'élément central, puis pénètre dans l'élément côté
-        # pointe, sans dépasser son épaisseur
-        longueur_restante = clou.longueur - epaisseur_de_l_element_cote_tete - epaisseur_de_l_element_principal
-        epaisseur_cote_pointe = epaisseur_de_l_element_cote_pointe
-        formule_penetration = (
-            r"\min(\text{longueur du clou} - \text{épaisseurs traversées} ; "
-            r"\text{épaisseur côté pointe})"
-        )
-        substitution_penetration = (
-            rf"\min({cs(clou.longueur)} - {cs(epaisseur_de_l_element_cote_tete)} - "
-            rf"{cs(epaisseur_de_l_element_principal)} ; {cs(epaisseur_cote_pointe)})"
-        )
-    else:
-        longueur_restante = clou.longueur - epaisseur_de_l_element_cote_tete
-        epaisseur_cote_pointe = epaisseur_de_l_element_principal
-        formule_penetration = (
-            r"\min(\text{longueur du clou} - \text{épaisseur côté tête} ; \text{épaisseur côté pointe})"
-        )
-        substitution_penetration = (
-            rf"\min({cs(clou.longueur)} - {cs(epaisseur_de_l_element_cote_tete)} ; "
-            rf"{cs(epaisseur_cote_pointe)})"
-        )
-    if longueur_restante <= 0:
-        raise ValueError(
-            f"12.9.2.2 : le clou de {clou.longueur:g} mm n'atteint pas l'élément côté pointe "
-            f"(épaisseurs traversées : {clou.longueur - longueur_restante:g} mm)."
-        )
-    # J_B = 1,6 (12.9.3.1) vise les clous « rivetés du côté éloigné » : le clou doit traverser
-    # l'assemblage pour être riveté. À trois éléments, J_B = 1,0 de toute façon (fonction J_B()).
-    if clous_rivetes and not trois_elements and longueur_restante <= epaisseur_cote_pointe:
-        raise ValueError(
-            "12.9.3.1 : des clous rivetés du côté éloigné doivent traverser l'assemblage (longueur du "
-            f"clou de {clou.longueur:g} mm, épaisseurs de {clou.longueur - longueur_restante + epaisseur_cote_pointe:g} mm)."
-        )
-    penetration = r.ajouter_etape(Etape(
-        "12.9.2.2", "Profondeur de pénétration dans l'élément côté pointe", "",
-        formule_penetration, substitution_penetration, min(longueur_restante, epaisseur_cote_pointe),
-        "mm", "dimension",
-    ))
-    minimum_penetration = r.ajouter_etape(Etape(
-        "12.9.2.2", "Profondeur de pénétration minimale (figure 12.17)", "",
-        r"5 \, d_F", rf"5 \times {cs(d_F)}", penetration_minimale_element_cote_pointe(d_F), "mm", "dimension",
-    ))
-    if _sous_le_minimum(penetration, minimum_penetration):
-        raise ValueError(
-            f"12.9.2.2 (figure 12.17) : la pointe doit pénétrer d'au moins 5 d_F = {minimum_penetration:.1f} mm "
-            f"dans l'élément côté pointe (pénétration : {penetration:.1f} mm). Choisir un clou plus long."
-        )
+    penetration = ajouter_la_configuration(
+        r, attache, nombre_d_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
+        epaisseur_de_l_element_cote_pointe, plaque, clous_rivetes,
+    )
 
     # --- 2. 12.9.3.2 : t_1, t_2, résistances à l'enfoncement, modes de rupture et n_u
-    if trois_elements:
-        t_1 = r.ajouter_etape(Etape(
-            "12.9.3.2", "Épaisseur de l'élément côté tête ou pénétration côté pointe, le moindre", "t_1",
-            r"t_1 = \min(\text{épaisseur côté tête} ; \text{pénétration côté pointe})",
-            rf"\min({cs(epaisseur_de_l_element_cote_tete)} ; {cs(penetration)})",
-            min(epaisseur_de_l_element_cote_tete, penetration), "mm", "dimension",
-        ))
-        t_2 = r.ajouter_etape(Etape(
-            "12.9.3.2", "Épaisseur de l'élément central", "t_2",
-            r"t_2 = \text{épaisseur centrale}", cs(epaisseur_de_l_element_principal),
-            epaisseur_de_l_element_principal, "mm", "dimension",
-        ))
-    else:
-        t_1 = r.ajouter_etape(Etape(
-            "12.9.3.2", "Épaisseur de l'élément côté tête", "t_1",
-            r"t_1 = \text{épaisseur côté tête}", cs(epaisseur_de_l_element_cote_tete),
-            epaisseur_de_l_element_cote_tete, "mm", "dimension",
-        ))
-        t_2 = r.ajouter_etape(Etape(
-            "12.9.3.2", "Profondeur de pénétration dans l'élément côté pointe", "t_2",
-            r"t_2 = \text{pénétration côté pointe}", cs(penetration), penetration, "mm", "dimension",
-        ))
-    # Éléments en bois : f_1 = f_2 = 50 G (1 - 0,01 d_F) J_x, J_x = 1,0 (bois de sciage).
-    # Chacune avec le G de son élément : f_1, l'élément latéral ; f_2 et f_3, l'élément côté pointe
-    # (deux éléments) ou central (trois éléments).
-    def substitution_f(G_de_l_element: float) -> str:
-        return rf"50 \times {cs(G_de_l_element)} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0"
-
-    if plaque is None:
-        formule, substitution = r"f_1 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G)
-        valeur_f_1 = f_1_bois(G, d_F)
-    elif plaque.en_acier:
-        K, phi = K_sp(plaque.materiau), phi_acier(plaque.materiau)
-        formule = r"f_1 = K_{sp} \, (\phi_{acier} / \phi_{bois}) \, f_u"
-        substitution = rf"{cs(K)} \times ({cs(phi)} / {cs(PHI_BOIS)}) \times {cs(plaque.f_u)}"
-        valeur_f_1 = f_1_acier(K, phi, plaque.f_u)
-    else:
-        # Attention : 0,1 d_F pour un panneau, 0,01 d_F pour le bois de sciage
-        formule = r"f_1 = 104 \, G \, (1 - 0.1 \, d_F)"
-        substitution = rf"104 \times {cs(plaque.G)} \times (1 - 0.1 \times {cs(d_F)})"
-        valeur_f_1 = f_1_panneau_structural(plaque.G, d_F)
-    f_1 = r.ajouter_etape(Etape(
-        "12.9.3.2", "Résistance à l'enfoncement de l'élément latéral", "f_1",
-        formule, substitution, valeur_f_1, "MPa", "contrainte",
-    ))
-    f_2 = r.ajouter_etape(Etape(
-        "12.9.3.2", f"Résistance à l'enfoncement de l'élément {nom_principal}", "f_2",
-        r"f_2 = 50 \, G \, (1 - 0.01 \, d_F) \, J_x", substitution_f(G_de_l_element_principal),
-        f_1_bois(G_de_l_element_principal, d_F), "MPa", "contrainte",
-    ))
-    f_3_bois = r.ajouter_etape(Etape(
-        "12.9.3.2", f"Résistance à l'enfoncement de l'élément {nom_principal}, modes d), e) et g)", "f_3",
-        r"f_3 = 110 \, G^{1.8} \, (1 - 0.01 \, d_F) \, J_x",
-        rf"110 \times {cs(G_de_l_element_principal)}^{{1.8}} \times (1 - 0.01 \times {cs(d_F)}) \times 1.0",
-        f_3(G_de_l_element_principal, d_F), "MPa", "contrainte",
-    ))
-    f_y_clou = r.ajouter_etape(Etape(
-        "12.9.3.2", "Limite d'élasticité de l'attache en flexion", "f_y",
-        r"f_y = 50 \, (16 - d_F)", rf"50 \times (16 - {cs(d_F)})", f_y(d_F), "MPa", "contrainte",
-    ))
-    modes = modes_de_rupture(nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y_clou)
-    for lettre, valeur in modes.items():
-        r.ajouter_etape(Etape(
-            f"12.9.3.2 {lettre})", f"Mode de rupture {lettre})", "",
-            _FORMULES_DES_MODES[lettre],
-            _substitution_du_mode(lettre, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y_clou), valeur, "N",
-        ))
-    lettres = " ; ".join(f"{lettre})" for lettre in modes)
-    n_u_valeur = r.ajouter_etape(Etape(
-        "12.9.3.2", "Résistance latérale unitaire, par plan de cisaillement (valeur moindre)", "n_u",
-        rf"n_u = \min(\text{{{lettres}}})", rf"\min({' ; '.join(cs(v) for v in modes.values())})",
-        n_u(nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y_clou), "N",
-    ))
+    n_u_valeur = ajouter_la_resistance_unitaire(
+        r, attache, nombre_d_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal, penetration,
+        G, G_de_l_element_principal, plaque,
+    )
 
     # --- 3. 12.9.3.1 : N_u, J_F et N_r
     N_u_valeur = r.ajouter_etape(Etape(
@@ -1140,20 +1287,7 @@ def verifier_resistance_laterale(
     ))
 
     # --- 4. 12.9.2.1, tableau 12.25 : espacements minimaux pour la pose
-    descriptions = {
-        "S_P": "Espacement parallèle au fil, minimum (tableau 12.25)",
-        "S_Q": "Espacement perpendiculaire au fil, minimum (tableau 12.25)",
-        "a": "Distance d'extrémité parallèle au fil, minimum (tableau 12.25)",
-        "e": "Distance de rive perpendiculaire au fil, minimum (tableau 12.25)",
-    }
-    espacements = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
-    for symbole in descriptions:
-        multiple = espacements[symbole] / d_F
-        r.ajouter_etape(Etape(
-            "12.9.2.1", descriptions[symbole], symbole,
-            rf"{symbole} = {multiple:g} \, d_F", rf"{multiple:g} \times {cs(d_F)}",
-            espacements[symbole], "mm", "dimension",
-        ))
+    ajouter_les_espacements_minimaux(r, "12.9.2.1", d_F, categorie_d_essences)
     if largeur_de_la_face is not None and not disposition_applicable(clouage_en_fil_de_bout, clouage_en_biais):
         r.ajouter_note(NOTE_SANS_DISPOSITION)
     elif largeur_de_la_face is not None and angle_entre_les_pieces > 0:
@@ -1185,16 +1319,19 @@ def verifier_resistance_laterale(
     return r
 
 
-def _donnees_de_la_plaque(plaque: Plaque) -> list[Donnee]:
-    """Données de la trace propres à la plaque : matériau et valeurs de 12.9.3.2 (p. 258 et 259)."""
-    donnees = [Donnee("", "Matériau de l'élément côté tête", plaque.nom, source="12.9.3.2")]
+def _donnees_de_la_plaque(plaque: Plaque, article: str) -> list[Donnee]:
+    """
+    Données de la trace propres à la plaque : matériau et valeurs de 12.9.3.2 (p. 258 et 259), les mêmes
+    en 12.11.3.2 (p. 264 et 265).
+    """
+    donnees = [Donnee("", "Matériau de l'élément côté tête", plaque.nom, source=article)]
     if not plaque.en_acier:
-        return donnees + [Donnee("G", "Densité relative du panneau structural", plaque.G, source="12.9.3.2")]
+        return donnees + [Donnee("G", "Densité relative du panneau structural", plaque.G, source=article)]
     return donnees + [
         Donnee("f_u", "Résistance ultime en traction de l'acier", plaque.f_u, "MPa", "contrainte"),
-        Donnee("K_{sp}", "Coefficient de l'acier", K_sp(plaque.materiau), source="12.9.3.2"),
-        Donnee(r"\phi_{acier}", "Coefficient de résistance de l'acier", phi_acier(plaque.materiau), source="12.9.3.2"),
-        Donnee(r"\phi_{bois}", "Coefficient de résistance du bois", PHI_BOIS, source="12.9.3.2"),
+        Donnee("K_{sp}", "Coefficient de l'acier", K_sp(plaque.materiau), source=article),
+        Donnee(r"\phi_{acier}", "Coefficient de résistance de l'acier", phi_acier(plaque.materiau), source=article),
+        Donnee(r"\phi_{bois}", "Coefficient de résistance du bois", PHI_BOIS, source=article),
     ]
 
 

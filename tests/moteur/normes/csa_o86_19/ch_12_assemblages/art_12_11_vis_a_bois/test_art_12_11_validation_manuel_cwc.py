@@ -11,6 +11,10 @@ import pytest
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (
     ACIER_FORME_A_FROID_CSA_S136,
     G_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB,
+    PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB,
+)
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (  # noqa: E501
+    CATEGORIES_D_ESSENCES,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois import (
     art_12_11_1_generalites as art_12_11_1,
@@ -90,3 +94,21 @@ def test_resistance_laterale(plaque, penetration, t_1, calibre, longueur, essenc
     # Écart permis : une unité du dernier chiffre imprimé (3 chiffres significatifs)
     unite = 10 ** -len(attendu.split(".")[1])
     assert art_12_11_3.N_r(n_u, n_F=1, n_s=1) / 1000 == pytest.approx(float(attendu), abs=unite)
+
+
+PLAQUES = {
+    "bois": None,
+    "osb": art_12_11_3.Plaque(PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB),
+    "acier": art_12_11_3.Plaque(ACIER_FORME_A_FROID_CSA_S136, 310),
+}
+
+
+@pytest.mark.parametrize(("plaque", "penetration", "t_1", "calibre", "longueur", "essence", "attendu"), CAS)
+def test_verification_complete(plaque, penetration, t_1, calibre, longueur, essence, attendu):
+    """Les mêmes valeurs, obtenues par la vérification avec trace (12.11.2.4, 12.11.3.2 et 12.11.3.1)."""
+    # L'épaisseur de l'élément principal limite la pénétration : 5 d_F pour la valeur minimale
+    epaisseur = 5 * art_12_11_1.d_F(calibre) if penetration == "minimale" else longueur * 25.4
+    r = art_12_11_3.verifier_resistance_laterale(
+        calibre, longueur * 25.4, 2, t_1, epaisseur, G[essence], 1, CATEGORIES_D_ESSENCES[0], plaque=PLAQUES[plaque])
+    unite = 10 ** -len(attendu.split(".")[1])
+    assert r.etape("N_r").valeur / 1000 == pytest.approx(float(attendu), abs=unite)
