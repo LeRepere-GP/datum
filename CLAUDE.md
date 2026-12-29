@@ -192,6 +192,10 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   (CSA S16), acier formé à froid (CSA S136) et panneaux structuraux, **côté tête d'un assemblage à deux éléments
   seulement** (la seule position de l'acier à la figure 12.17). La résistance de la plaque elle-même n'est **pas
   vérifiée** : un avertissement le dit dans la page et une note le dit dans la note de calcul.
+- **Clouage et vissage en biais (12.9.3.1, 12.11.3.1)** (issue #217, décision de Gabriel, 29 déc. 2026) : t_1 et t_2
+  viennent de la géométrie que décrit la norme (amorce au tiers de la longueur, 30° du fil), mesurés
+  perpendiculairement au plan de cisaillement : t_1 = longueur / 3 ; t_2 = longueur x (cos 30° - 1/3). Deux éléments
+  en bois seulement.
 - **Espacement des clous (12.9.2.1, tableau 12.25)** (PR #186) : l'espacement dépend de la densité du bois,
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et

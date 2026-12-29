@@ -56,24 +56,18 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     f_1_panneau_structural,
     f_3,
     modes_de_rupture as _modes_de_rupture_12_9_3_2,
+    note_de_la_pose_en_biais,
     phi_acier,
 )
 
 EDITION = "csa_o86_19"
 PHI = 0.8  # 12.11.3.1 (p. 263)
 
-# Vissage en biais : la norme donne J_A, mais pas la pénétration d'une vis inclinée (limite dite dans la note)
-NOTE_VISSAGE_EN_BIAIS = (
-    "Vissage en biais (12.11.3.1) : la pénétration est calculée comme si la vis était perpendiculaire à la face. Une "
-    "vis inclinée pénètre moins : vérifier que sa pénétration réelle est d'au moins 5 d_F (figure 12.17) et que t_2 "
-    "n'est pas surestimée."
-)
-
 # Articles et mots des vis à bois dans la trace et les messages des étapes communes avec les clous
-VIS_A_BOIS = SorteDAttache("12.11.2.4", "12.11.3.2", "la vis", "de la vis", "une vis plus longue")
+VIS_A_BOIS = SorteDAttache("12.11.2.4", "12.11.3.2", "12.11.3.1", "la vis", "de la vis", "une vis plus longue")
 
 __all__ = [
-    "NOTE_VISSAGE_EN_BIAIS", "PHI", "VIS_A_BOIS", "J_A", "J_E", "J_x", "K_sp", "N_r", "N_u", "Plaque", "f_1_acier",
+    "PHI", "VIS_A_BOIS", "J_A", "J_E", "J_x", "K_sp", "N_r", "N_u", "Plaque", "f_1_acier",
     "f_1_bois", "f_1_panneau_structural", "f_3", "modes_de_rupture", "n_u", "phi_acier", "verifier_resistance_laterale",
 ]
 
@@ -249,8 +243,9 @@ def verifier_resistance_laterale(
         K_SF (float, optional): Coefficient de conditions d'utilisation, ligne « Charges latérales » du
             tableau 12.1. Default to 1.
         vis_posees_dans_le_bois_de_bout (bool, optional): Condition de J_E = 0,67. Default to False.
-        vissage_en_biais (bool, optional): Condition de J_A = 0,83. La pénétration reste calculée comme pour une vis
-            perpendiculaire à la face (NOTE_VISSAGE_EN_BIAIS, dans la trace). Default to False.
+        vissage_en_biais (bool, optional): Condition de J_A = 0,83. t_1 et t_2 viennent de la géométrie
+            décrite à 12.11.3.1 (longueurs_en_biais(), issue #217) ; deux éléments en bois seulement. Default to
+            False.
         N_f (float | None, optional): Charge pondérée sur l'assemblage, kN. Default to None (pas de
             vérification).
         G_de_l_element_principal (float | None, optional): Densité relative moyenne de l'élément principal ou
@@ -340,11 +335,11 @@ def verifier_resistance_laterale(
     # --- 1. 12.11.2.4 et figure 12.17, puis 2. 12.11.3.2 : étapes communes avec les clous
     penetration = etapes_de_la_configuration(
         r, VIS_A_BOIS, d_F, longueur_de_la_vis, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
-        epaisseur_de_l_element_cote_pointe, plaque,
+        epaisseur_de_l_element_cote_pointe, plaque, vissage_en_biais,
     )
     t_1, t_2, f_1, f_2, f_3_bois = etapes_de_l_enfoncement(
         r, VIS_A_BOIS, d_F, trois_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
-        penetration, G, G_de_l_element_principal, plaque,
+        penetration, G, G_de_l_element_principal, plaque, longueur_de_la_vis if vissage_en_biais else None,
     )
     valeur_n_u = etapes_des_modes_de_rupture(
         r, VIS_A_BOIS, nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y,
@@ -383,7 +378,7 @@ def verifier_resistance_laterale(
     if plaque is not None:
         r.ajouter_note(NOTE_PLAQUE_NON_VERIFIEE)
     if vissage_en_biais:
-        r.ajouter_note(NOTE_VISSAGE_EN_BIAIS)
+        r.ajouter_note(note_de_la_pose_en_biais(VIS_A_BOIS))
     r.ajouter_note(
         "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres "
         "produits chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais "

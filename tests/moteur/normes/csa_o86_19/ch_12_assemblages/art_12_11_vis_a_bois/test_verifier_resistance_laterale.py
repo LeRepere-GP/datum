@@ -21,7 +21,6 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     Plaque,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_3_resistance_laterale import (
-    NOTE_VISSAGE_EN_BIAIS,
     verifier_resistance_laterale as verifier,
 )
 
@@ -80,7 +79,6 @@ def test_trois_elements_cote_tete_moindre():
 
 def test_coefficients_J_et_K():
     base = verifier(**ENTREES).etape("N_r").valeur
-    assert verifier(**ENTREES, vissage_en_biais=True).etape("N_r").valeur == pytest.approx(0.83 * base)
     assert verifier(**ENTREES, vis_posees_dans_le_bois_de_bout=True).etape("N_r").valeur == pytest.approx(0.67 * base)
     assert verifier(**ENTREES, K_D=0.65, K_SF=0.67).etape("N_r").valeur == pytest.approx(0.65 * 0.67 * base)
 
@@ -164,13 +162,28 @@ def test_note_des_avant_trous():
     assert not note(G=0.50, G_de_l_element_principal=0.42, plaque=Plaque(ACIER_DOUX_CSA_S16, f_u=400))
 
 
-def test_note_du_vissage_en_biais():
-    assert NOTE_VISSAGE_EN_BIAIS in verifier(**ENTREES, vissage_en_biais=True).notes
-    assert NOTE_VISSAGE_EN_BIAIS not in verifier(**ENTREES).notes
+def test_vissage_en_biais():
+    """
+    12.11.3.1, issue #217 : t_1 = 76.2 / 3 = 25.4 mm ; t_2 = 76.2 x (cos 30° - 1/3) = 40.591 mm.
+    d) = 464.37 N x (1.5496 + 25.4 / 4.82 / 5) = 464.37 x 2.60354 = 1209.0 N ;
+    f) = 464.37 / 5 x (25.4 + 40.591) / 4.82 = 1271.5 N ; g) = 1439.2 N. d) gouverne.
+    N_r = 0.8 x 1209.0 N x 4 x 1 x 0.83 = 3211 N
+    """
+    r = verifier(**ENTREES, vissage_en_biais=True)
+    assert r.etape("t_1").valeur == pytest.approx(25.4)
+    assert r.etape("t_2").valeur == pytest.approx(40.591, abs=0.001)
+    assert r.etape("n_u").valeur == pytest.approx(1209.0, abs=0.1)
+    assert r.etape("N_r").valeur == pytest.approx(3211, abs=1)
+    assert any("pose en biais" in note for note in r.notes)
+    # Exemple de l'issue #217 : 40 mm x 0.532692 = 21.3 mm, sous 5 x 4.82 mm = 24.1 mm
+    with pytest.raises(ValueError, match="une vis plus longue"):
+        verifier(**ENTREES | dict(longueur_de_la_vis=40, epaisseur_de_l_element_cote_tete=15), vissage_en_biais=True)
+    with pytest.raises(ValueError, match="12.11.3.1"):
+        verifier(**TROIS, vissage_en_biais=True)
 
 
 def test_la_trace_ne_parle_pas_des_clous():
-    for entrees in (ENTREES, TROIS, ENTREES | dict(plaque=Plaque(ACIER_DOUX_CSA_S16, f_u=400))):
+    for entrees in (ENTREES, ENTREES | dict(vissage_en_biais=True), TROIS, ENTREES | dict(plaque=Plaque(ACIER_DOUX_CSA_S16, f_u=400))):
         r = verifier(**entrees, N_f=1)
         textes = [e.article + e.description + e.formule for e in r.etapes] + [str(d.source) for d in r.donnees]
         assert not any("clou" in texte or "12.9" in texte for texte in textes)

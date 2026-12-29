@@ -547,7 +547,8 @@ if "clous" in ONGLETS:
                     fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
                     biais = st.checkbox(
                         "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
-                        help="Clous amorcés au tiers environ de leur longueur depuis l'extrémité d'un élément "
+                        disabled=TROIS or AVEC_PLAQUE,
+                        help="Deux éléments en bois seulement. Clous amorcés au tiers environ de leur longueur depuis l'extrémité d'un élément "
                         "et enfoncés à un angle de 30° environ par rapport au fil (12.9.3.1).",
                     )
                     rivetes = st.checkbox(
@@ -587,7 +588,7 @@ if "clous" in ONGLETS:
                 K_D=K_D_DE_L_ASSEMBLAGE,
                 K_SF=K_SF_clous,
                 clouage_en_fil_de_bout=fil_de_bout,
-                clouage_en_biais=biais,
+                clouage_en_biais=biais and not (TROIS or AVEC_PLAQUE),
                 clous_rivetes=rivetes and not TROIS,
                 diaphragme_ou_mur_de_refend=diaphragme,
                 N_f=N_f_clous,
