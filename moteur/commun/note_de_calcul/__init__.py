@@ -211,6 +211,7 @@ def formater_ligne_du_resume(ligne: LigneDuResume) -> dict:
         # « Conforme », « Non conforme », « Charge manquante » ou « Non calculé » (resume.py)
         "statut": ligne.statut,
         "gouverne": ligne.gouverne,
+        "valeurs_par_defaut": ligne.valeurs_par_defaut,  # marque « † » à côté du statut (issue #209)
     }
 
 

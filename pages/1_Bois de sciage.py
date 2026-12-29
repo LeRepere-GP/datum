@@ -1078,6 +1078,14 @@ if "compression_parallele" in ONGLETS:
                 else:
                     le_b = art_6_5_5.L_e(K_e_selon_b, L_selon_b) if L_selon_b is not None else None
                     le_d = art_6_5_5.L_e(K_e_selon_d, L_selon_d) if L_selon_d is not None else None
+                # Un entraxe plus grand que l'élément est impossible : L ou l'entraxe est mal entré. Si c'est L,
+                # K_Zc serait trop grand (6.5.5.2.4, non conservateur) : calcul refusé (issue #210).
+                # depasse() laisse l'arrondi des unités (ex. L = 2438 mm et L_(d) = 8 pi = 2438.4 mm).
+                entraxes_trop_grands = [
+                    f"$L_{{({axe})}}$ = {iu.texte(L_selon_axe, 'longueur')}"
+                    for axe, L_selon_axe in (("b", L_selon_b), ("d", L_selon_d))
+                    if length is not None and L_selon_axe is not None and iu.depasse(L_selon_axe, length)
+                ]
                 # Hypothèses à écrire dans l'onglet et dans la note (textes sans LaTeX : même texte aux deux)
                 if L_par_defaut:
                     HYPOTHESES_DE_COMPRESSION.append(
@@ -1139,6 +1147,15 @@ if "compression_parallele" in ONGLETS:
                         else "Corrigez $L$, $L_{(b)}$ ou $L_{(d)}$ pour calculer $P_r$",
                         width=650,
                         icon=":material/info:",
+                    )
+                elif entraxes_trop_grands:
+                    st.error(
+                        f"{' et '.join(entraxes_trop_grands)} : plus grand que la longueur de l'élément, "
+                        f"$L$ = {iu.texte(length, 'longueur')}"
+                        f"{' (valeur par défaut)' if L_par_defaut else ''}. Corrigez la longueur ou l'entraxe des "
+                        "appuis latéraux pour calculer $P_r$.",
+                        width=650,
+                        icon=":material/error:",
                     )
                 elif cales_annexe and (epaisseur_des_cales is None or distance_des_connecteurs is None):
                     st.info(
@@ -1272,7 +1289,7 @@ if "compression_parallele" in ONGLETS:
                 # Dans la note PDF aussi. Ajoutées après l'affichage des notes de la norme plus haut, pour ne
                 # pas écrire les hypothèses deux fois dans l'onglet.
                 for hypothese in HYPOTHESES_DE_COMPRESSION:
-                    trace_de_la_compression.ajouter_note(hypothese)
+                    trace_de_la_compression.ajouter_valeur_par_defaut(hypothese)
         with st.container(horizontal_alignment="center"):
             afficher_figures(NOM_COMPRESSION_PARALLELE)
 
@@ -1480,7 +1497,13 @@ if "compression_perpendiculaire" in ONGLETS:
                         f"{iu.texte(support_length, 'dimension')}. À confirmer."
                     )
                     if L_b_par_defaut:
-                        appui.ajouter_note(NOTE_DE_LA_LONGUEUR_D_APPUI)
+                        appui.ajouter_valeur_par_defaut(NOTE_DE_LA_LONGUEUR_D_APPUI)
+                        # Même avertissement que l'onglet Compression parallèle
+                        st.warning(
+                            f"**Valeurs par défaut utilisées**\n\n- {NOTE_DE_LA_LONGUEUR_D_APPUI}",
+                            width=650,
+                            icon=":material/warning:",
+                        )
                     afficher_resistance_et_verification(appui, "Q_r")
                     A_b = appui.etape("A_b").valeur  # mm²
                     Q_r_en_kN = appui.etape("Q_r").valeur / 1000  # N / 1000 = kN
@@ -1526,7 +1549,7 @@ if "compression_perpendiculaire" in ONGLETS:
                         )
                         NOTE["Compression perpendiculaire près d'un appui (6.5.6.3)"] = pres_de_l_appui
                         if L_b_par_defaut:
-                            pres_de_l_appui.ajouter_note(NOTE_DE_LA_LONGUEUR_D_APPUI)
+                            pres_de_l_appui.ajouter_valeur_par_defaut(NOTE_DE_LA_LONGUEUR_D_APPUI)
                         afficher_resistance_et_verification(pres_de_l_appui, "Q'_r")
                         A_b_prime = pres_de_l_appui.etape("A'_b").valeur  # mm²
                         # K_B de la longueur d'appui moyenne A'_b / b (PR #160) ; la valeur seulement,
@@ -1941,7 +1964,7 @@ if "flexion_et_charge_axiale" in ONGLETS:
                     if CHARGE_AXIALE == COMPRESSION_ET_FLEXION:
                         # P_r et P_E viennent des longueurs de l'onglet Compression parallèle : mêmes hypothèses
                         for hypothese in HYPOTHESES_DE_COMPRESSION:
-                            flexion_et_axiale.ajouter_note(hypothese)
+                            flexion_et_axiale.ajouter_valeur_par_defaut(hypothese)
                     v = flexion_et_axiale.verification
                     if v.motif:
                         # P_f >= P_E : non conforme, sans ratio (décision 4 de l'issue #124)

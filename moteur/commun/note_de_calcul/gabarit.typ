@@ -211,12 +211,17 @@
           valeur(l, l.symbole_charge, l.charge),
           valeur(l, l.symbole_resistance, l.resistance),
           cellule(l, l.ratio),
-          statut(l),
+          // « † » : valeurs par défaut non entrées par l'utilisateur (issue #209), expliqué sous le tableau
+          [#statut(l)#if l.valeurs_par_defaut { text(size: 7.5pt)[ †] }],
         )
       })
       .flatten(),
   )
   text(size: 7pt, fill: gris)[En gras : la vérification qui gouverne (ratio le plus élevé).]
+  if resume.any(l => l.valeurs_par_defaut) {
+    linebreak()
+    text(size: 7pt, fill: gris)[† Calculé avec des valeurs par défaut, non entrées : voir les notes de la vérification.]
+  }
   // Commentaires de l'ingénieur sur la page résumé seulement (décision de l'utilisateur, PR #93), en bas
   // à gauche, à côté du sceau
   if commentaires != "" {
