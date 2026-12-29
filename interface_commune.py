@@ -6,6 +6,8 @@ Aucune logique de calcul ici : les valeurs viennent du moteur (moteur/). Le rés
 PDF, communs aussi, sont dans interface_note.py.
 """
 
+import re
+
 import streamlit as st
 
 import config
@@ -44,25 +46,66 @@ def afficher_verification(resultat) -> None:
 
 def afficher_resistance_et_verification(resultat, symbole: str) -> None:
     """
-    Affiche la résistance pondérée (en N dans la trace, affichée en kN) et la vérification, tirées de la
-    trace du nouveau moteur (issue #98). Mêmes chiffres significatifs que le Résumé et la note PDF.
+    Affiche la résistance pondérée (en N ou en N·mm dans la trace, affichée en kN ou en kN·m) et la
+    vérification, tirées de la trace du nouveau moteur (issue #98). Mêmes chiffres significatifs que le
+    Résumé et la note PDF.
     """
     etape = resultat.etape(symbole)
-    assert etape.unite == "N", f"{symbole} : unité {etape.unite!r} inattendue (N attendu)"
-    st.write(f"${symbole} = {iu.latex_significatif(etape.valeur / 1000, 'force')}$")
+    assert etape.unite in ("N", "N·mm"), f"{symbole} : unité {etape.unite!r} inattendue (N ou N·mm attendu)"
+    st.write(f"${symbole} = {valeur_de_l_etape(etape)}$")
     afficher_verification(resultat)
 
 
 def valeur_de_l_etape(etape) -> str:
     """
-    Résultat d'une étape de la trace pour l'affichage (« Voir plus ») : les forces sont en N dans la trace
-    et affichées en kN, avec l'impérial ; les autres valeurs avec leur grandeur, ou sans unité.
+    Résultat d'une étape de la trace pour l'affichage (« Voir plus ») : les forces sont en N et les moments
+    en N·mm dans la trace, affichés en kN et en kN·m, avec l'impérial ; les autres valeurs avec leur
+    grandeur ou leur unité, ou sans unité.
     """
     if etape.unite == "N":
         return iu.latex_significatif(etape.valeur / 1000, "force")  # N / 1000 = kN
+    if etape.unite == "N·mm":
+        return iu.latex_significatif(etape.valeur / 1e6, "moment")  # N·mm / 1 000 000 = kN·m
     if etape.grandeur is not None:
         return iu.latex_significatif(etape.valeur, etape.grandeur)
-    return f"{cs(etape.valeur)} {etape.unite}".strip()
+    if etape.unite:
+        # Unité en lettres droites, comme les autres (ex. « 0.800 mm/min »)
+        return f"{cs(etape.valeur)}\\text{{ {etape.unite}}}"
+    return cs(etape.valeur)
+
+
+def avec_les_symboles(texte: str) -> str:
+    """
+    Texte de la trace (note ou description) avec ses symboles en LaTeX : « K_SE » devient « $K_{SE}$ »
+    (même règle que texte-de-la-trace du gabarit de la note PDF).
+    """
+    return re.sub(r"\b([A-Za-z])_([A-Za-z0-9]{1,3})\b", r"$\1_{\2}$", texte)
+
+
+def champ_garde(widget, libelle: str, key: str, defaut, **kwargs):
+    """
+    Champ qui n'est pas toujours affiché (selon le matériau, le type d'élément...) et qui retrouve sa valeur
+    quand il revient. Streamlit oublie la valeur d'un champ qui n'est plus affiché : sans cette copie, un
+    aller-retour (ex. bois, plaque, bois, ou poutre, poteau, poutre) remettrait la valeur par défaut, parfois
+    plus favorable que la valeur choisie (résistance trop grande, non conservateur).
+
+    Args:
+        widget: Fonction du champ (ex. st.selectbox ou colonne.number_input).
+        libelle (str): Libellé du champ.
+        key (str): Clé du champ (ex. « clous_… », « feu_… »). La copie va sous « _clous_garde_… » ou
+            « _feu_garde_… » : le début de la clé dit à quel outil elle appartient (memoire_des_entrees.py).
+        defaut: Valeur au premier affichage.
+        **kwargs: Autres arguments du champ, sans sa valeur par défaut.
+
+    Returns:
+        La valeur du champ.
+    """
+    copie = f"_{key.split('_')[0]}_garde_{key}"
+    if key not in st.session_state:
+        st.session_state[key] = st.session_state.get(copie, defaut)
+    valeur = widget(libelle, key=key, **kwargs)
+    st.session_state[copie] = valeur
+    return valeur
 
 
 def afficher_titre_de_l_onglet(titre: str, article: str) -> None:

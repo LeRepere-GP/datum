@@ -82,6 +82,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   valeurs des petites hauteurs « peuvent être attribuées à ces dimensions si le bois est classé au niveau
   de qualification approprié et fait l'objet de contrôles de la qualité quotidiens » ; le bois utilisé
   dans l'industrie suit ces contrôles (décision de l'utilisateur).
+- **MSR et MEL de plus de 38 mm de largeur (tableaux 6.8 et 6.9)** (issue #214, décision de Gabriel, 27 déc.
+  2026) : **calcul refusé** dans toute la page Bois de sciage, au mm près ; les deux tableaux valent pour
+  « 38 mm de largeur et toutes hauteurs ». La largeur est celle d'un pli : les plis de 38 mm restent permis.
 
 ## Architecture du code : suivre la norme
 

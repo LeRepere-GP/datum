@@ -133,7 +133,9 @@ def _afficher_le_resume(offertes: list[tuple[str, VerificationPrevue]], traces: 
                 l["article"],
                 # « symbole = valeur », ou « — » seul si la valeur n'est pas connue
                 # Sans symbole (équation d'interaction de 6.5.9, sans unité) : la valeur seule
-                l["charge"] if l["charge"] == "—" or not l["symbole_charge"]
+                # Charge sans symbole dans la norme (ex. charge spécifiée de B.7) : son nom
+                f"{l['nom_charge']} = {l['charge']}" if l["nom_charge"]
+                else l["charge"] if l["charge"] == "—" or not l["symbole_charge"]
                 else f"${l['symbole_charge']}$ = {l['charge']}",
                 l["resistance"] if l["resistance"] == "—" or not l["symbole_resistance"]
                 else f"${l['symbole_resistance']}$ = {l['resistance']}",
