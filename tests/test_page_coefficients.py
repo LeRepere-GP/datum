@@ -44,7 +44,11 @@ def _coefficients_affiches(at) -> tuple[str, ...]:
             valeurs[symbole] = lignes[0].removeprefix(f"${symbole}$ $=").removesuffix("$")
         else:
             # Renvoi ou « sans objet » : « $K_{Zc}$ : voir 6.5.5.2.4 », « $K_Z$ : sans objet »
-            lignes = [m.value for m in at.markdown if m.value.startswith(("$K_Z$ : ", "$K_{Zc"))]
+            # (la valeur calculée « $K_{Zcp} = 1.0000$ » des onglets de compression n'en est pas un)
+            lignes = [
+                m.value for m in at.markdown
+                if m.value.startswith(("$K_Z$ : ", "$K_{Zc}$ : ", "$K_{Zcp}$ : "))
+            ]
             assert symbole == "K_Z" and len(lignes) == 1, (symbole, lignes)
             valeurs[symbole] = lignes[0]
     return tuple(valeurs.values())

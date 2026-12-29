@@ -943,6 +943,16 @@ NOM_COMPRESSION_PARALLELE = (
     else TYPES_D_ELEMENT_EN_COMPRESSION[TYPE_EN_COMPRESSION][1]
 )
 
+# Valeurs par défaut de la compression, champs vides (application proactive, issue #209) : un résultat est
+# affiché dès l'ouverture, ex. un montant de 8 pi. Les appuis latéraux aux 2 pi (flambage selon b) sont
+# FAVORABLES à la résistance : sans eux, un 2x6 de 8 pi a C_C = 2438.4 mm / 38 mm = 64.2 > 50 (6.5.5.2.2,
+# calcul refusé). L'hypothèse est donc toujours écrite dans l'onglet (avertissement) et dans la note de calcul.
+LONGUEUR_PAR_DEFAUT = 2438.4  # mm (8 pi)
+ENTRAXE_SELON_B_PAR_DEFAUT = 609.6  # mm (2 pi)
+LONGUEUR_D_APPUI_PAR_DEFAUT = 89.0  # mm (3 1/2 po : appui sur un 2x4 à plat)
+# Hypothèses par défaut de l'onglet Compression parallèle, reprises dans 6.5.9 (qui utilise P_r)
+HYPOTHESES_DE_COMPRESSION = []
+
 if "compression_parallele" in ONGLETS:
     with ONGLETS["compression_parallele"]:
         afficher_titre_de_l_onglet("Compression parallèle au fil (6.5.5)", "6.5.5")
@@ -1002,15 +1012,25 @@ if "compression_parallele" in ONGLETS:
 
             col1, col2 = st.columns(2, width=550)
             with col1:
-                length = iu.champ(
-                    "Longueur de l'élément, $L$ ({unite})",
-                    "longueur",
+                options_de_L = dict(
+                    libelle="Longueur de l'élément, $L$ ({unite})",
+                    nom_grandeur="longueur",
                     key="cpa_L",
                     min_value=1.0,
-                    placeholder="Requis",
                     help="Longueur réelle de l'élément, utilisée pour $K_{Zc}$ (6.5.5.2.4)",
                     icon=":material/straighten:",
                 )
+                if cales_annexe:
+                    # Cales d'espacement (annexe) : la géométrie n'a pas de valeur courante, tout est requis
+                    length, L_par_defaut = iu.champ(placeholder="Requis", **options_de_L), False
+                else:
+                    length, L_par_defaut = iu.champ_avec_defaut(defaut=LONGUEUR_PAR_DEFAUT, **options_de_L)
+                # Vide : selon b, appuis aux 2 pi (jamais plus que L) ; selon d, aucun appui sur la longueur L
+                longueur_connue = length or LONGUEUR_PAR_DEFAUT  # L refusée : rien n'est calculé de toute façon
+                entraxe_par_defaut = {
+                    "b": min(ENTRAXE_SELON_B_PAR_DEFAUT, longueur_connue), "d": longueur_connue
+                }
+                axes_par_defaut = set()  # axes dont l'entraxe est la valeur par défaut
                 # Entraxe des appuis latéraux et K_e de chaque axe (6.5.5.1 : L_e = K_e L)
                 entraxes = {}
                 for axe, nom, icone in (
@@ -1039,18 +1059,20 @@ if "compression_parallele" in ONGLETS:
                         entraxes[axe] = (L_selon_axe, None)
                         continue
                     colonne_l, colonne_k = st.columns([2, 1])
-                    L_selon_axe = iu.champ(
+                    L_selon_axe, par_defaut = iu.champ_avec_defaut(
                         f"Entraxe des appuis latéraux, flambage selon ${axe}$, "
                         f"$L_{{({axe})}}$ ({{unite}})",
                         "longueur",
                         key=f"cpa_L_selon_{axe}",
+                        defaut=entraxe_par_defaut[axe],
                         conteneur=colonne_l,
                         min_value=1.0,
-                        placeholder="Requis",
                         help=f"""Entraxe des appuis latéraux pour le flambage selon la
                         {nom} ${axe}$ (6.5.5.1)""",
                         icon=icone,
                     )
+                    if par_defaut:
+                        axes_par_defaut.add(axe)
                     if degres[axe] is None:  # « Autre » : K_e entré par l'utilisateur
                         K_e_selon_axe = colonne_k.number_input(
                             f"$K_{{e({axe})}}$",
@@ -1079,6 +1101,30 @@ if "compression_parallele" in ONGLETS:
                 else:
                     le_b = art_6_5_5.L_e(K_e_selon_b, L_selon_b) if L_selon_b is not None else None
                     le_d = art_6_5_5.L_e(K_e_selon_d, L_selon_d) if L_selon_d is not None else None
+                # Un entraxe plus grand que l'élément est impossible : L ou l'entraxe est mal entré. Si c'est L,
+                # K_Zc serait trop grand (6.5.5.2.4, non conservateur) : calcul refusé (issue #210).
+                # depasse() laisse l'arrondi des unités (ex. L = 2438 mm et L_(d) = 8 pi = 2438.4 mm).
+                entraxes_trop_grands = [
+                    f"$L_{{({axe})}}$ = {iu.texte(L_selon_axe, 'longueur')}"
+                    for axe, L_selon_axe in (("b", L_selon_b), ("d", L_selon_d))
+                    if length is not None and L_selon_axe is not None and iu.depasse(L_selon_axe, length)
+                ]
+                # Hypothèses à écrire dans l'onglet et dans la note (textes sans LaTeX : même texte aux deux)
+                if L_par_defaut:
+                    HYPOTHESES_DE_COMPRESSION.append(
+                        f"Longueur de l'élément par défaut (non entrée) : {iu.texte(length, 'longueur')}."
+                    )
+                if "b" in axes_par_defaut:
+                    HYPOTHESES_DE_COMPRESSION.append(
+                        "Appuis latéraux supposés (non entrés) : flambage selon la largeur b empêché aux "
+                        f"{iu.texte(L_selon_b, 'longueur')}. À confirmer : la résistance est plus petite, ou le "
+                        "calcul refusé, si les appuis sont plus espacés."
+                    )
+                if "d" in axes_par_defaut and L_selon_d is not None:
+                    HYPOTHESES_DE_COMPRESSION.append(
+                        "Aucun appui latéral supposé pour le flambage selon la hauteur d (non entré) : entraxe de "
+                        f"{iu.texte(L_selon_d, 'longueur')}."
+                    )
 
                 # Annexe A.6.5.5.3 : épaisseur des cales (d de K_Zc hors tout, réponse de l'utilisateur,
                 # question 4) et position des connecteurs des cales d'extrémité, qui donne la condition
@@ -1119,9 +1165,20 @@ if "compression_parallele" in ONGLETS:
                 )
                 if length is None or le_b is None or le_d is None:
                     st.info(
-                        "Spécifiez $L$, $L_{(b)}$ et $L_{(d)}$ pour calculer $P_r$",
+                        # Hors de l'annexe, un champ vide a une valeur par défaut : ici, une valeur est refusée
+                        "Spécifiez $L$, $L_{(b)}$ et $L_{(d)}$ pour calculer $P_r$" if cales_annexe
+                        else "Corrigez $L$, $L_{(b)}$ ou $L_{(d)}$ pour calculer $P_r$",
                         width=650,
                         icon=":material/info:",
+                    )
+                elif entraxes_trop_grands:
+                    st.error(
+                        f"{' et '.join(entraxes_trop_grands)} : plus grand que la longueur de l'élément, "
+                        f"$L$ = {iu.texte(length, 'longueur')}"
+                        f"{' (valeur par défaut)' if L_par_defaut else ''}. Corrigez la longueur ou l'entraxe des "
+                        "appuis latéraux pour calculer $P_r$.",
+                        width=650,
+                        icon=":material/error:",
                     )
                 elif cales_annexe and (epaisseur_des_cales is None or distance_des_connecteurs is None):
                     st.info(
@@ -1217,6 +1274,15 @@ if "compression_parallele" in ONGLETS:
                         NOTE[NOM_COMPRESSION_PARALLELE] = compose
                         afficher_resistance_et_verification(compose, "P_r")
 
+            trace_de_la_compression = compose or element_simple
+            if trace_de_la_compression is not None and HYPOTHESES_DE_COMPRESSION:
+                st.warning(
+                    "**Valeurs par défaut utilisées**\n\n"
+                    + "\n".join(f"- {hypothese}" for hypothese in HYPOTHESES_DE_COMPRESSION),
+                    width=650,
+                    icon=":material/warning:",
+                )
+
             if compose is not None:
                 # Notes de la trace : exigences d'assemblage que l'ingénieur doit faire respecter
                 # (décision de l'utilisateur, issue #32). Toujours visibles, pas dans « Voir plus ».
@@ -1241,6 +1307,12 @@ if "compression_parallele" in ONGLETS:
                             f"{etape.article} {etape.description} : "
                             f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
                         )
+
+            if trace_de_la_compression is not None:
+                # Dans la note PDF aussi. Ajoutées après l'affichage des notes de la norme plus haut, pour ne
+                # pas écrire les hypothèses deux fois dans l'onglet.
+                for hypothese in HYPOTHESES_DE_COMPRESSION:
+                    trace_de_la_compression.ajouter_valeur_par_defaut(hypothese)
         with st.container(horizontal_alignment="center"):
             afficher_figures(NOM_COMPRESSION_PARALLELE)
 
@@ -1345,12 +1417,13 @@ if "compression_perpendiculaire" in ONGLETS:
                             f"({iu.texte(member_width, 'dimension')}).",
                             icon=":material/warning:",
                         )
-                support_length = iu.champ(
+                # Vide : 89 mm, écrit sous le champ et dans la note (issue #209)
+                support_length, L_b_par_defaut = iu.champ_avec_defaut(
                     "Longueur d'appui, $L_b$ ({unite})",
                     "dimension",
                     key="cp_support_length",
+                    defaut=LONGUEUR_D_APPUI_PAR_DEFAUT,
                     min_value=1.0,
-                    placeholder="Requis",
                     help="Longueur d'appui parallèle au fil (6.5.6.2)",
                     icon=":material/arrow_range:",
                 )
@@ -1422,7 +1495,7 @@ if "compression_perpendiculaire" in ONGLETS:
                     )
                 elif support_length is None:
                     st.info(
-                        "Spécifiez la longueur d'appui pour calculer $Q_r$",
+                        "Corrigez la longueur d'appui pour calculer $Q_r$",
                         width=650,
                         icon=":material/info:",
                     )
@@ -1442,6 +1515,18 @@ if "compression_perpendiculaire" in ONGLETS:
                         )
                     )
                     NOTE["Compression perpendiculaire au fil (6.5.6.2)"] = appui
+                    NOTE_DE_LA_LONGUEUR_D_APPUI = (
+                        "Longueur d'appui par défaut (non entrée) : "
+                        f"{iu.texte(support_length, 'dimension')}. À confirmer."
+                    )
+                    if L_b_par_defaut:
+                        appui.ajouter_valeur_par_defaut(NOTE_DE_LA_LONGUEUR_D_APPUI)
+                        # Même avertissement que l'onglet Compression parallèle
+                        st.warning(
+                            f"**Valeurs par défaut utilisées**\n\n- {NOTE_DE_LA_LONGUEUR_D_APPUI}",
+                            width=650,
+                            icon=":material/warning:",
+                        )
                     afficher_resistance_et_verification(appui, "Q_r")
                     A_b = appui.etape("A_b").valeur  # mm²
                     Q_r_en_kN = appui.etape("Q_r").valeur / 1000  # N / 1000 = kN
@@ -1486,6 +1571,8 @@ if "compression_perpendiculaire" in ONGLETS:
                             )
                         )
                         NOTE["Compression perpendiculaire près d'un appui (6.5.6.3)"] = pres_de_l_appui
+                        if L_b_par_defaut:
+                            pres_de_l_appui.ajouter_valeur_par_defaut(NOTE_DE_LA_LONGUEUR_D_APPUI)
                         afficher_resistance_et_verification(pres_de_l_appui, "Q'_r")
                         A_b_prime = pres_de_l_appui.etape("A'_b").valeur  # mm²
                         # K_B de la longueur d'appui moyenne A'_b / b (PR #160) ; la valeur seulement,
@@ -1897,6 +1984,10 @@ if "flexion_et_charge_axiale" in ONGLETS:
                     st.error(str(error), width=650, icon=":material/error:")
                 else:
                     NOTE[NOM_FLEXION_ET_CHARGE_AXIALE] = flexion_et_axiale
+                    if CHARGE_AXIALE == COMPRESSION_ET_FLEXION:
+                        # P_r et P_E viennent des longueurs de l'onglet Compression parallèle : mêmes hypothèses
+                        for hypothese in HYPOTHESES_DE_COMPRESSION:
+                            flexion_et_axiale.ajouter_valeur_par_defaut(hypothese)
                     v = flexion_et_axiale.verification
                     if v.motif:
                         # P_f >= P_E : non conforme, sans ratio (décision 4 de l'issue #124)
@@ -2179,7 +2270,9 @@ if "feu" in ONGLETS:
                 # Les entraxes des appuis latéraux ne sont pas repris : au feu, un appui intermédiaire ne
                 # compte que s'il résiste au feu autant que le poteau (B.3.7). Par défaut : L au complet.
                 compression_offerte = "compression_parallele" in ONGLETS
-                longueur_connue = length if compression_offerte else None
+                # L vide dans l'onglet Compression : sa valeur par défaut (8 pi) n'est pas reprise, le poteau au feu
+                # garde la sienne (3 m, plus longue donc plus prudente).
+                longueur_connue = length if compression_offerte and not L_par_defaut else None
                 K_e_au_feu = (K_e_selon_b, K_e_selon_d) if compression_offerte else (1.0, 1.0)
                 source_K_e_au_feu = (
                     (source_du_K_e(degres["b"]), source_du_K_e(degres["d"])) if compression_offerte
@@ -2235,6 +2328,15 @@ if "feu" in ONGLETS:
                             compression_due_aux_charges_specifiees=compression_specifiee,
                             source_resistances=SOURCE,
                         )
+                        # Longueur entrée nulle part : écrite dans les notes et marquée « † » dans le Résumé
+                        L_au_feu_par_defaut = (
+                            longueur_connue is None and not str(st.session_state.get("feu_L") or "").strip()
+                        )
+                        if L_au_feu_par_defaut and NOM_COMPRESSION_AU_FEU in NOTE:
+                            NOTE[NOM_COMPRESSION_AU_FEU].ajouter_valeur_par_defaut(
+                                "Longueur du poteau par défaut (non entrée) : "
+                                f"{iu.texte(L_au_feu, 'longueur')}. À confirmer."
+                            )
 
             elif piece_assez_grande:
                 traction_specifiee = iu.champ(
