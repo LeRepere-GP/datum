@@ -735,7 +735,10 @@ if "clous" in ONGLETS:
                 # Figure de l'assemblage (élévation et disposition proposée) et modes de rupture de 12.9.3.2
                 apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
                 svg = figure(clous_verifies, apparence.principale, apparence.accent, avec_section=False)
-                st.image(svg, width=round(440 / 360 * largeur_de_la_vue(svg)))
+                if svg is None:  # clouage en biais : la figure d'un clou droit contredirait t_1 et t_2
+                    st.caption("Figure du clouage en biais à venir.")
+                else:
+                    st.image(svg, width=round(440 / 360 * largeur_de_la_vue(svg)))
                 svg_des_modes = modes_de_rupture_des_clous(clous_verifies, accent=apparence.accent)
                 with st.container(width=550):
                     st.caption("Modes de rupture de 12.9.3.2 : celui qui gouverne est encadré (rotules "
