@@ -107,6 +107,18 @@ def test_reduction_toute_la_largeur_refusee():
     assert any("toute la section" in e.value for e in at.error)
 
 
+def test_reduction_refusee_par_le_champ_rien_de_calcule():
+    """
+    Texte illisible ou valeur négative : jamais T_r de la section brute (34.2 kN), trop grande (5.3.8). L'autre
+    dimension valide n'y change rien.
+    """
+    for de_b, de_d in (("abc", None), (None, "abc"), ("-5 mm", None), ("5 mm", "abc")):
+        at = _page(reduction=True, reduction_de_b=de_b, reduction_de_d=de_d, T_f="10 kN")
+        assert "Corrigez la réduction de la section pour calculer $T_r$." in _messages(at)
+        assert not any(m.value.startswith("$T_r = ") for m in at.markdown)
+        assert "Non calculé" in _ligne_du_resume(at)
+
+
 def test_milieu_humide():
     """K_St = 0.84 (tableau 6.10, humide, face étroite <= 89 mm) : 34 234.2 N x 0.84 = 28 756.7 N -> 28.8 kN."""
     at = _page(humide=True)
