@@ -6,10 +6,10 @@ CSA O86:19 - 12.6.5 Résistance latérale des tire-fond (p. 213 à 215).
     12.6.5.1.2 Résistance latérale unitaire : p_u ou q_u = la plus faible des valeurs a) à f)
     12.6.5.2   Bout : au plus 2/3 (plaques en bois) ou 1/2 (plaques en acier) de Q_r
     12.6.5.3   Rive d'un panneau en bois lamellé-croisé : mêmes fractions
-    12.6.5.4   Déformation des assemblages : renvoie à A.12.6.5.4 (pas codé)
+    12.6.5.4   Déformation des assemblages : renvoie à A.12.6.5.4 (annexe A, art_A_12_6_5_4_...py)
 
-Fonctions simples seulement. J_G (12.2.2.3.4, tableaux 12.2 et 12.3) n'est pas encore codé : P_r() et Q_r()
-le reçoivent en chiffre, sans valeur par défaut, pour qu'il ne soit pas oublié. Les exigences de 12.6.2 à 12.6.4
+Fonctions simples seulement. P_r() et Q_r() reçoivent J_G en chiffre (12.2.2.3.4, tableaux 12.2 et 12.3,
+art_12_2_exigences_generales.py), sans valeur par défaut, pour qu'il ne soit pas oublié. Les exigences de 12.6.2 à 12.6.4
 (espacements, pénétration, épaisseur) sont dans leurs propres fichiers.
 
 Ce qui est pareil à d'autres articles (formules comparées une à une) est importé, pas recopié :
