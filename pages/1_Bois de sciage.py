@@ -2323,6 +2323,16 @@ if "feu" in ONGLETS:
                             "Corrigez $L$ dans l'onglet Compression parallèle au fil ou entrez-la ici.",
                             width=650, icon=":material/info:",
                         )
+                    elif L_au_feu is not None and any(
+                        appui is not None and iu.depasse(appui, L_au_feu) for appui in appuis_au_feu.values()
+                    ):
+                        # Impossible, comme dans l'onglet Compression : K_Zc serait trop grand (issue #210)
+                        st.error(
+                            "Un entraxe des appuis latéraux est plus grand que la longueur du poteau, "
+                            f"$L$ = {iu.texte(L_au_feu, 'longueur')}. Corrigez la longueur ou l'entraxe pour "
+                            "calculer $P_r$.",
+                            width=650, icon=":material/error:",
+                        )
                     elif None not in (L_au_feu, *appuis_au_feu.values()):
                         ksc, kt, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE, **CHOIX_6_4)
                         kse, _, _ = K_S_K_T_K_H(art_6_4.MODULE_D_ELASTICITE, **CHOIX_6_4)
