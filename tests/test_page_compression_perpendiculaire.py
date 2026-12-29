@@ -188,3 +188,18 @@ def test_largeur_d_appui_plus_grande_que_la_piece():
     at = _largeur_d_appui(_page(L_b="89 mm", R_f="10 kN"), "2 po")
     assert _avertissements_de_largeur(at) == ["La largeur d'appui est limitée à la largeur de l'élément (38 mm (1 1/2 po))."]
     assert _affiche(at, "Q_r") == 14.3
+
+
+def test_largeur_d_appui_refusee_rien_de_calcule():
+    """
+    Largeur d'appui illisible ou nulle : jamais le calcul avec la largeur de l'élément (Q_r = 14.3 kN), une
+    surface d'appui trop grande (6.5.6.2). Vide : la largeur de l'élément, comme le dit le champ.
+    """
+    at = _page(L_b="89 mm", R_f="10 kN", charge_pres=True, L_b_charge="89 mm", P_f="5 kN")
+    for texte in ("abc", "0"):
+        _largeur_d_appui(at, texte)
+        assert "Corrigez la largeur d'appui $b$ pour faire le calcul." in _messages(at)
+        assert not any(m.value.startswith(("$Q_r = ", "$Q'_r = ")) for m in at.markdown)
+        for article in ("6.5.6.2", "6.5.6.3"):
+            assert "Non calculé" in _ligne_du_resume(at, article)
+    assert _affiche(_largeur_d_appui(at, ""), "Q_r") == 14.3  # kN

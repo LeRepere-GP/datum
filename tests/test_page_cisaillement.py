@@ -91,7 +91,48 @@ def test_entaille_sans_charge():
     assert _messages(at).count("Spécifiez une charge pour vérifier l'état limite") >= 2
 
 
-def test_entaille_incomplete_pas_de_fissuration():
-    """d_n sans e : pas de cisaillement par fissuration (6.5.4.4 demande d_n et e)."""
-    at = _page(d_n="30 mm", V_f="1 kN")
-    assert not any(m.value.startswith("$F_r = ") for m in at.markdown)
+def _rien_de_calcule(at):
+    """Ni V_r ni F_r dans l'onglet et « Non calculé » dans le Résumé (donc rien dans la note PDF)."""
+    assert not any(m.value.startswith(("$V_r = ", "$F_r = ")) for m in at.markdown)
+    for article in ("6.5.4.3", "6.5.4.4"):
+        assert "Non calculé" in _ligne_du_resume(at, article)
+    return True
+
+
+def test_entaille_incomplete_rien_de_calcule():
+    """
+    d_n sans e, e sans d_n ou e = 0 : V_r de la section sans entaille serait trop grande (A_n = b (d - d_n),
+    6.5.4.3) et 6.5.4.4 demande d_n et e : un message, aucun résultat.
+    """
+    for d_n, e, a_entrer in (
+        ("30 mm", None, "Entrez la longueur de l'entaille"),
+        ("30 mm", "0", "Entrez la longueur de l'entaille"),
+        (None, "50 mm", "Entrez la profondeur de l'entaille"),
+    ):
+        at = _page(d_n=d_n, e=e, V_f="1 kN")
+        assert _rien_de_calcule(at)
+        assert any(m.startswith(a_entrer) for m in _messages(at))
+
+
+def test_entaille_refusee_rien_de_calcule():
+    """
+    d_n > 0.25 d = 0.25 x 140 mm = 35 mm (6.5.4.4.2) ou texte illisible : le champ est refusé. L'app ne doit
+    pas afficher « Conforme » pour la section sans entaille.
+    """
+    for d_n, e in (("36 mm", "50 mm"), ("abc", "50 mm"), ("30 mm", "abc")):
+        at = _page(d_n=d_n, e=e, V_f="1 kN")
+        assert _rien_de_calcule(at)
+        assert "Corrigez l'entaille pour calculer $V_r$." in _messages(at)
+
+
+def test_entaille_au_seuil_acceptee():
+    """
+    d_n = 35 mm = 0.25 d exactement : permis (« ne doit pas dépasser 0,25d »). 1 pli, au sec :
+    V_r = 0.9 x 1.5 MPa x 2/3 x (38 mm x 105 mm) x 1.4 = 5027 N -> 5.03 kN.
+    """
+    assert _affiche(_page(plis=1, d_n="35 mm", e="50 mm"), "V_r")[1] == 5.03  # kN
+
+
+def test_profondeur_nulle_sans_entaille():
+    """d_n = 0 : aucune entaille, même si e est entrée. V_r = 6.70 kN (test_sans_entaille_V_r_seulement)."""
+    assert _affiche(_page(plis=1, d_n="0", e="50 mm"), "V_r")[1] == 6.70  # kN

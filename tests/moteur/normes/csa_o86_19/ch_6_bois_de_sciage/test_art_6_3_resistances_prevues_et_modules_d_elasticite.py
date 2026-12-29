@@ -6,6 +6,7 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et
     ResistancesPrevues,
     classes,
     coefficients_charges_sur_grande_face,
+    flexion_sur_la_grande_face,
     f_cp_des_tableaux_6_8_et_6_9_permis,
     largeur_des_tableaux_6_8_et_6_9,
     resistances_prevues,
@@ -50,6 +51,16 @@ def test_coefficients_charges_sur_grande_face():
     assert coefficients_charges_sur_grande_face("ss") == (0.88, 1.0)
     assert coefficients_charges_sur_grande_face("n1") == (0.77, 0.9)
     assert coefficients_charges_sur_grande_face("n2") == (0.77, 0.9)
+
+
+def test_flexion_sur_la_grande_face():
+    """Tableau 6.6, note * (p. 53) : face chargée = b en flexion normale, d à plat ; mm."""
+    assert not flexion_sur_la_grande_face(140, 286)  # 6x12 sur chant : charge sur la face de 140 mm
+    assert flexion_sur_la_grande_face(140, 286, a_plat=True)  # 6x12 à plat : face de 286 mm
+    assert flexion_sur_la_grande_face(286, 140)  # 12x6 : face de 286 mm
+    assert not flexion_sur_la_grande_face(286, 140, a_plat=True)  # 12x6 fléchi sur sa face de 140 mm
+    assert not flexion_sur_la_grande_face(457, 457)  # section carrée
+    assert flexion_sur_la_grande_face(457, 457, a_plat=True)  # carrée à plat : choix prudent
 
 
 def test_tableau_6_6_grande_face_ss():

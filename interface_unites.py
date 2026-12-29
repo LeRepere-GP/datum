@@ -333,6 +333,24 @@ def champ(
     return valeur
 
 
+def saisie_refusee(key: str, valeur: float | None) -> bool:
+    """
+    True si le champ contient un texte que champ() a refusé (illisible ou hors des bornes).
+
+    champ() rend None dans deux cas bien différents : le champ est vide, ou son texte est refusé. Un champ
+    facultatif vide a un sens (ex. aucune entaille) ; un texte refusé n'en a pas : la page ne doit alors rien
+    calculer, jamais faire comme si le champ était vide (résistance trop grande, non conservateur).
+
+    Args:
+        key (str): Clé du champ (celle donnée à champ()).
+        valeur (float | None): Valeur rendue par champ().
+
+    Returns:
+        bool: True si le texte est refusé, False si le champ est vide ou valide.
+    """
+    return valeur is None and bool(str(st.session_state.get(key) or "").strip())
+
+
 def remplir(key: str, valeur_metrique: float | None) -> None:
     """
     Remplit un champ créé par champ() (ex. largeur d'appui préremplie avec la largeur de l'élément),
