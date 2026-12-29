@@ -62,12 +62,19 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
 EDITION = "csa_o86_19"
 PHI = 0.8  # 12.11.3.1 (p. 263)
 
+# Vissage en biais : la norme donne J_A, mais pas la pénétration d'une vis inclinée (limite dite dans la note)
+NOTE_VISSAGE_EN_BIAIS = (
+    "Vissage en biais (12.11.3.1) : la pénétration est calculée comme si la vis était perpendiculaire à la face. Une "
+    "vis inclinée pénètre moins : vérifier que sa pénétration réelle est d'au moins 5 d_F (figure 12.17) et que t_2 "
+    "n'est pas surestimée."
+)
+
 # Articles et mots des vis à bois dans la trace et les messages des étapes communes avec les clous
 VIS_A_BOIS = SorteDAttache("12.11.2.4", "12.11.3.2", "la vis", "de la vis", "une vis plus longue")
 
 __all__ = [
-    "PHI", "VIS_A_BOIS", "J_A", "J_E", "J_x", "K_sp", "N_r", "N_u", "Plaque", "f_1_acier", "f_1_bois",
-    "f_1_panneau_structural", "f_3", "modes_de_rupture", "n_u", "phi_acier", "verifier_resistance_laterale",
+    "NOTE_VISSAGE_EN_BIAIS", "PHI", "VIS_A_BOIS", "J_A", "J_E", "J_x", "K_sp", "N_r", "N_u", "Plaque", "f_1_acier",
+    "f_1_bois", "f_1_panneau_structural", "f_3", "modes_de_rupture", "n_u", "phi_acier", "verifier_resistance_laterale",
 ]
 
 
@@ -242,7 +249,8 @@ def verifier_resistance_laterale(
         K_SF (float, optional): Coefficient de conditions d'utilisation, ligne « Charges latérales » du
             tableau 12.1. Default to 1.
         vis_posees_dans_le_bois_de_bout (bool, optional): Condition de J_E = 0,67. Default to False.
-        vissage_en_biais (bool, optional): Condition de J_A = 0,83. Default to False.
+        vissage_en_biais (bool, optional): Condition de J_A = 0,83. La pénétration reste calculée comme pour une vis
+            perpendiculaire à la face (NOTE_VISSAGE_EN_BIAIS, dans la trace). Default to False.
         N_f (float | None, optional): Charge pondérée sur l'assemblage, kN. Default to None (pas de
             vérification).
         G_de_l_element_principal (float | None, optional): Densité relative moyenne de l'élément principal ou
@@ -374,6 +382,8 @@ def verifier_resistance_laterale(
     # --- Notes de la norme, sans valeur calculée
     if plaque is not None:
         r.ajouter_note(NOTE_PLAQUE_NON_VERIFIEE)
+    if vissage_en_biais:
+        r.ajouter_note(NOTE_VISSAGE_EN_BIAIS)
     r.ajouter_note(
         "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres "
         "produits chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais "

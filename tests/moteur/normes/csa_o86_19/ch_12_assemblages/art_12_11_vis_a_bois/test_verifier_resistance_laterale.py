@@ -21,6 +21,7 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     Plaque,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_3_resistance_laterale import (
+    NOTE_VISSAGE_EN_BIAIS,
     verifier_resistance_laterale as verifier,
 )
 
@@ -161,6 +162,11 @@ def test_note_des_avant_trous():
     assert note(G_de_l_element_principal=0.50)  # un seul élément dense suffit
     # Avec une plaque, G ne décrit aucun élément en bois si la densité de l'élément principal est donnée
     assert not note(G=0.50, G_de_l_element_principal=0.42, plaque=Plaque(ACIER_DOUX_CSA_S16, f_u=400))
+
+
+def test_note_du_vissage_en_biais():
+    assert NOTE_VISSAGE_EN_BIAIS in verifier(**ENTREES, vissage_en_biais=True).notes
+    assert NOTE_VISSAGE_EN_BIAIS not in verifier(**ENTREES).notes
 
 
 def test_la_trace_ne_parle_pas_des_clous():
