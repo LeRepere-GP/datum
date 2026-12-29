@@ -12,13 +12,13 @@ composées »).
 import math
 import re
 
-from tests.test_acces import _connecte
+from tests.test_acces import _connecte_2x6
 
 
 def _page(piece="2x6", L="3000 mm", profondeur="30 mm", L_b="60 mm", theta=45.0, charge=None,
           conditions=False, cas_1=False):
-    at = _connecte("admin", "mot-admin")
-    if piece != "2x6":
+    at = _connecte_2x6("admin", "mot-admin")
+    if piece != "2x6":  # déjà entrée par _connecte_2x6()
         [t for t in at.text_input if t.key == "piece"][0].set_value(piece).run()
     if cas_1:
         # Cas 1 de 6.4.4.1 : K_H = 1.10 en compression parallèle (tableau 6.12)

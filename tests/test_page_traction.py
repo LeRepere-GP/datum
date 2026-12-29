@@ -12,12 +12,12 @@ import re
 from unittest import mock
 
 import acces
-from tests.test_acces import _connecte
+from tests.test_acces import _connecte_2x6
 
 
 def _page(piece="2x6", humide=False, reduction=False, reduction_de_b=None, reduction_de_d=None,
           T_f=None, compte=("admin", "mot-admin")):
-    at = _connecte(*compte)
+    at = _connecte_2x6(*compte)
     [t for t in at.text_input if t.key == "piece"][0].set_value(piece).run()
     if humide:
         [c for c in at.checkbox if c.label == "Utilisation en milieu humide"][0].check().run()
@@ -141,7 +141,7 @@ def test_cas_1_sans_plis_K_H_1_10():
     1 pli, « 3 éléments ou + @ <= 2 pi c/c » (cas 1) : K_H = 1.10 (tableau 6.12, traction, cas 1) ;
     T_r = 0.9 x (5.5 MPa x 1.10) x 5320 mm² x 1.3 = 37 657.6 N -> 37.7 kN.
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     [c for c in at.checkbox if c.label == "3 éléments ou + @ ≤ 2 pi c/c"][0].check().run()
     assert not at.exception
     assert _T_r(at)[1] == 37.7  # kN
@@ -152,7 +152,7 @@ def test_cas_2_K_H_1_00():
     Cas 2 (revêtement) : « — » au tableau 6.12 pour la traction, donc K_H = 1.00 (issue #7) :
     même T_r que sans système, 34.2 kN.
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     [c for c in at.checkbox if c.label == "Revêtement ou sous-plancher"][0].check().run()
     assert not at.exception
     assert _T_r(at)[1] == 34.2  # kN
@@ -167,7 +167,7 @@ def test_lantier_sans_l_onglet_tant_que_non_coche():
     """
     sans_traction = acces.ACCES[acces.LANTIER] - {"traction"}
     with mock.patch.dict(acces.ACCES, {acces.LANTIER: sans_traction}):
-        at = _connecte("lantier", "mot-lantier")
+        at = _connecte_2x6("lantier", "mot-lantier")
     assert "Traction parallèle au fil" not in [t.label for t in at.tabs]
 
 
@@ -175,7 +175,7 @@ def test_lantier_avec_l_onglet_quand_coche():
     """Case `traction` cochée (simulée) : Groupe Lantier voit l'onglet Traction."""
     avec_traction = acces.ACCES[acces.LANTIER] | {"traction"}
     with mock.patch.dict(acces.ACCES, {acces.LANTIER: avec_traction}):
-        at = _connecte("lantier", "mot-lantier")
+        at = _connecte_2x6("lantier", "mot-lantier")
     assert "Traction parallèle au fil" in [t.label for t in at.tabs]
 
 
@@ -184,7 +184,7 @@ def test_msr_sous_64_mm_refuse():
     2x2 MSR (38 mm x 38 mm) : le tableau 6.8 ne donne f_t que pour une hauteur de 64 mm ou plus
     (décision de l'utilisateur, PR #120) : message d'erreur, aucune T_r, « Non calculé » au Résumé.
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     [t for t in at.text_input if t.key == "piece"][0].set_value("2x2").run()
     [s for s in at.segmented_control if s.label == "Bois classé mécaniquement?"][0].set_value("MSR").run()
     assert not at.exception
@@ -198,7 +198,7 @@ def test_msr_2x4_accepte():
     2x4 MSR (38 mm x 89 mm), classe par défaut : T_r est calculée (hauteur 89 mm >= 64 mm) ;
     K_Zt = 1.00 (6.4.5.3).
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     [t for t in at.text_input if t.key == "piece"][0].set_value("2x4").run()
     [s for s in at.segmented_control if s.label == "Bois classé mécaniquement?"][0].set_value("MSR").run()
     assert not at.exception

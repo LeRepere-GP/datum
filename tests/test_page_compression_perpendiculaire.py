@@ -10,12 +10,12 @@ K_Zcp = 1.00 (largeur / hauteur = 38 mm / 140 mm = 0.27 <= 1.0, tableau 6.15).
 
 import re
 
-from tests.test_acces import _connecte
+from tests.test_acces import _connecte_2x6
 
 
 def _page(plis=1, L_b=None, R_f=None, conditions_appui=False, charge_pres=False, L_b_charge=None,
           P_f=None, densite=False, nlga=False):
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     if plis != 1:
         [t for t in at.text_input if t.key == "piece"][0].set_value(f"{plis} 2x6").run()  # plis de 2x6 (datum-retours #20)
     for cle, coche in (

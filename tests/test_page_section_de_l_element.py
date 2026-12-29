@@ -39,7 +39,7 @@ def test_section_dans_materiaux_seulement():
     assert not at.exception
     svgs = _svg_affiches(at._tree)
     sections = _sections(svgs)
-    assert len(sections) == 1 and _x_du_pli(sections[0]) == 1
+    assert len(sections) == 1 and _x_du_pli(sections[0]) == 2  # 2-2x6 par défaut
     # Flexion, cisaillement, entaille et compression parallèle : élévation seulement
     for symbole in ("Mf", "dn", "Ke(b)"):
         figure = next(s for s in svgs if symbole in _texte(s))
@@ -48,7 +48,7 @@ def test_section_dans_materiaux_seulement():
     assert _x_du_pli(cisaillement) == 0
     # 6.5.6.2 et 6.5.6.3 gardent la section sur l'appui (largeur d'appui b)
     for figure in (s for s in svgs if "Lb" in _texte(s) and "θ" not in _texte(s)):
-        assert _x_du_pli(figure) == 1
+        assert _x_du_pli(figure) == 2
     # Embrèvement (6.5.7, issue #122, seule figure avec θ) : élévation seulement, comme la flexion
     embrevement = next(s for s in svgs if "θ" in _texte(s))
     assert _x_du_pli(embrevement) == 0

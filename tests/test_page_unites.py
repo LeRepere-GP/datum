@@ -9,7 +9,7 @@ restent en métrique. Les espaces insécables (milliers) sont remplacés par des
 2x6 S-P-F n° 1/n° 2 : f_cp = 5.3 MPa, K_D = K_Scp = K_T = K_B = K_Zcp = 1.00 (voir test_page_k_d.py).
 """
 
-from tests.test_acces import _connecte
+from tests.test_acces import _connecte, _connecte_2x6
 
 DIMENSIONS, CHARGES = "unites_dimensions", "unites_charges"
 
@@ -28,6 +28,11 @@ def _entrer(at, debut, texte):
     _champ(at, debut).set_value(texte).run()
     assert not at.exception
     return at
+
+
+def _erreurs_de_saisie(at):
+    """Messages d'erreur, sans le refus C_C > 50 (6.5.5.2.2) du 2x6 seul quand L_(b) n'est pas entrée (issue #209)."""
+    return [e.value for e in at.error if "6.5.5.2.2" not in e.value]
 
 
 def _qr(at):
@@ -50,16 +55,16 @@ def test_par_defaut():
     assert "Longueur de l'élément, $L$ (pi)" in libelles
     assert "$R_f: (kN)$" in libelles
     assert "$M_f: (kN \\cdot m)$" in libelles
-    # Dimensions nettes dans les deux unités : 38 mm / 25.4 mm/po = 1.496 po -> 1 1/2 po ;
+    # 2-2x6. Dimensions nettes dans les deux unités : 2 x 38 mm = 76 mm / 25.4 mm/po = 2.992 po -> 3 po ;
     # 140 mm / 25.4 mm/po = 5.512 po -> 5 1/2 po (au 1/16 po près)
-    assert [m.value for m in at.metric] == ["38 mm (1 1/2 po)", "140 mm (5 1/2 po)"]
-    # Les dimensions nominales restent en po (« 2x6 »), même si les dimensions par défaut sont en mm :
+    assert [m.value for m in at.metric] == ["2*38 = 76 mm (3 po)", "140 mm (5 1/2 po)"]
+    # Les dimensions nominales restent en po (« 2-2x6 »), même si les dimensions par défaut sont en mm :
     # la boîte « Pièce » (datum-retours #20) lit les nombres sans unité en po
-    assert [t for t in at.text_input if t.key == "piece"][0].value == "2x6"
+    assert [t for t in at.text_input if t.key == "piece"][0].value == "2-2x6"
 
 
 def test_element_compose():
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     [t for t in at.text_input if t.key == "piece"][0].set_value("2 2x6").run()  # 2 plis de 2x6 (datum-retours #20)
     # 2 x 38 mm = 76 mm ; 76 mm / 25.4 mm/po = 2.992 po -> 3 po (au 1/16 po près)
     assert at.metric[0].value == "2*38 = 76 mm (3 po)"
@@ -67,7 +72,7 @@ def test_element_compose():
 
 def test_unites_melangees():
     """Exemple de l'utilisateur : 8 pi 38 mm = 8 x 304.8 mm + 38 mm = 2476.4 mm (97.5 po = 8 pi 1 1/2 po)."""
-    at = _entrer(_connecte("admin", "mot-admin"), "Longueur de l'élément", "8 pi 38 mm")
+    at = _entrer(_connecte_2x6("admin", "mot-admin"), "Longueur de l'élément", "8 pi 38 mm")
     assert "= 2 476.4 mm (8 pi 1 1/2 po)" in _conversions(at)
 
 
@@ -77,7 +82,7 @@ def test_toute_unite_dans_tout_champ():
     Q_r = 0.8 x 5.3 MPa x (38 mm x 88.9 mm) = 0.8 x 5.3 MPa x 3378.2 mm² = 14 323.6 N -> 14.3 kN ;
     14 323.6 N / 4.4482 N/lb = 3220 lb (3 chiffres significatifs, comme le Résumé et la note PDF : issue #98).
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     _entrer(at, "Longueur d'appui", "3 1/2 po")
     _entrer(at, "$R_f", "1124 lb")
     assert "= 88.9 mm (3 1/2 po)" in _conversions(at)
@@ -89,7 +94,7 @@ def test_toute_unite_dans_tout_champ():
 
 def test_nombre_sans_unite_dans_l_unite_par_defaut():
     """Dimensions en impérial au départ : « 3 1/2 » = 3.5 po = 88.9 mm ; charges en kN : « 5 » = 5 kN."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     assert _champ(at, "Longueur d'appui").label == "Longueur d'appui, $L_b$ (po)"
     assert _champ(at, "Longueur de l'élément").label == "Longueur de l'élément, $L$ (pi)"
     assert _champ(at, "$R_f").label == "$R_f: (kN)$"  # bascules indépendantes
@@ -110,7 +115,7 @@ def test_valeur_entree_garde_son_sens():
     Q_r = 0.8 x 5.3 MPa x (38 mm x 89 mm) = 14 340 N -> 14.3 kN (3 220 lb) ; 5 kN / 14.340 kN = 34.87 %.
     Avec 88.9 mm : Q_r = 14 323.6 N -> 14.3 kN aussi ; 5 kN / 14.3236 kN = 34.91 % (le ratio les distingue).
     """
-    at = _basculer(_connecte("admin", "mot-admin"), DIMENSIONS, "Métrique")
+    at = _basculer(_connecte_2x6("admin", "mot-admin"), DIMENSIONS, "Métrique")
     _entrer(at, "Longueur d'appui", "89")
     _entrer(at, "$R_f", "5")
     assert _qr(at) == ["$Q_r = \\text{14.3 kN (3 220 lb)}$"]
@@ -133,7 +138,7 @@ def test_methode_de_travail():
     Q_r = 0.8 x 5.3 MPa x (31.75 mm x 88.9 mm) = 0.8 x 5.3 MPa x 2822.6 mm² = 11 967.7 N -> 12.0 kN ;
     5 kN / 11.9677 kN = 41.78 %
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     _entrer(at, "$R_f", "5 kN")
     _entrer(at, "Longueur d'appui", "3 1/2 po")
     _entrer(at, "Profondeur de l'entaille", "20 mm")
@@ -146,7 +151,7 @@ def test_methode_de_travail():
 
 def test_longueur_en_pieds_et_pouces():
     """L = 8' 6" = 8 pi 6 po = 102 po x 25.4 mm/po = 2590.8 mm ; 3 pi 2 1/4 po = 38.25 po = 971.55 mm."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     _entrer(at, "Longueur de l'élément", "8' 6\"")
     assert "= 2 590.8 mm (8 pi 6 po)" in _conversions(at)
     _entrer(at, "Longueur de l'élément", "3 pi 2 1/4 po")
@@ -156,12 +161,12 @@ def test_longueur_en_pieds_et_pouces():
 
 def test_moments_en_toutes_unites():
     """M_f = 40 000 lb·po = 40 000 x 4.4482 N x 25.4 mm = 4 519 393 N·mm = 4.52 kN·m."""
-    at = _entrer(_connecte("admin", "mot-admin"), "$M_f", "40 000 lb·po")
+    at = _entrer(_connecte_2x6("admin", "mot-admin"), "$M_f", "40 000 lb·po")
     assert "= 4.52 kN·m (40 000 lb·po)" in _conversions(at)
 
 
 def test_valeur_illisible():
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     _entrer(at, "Longueur d'appui", "trois")
     assert any("« trois » : texte illisible" in e.value for e in at.error)
     _entrer(at, "$R_f", "5 mm")  # unité d'une autre grandeur
@@ -174,7 +179,7 @@ def test_entaille_a_la_limite():
     d_n <= 0.25 d = 0.25 x 140 mm = 35 mm (6.5.4.4.2). 35 mm est accepté ; 1.38 po = 35.05 mm est refusé ;
     1 3/8 po = 34.925 mm est accepté.
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     _entrer(at, "Longueur de l'entaille", "100 mm")
     _entrer(at, "$V_f", "1")
     _entrer(at, "Profondeur de l'entaille", "35 mm")
@@ -183,12 +188,12 @@ def test_entaille_a_la_limite():
     assert any("ne doit pas dépasser 35 mm (1.378 po)" in e.value for e in at.error)
     assert not [m.value for m in at.markdown if m.value.startswith("$F_r")]
     _entrer(at, "Profondeur de l'entaille", "1 3/8 po")
-    assert not at.error
+    assert not _erreurs_de_saisie(at)
     assert [m.value for m in at.markdown if m.value.startswith("$F_r")]
 
 
 def test_longueur_d_appui_au_moins_1_mm():
-    at = _entrer(_connecte("admin", "mot-admin"), "Longueur d'appui", "0.5 mm")
+    at = _entrer(_connecte_2x6("admin", "mot-admin"), "Longueur d'appui", "0.5 mm")
     assert any("au moins 1 mm" in e.value for e in at.error)
 
 
@@ -197,7 +202,7 @@ def test_resume_en_metrique_seulement():
     datum-retours #22 : le résumé est en métrique seulement (l'onglet garde les deux unités, PR #99).
     V_f = 1 kN -> « 1.00 kN » (3 chiffres significatifs), sans « (225 lb) ».
     """
-    at = _entrer(_connecte("admin", "mot-admin"), "$V_f", "1 kN")
+    at = _entrer(_connecte_2x6("admin", "mot-admin"), "$V_f", "1 kN")
     (tableau,) = [m.value for m in at.markdown if m.value.startswith("| Article")]
     ligne = next(l for l in tableau.splitlines() if "6.5.4.3" in l)
     assert "$V_f$ = 1.00 kN**" in ligne and "lb" not in ligne  # seule vérification faite : en gras
@@ -205,7 +210,7 @@ def test_resume_en_metrique_seulement():
 
 def test_k_d_unite_de_pression():
     """K_D (5.3.2.2) : seul le rapport P_L / P_s compte ; l'unité affichée suit la bascule des charges."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     [r for r in at.radio if r.label.startswith("Durée")][0].set_value("Continue (permanente)").run()
     [c for c in at.checkbox if c.key == "kd_charges"][0].check().run()
     assert any(n.label == "$P_L$ (kPa)" for n in at.number_input)
@@ -218,7 +223,7 @@ def test_somme_avec_plus():
     « 2 + 3 po » = 5 po x 25.4 mm/po = 127 mm (un nombre sans unité prend l'unité du terme suivant) ;
     « 1500 lb + 2 kN » = 1500 x 4.4482 N + 2000 N = 8672.3 N = 8.67 kN.
     """
-    at = _basculer(_connecte("admin", "mot-admin"), DIMENSIONS, "Métrique")  # même en mm par défaut
+    at = _basculer(_connecte_2x6("admin", "mot-admin"), DIMENSIONS, "Métrique")  # même en mm par défaut
     _entrer(at, "Longueur d'appui", "2 + 3 po")
     assert "= 127 mm (5 po)" in _conversions(at)
     _entrer(at, "$R_f", "1500 lb + 2 kN")
@@ -227,7 +232,7 @@ def test_somme_avec_plus():
 
 def test_resultats_lisibles():
     """Résultats dans \\text{} (espaces et unités droites) et milliers séparés (« 5 060 lb »)."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     _entrer(at, "Longueur d'appui", "3 1/2")
     _entrer(at, "$R_f", "5")
     (qr,) = [m.value for m in at.markdown if m.value.startswith("$Q_r")]
@@ -243,7 +248,7 @@ def test_calculatrice():
     « 8-6 » = 8 - 6 = 2 pi (« - » est toujours une soustraction) = 609.6 mm ;
     « 3*4 kN » = 12 kN.
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     _entrer(at, "Longueur d'appui", "(2+3)/2")
     assert "= 63.5 mm (2 1/2 po)" in _conversions(at)
     _entrer(at, "Longueur de l'élément", "8 pieds + 36 po - 50 mm")
@@ -257,7 +262,7 @@ def test_calculatrice():
 
 def test_virgule_decimale():
     """« 3,5 po » = « 3.5 po » = 88.9 mm ; « 4,5 kN » = 4.50 kN (1 012 lb : 4500 N / 4.4482 N/lb)."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     _entrer(at, "Longueur d'appui", "3,5 po")
     assert "= 88.9 mm (3 1/2 po)" in _conversions(at)
     _entrer(at, "$R_f", "4,5 kN")
@@ -269,11 +274,11 @@ def test_message_court_et_multiplication():
     « 2 po * 3 po » = 6 po = 152.4 mm (même unité comptée une fois) ; « 2 po * 3 mm » est refusé avec la
     raison, en un message court (les exemples restent dans l'aide).
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     _entrer(at, "Longueur d'appui", "2 po * 3 po")
     assert "= 152.4 mm (6 po)" in _conversions(at)
     _entrer(at, "Longueur d'appui", "2 po * 3 mm")
-    (erreur,) = [e.value for e in at.error]
+    (erreur,) = _erreurs_de_saisie(at)
     assert erreur.startswith("« 2 po * 3 mm » : multiplication de deux unités différentes")
     assert len(erreur) < 150 and "Calculs permis" not in erreur
 
@@ -294,8 +299,8 @@ def test_negatifs_et_zero_dans_la_page():
         ("Longueur de l'élément", "10^400", "« 10^400 » : nombre trop grand. Exemples dans l'aide (?)."),
     ]
     for debut, texte, message in cas:
-        at = _entrer(_connecte("admin", "mot-admin"), debut, texte)
-        assert [e.value for e in at.error] == [message], (debut, texte)
+        at = _entrer(_connecte_2x6("admin", "mot-admin"), debut, texte)
+        assert _erreurs_de_saisie(at) == [message], (debut, texte)
     # Charge nulle : permise, sans « -0 »
-    at = _entrer(_connecte("admin", "mot-admin"), "$R_f", "-0")
-    assert not at.error and "= 0.00 kN (0 lb)" in _conversions(at)
+    at = _entrer(_connecte_2x6("admin", "mot-admin"), "$R_f", "-0")
+    assert not _erreurs_de_saisie(at) and "= 0.00 kN (0 lb)" in _conversions(at)

@@ -17,7 +17,7 @@ Valeurs attendues lues dans la norme (CSA O86:19), pour la pièce par défaut de
 
 import pytest
 
-from tests.test_acces import _connecte
+from tests.test_acces import _connecte_2x6
 
 # Propriété affichée : (K_D, K_S, K_T, K_H, K_Z) attendus, sans unité ; K_Z sans valeur : ligne affichée
 ATTENDUS = {
@@ -56,7 +56,7 @@ def _coefficients_affiches(at) -> tuple[str, ...]:
 
 @pytest.fixture(scope="module")
 def page_avec_toutes_les_cases():
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     at.radio(key="coef_duree_de_la_charge").set_value("Courte (≤ 7 jours)")
     for cle in ("coef_milieu_humide", "coef_bois_traite", "coef_bois_incise", "coef_cas_1", "coef_cas_2"):
         at.checkbox(key=cle).check()
@@ -75,13 +75,13 @@ def test_coefficients_affiches_selon_la_norme(page_avec_toutes_les_cases, propri
 
 def test_coefficients_par_defaut():
     # Aucune case cochée, durée normale : tous les coefficients valent 1.0, sauf K_Zb = 1.4 (tableau 6.13).
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     assert _coefficients_affiches(at) == ("1.0", "1.0", "1.0", "1.0", "1.4")
 
 
 def _page(piece="2x6", msr=False, cas_1_et_2=True):
     """Page connectée, pièce entrée et cases du cas 1 et du cas 2 (6.4.4.1, 6.4.4.2) cochées."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     at.text_input(key="piece").set_value(piece).run()
     if msr:
         at.segmented_control(key="materiau_msr_mel").set_value("MSR").run()
@@ -147,7 +147,7 @@ def test_K_H_piece_seule_avec_cales():
     # = 1.10 (et non 1.00 de la colonne « Poutres composées » de l'élément de 2 plis).
     from tests.test_page_compression_cales import _cales
 
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     at.checkbox(key="coef_cas_1").check().run()
     at = _cales(at, "cales_pieces_seules", L="1500 mm")
     assert not at.exception

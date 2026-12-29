@@ -76,33 +76,38 @@ def test_a_plat_poutres_et_longerons_sans_charges_sur_la_grande_face():
     assert _M_r(at) > 0
 
 
-def test_poutre_entree_a_plat_12x6_sans_charges_sur_la_grande_face():
+def test_poutre_entree_a_plat_12x6_corrigee_d_office():
     """
     12x6 (286 mm x 140 mm, poutres et longerons) : la charge est sur la face de 286 mm, la grande face, sans
-    la bascule « Flexion à plat ». Il faut donc aussi le f_b corrigé du tableau 6.6 (note *, p. 53).
+    rien à cocher (décision de Gabriel, 29 déc. 2026) : f_b corrigé d'office (tableau 6.6, note *, p. 53).
     S-P-F n° 1 : f_b = 11.0 MPa x 0.77 = 8.47 MPa ; S = 286 mm x (140 mm)² / 6 = 934 267 mm³ ;
     K_Zb = 1.1 (tableau 6.13, grande face de 286 mm) ;
     M_r = 0.9 x 8.47 MPa x 934 267 mm³ x 1.1 = 7 834 111 N·mm = 7.83 kN·m (et non 10.2 kN·m).
     """
     at = _page(piece="12x6")
-    assert any("Charges appliquées sur la grande face" in m for m in _messages(at))
-    assert not [m for m in at.markdown if m.value.startswith("$M_r = ")]
-    [t for t in at.toggle if t.key == "materiau_charges_sur_la_grande_face"][0].set_value(True).run()
-    assert not at.exception
+    assert not [t for t in at.toggle if t.key in ("materiau_charges_sur_la_grande_face", "flex_a_plat")]
+    assert any("Pièce entrée à plat" in c.value for c in at.caption)
     assert _M_r(at) == 7.83
 
 
-def test_piece_deja_a_plat_avec_flexion_a_plat_refusee():
+def test_piece_entree_a_plat_sans_bascule():
     """
-    12x6 ou 6x2 (largeur plus grande que la hauteur) avec « Flexion à plat » : S = d b² / 6 serait celui de
-    l'axe fort (12x6 : 20.8 kN·m au lieu de 7.83 kN·m pour la pièce à plat). Calcul refusé, toutes catégories,
-    même avec « Charges appliquées sur la grande face ».
+    6x2 (140 mm x 38 mm) : calculé à plat directement, S = 140 mm x (38 mm)² / 6, donc M_r = 0.501 kN·m comme un
+    2x6 « à plat » (test_a_plat). « Flexion à plat » n'est pas offerte, même si elle était activée pour la pièce
+    d'avant : S = d b² / 6 serait celui de l'axe fort (1.85 kN·m, non conservateur).
     """
-    for piece in ("12x6", "6x2"):
-        at = _page(piece=piece, a_plat=True, M_f="1 kN·m")
-        for bascule in [t for t in at.toggle if t.key == "materiau_charges_sur_la_grande_face"]:
-            bascule.set_value(True).run()
-        assert any("déjà à plat" in m for m in _messages(at))
-        assert not [m for m in at.markdown if m.value.startswith("$M_r = ")]
-    # Section carrée (4x4) : à plat permis, aucune ambiguïté
+    assert _M_r(_page(piece="6x2")) == 0.501
+    at = _page(piece="2x6", a_plat=True)
+    for piece, M_r in (("6x2", 0.501), ("12x6", 7.83)):
+        at.text_input(key="piece").set_value(piece).run()
+        assert not at.exception
+        assert not [t for t in at.toggle if t.key == "flex_a_plat"]
+        assert _M_r(at) == M_r
+    # Pièce de nouveau sur chant : la bascule revient et la page suit ce qu'elle affiche
+    at.text_input(key="piece").set_value("2x6").run()
+    assert _M_r(at) == (0.501 if at.toggle(key="flex_a_plat").value else 1.85)
+
+
+def test_section_carree_a_plat_permise():
+    # 4x4 : aucune face n'est plus grande que l'autre, aucune ambiguïté
     assert _M_r(_page(piece="4x4", a_plat=True)) == _M_r(_page(piece="4x4"))

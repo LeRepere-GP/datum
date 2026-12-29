@@ -159,7 +159,7 @@ with st.container(horizontal_alignment="center"):
         # (dimensions_de_la_piece()). Aucune logique de calcul ici.
         texte_de_la_piece = st.text_input(
             "Pièce",
-            value="2x6",
+            value="2-2x6",  # pièce par défaut de toute la page (décision de Gabriel, 29 déc. 2026, issue #209)
             key="piece",
             icon=":material/straighten:",
             help="""Plis (facultatif), largeur x hauteur, puis « vert » ou « brut » au besoin.
@@ -267,8 +267,16 @@ with st.container(horizontal_alignment="center"):
         st.text(category[CATEGORY])
 
     # --- inputs pour déterminer les résistances prévues ---
-    SIDE = False
-    if CATEGORY == "Beam":
+    # Pièce entrée à plat (ex. 12x6 ou 6x2, largeur d'un pli > d) : tout se calcule dans cette orientation, sans
+    # rien à cocher (décision de Gabriel, 29 déc. 2026, PR #208). Pour les poutres et longerons, la charge est
+    # alors sur la grande face : la correction du tableau 6.6 (note *, p. 53) est appliquée d'office.
+    ENTREE_A_PLAT = width > depth
+    SIDE = CATEGORY == "Beam" and ENTREE_A_PLAT
+    if SIDE:
+        st.caption(
+            "Pièce entrée à plat : charges sur la grande face, $f_b$ et $E$ corrigés d'office (tableau 6.6, p. 53)."
+        )
+    elif CATEGORY == "Beam":
         SIDE = st.toggle(
             "Charges appliquées sur la grande face",
             help="""
@@ -699,8 +707,10 @@ if "flexion" in ONGLETS:
 
         # Flexion à plat (axe faible, issue #124) : charges sur la grande face, S = d b² / 6 et K_L = 1
         # (6.5.3.2.1) ; élément composé : somme des M_r des plis seuls (décision de l'utilisateur)
+        # Pièce déjà entrée à plat (ex. 12x6, 6x2) : la bascule n'est pas offerte. S = b d² / 6 est déjà celui de
+        # l'axe faible ; S = d b² / 6 serait celui de l'axe fort, donc M_r trop grande (non conservateur).
         with st.container(horizontal_alignment="center"):
-            A_PLAT = st.toggle(
+            A_PLAT = not ENTREE_A_PLAT and st.toggle(
                 "Flexion à plat (axe faible)",
                 key="flex_a_plat",
                 help="""Charges appliquées sur la grande face : le moment agit selon l'axe faible
@@ -712,16 +722,12 @@ if "flexion" in ONGLETS:
         # l'axe fort (décision de l'utilisateur, 30 novembre 2026)
         # Poutres et longerons chargés sur leur grande face : f_b du tableau 6.6 corrigé (note *, p. 53) ;
         # sans ce choix, f_b serait trop élevé (non conservateur). C'est le cas de la flexion à plat d'une
-        # pièce sur chant (ex. 6x12), mais aussi de la flexion d'une pièce entrée à plat (ex. 12x6 : la
-        # charge est sur la face de 12 po). Dimensions d'un pli : les plis sont côte à côte.
+        # pièce sur chant (ex. 6x12). Une pièce entrée à plat (ex. 12x6) a déjà la correction d'office (SIDE,
+        # dans « Matériaux »). Dimensions d'un pli : les plis sont côte à côte.
         GRANDE_FACE_MANQUANTE = (
             CATEGORY == "Beam" and not SIDE
             and art_6_3.flexion_sur_la_grande_face(width, depth, a_plat=A_PLAT)
         )
-        # Pièce entrée à plat (ex. 12x6 ou 6x2, largeur d'un pli > d) ET « Flexion à plat » : les deux
-        # s'annulent, S = d b² / 6 devient celui de l'axe fort et M_r serait trop grande pour la pièce posée à
-        # plat (non conservateur). Calcul refusé : la pièce est déjà à plat, ou elle est à entrer sur chant.
-        DEUX_FOIS_A_PLAT = A_PLAT and width > depth
 
         with st.container(horizontal_alignment="center"):
             col1, col2 = st.columns(2, width=550)
@@ -785,13 +791,7 @@ if "flexion" in ONGLETS:
                     placeholder="Moment pondéré",
                     icon=":material/input:",
                 )
-                if DEUX_FOIS_A_PLAT:
-                    st.error(
-                        "La pièce entrée est déjà à plat (largeur plus grande que la hauteur) : désactivez "
-                        "« Flexion à plat », ou entrez la plus petite dimension en premier (ex. 6x12).",
-                        width=650, icon=":material/error:",
-                    )
-                elif GRANDE_FACE_MANQUANTE:
+                if GRANDE_FACE_MANQUANTE:
                     st.error(
                         "Cette flexion vient de charges sur la grande face de la pièce : activez « Charges "
                         "appliquées sur la grande face » dans « Matériaux » (poutres et longerons, "
@@ -944,11 +944,11 @@ NOM_COMPRESSION_PARALLELE = (
 )
 
 # Valeurs par défaut de la compression, champs vides (application proactive, issue #209) : un résultat est
-# affiché dès l'ouverture, ex. un montant de 8 pi. Les appuis latéraux aux 2 pi (flambage selon b) sont
-# FAVORABLES à la résistance : sans eux, un 2x6 de 8 pi a C_C = 2438.4 mm / 38 mm = 64.2 > 50 (6.5.5.2.2,
-# calcul refusé). L'hypothèse est donc toujours écrite dans l'onglet (avertissement) et dans la note de calcul.
+# affiché dès l'ouverture, ex. un poteau de 8 pi. L_(b) et L_(d) vides prennent L : aucun appui latéral, le cas
+# prudent (décision de Gabriel, 29 déc. 2026). Le 2-2x6 par défaut a C_C = 2438.4 mm / 76 mm = 32.1 ; un 2x6
+# seul a C_C = 2438.4 mm / 38 mm = 64.2 > 50 : calcul refusé (6.5.5.2.2) tant que L_(b) n'est pas entrée.
+# Les hypothèses sont toujours écrites dans l'onglet (avertissement) et dans la note de calcul.
 LONGUEUR_PAR_DEFAUT = 2438.4  # mm (8 pi)
-ENTRAXE_SELON_B_PAR_DEFAUT = 609.6  # mm (2 pi)
 LONGUEUR_D_APPUI_PAR_DEFAUT = 89.0  # mm (3 1/2 po : appui sur un 2x4 à plat)
 # Hypothèses par défaut de l'onglet Compression parallèle, reprises dans 6.5.9 (qui utilise P_r)
 HYPOTHESES_DE_COMPRESSION = []
@@ -1025,11 +1025,8 @@ if "compression_parallele" in ONGLETS:
                     length, L_par_defaut = iu.champ(placeholder="Requis", **options_de_L), False
                 else:
                     length, L_par_defaut = iu.champ_avec_defaut(defaut=LONGUEUR_PAR_DEFAUT, **options_de_L)
-                # Vide : selon b, appuis aux 2 pi (jamais plus que L) ; selon d, aucun appui sur la longueur L
-                longueur_connue = length or LONGUEUR_PAR_DEFAUT  # L refusée : rien n'est calculé de toute façon
-                entraxe_par_defaut = {
-                    "b": min(ENTRAXE_SELON_B_PAR_DEFAUT, longueur_connue), "d": longueur_connue
-                }
+                # Entraxe vide, selon b ou d : aucun appui latéral sur la longueur L
+                entraxe_par_defaut = length or LONGUEUR_PAR_DEFAUT  # L refusée : rien n'est calculé de toute façon
                 axes_par_defaut = set()  # axes dont l'entraxe est la valeur par défaut
                 # Entraxe des appuis latéraux et K_e de chaque axe (6.5.5.1 : L_e = K_e L)
                 entraxes = {}
@@ -1064,7 +1061,7 @@ if "compression_parallele" in ONGLETS:
                         f"$L_{{({axe})}}$ ({{unite}})",
                         "longueur",
                         key=f"cpa_L_selon_{axe}",
-                        defaut=entraxe_par_defaut[axe],
+                        defaut=entraxe_par_defaut,
                         conteneur=colonne_l,
                         min_value=1.0,
                         help=f"""Entraxe des appuis latéraux pour le flambage selon la
@@ -1114,17 +1111,12 @@ if "compression_parallele" in ONGLETS:
                     HYPOTHESES_DE_COMPRESSION.append(
                         f"Longueur de l'élément par défaut (non entrée) : {iu.texte(length, 'longueur')}."
                     )
-                if "b" in axes_par_defaut:
-                    HYPOTHESES_DE_COMPRESSION.append(
-                        "Appuis latéraux supposés (non entrés) : flambage selon la largeur b empêché aux "
-                        f"{iu.texte(L_selon_b, 'longueur')}. À confirmer : la résistance est plus petite, ou le "
-                        "calcul refusé, si les appuis sont plus espacés."
-                    )
-                if "d" in axes_par_defaut and L_selon_d is not None:
-                    HYPOTHESES_DE_COMPRESSION.append(
-                        "Aucun appui latéral supposé pour le flambage selon la hauteur d (non entré) : entraxe de "
-                        f"{iu.texte(L_selon_d, 'longueur')}."
-                    )
+                for axe, dimension in (("b", "largeur"), ("d", "hauteur")):
+                    if axe in axes_par_defaut:
+                        HYPOTHESES_DE_COMPRESSION.append(
+                            f"Aucun appui latéral supposé pour le flambage selon la {dimension} {axe} (non entré) : "
+                            f"entraxe de {iu.texte(entraxe_par_defaut, 'longueur')}."
+                        )
 
                 # Annexe A.6.5.5.3 : épaisseur des cales (d de K_Zc hors tout, réponse de l'utilisateur,
                 # question 4) et position des connecteurs des cales d'extrémité, qui donne la condition
@@ -2185,7 +2177,7 @@ if "feu" in ONGLETS:
                         f"${symbole}$ : {comparaison} {iu.texte_du_minimum(minimum)}"
                         for symbole, minimum in zip(("b", "d"), minimums) if minimum > 0
                     )
-                    # Information et non erreur : la pièce par défaut de la page (2x6) est déjà dans ce cas
+                    # Information et non erreur : la pièce par défaut de la page (2-2x6) est déjà dans ce cas
                     st.info(
                         f"Pièce trop mince pour {duree_d_exposition} min de feu. Il faut {exigences} "
                         "(B.6.2 et note du tableau B.2).",
