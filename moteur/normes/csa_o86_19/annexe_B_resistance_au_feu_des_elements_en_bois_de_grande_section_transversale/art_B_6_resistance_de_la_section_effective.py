@@ -33,10 +33,16 @@ Les dimensions effectives n'ont pas de symbole dans la norme (figure B.3 : « Se
 effective ») : noms en toutes lettres dans le code.
 """
 
+import functools
+
 from moteur.commun.nombres import cs
+from moteur.commun.piece import lire_piece
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
 from moteur.normes.csa_o86_19 import NORME
+from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux import (  # noqa: E501
+    tableau_A_3_dimensions_minimales_apres_rabotage_du_bois_d_oeuvre as tableau_A_3,
+)
 from moteur.normes.csa_o86_19.annexe_B_resistance_au_feu_des_elements_en_bois_de_grande_section_transversale import (  # noqa: E501
     art_B_3_coefficients_influant_sur_la_resistance as B3,
     art_B_4_profondeur_de_la_couche_carbonisee as B4,
@@ -125,7 +131,9 @@ def dimension_effective(dimension_initiale: float, nombre_de_faces_exposees: int
             f"Nombre de faces exposées : 0, 1 ou 2 (deux faces opposées), pas {nombre_de_faces_exposees!r} (B.6.2)."
         )
     perte = perte_par_face_exposee(x_c, x_t)
-    resultat = dimension_initiale - nombre_de_faces_exposees * perte
+    # Au millionième de mm : sans cet arrondi, 181,6 mm - 2 × 55,8 mm donne 69,99999999999999 mm en binaire et une
+    # section d'exactement 70 mm serait refusée (note du tableau B.2)
+    resultat = round(dimension_initiale - nombre_de_faces_exposees * perte, 6)
     if resultat <= 0:
         # Toute l'épaisseur est carbonisée ou sans résistance : il ne reste aucune section effective.
         raise ValueError(
@@ -255,6 +263,124 @@ def x_c_selon_les_coins(produit: str, t: float, coin_expose: bool) -> float:
     if coin_expose:
         return B4.x_c_n(B4.beta_n(produit), t)
     return B4.x_c_0(B4.beta_o(produit), t)
+
+
+def dimensions_initiales_minimales(
+    produit: str,
+    t: float,
+    nombre_de_faces_exposees_selon_la_largeur: int,
+    nombre_de_faces_exposees_selon_la_hauteur: int,
+) -> tuple[float, float]:
+    """
+    B.6.2 et note du tableau B.2 Plus petites dimensions initiales qui laissent une section effective calculable.
+
+    B.6.2 à l'envers : dimension initiale = dimension effective minimale + (faces exposées) × (x_c + x_t).
+    Dimension effective minimale :
+    - une paire de faces opposées exposée : 70 mm pour les **deux** dimensions (note du tableau B.2, p. 349,
+      voir verifier_la_dimension_effective_minimale()) ; exactement 70 mm est accepté ;
+    - sinon : 0 mm. La dimension initiale doit alors être **plus grande** que la valeur retournée (à égalité,
+      il ne reste aucune section).
+
+    Args:
+        produit (str): Produit du tableau B.2 (ex. BOIS_ET_PLATELAGE).
+        t (float): Durée d'exposition au feu, min.
+        nombre_de_faces_exposees_selon_la_largeur (int): Faces latérales exposées : 0, 1 ou 2.
+        nombre_de_faces_exposees_selon_la_hauteur (int): Faces exposées parmi le dessus et le dessous :
+            0, 1 ou 2.
+
+    Returns:
+        tuple[float, float]: Largeur et hauteur initiales minimales, mm.
+    """
+    coin = coin_expose(nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur)
+    perte = perte_par_face_exposee(x_c_selon_les_coins(produit, t, coin), B5.x_t(t))
+    faces_paralleles_exposees = 2 in (
+        nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur
+    )
+    effective_minimale = DIMENSION_EFFECTIVE_MINIMALE if faces_paralleles_exposees else 0.0
+    return (
+        effective_minimale + nombre_de_faces_exposees_selon_la_largeur * perte,
+        effective_minimale + nombre_de_faces_exposees_selon_la_hauteur * perte,
+    )
+
+
+def section_initiale_suffisante(
+    produit: str,
+    b: float,
+    d: float,
+    t: float,
+    nombre_de_faces_exposees_selon_la_largeur: int,
+    nombre_de_faces_exposees_selon_la_hauteur: int,
+) -> bool:
+    """
+    B.6.2 et note du tableau B.2 True si la section initiale laisse une section effective calculable.
+
+    Mêmes conditions que les vérifications de B.6.3 : la section effective ne disparaît pas et, si une paire
+    de faces opposées est exposée, sa plus petite dimension est d'au moins 70 mm.
+
+    Args:
+        produit (str): Produit du tableau B.2 (ex. BOIS_ET_PLATELAGE).
+        b, d (float): Largeur et hauteur de la section initiale, mm.
+        t (float): Durée d'exposition au feu, min.
+        nombre_de_faces_exposees_selon_la_largeur (int): Faces latérales exposées : 0, 1 ou 2.
+        nombre_de_faces_exposees_selon_la_hauteur (int): Faces exposées parmi le dessus et le dessous :
+            0, 1 ou 2.
+
+    Returns:
+        bool: True si les vérifications de B.6.3 acceptent cette section.
+    """
+    faces = (nombre_de_faces_exposees_selon_la_largeur, nombre_de_faces_exposees_selon_la_hauteur)
+    x_c, x_t = x_c_selon_les_coins(produit, t, coin_expose(*faces)), B5.x_t(t)
+    try:
+        largeur = dimension_effective(b, faces[0], x_c, x_t)
+        hauteur = dimension_effective(d, faces[1], x_c, x_t)
+        verifier_la_dimension_effective_minimale(largeur, faces[0], hauteur, faces[1])
+    except ValueError:
+        return False
+    return True
+
+
+@functools.cache
+def _pieces_nominales() -> tuple[tuple[float, float, str], ...]:
+    """
+    Pièces sèches en dimensions nominales du tableau A.3, de la plus petite aire nette à la plus grande.
+
+    La hauteur nominale est au moins égale à la largeur (écriture courante, ex. 8x10). Gardées en mémoire :
+    la page en a besoin à chaque passage quand la pièce est trop mince (CLAUDE.md, « Rapidité »).
+
+    Returns:
+        tuple[tuple[float, float, str], ...]: Largeur nette (mm), hauteur nette (mm) et nom (ex. « 8x10 »).
+    """
+    pieces = []
+    dimensions = tableau_A_3.dimensions_nominales()
+    for largeur in dimensions:
+        for hauteur in dimensions:
+            nom = f"{largeur}x{hauteur}"
+            piece = tableau_A_3.dimensions_de_la_piece(lire_piece(nom))
+            # 7 et 9 po n'existent que pour le gros bois vert : lus comme bruts en bois sec, donc écartés
+            if hauteur >= largeur and piece.lecture == tableau_A_3.NOMINALES:
+                pieces.append((piece.b, piece.d, nom))
+    return tuple(sorted(pieces, key=lambda piece: piece[0] * piece[1]))
+
+
+def plus_petite_piece_nominale(largeur_minimale: float, hauteur_minimale: float) -> str | None:
+    """
+    Plus petite pièce sèche du tableau A.3 (aire nette) plus grande que les dimensions minimales données.
+
+    Sert à proposer une pièce quand celle qui est choisie est trop mince pour le feu
+    (dimensions_initiales_minimales()). Seule la section est regardée : la résistance n'est pas comparée
+    à une charge.
+
+    Args:
+        largeur_minimale, hauteur_minimale (float): Dimensions initiales à dépasser, mm. À égalité, la
+            pièce n'est pas proposée (cas « plus grande que » de dimensions_initiales_minimales()).
+
+    Returns:
+        str | None: Pièce en dimensions nominales (ex. « 8x8 »), None si aucune n'est assez grande.
+    """
+    for largeur, hauteur, nom in _pieces_nominales():
+        if largeur > largeur_minimale and hauteur > hauteur_minimale:
+            return nom
+    return None
 
 
 def resistance_prevue_moyenne(resistance_prevue: float, K_fi: float) -> float:

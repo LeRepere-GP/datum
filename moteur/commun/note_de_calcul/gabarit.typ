@@ -124,7 +124,7 @@
 
 // Une étape : calcul à gauche, résultat justifié à droite
 #let etape(e) = block(breakable: false, above: 0.1cm, below: 0.1cm, width: 100%)[
-  #text(fill: accent, weight: "bold", size: 7.5pt)[#e.article] #h(0.15cm) #text(size: 7.5pt)[#e.description]
+  #text(fill: accent, weight: "bold", size: 7.5pt)[#e.article] #h(0.15cm) #text(size: 7.5pt, texte-de-la-trace(e.description))
   #v(-0.2cm)
   #show math.equation.where(block: true): set align(left)
   #set text(size: 8.5pt)
@@ -208,15 +208,27 @@
               #article #text(size: 7.5pt, fill: gris)[(p. #page-de(l.indice))]
             ]
           } else { article },
-          valeur(l, l.symbole_charge, l.charge),
+          // Charge sans symbole dans la norme (ex. charge spécifiée de B.7) : son nom à la place
+          if l.nom_charge != "" { cellule(l, [#l.nom_charge $=$ #l.charge]) } else { valeur(l, l.symbole_charge, l.charge) },
           valeur(l, l.symbole_resistance, l.resistance),
           cellule(l, l.ratio),
-          statut(l),
+          // « † » : valeurs par défaut non entrées par l'utilisateur (issue #209), expliqué sous le tableau
+          [#statut(l)#if l.valeurs_par_defaut.len() > 0 { text(size: 7.5pt)[ †] }],
         )
       })
       .flatten(),
   )
   text(size: 7pt, fill: gris)[En gras : la vérification qui gouverne (ratio le plus élevé).]
+  if resume.any(l => l.valeurs_par_defaut.len() > 0) {
+    linebreak()
+    text(size: 7pt, fill: gris)[† Calculé avec des valeurs par défaut, non entrées : voir les notes de la vérification.]
+    // Vérification sans page dans la note (« Charge manquante » ou décochée) : ses hypothèses ne seraient
+    // écrites nulle part, donc elles sont écrites ici
+    for l in resume.filter(l => l.indice == none and l.valeurs_par_defaut.len() > 0) {
+      linebreak()
+      text(size: 7pt, fill: gris)[† #l.article : #l.valeurs_par_defaut.join(" ")]
+    }
+  }
   // Commentaires de l'ingénieur sur la page résumé seulement (décision de l'utilisateur, PR #93), en bas
   // à gauche, à côté du sceau
   if commentaires != "" {

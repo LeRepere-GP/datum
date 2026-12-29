@@ -43,3 +43,10 @@ def test_depasse_en_imperial(valeur_entree, limite, attendu):
 )
 def test_depasse_en_metrique(valeur_entree, limite, attendu):
     assert iu.depasse(valeur_entree, limite, imperial=False) is attendu
+
+
+def test_texte_du_minimum_arrondi_vers_le_haut():
+    """180 mm = 113.4/16 po -> 114/16 = 7 1/8 po ; 87.25 mm = 54.96/16 po -> 55/16 = 3 7/16 po."""
+    assert iu.texte_du_minimum(180) == "180 mm (7 1/8 po)"
+    assert iu.texte_du_minimum(87.25) == "87.3 mm (3 7/16 po)"
+    assert iu.texte_du_minimum(88.9) == "88.9 mm (3 1/2 po)"  # déjà exact : rien ne change

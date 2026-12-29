@@ -201,8 +201,10 @@ def formater_ligne_du_resume(ligne: LigneDuResume) -> dict:
     return {
         "element": ligne.element,
         "titre": ligne.titre,
-        "article": ligne.article,
+        # Même article pour plusieurs vérifications (ex. B.6.3) : « B.6.3 (flexion) »
+        "article": f"{ligne.article} ({ligne.precision})" if ligne.precision else ligne.article,
         "symbole_charge": ligne.symbole_charge,
+        "nom_charge": ligne.nom_charge,  # charge sans symbole dans la norme (ex. B.7)
         "charge": "—" if ligne.charge is None else formater_resultat(ligne.charge, ligne.unite),
         "symbole_resistance": ligne.symbole_resistance,
         "resistance": "—" if ligne.resistance is None else formater_resultat(ligne.resistance, ligne.unite),
@@ -211,6 +213,8 @@ def formater_ligne_du_resume(ligne: LigneDuResume) -> dict:
         # « Conforme », « Non conforme », « Charge manquante » ou « Non calculé » (resume.py)
         "statut": ligne.statut,
         "gouverne": ligne.gouverne,
+        # Notes des valeurs par défaut non entrées : « † » à côté du statut (issue #209)
+        "valeurs_par_defaut": list(ligne.valeurs_par_defaut),
     }
 
 

@@ -122,10 +122,21 @@ def test_f_cp_a_partir_de_la_densite_NLGA():
 
 
 def test_sans_longueur_d_appui():
-    """Sans L_b : pas de Q_r, message pour entrer la longueur d'appui."""
+    """
+    Sans L_b (issue #209) : 89 mm par défaut, écrit sous le champ. Q_r = 0.8 x 5.3 MPa x (38 mm x 89 mm)
+    = 14 340 N -> 14.3 kN ; 10 kN / 14.340 kN = 69.74 %.
+    """
     at = _page(R_f="10 kN")
+    assert _affiche(at, "Q_r") == 14.3  # kN
+    assert "État limite respecté: 69.74%" in _messages(at)
+    assert any(c.value.startswith("= 89 mm") and c.value.endswith("par défaut") for c in at.caption)
+
+
+def test_longueur_d_appui_refusee():
+    """Une longueur d'appui refusée ne prend jamais la valeur par défaut : aucun Q_r."""
+    at = _page(L_b="abc", R_f="10 kN")
     assert not any(m.value.startswith("$Q_r = ") for m in at.markdown)
-    assert "Spécifiez la longueur d'appui pour calculer $Q_r$" in _messages(at)
+    assert "Corrigez la longueur d'appui pour calculer $Q_r$" in _messages(at)
 
 
 def test_sans_charge():

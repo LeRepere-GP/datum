@@ -14,6 +14,8 @@ from tests.test_acces import _connecte
 
 ORDRE_DES_ONGLETS = [
     "6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9",
+    # Onglet Résistance au feu : poutre par défaut (même article, donc précisé entre parenthèses)
+    "B.6.3 (flexion)", "B.6.3 (cisaillement)",
 ]
 
 
@@ -48,8 +50,10 @@ def test_toutes_les_verifications_sans_charge():
     Aucune charge entrée : une ligne par vérification offerte, dans l'ordre des onglets.
     - 6.5.3 et 6.5.4.3 : la résistance est calculée sans charge (M_r, V_r) -> « Charge manquante », la
       résistance affichée, charge et ratio « — » (décision de l'utilisateur, datum-retours #22) ;
-    - 6.5.4.4 (pas d'entaille), 6.5.5 (pas de L), 6.5.6.2 et 6.5.6.3 (pas de longueur d'appui) : pas de
-      trace -> « Non calculé », tout à « — ».
+    - 6.5.5 et 6.5.6.2 : de même, avec les longueurs par défaut (issue #209) ; P_r = 44.5 kN et
+      Q_r = 14.3 kN, calculés à la main dans test_page_compression_par_defaut.py ;
+    - 6.5.4.4 (pas d'entaille) et 6.5.6.3 (pas de charge près de l'appui) : pas de trace
+      -> « Non calculé », tout à « — ».
     Aucune vérification faite : aucune ligne en gras.
     """
     at = _connecte("admin", "mot-admin")
@@ -60,7 +64,9 @@ def test_toutes_les_verifications_sans_charge():
         article_, charge, resistance, ratio, statut = _ligne(at, article)
         assert (charge, ratio, statut) == ("—", "—", ":gray[Charge manquante]")
         assert resistance.startswith("$M_r$ = " if article == "6.5.3" else "$V_r$ = ")
-    for article in ("6.5.4.4", "6.5.5", "6.5.6.2", "6.5.6.3"):
+    assert _ligne(at, "6.5.5")[1:] == ["—", "$P_r$ = 44.5 kN", "—", ":gray[Charge manquante] †"]
+    assert _ligne(at, "6.5.6.2")[1:] == ["—", "$Q_r$ = 14.3 kN", "—", ":gray[Charge manquante] †"]
+    for article in ("6.5.4.4", "6.5.6.3"):
         assert _ligne(at, article)[1:] == ["—", "—", "—", ":gray[Non calculé]"]
     assert not any("**" in c for l in lignes for c in l)
 
@@ -158,19 +164,24 @@ def test_page_resume_de_la_note_comme_le_tableau():
         _entrer(at, "cis_vf", "1 kN").run()
         assert not at.exception
         offertes = produire.call_args.kwargs["verifications_offertes"]
-        assert [prevue.article for _, prevue, _ in offertes] == ORDRE_DES_ONGLETS
+        # La précision (ex. « flexion ») est ajoutée à l'article seulement à l'affichage
+        articles = [f"{p.article} ({p.precision})" if p.precision else p.article for _, p, _ in offertes]
+        assert articles == ORDRE_DES_ONGLETS
         # Décocher le cisaillement : absent de la note et de son résumé
         [c for c in at.checkbox if c.key == "note_Cisaillement (6.5.4.3)"][0].uncheck().run()
         assert not at.exception
         offertes = produire.call_args.kwargs["verifications_offertes"]
-        assert [prevue.article for _, prevue, _ in offertes] == ["6.5.3", "6.5.4.4", "6.5.5", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9"]
+        assert [prevue.article for _, prevue, _ in offertes] == [
+            "6.5.3", "6.5.4.4", "6.5.5", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9", "B.6.3", "B.6.3",
+        ]
 
 
 def test_element_compose_une_seule_ligne_6_5_5_4():
     """
     Élément de 3 plis (PR #114, 6.5.5.4) : la ligne de compression parallèle est celle de l'élément
     composé (article 6.5.5.4) et remplace celle de 6.5.5 ; jamais les deux à la fois.
-    - Pièce seulement (pas de L) : 6.5.5.4 « Non calculé » ;
+    - Pièce seulement : longueurs par défaut (issue #209), P_r = somme des 3 plis calculés seuls
+      (6.5.5.4.1) = 3 x 44.54 kN = 134 kN, sans charge -> « Charge manquante » ;
     - L, L_(b), L_(d) et P_f = 5 kN entrés : la vérification est faite, P_r affichée, statut conforme ou
       non (la valeur de P_r est vérifiée à la main dans les tests de 6.5.5.4 et de l'onglet).
     """
@@ -179,8 +190,8 @@ def test_element_compose_une_seule_ligne_6_5_5_4():
     at = _connecte("admin", "mot-admin")
     [t for t in at.text_input if t.key == "piece"][0].set_value("3 2x6").run()
     assert not at.exception
-    assert [l[0] for l in _lignes(at)] == ["6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5.4", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9"]
-    assert _ligne(at, "6.5.5.4")[1:] == ["—", "—", "—", ":gray[Non calculé]"]
+    assert [l[0] for l in _lignes(at)] == ["6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5.4", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9", "B.6.3 (flexion)", "B.6.3 (cisaillement)"]
+    assert _ligne(at, "6.5.5.4")[1:] == ["—", "$P_r$ = 134 kN", "—", ":gray[Charge manquante] †"]
 
     _element_compose(at, 3)
     assert not at.exception

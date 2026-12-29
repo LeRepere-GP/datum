@@ -155,6 +155,26 @@ def texte(valeur_metrique: float, nom_grandeur: str, decimales: int | None = Non
     return f"{_metrique(valeur_metrique, nom_grandeur, decimales)} ({_imperial(valeur_metrique, nom_grandeur)})"
 
 
+def texte_du_minimum(valeur_metrique: float) -> str:
+    """
+    Dimension minimale (mm) dans les deux unités, chacune arrondie **vers le haut** : entrer la valeur
+    affichée donne toujours une dimension suffisante. Avec texte(), 180 mm s'écrit « 7 1/16 po », soit
+    179.4 mm, donc moins que le minimum. Ex. texte_du_minimum(180) -> « 180 mm (7 1/8 po) » ;
+    texte_du_minimum(87.25) -> « 87.3 mm (3 7/16 po) ».
+
+    Args:
+        valeur_metrique (float): Dimension minimale, mm.
+    """
+    def vers_le_haut(pas: float) -> float:
+        # round() à 6 décimales : un minimum déjà sur un pas ne monte pas au suivant (ex. 88.9 mm = 3 1/2 po)
+        return math.ceil(round(valeur_metrique / pas, 6)) * pas
+
+    return (
+        f"{_metrique(vers_le_haut(0.1), 'dimension', None)} "  # au dixième de mm
+        f"({_imperial(vers_le_haut(25.4 / 16), 'dimension')})"  # au 1/16 po
+    )
+
+
 def texte_significatif(valeur_metrique: float, nom_grandeur: str) -> str:
     """
     Comme texte(), avec le même nombre de chiffres significatifs que la note de calcul
@@ -329,6 +349,32 @@ def saisie_refusee(key: str, valeur: float | None) -> bool:
         bool: True si le texte est refusé, False si le champ est vide ou valide.
     """
     return valeur is None and bool(str(st.session_state.get(key) or "").strip())
+
+
+def champ_avec_defaut(
+    libelle: str, nom_grandeur: str, key: str, defaut: float, conteneur=st, **kwargs
+) -> tuple[float | None, bool]:
+    """
+    champ() avec une valeur par défaut quand il est vide (application proactive, issue #209) : un résultat est
+    affiché dès l'ouverture. La valeur par défaut est écrite en gris dans le champ et répétée dessous avec
+    « par défaut », pour que la valeur calculée soit toujours claire (comme les épaisseurs de l'onglet Clous).
+
+    Args:
+        libelle, nom_grandeur, key, conteneur, **kwargs: Voir champ() (« placeholder » est donné ici).
+        defaut (float): Valeur par défaut, en métrique (mm, kN, kN·m).
+
+    Returns:
+        tuple[float | None, bool]: La valeur en métrique et True si c'est la valeur par défaut. Un texte refusé
+            (illisible ou hors des bornes) donne (None, False) : jamais la valeur par défaut à la place d'une
+            valeur entrée.
+    """
+    valeur = champ(
+        libelle, nom_grandeur, key, conteneur, placeholder=texte(defaut, nom_grandeur), **kwargs
+    )
+    if valeur is not None or saisie_refusee(key, valeur):
+        return valeur, False
+    conteneur.caption(f"= {texte(defaut, nom_grandeur)}, par défaut")
+    return defaut, True
 
 
 def remplir(key: str, valeur_metrique: float | None) -> None:
