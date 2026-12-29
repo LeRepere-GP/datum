@@ -155,6 +155,26 @@ def texte(valeur_metrique: float, nom_grandeur: str, decimales: int | None = Non
     return f"{_metrique(valeur_metrique, nom_grandeur, decimales)} ({_imperial(valeur_metrique, nom_grandeur)})"
 
 
+def texte_du_minimum(valeur_metrique: float) -> str:
+    """
+    Dimension minimale (mm) dans les deux unités, chacune arrondie **vers le haut** : entrer la valeur
+    affichée donne toujours une dimension suffisante. Avec texte(), 180 mm s'écrit « 7 1/16 po », soit
+    179.4 mm, donc moins que le minimum. Ex. texte_du_minimum(180) -> « 180 mm (7 1/8 po) » ;
+    texte_du_minimum(87.25) -> « 87.3 mm (3 7/16 po) ».
+
+    Args:
+        valeur_metrique (float): Dimension minimale, mm.
+    """
+    def vers_le_haut(pas: float) -> float:
+        # round() à 6 décimales : un minimum déjà sur un pas ne monte pas au suivant (ex. 88.9 mm = 3 1/2 po)
+        return math.ceil(round(valeur_metrique / pas, 6)) * pas
+
+    return (
+        f"{_metrique(vers_le_haut(0.1), 'dimension', None)} "  # au dixième de mm
+        f"({_imperial(vers_le_haut(25.4 / 16), 'dimension')})"  # au 1/16 po
+    )
+
+
 def texte_significatif(valeur_metrique: float, nom_grandeur: str) -> str:
     """
     Comme texte(), avec le même nombre de chiffres significatifs que la note de calcul

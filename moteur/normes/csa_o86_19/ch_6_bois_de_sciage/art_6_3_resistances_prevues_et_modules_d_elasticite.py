@@ -97,6 +97,9 @@ _CENTIEMES_DE_E_05 = {"MSR": 82, "MEL": 75}
 # pruche-sapin seulement « avec une classe E de 10 300 MPa ou plus ».
 _E_MINIMAL_DU_PRUCHE_SAPIN = 10_300  # MPa
 
+# Tableaux 6.8 et 6.9 (p. 57 et 59) : « 38 mm de largeur et toutes hauteurs »
+LARGEUR_DU_BOIS_MSR_ET_MEL = 38  # mm
+
 
 def _code_de_la_classe(categorie: str, libelle: str) -> str:
     """
@@ -278,6 +281,23 @@ def f_cp_des_tableaux_6_8_et_6_9_permis(groupe_d_essences: str, E: float) -> boo
     if groupe_d_essences == "hf":
         return E >= _E_MINIMAL_DU_PRUCHE_SAPIN  # 10 300 MPa inclus (« ou plus »)
     return groupe_d_essences == "spf"
+
+
+def largeur_des_tableaux_6_8_et_6_9(largeur: float, hauteur: float) -> bool:
+    """
+    Tableaux 6.8 (MSR, p. 57) et 6.9 (MEL, p. 59) : la pièce a-t-elle la largeur visée ?
+
+    Titre des deux tableaux : « (38 mm de largeur et toutes hauteurs) ». Au-delà, la norme ne donne aucune
+    résistance prévue de bois MSR ou MEL.
+
+    Args:
+        largeur, hauteur (float): Dimensions de la pièce, mm. La plus petite est la largeur du tableau, même si
+            la pièce est entrée à plat.
+
+    Returns:
+        bool: True si la petite face est de 38 mm au plus, au mm près (« 1.5 po » = 38.1 mm est accepté).
+    """
+    return round(min(largeur, hauteur)) <= LARGEUR_DU_BOIS_MSR_ET_MEL
 
 
 def source_de_f_v(categorie: str, groupe_d_essences: str = "spf") -> str:

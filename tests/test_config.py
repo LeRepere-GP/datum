@@ -50,6 +50,18 @@ def test_dossier_lantier_du_depot():
     config.apparence_du_compte("lantier")
 
 
+def test_fichier_modifie_relu(tmp_path):
+    """L'apparence est gardée en mémoire, mais un fichier ajouté ou modifié est relu (sans reboot)."""
+    d = tmp_path / "lantier"
+    d.mkdir()
+    (d / "couleurs.toml").write_text('accent = "#AABBCC"\n', encoding="utf-8")
+    assert config.apparence_du_compte("lantier", tmp_path) is config.apparence_du_compte("lantier", tmp_path)
+    (d / "logo.svg").write_bytes(b"<svg/>")
+    assert config.apparence_du_compte("lantier", tmp_path).logo == b"<svg/>"
+    (d / "couleurs.toml").write_text('accent = "#112233" # nouveau\n', encoding="utf-8")
+    assert config.apparence_du_compte("lantier", tmp_path).accent == "#112233"
+
+
 def test_polices(tmp_path):
     d = tmp_path / "lantier"
     d.mkdir()
@@ -97,3 +109,9 @@ def test_ingenieurs_du_depot():
         ("Simon Boucher", "5025799"),
         ("Loïc Blais", "6044886"),
     ]
+
+
+def test_statistiques_de_streamlit_desactivees():
+    """Rapidité : les statistiques d'utilisation de Streamlit ralentissent chaque passage (.streamlit/config.toml)."""
+    fichier = config.Path(config.__file__).parent / ".streamlit" / "config.toml"
+    assert config.tomllib.loads(fichier.read_text(encoding="utf-8"))["browser"]["gatherUsageStats"] is False

@@ -9,6 +9,7 @@ données (demande de l'utilisateur, issue #62).
 Aucune logique de calcul ici : les valeurs viennent telles quelles de la trace.
 """
 
+import functools
 import math
 import re
 from html import escape
@@ -758,6 +759,8 @@ def embrevement(
 # --- Clous et pointes (12.9) : traits noirs (règle de Gabriel, 17 déc. 2026 : CLAUDE.md, « Lignes des
 # figures en noir ») ; les charges et les cotes gardent la couleur d'accent du compte.
 NOIR = "#000000"
+GRIS_RESISTANCE_NULLE = "#CFCFCF"  # résistance au feu : couche de résistance nulle (B.5)
+GRIS_PROTECTION = "#E4E4E4"  # résistance au feu : plancher ou autre protection d'une face
 
 
 def _etape_sans_symbole(resultat: Resultat, debut: str) -> float | None:
@@ -1303,6 +1306,142 @@ def clou_en_arrachement(
     )
 
 
+# --- Résistance au feu (annexe B) : figure approuvée par Gabriel (27 déc. 2026), traits et cotes noirs
+
+@functools.lru_cache(maxsize=16)  # 8 cas seulement : dessinée une fois, relue à chaque passage de la page
+def section_au_feu(faces_laterales: int, faces_dessus_dessous: int) -> str:
+    """
+    Section exposée au feu, vue en bout (figure B.3, p. 351, avec les couches de B.4 et de B.5) : couche carbonisée
+    hachurée, couche de résistance nulle grise, section effective blanche. Pas à l'échelle, symboles seulement.
+
+    Une seule face exposée d'une paire : la face latérale de gauche ou le dessous (dessus protégé par le
+    plancher, note de B.6.1, p. 350). Une face protégée est couverte d'une bande grise.
+
+    Args:
+        faces_laterales (int): Faces latérales exposées : 0, 1 ou 2 (de part et d'autre de b).
+        faces_dessus_dessous (int): Faces exposées parmi le dessus et le dessous : 0, 1 ou 2.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    x0, y0, largeur, hauteur = 46, 24, 120, 136  # section initiale, en unités du SVG
+    carbonisee, nulle = 21, 11  # épaisseurs dessinées des deux couches
+    protection = 12  # épaisseur dessinée d'une bande de protection
+    x1, y1 = x0 + largeur, y0 + hauteur
+    gauche, droite = faces_laterales >= 1, faces_laterales == 2
+    dessus, dessous = faces_dessus_dessous == 2, faces_dessus_dessous >= 1
+    # Un coin est exposé si deux faces voisines le sont : x_c,n (B.4.4), sinon x_c,0 (B.4.3)
+    x_c = "x_c,n" if faces_laterales and faces_dessus_dessous else "x_c,0"
+
+    def rectangle(retrait: float, fond: str, epaisseur: float) -> str:
+        """Section moins « retrait » sur chaque face exposée."""
+        x, y = x0 + retrait * gauche, y0 + retrait * dessus
+        l, h = x1 - retrait * droite - x, y1 - retrait * dessous - y
+        return f"<rect x='{x}' y='{y}' width='{l}' height='{h}' fill='{fond}' stroke='{NOIR}' stroke-width='{epaisseur}'/>"
+
+    def bande(x: float, y: float, l: float, h: float) -> str:
+        return f"<rect x='{x}' y='{y}' width='{l}' height='{h}' fill='{GRIS_PROTECTION}' stroke='{NOIR}'/>"
+
+    dessin = [
+        _hachures(x0, y0, largeur, hauteur, NOIR),
+        rectangle(carbonisee, GRIS_RESISTANCE_NULLE, 1),
+        rectangle(carbonisee + nulle, "#FFFFFF", 2),
+    ]
+    # Faces protégées. Le plancher dépasse de chaque côté, comme sur la figure approuvée
+    if not dessus:
+        dessin.append(bande(x0 - 18, y0 - protection, largeur + 36, protection))
+    if not dessous:
+        dessin.append(bande(x0 - 18, y1, largeur + 36, protection))
+    if not gauche:
+        dessin.append(bande(x0 - protection, y0, protection, hauteur))
+    if not droite:
+        dessin.append(bande(x1, y0, protection, hauteur))
+
+    # Cotes des couches : sous la section pour les faces latérales, à droite pour le dessous. Les étiquettes des
+    # deux couches voisines sont un peu écartées pour ne pas se toucher
+    y = y1 + 12 + (0 if dessous else protection)
+    if gauche:
+        dessin += [
+            _cote_horizontale(x0, x0 + carbonisee, y, NOIR),
+            _cote_horizontale(x0 + carbonisee, x0 + carbonisee + nulle, y, NOIR),
+            _etiquette(x0 + carbonisee / 2 - 5, y + 20, x_c),
+            _etiquette(x0 + carbonisee + nulle / 2 + 5, y + 20, "x_t"),
+        ]
+    if droite:
+        dessin += [
+            _cote_horizontale(x1 - carbonisee, x1, y, NOIR),
+            _cote_horizontale(x1 - carbonisee - nulle, x1 - carbonisee, y, NOIR),
+            _etiquette(x1 - carbonisee / 2 + 7, y + 20, x_c),
+            _etiquette(x1 - carbonisee - nulle / 2 - 5, y + 20, "x_t"),
+        ]
+    if dessous:
+        x = x1 + 12 + (0 if droite else protection)
+        dessin += [
+            _cote_verticale(x, y1 - carbonisee, y1, NOIR),
+            _cote_verticale(x, y1 - carbonisee - nulle, y1 - carbonisee, NOIR),
+            _etiquette(x + 8, y1 - carbonisee / 2 + 6, x_c, ancre="start"),
+            _etiquette(x + 8, y1 - carbonisee - nulle / 2 - 1, "x_t", ancre="start"),
+        ]
+    # Section initiale : b et d
+    y_b = y + 34 if gauche else y
+    dessin += [
+        _cote_horizontale(x0, x1, y_b, NOIR), _etiquette((x0 + x1) / 2, y_b + 18, "b"),
+        _cote_verticale(x0 - 24, y0, y1, NOIR), _etiquette(x0 - 36, (y0 + y1) / 2 + 5, "d"),
+    ]
+
+    # Légende, à droite ; « Plancher » seulement si le dessus est la seule face protégée
+    protegees = [not dessus, not dessous, not gauche, not droite]
+    legende = [
+        (None, ("Couche", "carbonisée")),
+        (GRIS_RESISTANCE_NULLE, ("Couche de", "résistance nulle")),
+        ("#FFFFFF", ("Section", "effective")),
+    ]
+    if any(protegees):
+        legende.append((
+            GRIS_PROTECTION,
+            ("Plancher", "(dessus protégé)") if protegees == [True, False, False, False] else ("Face", "protégée"),
+        ))
+    for i, (fond, lignes) in enumerate(legende):
+        y = y0 + 4 + i * 38
+        dessin.append(
+            _hachures(238, y, 18, 18, NOIR) if fond is None
+            else f"<rect x='238' y='{y}' width='18' height='18' fill='{fond}' stroke='{NOIR}'/>"
+        )
+        dessin += [
+            f"<text x='264' y='{y + 7 + 14 * j}' font-size='13' fill='{COULEUR_TEXTE}' {POLICE}>{ligne}</text>"
+            for j, ligne in enumerate(lignes)
+        ]
+    return (
+        f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 6 370 {y_b + 20:g}' fill='none'>"
+        + "".join(dessin) + "</svg>"
+    )
+
+
+def resistance_au_feu(
+    resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT
+) -> str | None:
+    """
+    B.6.3 Figure d'une vérification au feu : section_au_feu() selon les faces exposées de la trace.
+
+    Args:
+        resultat (Resultat): Trace d'une vérification de B.6.3 (flexion, cisaillement, compression ou traction).
+        principale, accent (str, optional): Non utilisées : les traits et les cotes sont noirs.
+
+    Returns:
+        str | None: SVG de la figure, ou None si la trace ne donne pas les faces exposées.
+    """
+    # La compression nomme les faces selon la dimension qu'elles bornent (poteau : ni dessus ni dessous)
+    laterales = _sans_symbole(resultat, "Faces latérales exposées")
+    if laterales is None:
+        laterales = _sans_symbole(resultat, "Faces exposées qui bornent la largeur b")
+    dessus_dessous = _sans_symbole(resultat, "Faces exposées (dessus et dessous)")
+    if dessus_dessous is None:
+        dessus_dessous = _sans_symbole(resultat, "Faces exposées qui bornent la hauteur d")
+    if laterales is None or dessus_dessous is None:
+        return None
+    return section_au_feu(int(laterales), int(dessus_dessous))
+
+
 # Figure de chaque vérification, selon l'article de la trace
 _FIGURES = {
     "6.5.3": flexion,
@@ -1318,6 +1457,7 @@ _FIGURES = {
     "A.6.5.9": flexion_et_charge_axiale,  # équation détaillée de l'annexe (issue #124)
     "A.6.5.5.3": compression_cales_d_espacement,  # cales d'espacement (issue #115)
     "6.5.7": embrevement,  # compression oblique, embrèvement (issue #122)
+    "B.6.3": resistance_au_feu,  # section effective (annexe B, issue #30)
     "12.9.3": clous,  # résistance latérale des clous et des pointes (disposition et épaisseurs)
 }
 
