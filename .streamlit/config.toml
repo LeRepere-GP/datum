@@ -32,3 +32,8 @@ primaryColor = "#F4F1EA"
 backgroundColor = "#233614"
 secondaryBackgroundColor = "#EEEEEE"
 textColor = "#F4F1EA"
+
+# Rapidité (CLAUDE.md) : pas de statistiques d'utilisation envoyées à Streamlit. Les compter à chaque champ
+# prenait environ 20 ms par passage de la page Bois de sciage, soit près du quart du temps.
+[browser]
+gatherUsageStats = false

@@ -71,20 +71,31 @@ def empreinte_du_code(racine: Path = RACINE) -> tuple:
     interaction.
     """
     fichiers = []
-    # os.walk permet de ne pas descendre dans les dossiers ignorés (ex. .git, qui contient beaucoup de
-    # fichiers) : on les retire de la liste des sous-dossiers à parcourir.
-    for dossier, sous_dossiers, noms_de_fichiers in os.walk(racine):
-        sous_dossiers[:] = [nom for nom in sous_dossiers if nom not in DOSSIERS_IGNORES]
-        for nom_de_fichier in noms_de_fichiers:
-            chemin = Path(dossier) / nom_de_fichier
-            if chemin.suffix not in EXTENSIONS_SURVEILLEES:
-                continue
-            try:
-                etat = chemin.stat()
-            except FileNotFoundError:
-                # Fichier supprimé pendant le parcours (ex. git pull en cours) : il ne compte pas.
-                continue
-            fichiers.append((chemin.relative_to(racine).as_posix(), etat.st_mtime_ns, etat.st_size))
+    # Parcours avec os.scandir et du texte, sans objet Path par fichier : cette fonction est appelée à chaque
+    # passage de chaque page, donc le temps compte (même résultat, environ 4 fois plus vite qu'avec Path).
+    # Chaque élément : dossier à lire et début du chemin relatif de ses fichiers (« moteur/commun/ »).
+    a_parcourir = [(os.fspath(racine), "")]
+    while a_parcourir:
+        dossier, prefixe = a_parcourir.pop()
+        try:
+            with os.scandir(dossier) as elements:
+                for element in elements:
+                    nom = element.name
+                    if element.is_dir():
+                        # Dossiers ignorés jamais ouverts (ex. .git, qui contient beaucoup de fichiers) ; un lien
+                        # vers un dossier n'est pas suivi, comme os.walk
+                        if nom not in DOSSIERS_IGNORES and not element.is_symlink():
+                            a_parcourir.append((element.path, f"{prefixe}{nom}/"))
+                    elif os.path.splitext(nom)[1] in EXTENSIONS_SURVEILLEES:
+                        try:
+                            etat = os.stat(element.path)
+                        except FileNotFoundError:
+                            # Fichier supprimé pendant le parcours (ex. git pull en cours) : il ne compte pas
+                            continue
+                        fichiers.append((f"{prefixe}{nom}", etat.st_mtime_ns, etat.st_size))
+        except FileNotFoundError:
+            # Dossier supprimé pendant le parcours : il ne compte pas
+            continue
     return tuple(sorted(fichiers))
 
 

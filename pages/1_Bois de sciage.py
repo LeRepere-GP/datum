@@ -10,6 +10,8 @@ from interface_commune import (
     afficher_resistance_et_verification,
     afficher_titre_de_l_onglet,
     afficher_verification,
+    avec_les_symboles,
+    champ_garde,
     choisir_les_charges_de_K_D,
     show_verification,
     valeur_de_l_etape,
@@ -20,10 +22,17 @@ from moteur.commun.figures import (
     figure_avant_le_calcul,
     icones_des_degres_de_retenue,
     largeur_de_la_vue,
+    section_au_feu,
     section_de_l_element,
 )
 from moteur.commun.piece import lire_piece
 from moteur.commun.resume import VerificationPrevue
+from moteur.normes.csa_o86_19.annexe_B_resistance_au_feu_des_elements_en_bois_de_grande_section_transversale import (  # noqa: E501
+    art_B_6_resistance_de_la_section_effective as art_B_6,
+)
+from moteur.normes.csa_o86_19.annexe_B_resistance_au_feu_des_elements_en_bois_de_grande_section_transversale.art_B_3_coefficients_influant_sur_la_resistance import (  # noqa: E501
+    BOIS_ET_PLATELAGE,
+)
 from moteur.normes.csa_o86_19.ch_5_conception_generale import (
     art_5_3_conditions_et_coefficients_influant_sur_la_resistance as art_5_3,
 )
@@ -34,6 +43,7 @@ from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import (
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et_modules_d_elasticite import (  # noqa: E501
     classes,
+    largeur_des_tableaux_6_8_et_6_9,
     resistances_prevues,
     source_de_f_cp,
     source_de_f_v,
@@ -217,6 +227,18 @@ with st.container(horizontal_alignment="center"):
                 du tableau 6.4 (structure choisie, n° 1/n° 2, n° 3/montant), utilisées par défaut, ou
                 celles du tableau 6.5 (Construction, Standard).""",
             )
+
+    # MSR et MEL : résistances données pour 38 mm de largeur seulement (tableaux 6.8 et 6.9). Au-delà, refus de
+    # tout calcul (décision de Gabriel, 27 déc. 2026, issue #214) : un 8x8 « MSR » donnait M_r = 24.4 kN·m au
+    # lieu de 11.7 kN·m. width est la largeur d'un pli : les éléments composés de plis de 38 mm restent permis.
+    if (MSR or MEL) and not largeur_des_tableaux_6_8_et_6_9(width, depth):
+        st.error(
+            f"Bois {msr_mel} de plus de 38 mm de largeur : les tableaux 6.8 et 6.9 (p. 57 à 59) donnent des "
+            "résistances pour 38 mm de largeur seulement. Choisissez du bois classé visuellement (désactivez "
+            f"« {msr_mel} ») ou une pièce de 38 mm de largeur.",
+            icon=":material/error:",
+        )
+        st.stop()
 
     # --- calcul pour déterminer la catégorie (6.2.2, tableau 6.3) ---
     # Grande face de plus de 412 mm : avertissement, puis catégorie « Beam » (comportement conservé)
@@ -658,6 +680,7 @@ ONGLETS_POSSIBLES = {
     "compression_oblique": "Compression oblique par rapport au fil",
     "traction": "Traction parallèle au fil",
     "flexion_et_charge_axiale": "Flexion et charge axiale combinée",
+    "feu": "Résistance au feu",
 }
 OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
 ONGLETS = dict(zip(OFFERTS, st.tabs([ONGLETS_POSSIBLES[cle] for cle in OFFERTS]))) if OFFERTS else {}
@@ -1901,6 +1924,352 @@ if "flexion_et_charge_axiale" in ONGLETS:
             afficher_figures(NOM_FLEXION_ET_CHARGE_AXIALE)
 
 
+# Résistance au feu (annexe B, issue #30). Type d'élément -> (faces latérales exposées et faces exposées parmi
+# le dessus et le dessous, par défaut). Poutre : dessus protégé par le plancher (note de B.6.1, p. 350).
+POUTRE_AU_FEU, POTEAU_AU_FEU, TIRANT_AU_FEU = "poutre", "poteau", "tirant"
+TYPES_D_ELEMENT_AU_FEU = {
+    POUTRE_AU_FEU: ("Poutre", 2, 1),
+    POTEAU_AU_FEU: ("Poteau", 2, 2),
+    TIRANT_AU_FEU: ("Traction", 2, 2),
+}
+DUREE_AU_FEU_PAR_DEFAUT = 60  # min
+LONGUEUR_AU_FEU_PAR_DEFAUT = 3000.0  # mm, poteau courant, si aucune longueur n'est entrée
+NOM_FLEXION_AU_FEU = "Résistance au feu, flexion (B.6.3)"
+NOM_CISAILLEMENT_AU_FEU = "Résistance au feu, cisaillement (B.6.3)"
+NOM_COMPRESSION_AU_FEU = "Résistance au feu, compression parallèle au fil (B.6.3)"
+NOM_TRACTION_AU_FEU = "Résistance au feu, traction parallèle au fil (B.6.3)"
+# Vérifications de chaque type d'élément, pour le résumé et la note : seulement celles du type choisi.
+# La charge spécifiée n'a pas de symbole dans la norme (B.7) : symbole vide.
+VERIFICATIONS_AU_FEU = {
+    POUTRE_AU_FEU: [
+        (NOM_FLEXION_AU_FEU, "feu",
+         VerificationPrevue("Résistance au feu : flexion", "B.6.3", "", "M_r", "kN·m", "moment", "flexion")),
+        (NOM_CISAILLEMENT_AU_FEU, "feu",
+         VerificationPrevue(
+             "Résistance au feu : cisaillement", "B.6.3", "", "V_r", "kN", "force", "cisaillement"
+         )),
+    ],
+    POTEAU_AU_FEU: [
+        (NOM_COMPRESSION_AU_FEU, "feu",
+         VerificationPrevue("Résistance au feu : compression", "B.6.3", "", "P_r", "kN", "force", "compression")),
+    ],
+    TIRANT_AU_FEU: [
+        (NOM_TRACTION_AU_FEU, "feu",
+         VerificationPrevue("Résistance au feu : traction", "B.6.3", "", "T_r", "kN", "force", "traction")),
+    ],
+}
+# Le choix du type est dans l'onglet ; sa valeur est déjà dans st.session_state au début du passage
+TYPE_AU_FEU = st.session_state.get("feu_type_d_element") or POUTRE_AU_FEU
+
+
+def longueur_au_feu(libelle: str, cle: str, par_defaut: float, aide: str) -> float | None:
+    """
+    Champ de longueur de l'onglet Résistance au feu : vide, il prend la valeur par défaut, écrite en gris
+    dans le champ et dessous (même principe que les épaisseurs de l'onglet Clous).
+
+    Args:
+        libelle (str): Libellé du champ, avec « {unite} ».
+        cle (str): Clé du champ.
+        par_defaut (float): Longueur utilisée si le champ est vide, mm.
+        aide (str): Aide du champ.
+
+    Returns:
+        float | None: Longueur, mm ; None si le texte entré est illisible ou refusé (aucun calcul : jamais
+            la valeur par défaut à la place d'une valeur entrée).
+    """
+    valeur = iu.champ(
+        libelle, "longueur", key=cle, min_value=1.0, placeholder=iu.texte(par_defaut, "longueur"), help=aide
+    )
+    if not str(st.session_state.get(cle, "")).strip():
+        st.caption(f"= {iu.texte(par_defaut, 'longueur')}, par défaut")
+        return par_defaut
+    return valeur
+
+
+if "feu" in ONGLETS:
+    with ONGLETS["feu"]:
+        afficher_titre_de_l_onglet("Résistance au feu (annexe B)", "B.6.3")
+        acces.avertir_si_en_test("feu")
+        with st.container(horizontal_alignment="center"):
+            st.caption(
+                """Annexe B (informative) : résistance qui reste après l'exposition au feu, comparée aux charges
+                **spécifiées** (non pondérées) dues à la gravité. Assemblages (B.9) et plaques de plâtre (B.8)
+                non calculés.""",
+                width=550,
+            )
+            # --- 1. L'élément, la durée et les faces exposées (valeurs par défaut : résultat dès l'ouverture)
+            st.radio(
+                "Type d'élément",
+                options=list(TYPES_D_ELEMENT_AU_FEU),
+                format_func=lambda choix: TYPES_D_ELEMENT_AU_FEU[choix][0],
+                horizontal=True,
+                key="feu_type_d_element",
+                width=550,
+                help="Poutre : flexion (axe fort) et cisaillement. Poteau : compression parallèle au fil.",
+            )
+            _, faces_laterales_par_defaut, faces_dessus_dessous_par_defaut = TYPES_D_ELEMENT_AU_FEU[TYPE_AU_FEU]
+            duree_d_exposition = st.number_input(
+                "Durée d'exposition au feu, $t$ (min)",
+                min_value=1,
+                max_value=240,
+                value=DUREE_AU_FEU_PAR_DEFAUT,
+                step=15,
+                key="feu_duree",
+                width=550,
+            )
+            # Une clé par type d'élément : chaque type a ses faces exposées par défaut et retrouve celles
+            # qui étaient choisies quand on y revient (champ_garde)
+            faces_laterales = champ_garde(
+                st.radio,
+                "Faces latérales exposées (de part et d'autre de $b$)",
+                key=f"feu_faces_laterales_{TYPE_AU_FEU}",
+                defaut=faces_laterales_par_defaut,
+                options=(0, 1, 2),
+                horizontal=True,
+                width=550,
+            )
+            faces_dessus_dessous = champ_garde(
+                st.radio,
+                "Dessus et dessous exposés (de part et d'autre de $d$)",
+                key=f"feu_faces_dessus_dessous_{TYPE_AU_FEU}",
+                defaut=faces_dessus_dessous_par_defaut,
+                options=(0, 1, 2),
+                horizontal=True,
+                width=550,
+                help="""1 : ex. dessous exposé et dessus protégé par un plancher. Une face est protégée
+                seulement si elle l'est pendant toute la durée d'exposition (note de B.6.1).""",
+            )
+
+            # Figure selon les faces choisies : une seule pour toutes les vérifications de l'onglet, affichée même si
+            # la pièce est trop mince (elle montre ce que le feu enlève)
+            if faces_laterales or faces_dessus_dessous:
+                svg_au_feu = section_au_feu(faces_laterales, faces_dessus_dessous)
+                st.image(svg_au_feu, width=round(440 / 360 * largeur_de_la_vue(svg_au_feu)))
+
+            # --- 2. Les entrées propres au type d'élément, puis le résultat
+            # Coefficients : K_D, K_H et phi du feu viennent du moteur (B.3) ; K_S et K_T restent ceux de la
+            # page ; K_Z est celui de la section d'origine (B.3.5).
+            resultats_au_feu = []  # (nom dans NOTE, trace, symbole de la résistance)
+            donnees_au_feu = dict(
+                b=width, d=depth, t=duree_d_exposition,
+                nombre_de_faces_exposees_selon_la_largeur=faces_laterales,
+                nombre_de_faces_exposees_selon_la_hauteur=faces_dessus_dessous,
+            )
+            AIDE_CHARGE_SPECIFIEE = """Charges spécifiées dues à la gravité (D + L), **non pondérées** (B.1.4 et
+            B.7)."""
+
+            def verifier_au_feu(nom: str, symbole: str, verification, **entrees) -> None:
+                """Calcule une vérification au feu, l'affiche et la met dans la note ; refus : message du moteur."""
+                try:
+                    trace = verification(**donnees_au_feu, **entrees)
+                except ValueError as error:
+                    # Ex. d/b de la section effective trop grand (6.5.3.2), C_C > 50, MSR de moins de 64 mm
+                    st.error(str(error), width=650, icon=":material/error:")
+                else:
+                    NOTE[nom] = trace
+                    resultats_au_feu.append((nom, trace, symbole))
+                    afficher_resistance_et_verification(trace, symbole)
+
+            piece_assez_grande = False
+            if built_up > 1:
+                st.info(
+                    "Élément composé de plusieurs plis : peut ne pas être visé par l'annexe B (B.1.5, p. 345). "
+                    "Les plis peuvent se séparer pendant le feu. Calcul non offert.",
+                    width=650, icon=":material/info:",
+                )
+            elif faces_laterales == 0 and faces_dessus_dessous == 0:
+                st.info("Choisissez au moins une face exposée au feu.", width=650, icon=":material/info:")
+            else:
+                minimums = art_B_6.dimensions_initiales_minimales(
+                    BOIS_ET_PLATELAGE, duree_d_exposition, faces_laterales, faces_dessus_dessous
+                )
+                piece_assez_grande = art_B_6.section_initiale_suffisante(
+                    BOIS_ET_PLATELAGE, width, depth, duree_d_exposition, faces_laterales, faces_dessus_dessous
+                )
+                if not piece_assez_grande:
+                    # Pièce trop mince (ex. 2x6) : dire ce qu'il faudrait et le proposer en un clic. Exactement
+                    # 70 mm est accepté entre deux faces exposées (« au moins ») ; sinon « plus de » (B.6.2).
+                    comparaison = "au moins" if 2 in (faces_laterales, faces_dessus_dessous) else "plus de"
+                    exigences = " et ".join(
+                        f"${symbole}$ : {comparaison} {iu.texte_du_minimum(minimum)}"
+                        for symbole, minimum in zip(("b", "d"), minimums) if minimum > 0
+                    )
+                    # Information et non erreur : la pièce par défaut de la page (2x6) est déjà dans ce cas
+                    st.info(
+                        f"Pièce trop mince pour {duree_d_exposition} min de feu. Il faut {exigences} "
+                        "(B.6.2 et note du tableau B.2).",
+                        width=650, icon=":material/local_fire_department:",
+                    )
+                    piece_proposee = art_B_6.plus_petite_piece_nominale(*minimums)
+                    if piece_proposee and CATEGORY in ("MSR", "MEL"):
+                        # Pas de bouton : la pièce proposée (plus de 38 mm) resterait classée MSR ou MEL
+                        st.caption(
+                            f"Le bois {CATEGORY} a 38 mm de largeur (tableaux 6.8 et 6.9). Pour une pièce plus "
+                            f"large (ex. {piece_proposee}), choisissez du bois classé visuellement."
+                        )
+                    elif piece_proposee:
+                        st.button(
+                            f"Prendre une pièce {piece_proposee}",
+                            key="bouton_feu_piece_proposee",
+                            on_click=_choisir,
+                            args=("piece", piece_proposee),
+                            icon=":material/straighten:",
+                            help="Change la pièce de toute la page, en haut dans « Matériaux ».",
+                        )
+
+            if piece_assez_grande and TYPE_AU_FEU == POUTRE_AU_FEU:
+                col1, col2 = st.columns(2, width=550)
+                with col1:
+                    moment_specifie = iu.champ(
+                        "Moment dû aux charges spécifiées $({unite})$", "moment", key="feu_moment", min_value=0.0,
+                        placeholder="Non pondéré", help=AIDE_CHARGE_SPECIFIEE,
+                    )
+                    with st.expander("Supports latéraux ($K_L$)"):
+                        # Entrées propres au feu, pas celles de l'onglet Moment de flexion : un support
+                        # intermédiaire ne compte que s'il résiste au feu autant que la poutre (B.3.6)
+                        st.caption("Seulement s'ils ont au moins la même résistance au feu que la poutre (B.3.6).")
+                        # champ_garde : ces bascules disparaissent si la pièce devient trop mince ou si le type
+                        # d'élément change ; elles gardent la valeur choisie
+                        supports_au_feu = {
+                            nom: champ_garde(st.toggle, libelle, key=f"feu_{cle}", defaut=defaut)
+                            for nom, libelle, cle, defaut in (
+                                ("support_lateral_aux_appuis", "Support latéral aux appuis",
+                                 "support_lateral_aux_appuis", True),
+                                ("pannes_ou_tirants", "Pannes ou tirants", "pannes_ou_tirants", False),
+                                ("rive_comprimee_maintenue", "Rive supérieure maintenue",
+                                 "rive_superieure_maintenue", False),
+                                ("entretoises_ou_entremises", "Entremises", "entremises", False),
+                                ("rive_tendue_maintenue", "Rive inférieure maintenue",
+                                 "rive_inferieure_maintenue", False),
+                            )
+                        }
+                    # La flexion au feu est codée selon l'axe fort seulement : à plat, M_r serait trop élevé.
+                    # Poutres et longerons entrés à plat (ex. 12x8) : charge aussi sur la grande face, donc
+                    # f_b serait à corriger (note * du tableau 6.6, p. 53)
+                    if SIDE or ("flexion" in ONGLETS and A_PLAT) or (CATEGORY == "Beam" and width > depth):
+                        st.error(
+                            "Flexion à plat (charges sur la grande face) : pas encore offerte au feu.",
+                            width=650, icon=":material/error:",
+                        )
+                    else:
+                        ksb, kt, _ = K_S_K_T_K_H(art_6_4.FLEXION, **CHOIX_6_4)
+                        verifier_au_feu(
+                            NOM_FLEXION_AU_FEU, "M_r", art_B_6.verifier_flexion_au_feu,
+                            f_b=compute_resistance[0], K_Sb=ksb, K_T=kt,
+                            K_Zb=art_6_4.K_Z(art_6_4.FLEXION, width, depth, CATEGORY),
+                            moment_du_aux_charges_specifiees=moment_specifie, source_resistances=SOURCE,
+                            **supports_au_feu,
+                        )
+                with col2:
+                    cisaillement_specifie = iu.champ(
+                        "Cisaillement dû aux charges spécifiées ({unite})", "force", key="feu_cisaillement",
+                        min_value=0.0, placeholder="Non pondéré", help=AIDE_CHARGE_SPECIFIEE,
+                    )
+                    ksv, kt, _ = K_S_K_T_K_H(art_6_4.CISAILLEMENT_LONGITUDINAL, **CHOIX_6_4)
+                    verifier_au_feu(
+                        NOM_CISAILLEMENT_AU_FEU, "V_r", art_B_6.verifier_cisaillement_au_feu,
+                        f_v=compute_resistance[1], K_Sv=ksv, K_T=kt,
+                        K_Zv=art_6_4.K_Z(art_6_4.CISAILLEMENT_LONGITUDINAL, width, depth, CATEGORY),
+                        effort_tranchant_du_aux_charges_specifiees=cisaillement_specifie,
+                        source_resistances=SOURCE_F_V,
+                    )
+
+            elif piece_assez_grande and TYPE_AU_FEU == POTEAU_AU_FEU:
+                # L et K_e suivent l'onglet Compression parallèle, pour ne pas montrer ici un poteau différent.
+                # Les entraxes des appuis latéraux ne sont pas repris : au feu, un appui intermédiaire ne
+                # compte que s'il résiste au feu autant que le poteau (B.3.7). Par défaut : L au complet.
+                compression_offerte = "compression_parallele" in ONGLETS
+                longueur_connue = length if compression_offerte else None
+                K_e_au_feu = (K_e_selon_b, K_e_selon_d) if compression_offerte else (1.0, 1.0)
+                source_K_e_au_feu = (
+                    (source_du_K_e(degres["b"]), source_du_K_e(degres["d"])) if compression_offerte
+                    else ("Par défaut", "Par défaut")
+                )
+                col1, col2 = st.columns(2, width=550)
+                with col1:
+                    L_au_feu = longueur_au_feu(
+                        "Longueur du poteau, $L$ ({unite})", "feu_L",
+                        longueur_connue or LONGUEUR_AU_FEU_PAR_DEFAUT,
+                        "Vide : longueur de l'onglet Compression parallèle au fil, si elle est entrée.",
+                    )
+                    appuis_au_feu = {}
+                    for axe in ("b", "d"):
+                        appuis_au_feu[axe] = longueur_au_feu(
+                            f"Entraxe des appuis latéraux, $L_{{({axe})}}$ ({{unite}})", f"feu_L_{axe}",
+                            L_au_feu or LONGUEUR_AU_FEU_PAR_DEFAUT,
+                            f"Flambage selon {axe}. Vide : $L$. Un appui intermédiaire ne compte que s'il a au "
+                            "moins la même résistance au feu que le poteau (B.3.7).",
+                        )
+                with col2:
+                    compression_specifiee = iu.champ(
+                        "Compression due aux charges spécifiées ({unite})", "force", key="feu_compression",
+                        min_value=0.0, placeholder="Non pondérée", help=AIDE_CHARGE_SPECIFIEE,
+                    )
+                    st.caption(
+                        f"$K_{{e(b)}} = {K_e_au_feu[0]:.2f}$ et $K_{{e(d)}} = {K_e_au_feu[1]:.2f}$"
+                        + (" (onglet Compression parallèle au fil)" if compression_offerte else "")
+                    )
+                    # L de l'onglet Compression refusée (texte illisible) et champ vide ici : ne pas calculer
+                    # avec la longueur par défaut, qui n'est pas celle que l'utilisateur voulait entrer
+                    longueur_refusee = (
+                        compression_offerte and length is None
+                        and bool(str(st.session_state.get("cpa_L") or "").strip())
+                        and not str(st.session_state.get("feu_L") or "").strip()
+                    )
+                    if longueur_refusee:
+                        st.info(
+                            "Corrigez $L$ dans l'onglet Compression parallèle au fil ou entrez-la ici.",
+                            width=650, icon=":material/info:",
+                        )
+                    elif None not in (L_au_feu, *appuis_au_feu.values()):
+                        ksc, kt, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE, **CHOIX_6_4)
+                        kse, _, _ = K_S_K_T_K_H(art_6_4.MODULE_D_ELASTICITE, **CHOIX_6_4)
+                        verifier_au_feu(
+                            NOM_COMPRESSION_AU_FEU, "P_r", art_B_6.verifier_compression_au_feu,
+                            L=L_au_feu, L_selon_b=appuis_au_feu["b"], L_selon_d=appuis_au_feu["d"],
+                            K_e_selon_b=K_e_au_feu[0], K_e_selon_d=K_e_au_feu[1],
+                            source_K_e_selon_b=source_K_e_au_feu[0], source_K_e_selon_d=source_K_e_au_feu[1],
+                            f_c=compute_resistance[2],
+                            E=compute_resistance[5],  # E moyen, pas E_05 (B.3.8 et B.6.4)
+                            K_Sc=ksc, K_T=kt, K_SE=kse,
+                            compression_due_aux_charges_specifiees=compression_specifiee,
+                            source_resistances=SOURCE,
+                        )
+
+            elif piece_assez_grande:
+                traction_specifiee = iu.champ(
+                    "Traction due aux charges spécifiées ({unite})", "force", key="feu_traction", min_value=0.0,
+                    width=550, placeholder="Non pondérée", help=AIDE_CHARGE_SPECIFIEE,
+                )
+                kst, kt, _ = K_S_K_T_K_H(art_6_4.TRACTION_PARALLELE, **CHOIX_6_4)
+                verifier_au_feu(
+                    NOM_TRACTION_AU_FEU, "T_r", art_B_6.verifier_traction_au_feu,
+                    f_t=compute_resistance[4], K_St=kst, K_T=kt,
+                    K_Zt=art_6_4.K_Z(art_6_4.TRACTION_PARALLELE, width, depth, CATEGORY),
+                    traction_due_aux_charges_specifiees=traction_specifiee, source_resistances=SOURCE,
+                    categorie=CATEGORY,  # refus du MSR de moins de 64 mm de hauteur (tableau 6.8)
+                )
+
+            if resultats_au_feu:
+                # Notes toujours visibles (ex. excentricité, décision de Gabriel, PR #204), sans doublon entre
+                # la flexion et le cisaillement
+                notes_au_feu = dict.fromkeys(note for _, trace, _ in resultats_au_feu for note in trace.notes)
+                if notes_au_feu:
+                    st.warning(
+                        "**Notes (annexe B)**\n\n" + "\n".join(f"- {avec_les_symboles(note)}" for note in notes_au_feu),
+                        width=650, icon=":material/assignment:",
+                    )
+                for nom, trace, _ in resultats_au_feu:
+                    with st.expander(f"Voir plus : {nom}", width=650):
+                        # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF). Un seul texte
+                        # pour toutes les étapes : plus rapide qu'un élément Streamlit par étape
+                        st.markdown("\n\n".join(
+                            f"{etape.article} {avec_les_symboles(etape.description)} : "
+                            f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
+                            for etape in trace.etapes
+                        ))
+
+
 # --- note de calcul PDF (issue #50) ---
 # Vérifications de la page, dans l'ordre des onglets : (nom dans NOTE, onglet, vérification prévue).
 # La vérification prévue (resume.VerificationPrevue) donne l'article et les symboles de la norme de la
@@ -1949,6 +2318,8 @@ VERIFICATIONS_DE_LA_PAGE = [
     # gauche comparé à 1) ; mêmes symboles vides que verification_de_l_equation_d_interaction()
     (NOM_FLEXION_ET_CHARGE_AXIALE, "flexion_et_charge_axiale",
      VerificationPrevue("Flexion et charge axiale combinées", "6.5.9", "", "", "")),
+    # Résistance au feu : seulement les vérifications du type d'élément choisi (onglet Résistance au feu)
+    *VERIFICATIONS_AU_FEU[TYPE_AU_FEU],
 ]
 # Résumé, commentaires, en-tête et note PDF : communs à toutes les pages de calcul (interface_note.py)
 interface_note.resume_et_note(
