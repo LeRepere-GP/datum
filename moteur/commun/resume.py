@@ -93,6 +93,8 @@ class LigneDuResume:
         respecte (bool | None): True si l'état limite est respecté. None : vérification pas faite.
         gouverne (bool): True pour la vérification qui gouverne (ratio le plus élevé).
         statut (str): CONFORME, NON_CONFORME, CHARGE_MANQUANTE ou NON_CALCULE.
+        valeurs_par_defaut (bool): True si la trace utilise une valeur par défaut non entrée (issue #209),
+            marquée « † » à côté du statut.
     """
 
     element: str
@@ -108,6 +110,7 @@ class LigneDuResume:
     respecte: bool | None
     gouverne: bool
     statut: str
+    valeurs_par_defaut: bool = False
 
 
 def _ligne_de_la_verification_faite(element: str, r: Resultat) -> LigneDuResume:
@@ -127,6 +130,7 @@ def _ligne_de_la_verification_faite(element: str, r: Resultat) -> LigneDuResume:
         respecte=v.respecte,
         gouverne=False,  # marquée ensuite par _marquer_celle_qui_gouverne()
         statut=CONFORME if v.respecte else NON_CONFORME,
+        valeurs_par_defaut=r.valeurs_par_defaut,
     )
 
 
@@ -233,5 +237,6 @@ def resume_des_verifications_offertes(
             respecte=None,
             gouverne=False,
             statut=CHARGE_MANQUANTE if resistance is not None else NON_CALCULE,
+            valeurs_par_defaut=resistance is not None and r.valeurs_par_defaut,
         ))
     return _marquer_celle_qui_gouverne(lignes)

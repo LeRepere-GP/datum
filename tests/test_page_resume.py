@@ -62,8 +62,8 @@ def test_toutes_les_verifications_sans_charge():
         article_, charge, resistance, ratio, statut = _ligne(at, article)
         assert (charge, ratio, statut) == ("—", "—", ":gray[Charge manquante]")
         assert resistance.startswith("$M_r$ = " if article == "6.5.3" else "$V_r$ = ")
-    assert _ligne(at, "6.5.5")[1:] == ["—", "$P_r$ = 44.5 kN", "—", ":gray[Charge manquante]"]
-    assert _ligne(at, "6.5.6.2")[1:] == ["—", "$Q_r$ = 14.3 kN", "—", ":gray[Charge manquante]"]
+    assert _ligne(at, "6.5.5")[1:] == ["—", "$P_r$ = 44.5 kN", "—", ":gray[Charge manquante] †"]
+    assert _ligne(at, "6.5.6.2")[1:] == ["—", "$Q_r$ = 14.3 kN", "—", ":gray[Charge manquante] †"]
     for article in ("6.5.4.4", "6.5.6.3"):
         assert _ligne(at, article)[1:] == ["—", "—", "—", ":gray[Non calculé]"]
     assert not any("**" in c for l in lignes for c in l)
@@ -185,7 +185,7 @@ def test_element_compose_une_seule_ligne_6_5_5_4():
     [t for t in at.text_input if t.key == "piece"][0].set_value("3 2x6").run()
     assert not at.exception
     assert [l[0] for l in _lignes(at)] == ["6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5.4", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9"]
-    assert _ligne(at, "6.5.5.4")[1:] == ["—", "$P_r$ = 134 kN", "—", ":gray[Charge manquante]"]
+    assert _ligne(at, "6.5.5.4")[1:] == ["—", "$P_r$ = 134 kN", "—", ":gray[Charge manquante] †"]
 
     _element_compose(at, 3)
     assert not at.exception

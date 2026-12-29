@@ -19,6 +19,7 @@ import interface_note
 from tests.test_acces import _connecte
 from tests.test_page_compression_cales import _cales
 from tests.test_page_compression_composee import _p_r
+from tests.test_page_resume import _ligne, _lignes
 
 TITRE = "**Valeurs par défaut utilisées**"
 
@@ -33,8 +34,9 @@ def _entrer(at, **valeurs):
 
 
 def _hypotheses(at) -> str:
-    """Texte de l'avertissement des valeurs par défaut (vide s'il n'est pas affiché ; jamais deux fois)."""
-    textes = [w.value for w in at.warning if w.value.startswith(TITRE)]
+    """Avertissement de l'onglet Compression parallèle (vide s'il n'est pas affiché ; jamais deux fois)."""
+    # Celui de l'onglet Compression perpendiculaire (longueur d'appui) est vérifié à part
+    textes = [w.value for w in at.warning if w.value.startswith(TITRE) and "Longueur d'appui" not in w.value]
     assert len(textes) <= 1
     return "".join(textes)
 
@@ -79,7 +81,7 @@ def test_valeur_refusee_jamais_remplacee_par_le_defaut():
 
 
 def test_entraxe_plus_grand_que_L_refuse():
-    # Issue #210 : L = 4 pi avec L_(d) = 8 pi est impossible ; K_Zc dépend de L (6.5.5.2.4)
+    # L = 4 pi avec L_(d) = 8 pi est impossible ; K_Zc dépend de L (6.5.5.2.4)
     at = _entrer(_connecte("admin", "mot-admin"), cpa_L="4 pi", cpa_L_selon_d="8 pi")
     assert _p_r(at) == []
     erreurs = [e.value for e in at.error if "plus grand que la longueur de l'élément" in e.value]
@@ -122,6 +124,22 @@ def test_hypotheses_dans_la_note_de_calcul():
         assert notes[article].count("Appuis latéraux supposés (non entrés)") == 1, article
         assert notes[article].count("Longueur de l'élément par défaut") == 1, article
     assert notes["6.5.6.2"].count("Longueur d'appui par défaut (non entrée) : 89 mm") == 1
+
+
+def test_resume_et_avertissement_signalent_les_valeurs_par_defaut():
+    # « Conforme » sur des valeurs non entrées : marqué « † » dans le Résumé, avec une ligne d'explication
+    at = _entrer(_connecte("admin", "mot-admin"), cpa_pf="5 kN", cp_rf="10 kN", flex_mf="1 kN·m")
+    for article in ("6.5.5", "6.5.6.2", "6.5.9"):
+        assert _ligne(at, article)[4].strip("*").endswith(" †"), article
+    assert not _ligne(at, "6.5.3")[4].strip("*").endswith("†")
+    assert any(c.value.startswith("† ") for c in at.caption)
+    # L'onglet Compression perpendiculaire a le même avertissement que l'onglet Compression parallèle
+    assert any(w.value.startswith(TITRE) and "Longueur d'appui" in w.value for w in at.warning)
+    # Tout est entré : ni marque ni explication
+    at = _entrer(at, cpa_L="2400 mm", cpa_L_selon_b="600 mm", cpa_L_selon_d="2400 mm", cp_support_length="89 mm")
+    assert not any("†" in cellule for ligne in _lignes(at) for cellule in ligne)
+    assert not any(c.value.startswith("† ") for c in at.caption)
+    assert not any(w.value.startswith(TITRE) for w in at.warning)
 
 
 def test_hypotheses_absentes_de_la_note_si_tout_est_entre():

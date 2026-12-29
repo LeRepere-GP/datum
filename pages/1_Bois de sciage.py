@@ -1296,7 +1296,7 @@ if "compression_parallele" in ONGLETS:
                 # Dans la note PDF aussi. Ajoutées après l'affichage des notes de la norme plus haut, pour ne
                 # pas écrire les hypothèses deux fois dans l'onglet.
                 for hypothese in HYPOTHESES_DE_COMPRESSION:
-                    trace_de_la_compression.ajouter_note(hypothese)
+                    trace_de_la_compression.ajouter_valeur_par_defaut(hypothese)
         with st.container(horizontal_alignment="center"):
             afficher_figures(NOM_COMPRESSION_PARALLELE)
 
@@ -1506,7 +1506,13 @@ if "compression_perpendiculaire" in ONGLETS:
                         f"{iu.texte(support_length, 'dimension')}. À confirmer."
                     )
                     if L_b_par_defaut:
-                        appui.ajouter_note(NOTE_DE_LA_LONGUEUR_D_APPUI)
+                        appui.ajouter_valeur_par_defaut(NOTE_DE_LA_LONGUEUR_D_APPUI)
+                        # Même avertissement que l'onglet Compression parallèle
+                        st.warning(
+                            f"**Valeurs par défaut utilisées**\n\n- {NOTE_DE_LA_LONGUEUR_D_APPUI}",
+                            width=650,
+                            icon=":material/warning:",
+                        )
                     afficher_resistance_et_verification(appui, "Q_r")
                     A_b = appui.etape("A_b").valeur  # mm²
                     Q_r_en_kN = appui.etape("Q_r").valeur / 1000  # N / 1000 = kN
@@ -1552,7 +1558,7 @@ if "compression_perpendiculaire" in ONGLETS:
                         )
                         NOTE["Compression perpendiculaire près d'un appui (6.5.6.3)"] = pres_de_l_appui
                         if L_b_par_defaut:
-                            pres_de_l_appui.ajouter_note(NOTE_DE_LA_LONGUEUR_D_APPUI)
+                            pres_de_l_appui.ajouter_valeur_par_defaut(NOTE_DE_LA_LONGUEUR_D_APPUI)
                         afficher_resistance_et_verification(pres_de_l_appui, "Q'_r")
                         A_b_prime = pres_de_l_appui.etape("A'_b").valeur  # mm²
                         # K_B de la longueur d'appui moyenne A'_b / b (PR #160) ; la valeur seulement,
@@ -1967,7 +1973,7 @@ if "flexion_et_charge_axiale" in ONGLETS:
                     if CHARGE_AXIALE == COMPRESSION_ET_FLEXION:
                         # P_r et P_E viennent des longueurs de l'onglet Compression parallèle : mêmes hypothèses
                         for hypothese in HYPOTHESES_DE_COMPRESSION:
-                            flexion_et_axiale.ajouter_note(hypothese)
+                            flexion_et_axiale.ajouter_valeur_par_defaut(hypothese)
                     v = flexion_et_axiale.verification
                     if v.motif:
                         # P_f >= P_E : non conforme, sans ratio (décision 4 de l'issue #124)

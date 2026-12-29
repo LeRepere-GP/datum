@@ -138,11 +138,18 @@ def _afficher_le_resume(offertes: list[tuple[str, VerificationPrevue]], traces: 
                 l["resistance"] if l["resistance"] == "—" or not l["symbole_resistance"]
                 else f"${l['symbole_resistance']}$ = {l['resistance']}",
                 l["ratio"],
-                STATUT_AFFICHE[l["statut"]],
+                # « † » : valeurs par défaut non entrées (issue #209), expliqué sous le tableau
+                STATUT_AFFICHE[l["statut"]] + (" †" if l["valeurs_par_defaut"] else ""),
             ]
             tableau.append("| " + " | ".join(f"{gras}{c}{gras}" for c in cellules) + " |")
         st.markdown("\n".join(tableau), width=900)
         st.caption("En gras : la vérification qui gouverne (ratio le plus élevé).", width=900)
+        if any(ligne.valeurs_par_defaut for ligne in lignes):
+            st.caption(
+                "† Calculé avec des valeurs par défaut, que vous n'avez pas entrées : voir l'avertissement de "
+                "l'onglet.",
+                width=900,
+            )
 
 
 def _commentaires_des_onglets(onglet_de_la_verification: dict[str, str], onglets: dict) -> dict[str, str]:
