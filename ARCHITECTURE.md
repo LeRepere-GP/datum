@@ -643,8 +643,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   à deux éléments, 12.11.4, avec trace ; à venir : vérification latérale, trois éléments, figure et onglet) ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;
   fonctions simples terminées : 12.4.3 disposition et 12.4.4 exigences, rupture ductile et ruptures fragiles ;
-  vérification avec trace d'un élément en bois fixé à une ou deux plaques d'acier ; à venir : bois sur bois,
-  figure et onglet ;
+  vérifications avec trace : élément en bois fixé à une ou deux plaques d'acier et bois sur bois à deux ou trois
+  éléments ; à venir : figure et onglet ;
 - 12.6 Tire-fond ;
 - puis le reste du chapitre 12.
 
