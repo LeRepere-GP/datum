@@ -123,6 +123,9 @@ class Resultat:
         notes (list[str]): Notes de la norme à afficher avec le calcul, sans valeur calculée (ex. les
             exigences d'assemblage de 6.5.5.4, que Datum ne vérifie pas : issue #32). Affichées dans
             l'interface et dans la note PDF, après les étapes. Liste vide : aucune note.
+        valeurs_par_defaut (list[str]): Notes des valeurs par défaut utilisées, que l'utilisateur n'a pas
+            entrées (issue #209) ; elles sont aussi dans « notes ». Liste non vide : la ligne du résumé est
+            marquée « † » (page et note PDF).
     """
 
     norme: str
@@ -133,6 +136,7 @@ class Resultat:
     etapes: list[Etape] = field(default_factory=list)
     verification: Verification | None = None
     notes: list[str] = field(default_factory=list)
+    valeurs_par_defaut: list[str] = field(default_factory=list)
 
     def ajouter_donnee(self, donnee: Donnee) -> float | str:
         """Ajoute une donnée et retourne sa valeur."""
@@ -147,6 +151,11 @@ class Resultat:
     def ajouter_note(self, note: str) -> None:
         """Ajoute une note (texte de la norme ou rappel), affichée après les étapes."""
         self.notes.append(note)
+
+    def ajouter_valeur_par_defaut(self, note: str) -> None:
+        """Ajoute la note d'une valeur par défaut (non entrée par l'utilisateur) et marque la trace."""
+        self.ajouter_note(note)
+        self.valeurs_par_defaut.append(note)
 
     def etape(self, symbole: str) -> Etape:
         """

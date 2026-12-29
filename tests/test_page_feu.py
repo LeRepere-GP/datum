@@ -92,6 +92,13 @@ def test_poteau_longueur_par_defaut_de_3_m():
     assert "17.5 kN" in _resistance(at, "P_r")
     (ligne,) = _lignes_du_resume(at)  # seulement la vérification du type choisi
     assert "B.6.3 (compression)" in ligne
+    # Longueur non entrée : écrite dans les notes et marquée « † » dans le Résumé (issue #209)
+    assert "†" in ligne
+    assert any("Longueur du poteau par défaut (non entrée)" in w.value for w in at.warning)
+    for cle in ("feu_L", "cpa_L"):  # entrée ici ou dans l'onglet Compression : plus de marque
+        at = _page(type_d_element="poteau", **{cle: "3000 mm"})
+        assert "17.5 kN" in _resistance(at, "P_r")
+        assert "†" not in _lignes_du_resume(at)[0]
 
 
 def test_poteau_suit_la_longueur_de_l_onglet_compression_mais_pas_ses_appuis():

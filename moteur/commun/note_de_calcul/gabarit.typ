@@ -212,12 +212,23 @@
           if l.nom_charge != "" { cellule(l, [#l.nom_charge $=$ #l.charge]) } else { valeur(l, l.symbole_charge, l.charge) },
           valeur(l, l.symbole_resistance, l.resistance),
           cellule(l, l.ratio),
-          statut(l),
+          // « † » : valeurs par défaut non entrées par l'utilisateur (issue #209), expliqué sous le tableau
+          [#statut(l)#if l.valeurs_par_defaut.len() > 0 { text(size: 7.5pt)[ †] }],
         )
       })
       .flatten(),
   )
   text(size: 7pt, fill: gris)[En gras : la vérification qui gouverne (ratio le plus élevé).]
+  if resume.any(l => l.valeurs_par_defaut.len() > 0) {
+    linebreak()
+    text(size: 7pt, fill: gris)[† Calculé avec des valeurs par défaut, non entrées : voir les notes de la vérification.]
+    // Vérification sans page dans la note (« Charge manquante » ou décochée) : ses hypothèses ne seraient
+    // écrites nulle part, donc elles sont écrites ici
+    for l in resume.filter(l => l.indice == none and l.valeurs_par_defaut.len() > 0) {
+      linebreak()
+      text(size: 7pt, fill: gris)[† #l.article : #l.valeurs_par_defaut.join(" ")]
+    }
+  }
   // Commentaires de l'ingénieur sur la page résumé seulement (décision de l'utilisateur, PR #93), en bas
   // à gauche, à côté du sceau
   if commentaires != "" {

@@ -96,6 +96,8 @@ class LigneDuResume:
         respecte (bool | None): True si l'état limite est respecté. None : vérification pas faite.
         gouverne (bool): True pour la vérification qui gouverne (ratio le plus élevé).
         statut (str): CONFORME, NON_CONFORME, CHARGE_MANQUANTE ou NON_CALCULE.
+        valeurs_par_defaut (tuple[str, ...]): Notes des valeurs par défaut non entrées que la trace utilise
+            (issue #209) ; au moins une : « † » à côté du statut.
         nom_charge (str): Nom de la charge sans symbole dans la norme (voir Verification), affiché à la
             place du symbole (ex. « Charge spécifiée », B.7). Vide dans les autres cas.
         precision (str): Voir VerificationPrevue.
@@ -114,6 +116,7 @@ class LigneDuResume:
     respecte: bool | None
     gouverne: bool
     statut: str
+    valeurs_par_defaut: tuple[str, ...] = ()
     nom_charge: str = ""
     precision: str = ""
 
@@ -135,6 +138,7 @@ def _ligne_de_la_verification_faite(element: str, r: Resultat, precision: str = 
         respecte=v.respecte,
         gouverne=False,  # marquée ensuite par _marquer_celle_qui_gouverne()
         statut=CONFORME if v.respecte else NON_CONFORME,
+        valeurs_par_defaut=tuple(r.valeurs_par_defaut),
         nom_charge=v.nom_charge,
         precision=precision,
     )
@@ -243,6 +247,7 @@ def resume_des_verifications_offertes(
             respecte=None,
             gouverne=False,
             statut=CHARGE_MANQUANTE if resistance is not None else NON_CALCULE,
+            valeurs_par_defaut=tuple(r.valeurs_par_defaut) if resistance is not None else (),
             precision=prevue.precision,
         ))
     return _marquer_celle_qui_gouverne(lignes)
