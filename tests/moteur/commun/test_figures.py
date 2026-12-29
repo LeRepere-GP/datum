@@ -2,9 +2,12 @@
 
 import re
 
+import importlib
+import inspect
+
 import pytest
 
-from moteur.commun.figures import figure, figure_avant_le_calcul
+from moteur.commun.figures import figure, figure_avant_le_calcul, section_au_feu
 from moteur.commun.resultat import Donnee, Resultat
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (
     art_6_5_6_resistance_a_la_compression_perpendiculaire_au_fil as art_6_5_6,
@@ -504,3 +507,42 @@ def test_clous_t_1_cote_sur_la_grandeur_qui_le_donne():
 
     assert hauteur_de_t_1(38) == (88 + 103) / 2
     assert hauteur_de_t_1(19) == (40 + 60) / 2
+
+
+# --- Résistance au feu (annexe B, figure approuvée par Gabriel le 27 déc. 2026)
+
+_AU_FEU = "moteur.normes.csa_o86_19.annexe_B_resistance_au_feu_des_elements_en_bois_de_grande_section_transversale"
+
+
+@pytest.mark.parametrize("laterales", [0, 1, 2])
+@pytest.mark.parametrize("dessus_dessous", [0, 1, 2])
+def test_section_au_feu_selon_les_faces(laterales, dessus_dessous):
+    """Couches cotées, coin exposé (x_c,n) ou non (x_c,0), protections et traits noirs, jamais verts."""
+    if laterales == dessus_dessous == 0:
+        return  # aucune face exposée : la page n'affiche pas de figure
+    svg = section_au_feu(laterales, dessus_dessous)
+    texte = _texte(svg)
+    assert ("xc,n" in texte) is (laterales > 0 and dessus_dessous > 0)
+    assert ("xc,0" in texte) is (laterales == 0 or dessus_dessous == 0)
+    # Une cote x_t par face latérale exposée et une à droite si le dessous est exposé
+    assert texte.count("xt") == laterales + (dessus_dessous > 0)
+    # Une bande par face protégée, plus sa case de légende s'il y en a
+    protegees = 4 - laterales - dessus_dessous
+    assert svg.count("#E4E4E4") == protegees + (protegees > 0)
+    assert ("Plancher" in texte) is ((laterales, dessus_dessous) == (2, 1))
+    assert "#233614" not in svg and "#9E5A00" not in svg
+
+
+def test_figure_au_feu_de_chaque_verification():
+    """Même figure dans l'interface et dans la note : les faces viennent de la trace de B.6.3."""
+    b6 = importlib.import_module(f"{_AU_FEU}.art_B_6_resistance_de_la_section_effective")
+    for description_b, description_d in (
+        ("Faces latérales exposées", "Faces exposées (dessus et dessous)"),
+        ("Faces exposées qui bornent la largeur b", "Faces exposées qui bornent la hauteur d"),
+    ):
+        # Descriptions lues dans le code des vérifications : un changement de texte ferait disparaître la figure
+        source = inspect.getsource(b6)
+        assert f'"{description_b}"' in source and f'"{description_d}"' in source
+        r = Resultat("CSA O86:19", "B.6.3", "", donnees=[Donnee("", description_b, 2), Donnee("", description_d, 1)])
+        assert figure(r) == section_au_feu(2, 1)
+    assert figure_avant_le_calcul("B.6.3") is None  # faces inconnues

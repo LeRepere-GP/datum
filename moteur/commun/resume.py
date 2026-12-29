@@ -62,6 +62,8 @@ class VerificationPrevue:
             le symbole de l'étape de la trace qui la calcule.
         unite (str): Unité métrique du résumé (ex. « kN », « kN·m »), celle de la vérification finale.
         grandeur (str | None): Grandeur pour l'affichage en impérial (voir unites.GRANDEURS).
+        precision (str): Ajoutée à l'article dans le tableau quand un même article couvre plusieurs
+            vérifications (ex. « flexion » : « B.6.3 (flexion) »). Vide dans les autres cas.
     """
 
     titre: str
@@ -70,6 +72,7 @@ class VerificationPrevue:
     symbole_resistance: str
     unite: str
     grandeur: str | None = None
+    precision: str = ""
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,9 @@ class LigneDuResume:
         respecte (bool | None): True si l'état limite est respecté. None : vérification pas faite.
         gouverne (bool): True pour la vérification qui gouverne (ratio le plus élevé).
         statut (str): CONFORME, NON_CONFORME, CHARGE_MANQUANTE ou NON_CALCULE.
+        nom_charge (str): Nom de la charge sans symbole dans la norme (voir Verification), affiché à la
+            place du symbole (ex. « Charge spécifiée », B.7). Vide dans les autres cas.
+        precision (str): Voir VerificationPrevue.
     """
 
     element: str
@@ -108,9 +114,11 @@ class LigneDuResume:
     respecte: bool | None
     gouverne: bool
     statut: str
+    nom_charge: str = ""
+    precision: str = ""
 
 
-def _ligne_de_la_verification_faite(element: str, r: Resultat) -> LigneDuResume:
+def _ligne_de_la_verification_faite(element: str, r: Resultat, precision: str = "") -> LigneDuResume:
     """Ligne d'une trace qui a sa vérification finale : valeurs prises telles quelles de la trace."""
     v = r.verification
     return LigneDuResume(
@@ -127,6 +135,8 @@ def _ligne_de_la_verification_faite(element: str, r: Resultat) -> LigneDuResume:
         respecte=v.respecte,
         gouverne=False,  # marquée ensuite par _marquer_celle_qui_gouverne()
         statut=CONFORME if v.respecte else NON_CONFORME,
+        nom_charge=v.nom_charge,
+        precision=precision,
     )
 
 
@@ -199,7 +209,7 @@ def resume_des_verifications_offertes(
     lignes = []
     for element, prevue, r in verifications:
         if r is not None and r.verification is not None:
-            lignes.append(_ligne_de_la_verification_faite(element, r))
+            lignes.append(_ligne_de_la_verification_faite(element, r, prevue.precision))
             continue
         resistance = None
         if r is not None:
@@ -233,5 +243,6 @@ def resume_des_verifications_offertes(
             respecte=None,
             gouverne=False,
             statut=CHARGE_MANQUANTE if resistance is not None else NON_CALCULE,
+            precision=prevue.precision,
         ))
     return _marquer_celle_qui_gouverne(lignes)

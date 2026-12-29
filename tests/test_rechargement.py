@@ -43,6 +43,14 @@ def test_empreinte_fichiers_surveilles_seulement(projet):
     assert chemins == ["ACCES.md", "faux_moteur_datum/__init__.py"]
 
 
+def test_empreinte_liens(projet):
+    """Un lien brisé est ignoré sans cacher les autres fichiers ; un lien vers un dossier n'est pas suivi."""
+    (projet / "AAA.md").symlink_to(projet / "absent.md")
+    (projet / "lien").symlink_to(projet / "faux_moteur_datum", target_is_directory=True)
+    chemins = [chemin for chemin, _, _ in rechargement.empreinte_du_code(projet)]
+    assert chemins == ["ACCES.md", "faux_moteur_datum/__init__.py"]
+
+
 def test_empreinte_stable_sans_changement(projet):
     assert rechargement.empreinte_du_code(projet) == rechargement.empreinte_du_code(projet)
 
