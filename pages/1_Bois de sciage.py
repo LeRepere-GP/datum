@@ -29,6 +29,7 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale import (
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import art_6_2_materiaux as art_6_2
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import (
+    art_6_3_resistances_prevues_et_modules_d_elasticite as art_6_3,
     art_6_4_coefficients_de_correction as art_6_4,
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et_modules_d_elasticite import (  # noqa: E501
@@ -686,9 +687,18 @@ if "flexion" in ONGLETS:
             )
         # À plat, un élément composé garde le K_H « Poutres composées » du tableau 6.12, comme selon
         # l'axe fort (décision de l'utilisateur, 30 novembre 2026)
-        # Poutres et longerons à plat : f_b du tableau 6.6 corrigé pour les charges sur la grande face
-        # (note * du tableau 6.6, p. 53) ; sans ce choix, f_b serait trop élevé (non conservateur)
-        GRANDE_FACE_MANQUANTE = A_PLAT and CATEGORY == "Beam" and not SIDE
+        # Poutres et longerons chargés sur leur grande face : f_b du tableau 6.6 corrigé (note *, p. 53) ;
+        # sans ce choix, f_b serait trop élevé (non conservateur). C'est le cas de la flexion à plat d'une
+        # pièce sur chant (ex. 6x12), mais aussi de la flexion d'une pièce entrée à plat (ex. 12x6 : la
+        # charge est sur la face de 12 po). Dimensions d'un pli : les plis sont côte à côte.
+        GRANDE_FACE_MANQUANTE = (
+            CATEGORY == "Beam" and not SIDE
+            and art_6_3.flexion_sur_la_grande_face(width, depth, a_plat=A_PLAT)
+        )
+        # Pièce entrée à plat (ex. 12x6 ou 6x2, largeur d'un pli > d) ET « Flexion à plat » : les deux
+        # s'annulent, S = d b² / 6 devient celui de l'axe fort et M_r serait trop grande pour la pièce posée à
+        # plat (non conservateur). Calcul refusé : la pièce est déjà à plat, ou elle est à entrer sur chant.
+        DEUX_FOIS_A_PLAT = A_PLAT and width > depth
 
         with st.container(horizontal_alignment="center"):
             col1, col2 = st.columns(2, width=550)
@@ -752,10 +762,17 @@ if "flexion" in ONGLETS:
                     placeholder="Moment pondéré",
                     icon=":material/input:",
                 )
-                if GRANDE_FACE_MANQUANTE:
+                if DEUX_FOIS_A_PLAT:
                     st.error(
-                        "Poutres et longerons à plat : activez « Charges appliquées sur la grande face » "
-                        "(tableau 6.6, p. 53).",
+                        "La pièce entrée est déjà à plat (largeur plus grande que la hauteur) : désactivez "
+                        "« Flexion à plat », ou entrez la plus petite dimension en premier (ex. 6x12).",
+                        width=650, icon=":material/error:",
+                    )
+                elif GRANDE_FACE_MANQUANTE:
+                    st.error(
+                        "Cette flexion vient de charges sur la grande face de la pièce : activez « Charges "
+                        "appliquées sur la grande face » dans « Matériaux » (poutres et longerons, "
+                        "tableau 6.6, p. 53).",
                         width=650, icon=":material/error:",
                     )
                 else:
@@ -823,28 +840,44 @@ if "cisaillement" in ONGLETS:
                     icon=":material/input:",
                 )
 
-                # Résistances calculées par le nouveau moteur seulement (issue #98) : l'onglet, le
-                # Résumé et la note PDF affichent donc les mêmes valeurs.
-                entaille = bool(notch_depth and notch_length)
-                cisaillement = art_6_5_4.verifier_cisaillement(
-                    b=width * built_up, d=depth, f_v=compute_resistance[1], plis=built_up,
-                    d_n=notch_depth if entaille else 0,
-                    K_D=kd, K_H=kh, K_Sv=ksv, K_T=kt, K_Zv=kzv,
-                    V_f=vf, source_resistances=SOURCE_F_V, source_K_D=SOURCE_KD,
-                )
-                NOTE["Cisaillement (6.5.4.3)"] = cisaillement
-                afficher_resistance_et_verification(cisaillement, "V_r")
-                if entaille:
-                    # Cisaillement par fissuration : K_H de la ligne « Autre propriété » du tableau 6.12
-                    # (1.00), K_Sf du tableau 6.10 (décision de l'utilisateur, issue #98).
-                    kd_f = K_D_DE_LA_PIECE
-                    ksf, kt_f, kh_f = K_S_K_T_K_H(art_6_4.CISAILLEMENT_PAR_FISSURATION, **CHOIX_6_4)
-                    fissuration = art_6_5_4.verifier_cisaillement_par_fissuration(
-                        b=width * built_up, d=depth, d_n=notch_depth, e=notch_length, plis=built_up,
-                        K_D=kd_f, K_H=kh_f, K_Sf=ksf, K_T=kt_f, V_f=vf, source_K_D=SOURCE_KD,
+                # Entaille refusée (texte illisible, d_n > 0.25 d...) ou incomplète : rien n'est calculé. V_r
+                # de la section sans entaille serait trop grande (non conservateur : A_n = b (d - d_n),
+                # 6.5.4.3) et la fissuration à l'entaille (6.5.4.4) demande d_n et e.
+                if iu.saisie_refusee("cis_d_n", notch_depth) or iu.saisie_refusee("cis_e", notch_length):
+                    st.info("Corrigez l'entaille pour calculer $V_r$.", width=650, icon=":material/info:")
+                elif notch_depth and not notch_length:
+                    st.info(
+                        "Entrez la longueur de l'entaille, $e$ (plus de 0), pour calculer $V_r$ et $F_r$.",
+                        width=650, icon=":material/info:",
                     )
-                    NOTE["Cisaillement par fissuration à l'entaille (6.5.4.4)"] = fissuration
-                    afficher_resistance_et_verification(fissuration, "F_r")
+                elif notch_length and notch_depth is None:
+                    st.info(
+                        "Entrez la profondeur de l'entaille, $d_n$, pour calculer $V_r$ et $F_r$.",
+                        width=650, icon=":material/info:",
+                    )
+                else:
+                    # Résistances calculées par le nouveau moteur seulement (issue #98) : l'onglet, le
+                    # Résumé et la note PDF affichent donc les mêmes valeurs.
+                    entaille = bool(notch_depth)  # d_n > 0 : e est entrée (vérifié plus haut)
+                    cisaillement = art_6_5_4.verifier_cisaillement(
+                        b=width * built_up, d=depth, f_v=compute_resistance[1], plis=built_up,
+                        d_n=notch_depth or 0,  # vide ou 0 : aucune entaille
+                        K_D=kd, K_H=kh, K_Sv=ksv, K_T=kt, K_Zv=kzv,
+                        V_f=vf, source_resistances=SOURCE_F_V, source_K_D=SOURCE_KD,
+                    )
+                    NOTE["Cisaillement (6.5.4.3)"] = cisaillement
+                    afficher_resistance_et_verification(cisaillement, "V_r")
+                    if entaille:
+                        # Cisaillement par fissuration : K_H de la ligne « Autre propriété » du tableau 6.12
+                        # (1.00), K_Sf du tableau 6.10 (décision de l'utilisateur, issue #98).
+                        kd_f = K_D_DE_LA_PIECE
+                        ksf, kt_f, kh_f = K_S_K_T_K_H(art_6_4.CISAILLEMENT_PAR_FISSURATION, **CHOIX_6_4)
+                        fissuration = art_6_5_4.verifier_cisaillement_par_fissuration(
+                            b=width * built_up, d=depth, d_n=notch_depth, e=notch_length, plis=built_up,
+                            K_D=kd_f, K_H=kh_f, K_Sf=ksf, K_T=kt_f, V_f=vf, source_K_D=SOURCE_KD,
+                        )
+                        NOTE["Cisaillement par fissuration à l'entaille (6.5.4.4)"] = fissuration
+                        afficher_resistance_et_verification(fissuration, "F_r")
         with st.container(horizontal_alignment="center"):
             afficher_figures(
                 "Cisaillement (6.5.4.3)", "Cisaillement par fissuration à l'entaille (6.5.4.4)"
@@ -1273,6 +1306,9 @@ if "compression_perpendiculaire" in ONGLETS:
                     icon=":material/fit_page_width:",
                 )
                 bearing_width = member_width
+                # Valeur refusée (ex. texte illisible) : aucun calcul. Prendre la largeur de l'élément
+                # donnerait une surface d'appui trop grande (non conservateur, 6.5.6.2).
+                LARGEUR_D_APPUI_REFUSEE = iu.saisie_refusee("cp_bearing_width", bearing_width_input)
                 if bearing_width_input is not None:
                     # b ne peut pas dépasser la largeur de l'élément : le calcul utilise au plus la
                     # largeur exacte de l'élément (ex. « 1.5 po » = 38.1 mm donne b = 38 mm pour un 2x)
@@ -1355,7 +1391,13 @@ if "compression_perpendiculaire" in ONGLETS:
                     placeholder="Réaction pondérée à l'appui",
                     icon=":material/input:",
                 )
-                if support_length is None:
+                if LARGEUR_D_APPUI_REFUSEE:
+                    st.info(
+                        "Corrigez la largeur d'appui $b$ pour faire le calcul.",
+                        width=650,
+                        icon=":material/info:",
+                    )
+                elif support_length is None:
                     st.info(
                         "Spécifiez la longueur d'appui pour calculer $Q_r$",
                         width=650,
@@ -1397,7 +1439,9 @@ if "compression_perpendiculaire" in ONGLETS:
                         placeholder="Charge pondérée près de l'appui",
                         icon=":material/input:",
                     )
-                    if support_length is None or load_length is None:
+                    if LARGEUR_D_APPUI_REFUSEE:
+                        pass  # message affiché plus haut, comme pour Q_r
+                    elif support_length is None or load_length is None:
                         st.info(
                             "Spécifiez les deux longueurs d'appui pour calculer $Q'_r$",
                             width=650,
@@ -1620,6 +1664,7 @@ if "traction" in ONGLETS:
                     75 % de la section brute (5.3.8.2).""",
                 )
                 reduction_de_b, reduction_de_d = 0.0, 0.0
+                REDUCTION_REFUSEE = False
                 if REDUCTION:
                     # Champs vides = aucune réduction sur cette dimension (0 mm). Les bornes (moins que
                     # b et moins que d) sont aussi vérifiées par le moteur.
@@ -1632,7 +1677,7 @@ if "traction" in ONGLETS:
                         help=f"Partie retirée de b = {iu.texte(b_total, 'dimension')} (largeur totale, "
                         "tous les plis compris).",
                         icon=":material/width:",
-                    ) or 0.0
+                    )
                     reduction_de_d = iu.champ(
                         "Réduction de la hauteur $d$ ({unite})",
                         "dimension",
@@ -1641,7 +1686,15 @@ if "traction" in ONGLETS:
                         placeholder="0",
                         help=f"Partie retirée de d = {iu.texte(depth, 'dimension')}.",
                         icon=":material/height:",
-                    ) or 0.0
+                    )
+                    # Valeur refusée (ex. texte illisible) : aucun calcul. La prendre pour 0 mm donnerait
+                    # T_r de la section brute, trop grande (non conservateur, 5.3.8).
+                    REDUCTION_REFUSEE = (
+                        iu.saisie_refusee("trac_reduction_b", reduction_de_b)
+                        or iu.saisie_refusee("trac_reduction_d", reduction_de_d)
+                    )
+                    # Champ vide : aucune réduction sur cette dimension (0 mm)
+                    reduction_de_b, reduction_de_d = reduction_de_b or 0.0, reduction_de_d or 0.0
 
             with col2:
                 tf = iu.champ(
@@ -1658,24 +1711,29 @@ if "traction" in ONGLETS:
                 # valeurs. f_t vient du tableau 6.4 à 6.9 de la classe choisie (MSR : colonne
                 # « 64 à 184 mm » du tableau 6.8 pour les hauteurs de 64 mm et plus, issue #31 ; moins de 64 mm :
                 # refusé par le moteur, PR #120).
-                try:
-                    traction = art_6_5_8.verifier_traction(
-                        b=b_total, d=depth, f_t=compute_resistance[4], plis=built_up,
-                        reduction_de_b=reduction_de_b, reduction_de_d=reduction_de_d,
-                        K_D=kd, K_H=kh, K_St=kst, K_T=kt, K_Zt=kzt,
-                        T_f=tf, source_resistances=SOURCE, source_K_D=SOURCE_KD,
-                        # Catégorie : refus du MSR de moins de 64 mm de hauteur (tableau 6.8, PR #120)
-                        categorie=CATEGORY,
-                    )
-                except ValueError as error:
-                    # Ex. section nette inférieure à 75 % de la section brute (5.3.8.2), ou MSR de
-                    # moins de 64 mm de hauteur (tableau 6.8) : aucun
-                    # calcul, jamais de valeur devinée
+                if REDUCTION_REFUSEE:
                     traction = None
-                    st.error(str(error), width=650, icon=":material/error:")
+                    st.info("Corrigez la réduction de la section pour calculer $T_r$.", width=650,
+                            icon=":material/info:")
                 else:
-                    NOTE["Traction parallèle au fil (6.5.8)"] = traction
-                    afficher_resistance_et_verification(traction, "T_r")
+                    try:
+                        traction = art_6_5_8.verifier_traction(
+                            b=b_total, d=depth, f_t=compute_resistance[4], plis=built_up,
+                            reduction_de_b=reduction_de_b, reduction_de_d=reduction_de_d,
+                            K_D=kd, K_H=kh, K_St=kst, K_T=kt, K_Zt=kzt,
+                            T_f=tf, source_resistances=SOURCE, source_K_D=SOURCE_KD,
+                            # Catégorie : refus du MSR de moins de 64 mm de hauteur (tableau 6.8, PR #120)
+                            categorie=CATEGORY,
+                        )
+                    except ValueError as error:
+                        # Ex. section nette inférieure à 75 % de la section brute (5.3.8.2), ou MSR de
+                        # moins de 64 mm de hauteur (tableau 6.8) : aucun
+                        # calcul, jamais de valeur devinée
+                        traction = None
+                        st.error(str(error), width=650, icon=":material/error:")
+                    else:
+                        NOTE["Traction parallèle au fil (6.5.8)"] = traction
+                        afficher_resistance_et_verification(traction, "T_r")
 
             if traction is not None:
                 with st.expander("Voir plus:", width=650):
