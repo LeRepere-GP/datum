@@ -16,6 +16,7 @@ d = 140 mm, L = 2438.4 mm, L_(b) = 609.6 mm, L_(d) = 2438.4 mm, tous les autres 
 from unittest import mock
 
 import interface_note
+from moteur.commun.note_de_calcul import donnees_de_la_note, produire_pdf
 from tests.test_acces import _connecte
 from tests.test_page_compression_cales import _cales
 from tests.test_page_compression_composee import _p_r
@@ -140,6 +141,28 @@ def test_resume_et_avertissement_signalent_les_valeurs_par_defaut():
     assert not any("†" in cellule for ligne in _lignes(at) for cellule in ligne)
     assert not any(c.value.startswith("† ") for c in at.caption)
     assert not any(w.value.startswith(TITRE) for w in at.warning)
+
+
+def test_hypotheses_sous_le_resume_de_la_note_sans_page():
+    # M_f et V_f seulement : le résumé du PDF donne P_r et Q_r (« Charge manquante † »), sans page pour 6.5.5 et
+    # 6.5.6.2. Leurs hypothèses doivent quand même être écrites dans le PDF, sous le tableau.
+    donnees = {}
+
+    def produire(resultats, en_tete, apparence, commentaires, verifications_offertes):
+        donnees.update(donnees_de_la_note(resultats, en_tete, apparence, commentaires, verifications_offertes))
+        donnees["pdf"] = produire_pdf(resultats, en_tete, apparence, commentaires, verifications_offertes)
+        return b"%PDF"
+
+    with mock.patch.object(interface_note, "produire_pdf", side_effect=produire):
+        _entrer(_connecte("admin", "mot-admin"), flex_mf="1 kN·m", cis_vf="1 kN")
+    lignes = {l["article"]: l for l in donnees["resume"]}
+    assert lignes["6.5.5"]["indice"] is None and lignes["6.5.6.2"]["indice"] is None
+    assert any("Appuis latéraux supposés" in n for n in lignes["6.5.5"]["valeurs_par_defaut"])
+    assert lignes["6.5.6.2"]["valeurs_par_defaut"] == [
+        "Longueur d'appui par défaut (non entrée) : 89 mm (3 1/2 po). À confirmer."
+    ]
+    assert lignes["6.5.3"]["valeurs_par_defaut"] == []
+    assert donnees["pdf"].startswith(b"%PDF")
 
 
 def test_hypotheses_absentes_de_la_note_si_tout_est_entre():
