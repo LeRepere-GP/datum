@@ -795,7 +795,7 @@ if "clous" in ONGLETS:
                     st.caption("Modes de rupture de 12.9.3.2 : celui qui gouverne est encadré (rotules "
                                "plastiques en points, bois écrasé en gris).")
                 st.image(svg_des_modes, width=round(440 / 360 * largeur_de_la_vue(svg_des_modes) * 0.8))
-                with st.expander("Voir plus:", width=650):
+                with st.expander("Voir plus :", width=650):
                     afficher_voir_plus_des_clous(clous_verifies, ETAPE_DU_MODE)
 
 
@@ -1202,7 +1202,7 @@ if "vis" in ONGLETS:
                     st.caption("Modes de rupture de 12.11.3.2 : celui qui gouverne est encadré (rotules "
                                "plastiques en points, bois écrasé en gris).")
                 st.image(svg_des_modes, width=round(440 / 360 * largeur_de_la_vue(svg_des_modes) * 0.8))
-                with st.expander("Voir plus:", width=650):
+                with st.expander("Voir plus :", width=650):
                     afficher_voir_plus_des_vis(vis_verifiees, MODE_DES_VIS)
                     if arrachement_verifie is not None:
                         for etape in arrachement_verifie.etapes:

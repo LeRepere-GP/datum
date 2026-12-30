@@ -18,7 +18,8 @@ from pathlib import Path
 from moteur.commun.groupe_centre import clous_de_chaque_rangee, places_centrees
 from moteur.commun.resultat import Donnee, Resultat
 
-COULEUR_PRINCIPALE = "#233614"  # élément et appuis (couleurs de la marque, marque/couleurs.md)
+COULEUR_PRINCIPALE = "#233614"  # vert de la marque (marque/couleurs.md), remplacé par le noir dans les figures
+NOIR = "#000000"  # éléments, attaches et appuis (règle de Gabriel, 17 déc. 2026 : CLAUDE.md, « Lignes des figures »)
 COULEUR_ACCENT = "#9E5A00"  # charges et cotes
 COULEUR_TEXTE = "#333333"
 POLICE = "font-family='Arial, Helvetica, sans-serif'"
@@ -758,7 +759,6 @@ def embrevement(
 
 # --- Clous et pointes (12.9) : traits noirs (règle de Gabriel, 17 déc. 2026 : CLAUDE.md, « Lignes des
 # figures en noir ») ; les charges et les cotes gardent la couleur d'accent du compte.
-NOIR = "#000000"
 GRIS_RESISTANCE_NULLE = "#CFCFCF"  # résistance au feu : couche de résistance nulle (B.5)
 GRIS_PROTECTION = "#E4E4E4"  # résistance au feu : plancher ou autre protection d'une face
 
@@ -1652,7 +1652,7 @@ def figure(
 
     Args:
         resultat (Resultat): Trace du calcul.
-        principale (str, optional): Couleur de l'élément et des appuis. Default to celle de la marque.
+        principale (str, optional): Non utilisée : les éléments et les appuis sont noirs.
         accent (str, optional): Couleur des charges et des cotes. Default to celle de la marque.
         avec_section (bool, optional): Dessiner la section de l'élément (b, d) à droite de
             l'élévation. Default to True (note PDF : chaque page reste complète en elle-même).
@@ -1667,8 +1667,8 @@ def figure(
     if dessiner is None:
         return None
     if resultat.article in _FIGURES_AVEC_LA_SECTION_DE_L_ELEMENT:
-        return dessiner(resultat, principale, accent, avec_section)
-    return dessiner(resultat, principale, accent)
+        return dessiner(resultat, NOIR, accent, avec_section)
+    return dessiner(resultat, NOIR, accent)
 
 
 def figure_avant_le_calcul(
@@ -1683,7 +1683,7 @@ def figure_avant_le_calcul(
     Args:
         article (str): Article de la vérification (ex. "6.5.6.2").
         plis (int, optional): Nombre de plis de l'élément. Default to 1.
-        principale (str, optional): Couleur de l'élément et des appuis. Default to celle de la marque.
+        principale (str, optional): Non utilisée : les éléments et les appuis sont noirs.
         accent (str, optional): Couleur des charges et des cotes. Default to celle de la marque.
         avec_section (bool, optional): Dessiner la section de l'élément (voir figure()). Default to
             True.
@@ -1713,7 +1713,7 @@ def section_de_l_element(
 
     Args:
         plis (int, optional): Nombre de plis de l'élément. Default to 1.
-        principale (str, optional): Couleur de l'élément. Default to celle de la marque.
+        principale (str, optional): Non utilisée : les éléments et les appuis sont noirs.
         accent (str, optional): Couleur des cotes. Default to celle de la marque.
 
     Returns:
@@ -1723,7 +1723,7 @@ def section_de_l_element(
     largeur = largeur_section + 50  # cote d et son étiquette à droite
     return (
         f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 {largeur:g} 104' fill='none'>"
-        f"{_section_seule(0, 0, plis, principale, accent)}</svg>"
+        f"{_section_seule(0, 0, plis, NOIR, accent)}</svg>"
     )
 
 
@@ -1739,8 +1739,8 @@ def largeur_de_la_vue(svg: str) -> float:
 
 
 # --- Petites icônes des types de calcul (issue #89) ---
-# Dessinées au trait (64 x 64, sans texte) dans marque/icones/, aux couleurs de Le Repère : elles prennent
-# celles du compte, comme les grandes figures.
+# Dessinées au trait (64 x 64, sans texte) dans marque/icones/, aux couleurs de Le Repère : le vert
+# devient noir et l'accent prend la couleur du compte, comme les grandes figures.
 DOSSIER_ICONES = Path(__file__).resolve().parents[2] / "marque" / "icones"
 
 # Icône de chaque vérification, selon l'article de la trace (CSA O86:19, 6.5)
@@ -1764,11 +1764,11 @@ _ICONES = {
 
 def icone(nom: str, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT) -> str:
     """
-    Petite icône d'un type de calcul (marque/icones/<nom>.svg), dans les couleurs du compte.
+    Petite icône d'un type de calcul (marque/icones/<nom>.svg) : traits noirs, accent du compte.
 
     Args:
         nom (str): Nom du fichier, sans l'extension (ex. "flexion").
-        principale (str, optional): Couleur de l'élément et des appuis. Default to celle de la marque.
+        principale (str, optional): Non utilisée : les éléments et les appuis sont noirs.
         accent (str, optional): Couleur des charges. Default to celle de la marque.
 
     Returns:
@@ -1778,10 +1778,10 @@ def icone(nom: str, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_
         FileNotFoundError: Si l'icône n'existe pas.
     """
     svg = (DOSSIER_ICONES / f"{nom}.svg").read_text(encoding="utf-8")
-    # Les couleurs de la marque sont remplacées ensemble (un remplacement ne touche pas l'autre)
+    # Remplacées ensemble (un remplacement ne touche pas l'autre) : vert -> noir, ocre -> accent du compte
     return re.sub(
         "#233614|#9E5A00",
-        lambda m: principale if m.group(0).upper() == COULEUR_PRINCIPALE else accent,
+        lambda m: NOIR if m.group(0).upper() == COULEUR_PRINCIPALE else accent,
         svg,
         flags=re.IGNORECASE,
     )
@@ -1795,7 +1795,7 @@ def icone_de_l_article(
 
     Args:
         article (str): Article de la vérification (ex. "6.5.6.2").
-        principale (str, optional): Couleur de l'élément et des appuis. Default to celle de la marque.
+        principale (str, optional): Non utilisée : les éléments et les appuis sont noirs.
         accent (str, optional): Couleur des charges. Default to celle de la marque.
 
     Returns:
@@ -1813,7 +1813,7 @@ def icones_des_degres_de_retenue(
     dans l'ordre de la norme (issue #90) : marque/icones/conditions_d_appui/<n>_ke_<K_e>.svg.
 
     Args:
-        principale (str, optional): Couleur de l'élément et des appuis. Default to celle de la marque.
+        principale (str, optional): Non utilisée : les éléments et les appuis sont noirs.
         accent (str, optional): Couleur d'accent. Default to celle de la marque.
 
     Returns:

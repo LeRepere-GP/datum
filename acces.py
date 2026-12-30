@@ -54,7 +54,7 @@ FONCTIONS: dict[str, Fonction] = {
     "compression_perpendiculaire": Fonction("Compression perpendiculaire au fil (6.5.6)"),
     "compression_oblique": Fonction("Compression oblique par rapport au fil (6.5.7)"),
     "traction": Fonction("Traction parallèle au fil (6.5.8)"),
-    "flexion_et_charge_axiale": Fonction("Flexion et charge axiale combinée (6.5.9)"),
+    "flexion_et_charge_axiale": Fonction("Flexion et charge axiale combinées (6.5.9)"),
     "feu": Fonction("Résistance au feu (annexe B)"),
     "clous": Fonction("Clous et pointes : résistance latérale (12.9.3)"),
     "vis": Fonction("Vis à bois : résistance latérale (12.11.3) et arrachement (12.11.4)"),

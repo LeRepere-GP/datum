@@ -50,7 +50,7 @@ def test_a_plat():
     """
     at = _page(a_plat=True, M_f="0.25 kN·m")
     assert _M_r(at) == 0.501
-    assert "État limite respecté: 49.90%" in _messages(at)
+    assert "État limite respecté : 49.90%" in _messages(at)
     # Les supports latéraux ne sont pas offerts à plat
     assert not [t for t in at.toggle if t.label == "Support latéral aux appuis"]
 

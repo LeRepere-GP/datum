@@ -20,7 +20,7 @@ def test_element_simple_P_r_et_verification():
     at = _element_compose(_connecte("admin", "mot-admin"), 1)
     assert not at.exception
     assert _p_r(at) == ["$P_r = 12.6 kN$"]
-    assert any(s.value == "État limite respecté: 39.62%" for s in at.success)
+    assert any(s.value == "État limite respecté : 39.62%" for s in at.success)
     # « Voir plus » : détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
     for article in ("6.5.5.1 ", "6.5.5.2.2 ", "6.5.5.2.4 ", "6.5.5.2.5 ", "6.5.5.2.1 "):
         assert any(m.value.startswith(article) for m in at.markdown), article

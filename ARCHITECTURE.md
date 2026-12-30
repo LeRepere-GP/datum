@@ -357,9 +357,10 @@ la charge P_f, la longueur L et la section b × d.
 - Les figures sont des **SVG**, dessinées à partir des données de l'élément (dimensions, charge…).
 - La même figure sert dans l'interface et dans la note de calcul PDF.
 - Module : `moteur/commun/figures.py`. `figure(resultat, principale, accent)` lit les valeurs dans la
-  trace (`Resultat`) et retourne le SVG dans les couleurs du compte (None si la vérification n'a pas
-  encore de figure). Les cotes donnent les **symboles** des variables du calcul, **sans valeurs** :
-  les valeurs sont dans le tableau des données (issue #62).
+  trace (`Resultat`) et retourne le SVG (None si la vérification n'a pas encore de figure) :
+  éléments, attaches et appuis en noir pour tous les comptes, charges et cotes dans l'accent du compte.
+  Les cotes donnent les **symboles** des variables du calcul, **sans valeurs** : les valeurs sont dans le
+  tableau des données (issue #62).
 - Dans l'interface, la figure est affichée **dès l'ouverture de l'onglet**, avant d'entrer les valeurs :
   `figure_avant_le_calcul(article, plis, principale, accent)` la dessine sans trace (seul le nombre de
   plis est nécessaire). Une fois la vérification faite, la figure tirée de la trace la remplace.
