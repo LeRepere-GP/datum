@@ -134,6 +134,10 @@ def afficher_la_disposition_des_clous(resultat) -> None:
     for note in (art_12_9_3.NOTE_SANS_DISPOSITION, art_12_9_3.NOTE_SANS_DISPOSITION_AU_BOUT):
         if note in resultat.notes:
             # Fil de bout ou bout d'une pièce sur l'autre : pas de chevauchement, donc aucune disposition (12.9.2.1)
+            if note == art_12_9_3.NOTE_SANS_DISPOSITION_AU_BOUT:
+                # a fixe t_1 et t_2 : N_r vaut seulement pour des clous placés à cette distance (issue #221)
+                st.info(f"Placer les clous à $a$ = {texte('a')} de l'extrémité de la pièce de bout. $N_r$ vaut pour "
+                        "cette distance : plus loin, $t_2$ diminue.", icon=":material/straighten:", width=550)
             st.caption(note, width=550)
             return
     def donnee(debut: str):

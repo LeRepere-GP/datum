@@ -1467,7 +1467,8 @@ def note_de_la_pose_en_biais(attache: SorteDAttache, au_bout: bool = False) -> s
         return (
             f"{attache.article_en_biais} : pose en biais, bout d'une pièce sur l'autre. L'attache entre à la distance a "
             "(tableau 12.25) de l'extrémité de la pièce de bout, à 30° de son fil : t_1 = a x tan 30° et "
-            f"t_2 = longueur {attache.du_nom} x cos 30° - a (la norme ne donne pas de formule)."
+            f"t_2 = longueur {attache.du_nom} x cos 30° - a (la norme ne donne pas de formule). "
+            "Le calcul vaut pour une attache placée à cette distance : plus loin de l'extrémité, t_2 diminue."
         )
     return (
         f"{attache.article_en_biais} : pose en biais, à 30° de la perpendiculaire à la face des éléments. La pénétration "

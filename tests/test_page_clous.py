@@ -258,6 +258,7 @@ def test_pose_en_biais_au_bout_d_une_piece():
     assert not at.exception
     assert _N_r(at) != superposees
     assert any("aucune disposition proposée pour le bout" in c.value for c in at.caption)
+    assert any("Placer les clous à $a$ = 43.9 mm" in i.value for i in at.info)  # 12 x 3.66 mm = 43.92 mm
     case().uncheck().run()
     assert not at.exception and not pose()
     case().check().run()

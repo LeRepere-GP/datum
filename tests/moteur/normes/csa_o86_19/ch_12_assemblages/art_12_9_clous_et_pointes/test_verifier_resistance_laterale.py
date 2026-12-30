@@ -155,6 +155,7 @@ def test_biais_au_bout_d_une_piece():
     # Les pièces ne se chevauchent pas : aucune disposition, même avec une face et un chevauchement entrés
     assert any("bout d'une pièce sur l'autre, qui ne se chevauchent pas" in note for note in r.notes)
     assert not any(note.startswith("Disposition impossible") for note in r.notes)
+    assert any("plus loin de l'extrémité, t_2 diminue" in note for note in r.notes)
     # Figure propre à ce cas : aucune vue en plan
     assert "<circle" not in clous(r) and ">a<" in clous(r)
     # Le clou ressort de la pièce de bout si elle a moins de a x tan 30° = 25.357 mm
