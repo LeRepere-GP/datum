@@ -40,7 +40,7 @@ def test_L_pt_refuse():
 
 
 def test_poinconnement_gouverne():
-    r = verifier(**ENTREES, K_D=1.15, charge_ponderee=4)
+    r = verifier(**ENTREES, K_D=1.15, P_fw=4)
     # y_w = 59 x 4.82^0.82 (3.63161) x 0.42^1.77 (0.215353) = 46.143 N/mm
     assert r.etape("y_w").valeur == pytest.approx(46.143, abs=0.002)
     # P_rw = 0.6 x (46.143 N/mm x 1.15) x 38.2 mm x 4 = 4865 N
@@ -49,14 +49,14 @@ def test_poinconnement_gouverne():
     assert r.etape("P_{pt}").valeur == pytest.approx(4544.8)
     assert r.verification.resistance == pytest.approx(4.5448)  # kN
     assert r.verification.symbole_resistance == "P_{pt}"
-    assert r.verification.symbole_charge == ""  # la norme n'en donne pas
+    assert r.verification.symbole_charge == "P_{fw}"  # choix de Gabriel : la norme n'en donne pas
     assert r.verification.ratio == pytest.approx(4 / 4.5448)
     assert r.verification.respecte
 
 
 def test_arrachement_gouverne_bois_vert():
     # K_SF = 0.40 (tableau 12.1, vert) : P_rw = 0.6 x 46.143 N/mm x 0.40 x 38.2 mm x 4 = 1692.2 N
-    r = verifier(**ENTREES, K_SF=0.40, charge_ponderee=2)
+    r = verifier(**ENTREES, K_SF=0.40, P_fw=2)
     assert r.verification.resistance == pytest.approx(1.6922, abs=0.0002)
     assert r.verification.symbole_resistance == "P_{rw}"
     assert not r.verification.respecte
@@ -65,7 +65,7 @@ def test_arrachement_gouverne_bois_vert():
 
 
 def test_ratio_exactement_1():
-    assert verifier(**ENTREES, K_D=1.15, charge_ponderee=65 * 0.4 * 38 * 4 * 1.15 / 1000).verification.respecte
+    assert verifier(**ENTREES, K_D=1.15, P_fw=65 * 0.4 * 38 * 4 * 1.15 / 1000).verification.respecte
 
 
 def test_plaque_d_acier():
@@ -112,7 +112,7 @@ def test_filet_sorti_de_l_assemblage():
     (dict(calibre=14), "12.6"),
     (dict(n_F=0), "n_F"),
     (dict(G=0), "G doit"),
-    (dict(charge_ponderee=-1), "positive"),
+    (dict(P_fw=-1), "positive"),
 ])
 def test_calculs_refuses(changement, message):
     with pytest.raises(ValueError, match=message):
@@ -144,17 +144,16 @@ def test_registre():
 
 def test_formules_rendues_dans_la_note_pdf():
     entete = EnTete("Client", "Projet", "Adresse", "2026-001", "2026-12-25", "Ingénieur", "000000")
-    pdf = produire_pdf([("Vis", verifier(**ENTREES, charge_ponderee=2))], entete)
+    pdf = produire_pdf([("Vis", verifier(**ENTREES, P_fw=2))], entete)
     assert pdf.startswith(b"%PDF")
 
 
-def test_note_nomme_la_charge_sans_symbole():
-    # 12.11.4 ne donne pas de symbole à la charge : la note écrivait « Équation d'interaction » à sa place
+def test_note_donne_le_symbole_de_la_charge():
     entete = EnTete("Client", "Projet", "Adresse", "2026-001", "2026-12-25", "Ingénieur", "000000")
-    donnees = donnees_de_la_note([("Vis", verifier(**ENTREES, charge_ponderee=2))], entete)
+    donnees = donnees_de_la_note([("Vis", verifier(**ENTREES, P_fw=2))], entete)
     verification = donnees["resultats"][0]["verification"]
-    assert verification["symbole_charge"] == ""
-    assert verification["nom_charge"] == "Charge d'arrachement pondérée"
+    assert "fw" in verification["symbole_charge"]
+    assert verification["nom_charge"] == ""
 
 
 def test_epaisseur_d_un_panneau_non_arrondie():

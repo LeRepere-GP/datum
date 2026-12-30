@@ -1270,8 +1270,8 @@ def clou_en_arrachement(
 ) -> str:
     """
     Figure de 12.9.4.2 (arrachement de la face d'un élément) : un clou planté dans la face, tiré dans son
-    axe. Cote : L_p, la profondeur de pénétration dans l'élément côté pointe (12.9.4.2). Charge : P_f vers
-    le haut (symbole à confirmer avec Gabriel quand l'arrachement entrera dans l'onglet). Traits noirs.
+    axe. Cote : L_p, la profondeur de pénétration dans l'élément côté pointe (12.9.4.2). Charge : P_fw vers
+    le haut (symbole choisi par Gabriel, 30 déc. 2026 : la norme n'en donne pas). Traits noirs.
 
     Args:
         resultat (Resultat | None, optional): Trace (non utilisée : symboles seulement). Default to None.
@@ -1297,7 +1297,7 @@ def clou_en_arrachement(
         # Charge d'arrachement dans l'axe du clou
         f"<path d='M{x} {haut - 12} V{haut - 46} M{x - 5} {haut - 39} L{x} {haut - 46} L{x + 5} {haut - 39}' "
         f"stroke='{accent}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
-        + _etiquette(x + 12, haut - 32, "P_f", ancre="start")
+        + _etiquette(x + 12, haut - 32, "P_fw", ancre="start")
         # L_p : de la face de l'élément côté pointe à la pointe
         + f"<path d='M{x + 4} {y_pointe} H{x + 70}' stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'/>"
         + _cote_verticale(x + 64, haut + epaisseur_1, y_pointe, accent)
