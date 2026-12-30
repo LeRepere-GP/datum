@@ -42,9 +42,10 @@ def test_appui_plus_etroit_que_l_element():
     assert "width='28'" not in figure(_appui())
 
 
-def test_couleurs_du_compte():
+def test_traits_noirs_et_accent_du_compte():
+    """Éléments et appuis en noir pour tous les comptes (règle de Gabriel, 17 déc. 2026, issue #211)."""
     svg = figure(_appui(R_f=12), principale="#112233", accent="#AA5500")
-    assert "#112233" in svg and "#AA5500" in svg
+    assert "#000000" in svg and "#112233" not in svg and "#AA5500" in svg
     assert "#233614" not in svg and "#9E5A00" not in svg
 
 
@@ -258,9 +259,14 @@ def test_figure_avant_le_calcul_l_b1_sur_le_dessus():
     assert svg.index(">L<tspan dy='4' font-size='75%'>b1<") < svg.index(">L<tspan dy='4' font-size='75%'>b2<")
 
 
-def test_figure_avant_le_calcul_couleurs_du_compte():
-    svg = figure_avant_le_calcul("6.5.3", principale="#123456", accent="#ABCDEF")
-    assert "#123456" in svg and "#ABCDEF" in svg
+@pytest.mark.parametrize(
+    "article",
+    ["6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5", "6.5.5.4", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9", "A.6.5.5.3"],
+)
+def test_figure_avant_le_calcul_traits_noirs(article):
+    svg = figure_avant_le_calcul(article, principale="#123456", accent="#ABCDEF")
+    assert "#000000" in svg and "#ABCDEF" in svg
+    assert "#123456" not in svg and "#233614" not in svg
 
 
 def test_figure_avant_le_calcul_article_sans_figure():
@@ -297,28 +303,29 @@ from moteur.commun.figures import DOSSIER_ICONES, icone, icone_de_l_article  # n
 
 
 @pytest.mark.parametrize("nom", sorted(p.stem for p in DOSSIER_ICONES.glob("*.svg")))
-def test_icone_couleurs_du_compte(nom):
+def test_icone_traits_noirs_et_accent_du_compte(nom):
     """
-    Chaque icône prend les couleurs du compte ; il ne reste aucune couleur de la marque. L'icône des clous
-    a des traits noirs (règle de Gabriel, 17 déc. 2026) : seule la couleur d'accent change.
+    Traits noirs (règle de Gabriel, 17 déc. 2026, issue #211) et accent du compte ; il ne reste aucune
+    couleur de la marque.
     """
     svg = icone(nom, principale="#112233", accent="#AA5500")
     assert svg.lstrip().startswith("<svg")
-    assert ("#000000" if nom == "clous" else "#112233") in svg and "#AA5500" in svg
+    assert "#000000" in svg and "#112233" not in svg and "#AA5500" in svg
     assert "#233614" not in svg.upper() and "#9E5A00" not in svg.upper()
 
 
-def test_icone_couleurs_inversees():
-    """Remplacer la principale par l'accent (et l'inverse) ne mélange pas les deux couleurs."""
-    original = icone("traction")
-    inverse = icone("traction", principale="#9E5A00", accent="#233614")
-    assert original.count("#233614") == inverse.count("#9E5A00") == 1  # 1 trait principal
-    assert original.count("#9E5A00") == inverse.count("#233614") == 1  # 1 charge
+def test_icone_accent_vert_reste_vert():
+    """Un compte dont l'accent est le vert de la marque : la charge reste verte, seul l'élément est noir."""
+    svg = icone("traction", accent="#233614")
+    assert svg.count("#000000") == 1  # 1 trait principal
+    assert svg.count("#233614") == 1  # 1 charge
 
 
-def test_icone_par_defaut_couleurs_de_la_marque():
-    svg = icone("flexion")
-    assert svg == (DOSSIER_ICONES / "flexion.svg").read_text(encoding="utf-8")
+def test_icone_par_defaut():
+    """Sans couleurs de compte : le fichier, avec le vert de la marque remplacé par le noir."""
+    fichier = (DOSSIER_ICONES / "flexion.svg").read_text(encoding="utf-8")
+    assert "#233614" in fichier
+    assert icone("flexion") == fichier.replace("#233614", "#000000")
 
 
 @pytest.mark.parametrize(
@@ -352,7 +359,7 @@ def test_icone_absente():
 def test_icones_des_degres_de_retenue():
     """
     Issue #90 : une icône par ligne du tableau A.4, dans l'ordre de la norme ; le K_e du nom du fichier
-    (ex. « 3_ke_1_00.svg ») est celui du tableau, aux couleurs du compte.
+    (ex. « 3_ke_1_00.svg ») est celui du tableau ; traits noirs (issue #211).
     """
     from moteur.commun.figures import icones_des_degres_de_retenue
     from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.art_A_6_bois_de_sciage import (  # noqa: E501
@@ -366,7 +373,7 @@ def test_icones_des_degres_de_retenue():
     ]
     icones = icones_des_degres_de_retenue(principale="#112233")
     assert len(icones) == len(art_A.TABLEAU_A_4) == 7
-    assert all("#112233" in i and "#233614" not in i for i in icones)
+    assert all("#000000" in i and "#112233" not in i and "#233614" not in i for i in icones)
 
 
 # --- Section de l'élément dans « Matériaux » plutôt que dans chaque onglet (retour #12) ---
@@ -444,9 +451,9 @@ def test_section_de_l_element_largeur_de_la_vue():
     assert largeur_de_la_vue(section_de_l_element(5)) == 130
 
 
-def test_section_de_l_element_couleurs_du_compte():
+def test_section_de_l_element_traits_noirs():
     svg = section_de_l_element(2, principale="#123456", accent="#ABCDEF")
-    assert "#123456" in svg and "#ABCDEF" in svg
+    assert "#000000" in svg and "#123456" not in svg and "#ABCDEF" in svg
     assert "#233614" not in svg and "#9E5A00" not in svg
 
 

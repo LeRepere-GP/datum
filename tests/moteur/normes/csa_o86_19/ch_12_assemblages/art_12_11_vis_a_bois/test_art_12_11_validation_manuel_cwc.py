@@ -8,9 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_2_configuration_des_assemblages import (  # noqa: E501
+    ESSENCES_EPS_ET_NORDIQUES,
+)
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (
     ACIER_FORME_A_FROID_CSA_S136,
     G_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB,
+    PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB,
+    Plaque,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois import (
     art_12_11_1_generalites as art_12_11_1,
@@ -90,3 +95,24 @@ def test_resistance_laterale(plaque, penetration, t_1, calibre, longueur, essenc
     # Écart permis : une unité du dernier chiffre imprimé (3 chiffres significatifs)
     unite = 10 ** -len(attendu.split(".")[1])
     assert art_12_11_3.N_r(n_u, n_F=1, n_s=1) / 1000 == pytest.approx(float(attendu), abs=unite)
+
+
+# Élément côté tête de chaque tableau, pour la vérification complète (None : bois de sciage)
+PLAQUES = {
+    "bois": None,
+    "osb": Plaque(PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB),
+    "acier": Plaque(ACIER_FORME_A_FROID_CSA_S136, f_u=310),
+}
+
+
+@pytest.mark.parametrize(("plaque", "penetration", "t_1", "calibre", "longueur", "essence", "attendu"), CAS)
+def test_verification_avec_trace(plaque, penetration, t_1, calibre, longueur, essence, attendu):
+    """Les mêmes 248 valeurs, cette fois par verifier_resistance_laterale() (trace de la note de calcul)."""
+    # Pénétration minimale : la vis s'arrête à 5 d_F dans l'élément principal, assez épais (200 mm) partout
+    longueur_de_la_vis = t_1 + 5 * art_12_11_1.d_F(calibre) if penetration == "minimale" else longueur * 25.4
+    r = art_12_11_3.verifier_resistance_laterale(
+        calibre, longueur_de_la_vis, 2, epaisseur_de_l_element_cote_tete=t_1, epaisseur_de_l_element_principal=200,
+        G=G[essence], n_F=1, categorie_d_essences=ESSENCES_EPS_ET_NORDIQUES, plaque=PLAQUES[plaque],
+    )
+    unite = 10 ** -len(attendu.split(".")[1])
+    assert r.etape("N_r").valeur / 1000 == pytest.approx(float(attendu), abs=unite)

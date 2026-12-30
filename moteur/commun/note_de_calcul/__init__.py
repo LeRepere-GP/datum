@@ -301,7 +301,7 @@ def donnees_de_la_note(
             "titre": r.titre,
             "element": element,
             "figure": r.figure or "",
-            # Figure schématique dans les couleurs du compte (issue #62) ; None : pas encore de figure
+            # Figure schématique, traits noirs et accent du compte (issue #62) ; None : pas encore de figure
             "figure_svg": figure(r, apparence.principale, apparence.accent),
             # Petite icône à côté du titre (issue #89) ; None : pas d'icône pour cet article
             "icone_svg": icone_de_l_article(r.article, apparence.principale, apparence.accent),

@@ -53,8 +53,8 @@ def test_par_defaut():
     # Unité par défaut entre parenthèses
     assert "Longueur d'appui, $L_b$ (po)" in libelles
     assert "Longueur de l'élément, $L$ (pi)" in libelles
-    assert "$R_f: (kN)$" in libelles
-    assert "$M_f: (kN \\cdot m)$" in libelles
+    assert "$R_f$ (kN)" in libelles
+    assert "$M_f$ (kN·m)" in libelles
     # 2-2x6. Dimensions nettes dans les deux unités : 2 x 38 mm = 76 mm / 25.4 mm/po = 2.992 po -> 3 po ;
     # 140 mm / 25.4 mm/po = 5.512 po -> 5 1/2 po (au 1/16 po près)
     assert [m.value for m in at.metric] == ["2*38 = 76 mm (3 po)", "140 mm (5 1/2 po)"]
@@ -97,14 +97,14 @@ def test_nombre_sans_unite_dans_l_unite_par_defaut():
     at = _connecte_2x6("admin", "mot-admin")
     assert _champ(at, "Longueur d'appui").label == "Longueur d'appui, $L_b$ (po)"
     assert _champ(at, "Longueur de l'élément").label == "Longueur de l'élément, $L$ (pi)"
-    assert _champ(at, "$R_f").label == "$R_f: (kN)$"  # bascules indépendantes
+    assert _champ(at, "$R_f").label == "$R_f$ (kN)"  # bascules indépendantes
     _entrer(at, "Longueur d'appui", "3 1/2")
     _entrer(at, "$R_f", "5")
     assert _qr(at) == ["$Q_r = \\text{14.3 kN (3 220 lb)}$"]
     # Charges en impérial par défaut : « 1124 » = 1124 lb = 5.00 kN
     _basculer(at, CHARGES, "Impérial")
-    assert _champ(at, "$R_f").label == "$R_f: (lb)$"
-    assert _champ(at, "$M_f").label == "$M_f: (lb \\cdot po)$"
+    assert _champ(at, "$R_f").label == "$R_f$ (lb)"
+    assert _champ(at, "$M_f").label == "$M_f$ (lb·po)"
     _entrer(at, "$R_f", "1124")
     assert "= 5.00 kN (1 124 lb)" in _conversions(at)
 

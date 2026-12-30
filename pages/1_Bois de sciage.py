@@ -118,7 +118,7 @@ iu.choisir_systemes()
 st.title(config.TITLE, anchor=False)
 st.caption(config.SOUS_TITRE)
 st.header(
-    "Bois de Sciage",
+    "Bois de sciage",
     anchor=False,
     help="""Les méthodes et les données de calcul ne s'appliquent qu'au bois de charpente
     conforme à CSA O141""",
@@ -206,7 +206,7 @@ with st.container(horizontal_alignment="center"):
         )
         st.image(svg_de_la_section, width=round(440 * largeur_de_la_vue(svg_de_la_section) / 360))
         msr_mel = col2.segmented_control(
-            label="Bois classé mécaniquement?",
+            label="Bois classé mécaniquement ?",
             options=("MSR", "MEL"),
             width="stretch",
             key="materiau_msr_mel",
@@ -303,7 +303,7 @@ with st.container(horizontal_alignment="center"):
     # Le même champ pour tout le bois de sciage : l'essence choisie reste la même si on passe du bois
     # classé visuellement au MSR ou au MEL (décision de Gabriel, 26 déc. 2026, issue #180).
     GROUPE_D_ESSENCES = st.segmented_control(
-        label="Groupe d'essences:",
+        label="Groupe d'essences :",
         options=("D Fir-L (N)", "Hem-Fir (N)", "S-P-F", "N. Species"),
         default="S-P-F",
         width=650,
@@ -325,7 +325,7 @@ with st.container(horizontal_alignment="center"):
         )
     if MSR:
         SPECIE = st.segmented_control(
-            label="Groupe:",
+            label="Groupe :",
             options=("Courant", "Normal", "Rare"),
             default="Courant",
             width=650,
@@ -358,7 +358,7 @@ with st.container(horizontal_alignment="center"):
     # comme avant.
     classe_par_defaut = grade_options[0] if len(grade_options) == 1 else grade_options[1]
     grade = st.segmented_control(
-        label="Classe:",
+        label="Classe :",
         options=grade_options,
         default=classe_par_defaut,
         width=650,
@@ -396,7 +396,7 @@ compute_resistance = (
 
 with st.container(horizontal_alignment="center"):
     # --- afficher les résultats de résistances prévues ---
-    with st.expander("Voir plus:", width=650):
+    with st.expander("Voir plus :", width=650):
         display_resistance = [
             (
                 "Flexion",
@@ -429,7 +429,7 @@ with st.container(horizontal_alignment="center"):
         ]
         for i in range(0, int(len(compute_resistance))):
             col1, col2 = st.columns([3, 1])
-            col1.text(f"{display_resistance[i][0]}:")
+            col1.text(f"{display_resistance[i][0]} :")
             col2.markdown(
                 f"{display_resistance[i][1]} $= {iu.latex(compute_resistance[i], 'contrainte')}$"
             )
@@ -448,7 +448,7 @@ with st.container(horizontal_alignment="center"):
         "Continue (permanente)": "continue",
     }
     DURATION = col1.radio(
-        label="Durée d'application de la charge:",
+        label="Durée d'application de la charge :",
         options=("Courte (≤ 7 jours)", "Normale", "Continue (permanente)"),
         index=1,
         horizontal=False,
@@ -469,7 +469,14 @@ with st.container(horizontal_alignment="center"):
     incised = col2.checkbox(
         "Bois incisé",
         key="coef_bois_incise",
+        help="L'incision sert au traitement : le bois incisé est toujours considéré comme traité (tableau 6.11).",
     )
+    # Le tableau 6.11 (p. 62) ne donne K_T que pour le bois « traité [...], incisé ». L'incision sert au
+    # traitement : incisé sans « Bois traité » est donc pris comme traité, plutôt que K_T = 1.00, non
+    # conservateur (décision de Gabriel, 27 déc. 2026, issue #210).
+    if incised and not treated:
+        treated = True
+        col2.caption("Incisé, donc considéré comme traité ($K_T$, tableau 6.11)")
     group = col2.checkbox(
         "3 éléments ou + @ ≤ 2 pi c/c",
         key="coef_cas_1",
@@ -523,7 +530,7 @@ with st.container(horizontal_alignment="center"):
     )
 
     # --- afficher les résultats des coefficients ---
-    with st.expander("Voir plus:", width=650):
+    with st.expander("Voir plus :", width=650):
         prop_options = {
             "Flexion": art_6_4.FLEXION,
             "Cisaillement par fissuration": art_6_4.CISAILLEMENT_PAR_FISSURATION,
@@ -578,7 +585,7 @@ with st.container(horizontal_alignment="center"):
         ]
         for description, symbole, valeur in display_coefficients:
             col1, col2 = st.columns([3, 1])
-            col1.markdown(f"{description}:")
+            col1.markdown(f"{description} :")
             if isinstance(valeur, str):
                 # Renvoi à l'article ou « sans objet » : « $K_{Zc}$ : voir 6.5.5.2.4 »
                 col2.markdown(f"{symbole} : {valeur}")
@@ -600,7 +607,7 @@ SOURCE_F_CP = source_de_f_cp(CATEGORY, resistances.E, ESSENCE)
 
 def afficher_figures(*noms: str, echelle: float = 440 / 360) -> None:
     """
-    Figures schématiques des vérifications (issue #62), dans les couleurs du compte. La figure est
+    Figures schématiques des vérifications (issue #62), traits noirs et accent du compte. La figure est
     affichée dès l'ouverture de l'onglet, avant d'entrer les valeurs (retours #9, #13 et #14) : elle
     ne montre que des symboles. L'article est entre parenthèses à la fin du nom (ex. « (6.5.3) »).
 
@@ -687,7 +694,7 @@ ONGLETS_POSSIBLES = {
     "compression_perpendiculaire": "Compression perpendiculaire au fil",
     "compression_oblique": "Compression oblique par rapport au fil",
     "traction": "Traction parallèle au fil",
-    "flexion_et_charge_axiale": "Flexion et charge axiale combinée",
+    "flexion_et_charge_axiale": "Flexion et charge axiale combinées",
     "feu": "Résistance au feu",
 }
 OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
@@ -783,7 +790,7 @@ if "flexion" in ONGLETS:
 
             with col2:
                 mf = iu.champ(
-                    "$M_f: ({unite})$",
+                    "$M_f$ ({unite})",
                     "moment",
                     key="flex_mf",
                     min_value=0.0,
@@ -854,7 +861,7 @@ if "cisaillement" in ONGLETS:
 
             with col2:
                 vf = iu.champ(
-                    "$V_f: ({unite})$",
+                    "$V_f$ ({unite})",
                     "force",
                     key="cis_vf",
                     min_value=0.0,
@@ -1147,7 +1154,7 @@ if "compression_parallele" in ONGLETS:
 
             with col2:
                 pf = iu.champ(
-                    "$P_f: ({unite})$",
+                    "$P_f$ ({unite})",
                     "force",
                     key="cpa_pf",
                     min_value=0.0,
@@ -1283,7 +1290,7 @@ if "compression_parallele" in ONGLETS:
                     width=650,
                     icon=":material/assignment:",
                 )
-                with st.expander("Voir plus:", width=650):
+                with st.expander("Voir plus :", width=650):
                     # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
                     for etape in compose.etapes:
                         st.markdown(
@@ -1292,7 +1299,7 @@ if "compression_parallele" in ONGLETS:
                         )
 
             if element_simple is not None:
-                with st.expander("Voir plus:", width=650):
+                with st.expander("Voir plus :", width=650):
                     # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
                     for etape in element_simple.etapes:
                         st.markdown(
@@ -1364,7 +1371,9 @@ if "compression_perpendiculaire" in ONGLETS:
                 # A.6.5.6 : f_cp (MPa) à partir de G ; la limite de tolérance de 0,9 ne s'applique
                 # pas à une densité marquée NLGA
                 fcp = art_A_6_5_6.f_cp(density, limite_de_tolerance=not nlga)
-                if fcp > fcp_table:
+                # Comparés tels qu'affichés : pas d'avertissement pour deux valeurs identiques à l'écran (ex.
+                # essences nordiques, G = 0.35 : 3.50 MPa et 3.50 MPa, issue #210)
+                if fcp > fcp_table and iu.texte(fcp, "contrainte") != iu.texte(fcp_table, "contrainte"):
                     st.warning(
                         f"""$f_{{cp}}$ calculé à partir de $G$ ({iu.texte(fcp, "contrainte")}) est plus
                         élevé que la valeur des tableaux 6.4 à 6.9 ({iu.texte(fcp_table, "contrainte")}) :
@@ -1471,7 +1480,7 @@ if "compression_perpendiculaire" in ONGLETS:
             details = []
             with col2:
                 rf = iu.champ(
-                    "$R_f: ({unite})$",
+                    "$R_f$ ({unite})",
                     "force",
                     key="cp_rf",
                     min_value=0.0,
@@ -1531,7 +1540,7 @@ if "compression_perpendiculaire" in ONGLETS:
 
                 if near_load:
                     pf_near = iu.champ(
-                        "$P_f: ({unite})$ près de l'appui",
+                        "$P_f$ ({unite}) près de l'appui",
                         "force",
                         key="cp_pf",
                         min_value=0.0,
@@ -1587,7 +1596,7 @@ if "compression_perpendiculaire" in ONGLETS:
                 # trace « appui » existe donc ici ; F_cp et K_Zcp viennent de cette trace
                 F_cp = appui.etape("F_{cp}").valeur  # MPa
                 K_Zcp = appui.etape("K_{Zcp}").valeur
-                with st.expander("Voir plus:", width=650):
+                with st.expander("Voir plus :", width=650):
                     st.markdown(
                         f"$F_{{cp}} = f_{{cp}} (K_D K_{{Scp}} K_T) = {fcp:.2f} \\cdot "
                         f"({kd} \\cdot {kscp} \\cdot {kt}) = {iu.latex_significatif(F_cp, 'contrainte')}$"
@@ -1723,7 +1732,7 @@ if "compression_oblique" in ONGLETS:
                         afficher_resistance_et_verification(oblique, "N_r")
 
             if oblique is not None:
-                with st.expander("Voir plus:", width=650):
+                with st.expander("Voir plus :", width=650):
                     # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
                     st.markdown(
                         f"$K_D = {kd}$, $K_H = {kh_oblique}$, $K_{{Sc}} = {ksc}$, $K_{{Scp}} = {kscp}$, "
@@ -1800,7 +1809,7 @@ if "traction" in ONGLETS:
 
             with col2:
                 tf = iu.champ(
-                    "$T_f: ({unite})$",
+                    "$T_f$ ({unite})",
                     "force",
                     key="trac_tf",
                     min_value=0.0,
@@ -1838,7 +1847,7 @@ if "traction" in ONGLETS:
                         afficher_resistance_et_verification(traction, "T_r")
 
             if traction is not None:
-                with st.expander("Voir plus:", width=650):
+                with st.expander("Voir plus :", width=650):
                     # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
                     st.markdown(
                         f"$K_D = {kd}$, $K_H = {kh}$, $K_{{St}} = {kst}$, $K_T = {kt}$, "
@@ -1996,7 +2005,7 @@ if "flexion_et_charge_axiale" in ONGLETS:
                         + "\n".join(f"- {note}" for note in flexion_et_axiale.notes),
                         width=650,
                     )
-                with st.expander("Voir plus:", width=650):
+                with st.expander("Voir plus :", width=650):
                     # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
                     for etape in flexion_et_axiale.etapes:
                         st.markdown(
@@ -2204,7 +2213,7 @@ if "feu" in ONGLETS:
                 col1, col2 = st.columns(2, width=550)
                 with col1:
                     moment_specifie = iu.champ(
-                        "Moment dû aux charges spécifiées $({unite})$", "moment", key="feu_moment", min_value=0.0,
+                        "Moment dû aux charges spécifiées ({unite})", "moment", key="feu_moment", min_value=0.0,
                         placeholder="Non pondéré", help=AIDE_CHARGE_SPECIFIEE,
                     )
                     with st.expander("Supports latéraux ($K_L$)"):
@@ -2305,6 +2314,16 @@ if "feu" in ONGLETS:
                         st.info(
                             "Corrigez $L$ dans l'onglet Compression parallèle au fil ou entrez-la ici.",
                             width=650, icon=":material/info:",
+                        )
+                    elif L_au_feu is not None and any(
+                        appui is not None and iu.depasse(appui, L_au_feu) for appui in appuis_au_feu.values()
+                    ):
+                        # Impossible, comme dans l'onglet Compression : K_Zc serait trop grand (issue #210)
+                        st.error(
+                            "Un entraxe des appuis latéraux est plus grand que la longueur du poteau, "
+                            f"$L$ = {iu.texte(L_au_feu, 'longueur')}. Corrigez la longueur ou l'entraxe pour "
+                            "calculer $P_r$.",
+                            width=650, icon=":material/error:",
                         )
                     elif None not in (L_au_feu, *appuis_au_feu.values()):
                         ksc, kt, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PARALLELE, **CHOIX_6_4)

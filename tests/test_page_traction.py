@@ -58,7 +58,7 @@ def test_sans_reduction():
     texte, t_r = _T_r(at)
     assert t_r == 34.2  # kN
     assert "(7\xa0700 lb)" in texte  # espace insécable entre les milliers
-    assert "État limite respecté: 29.21%" in _messages(at)
+    assert "État limite respecté : 29.21%" in _messages(at)
     # Onglet = Résumé
     ligne = _ligne_du_resume(at)
     assert "$T_r$ = 34.2 kN" in ligne and "$T_f$ = 10.0 kN" in ligne
@@ -81,7 +81,7 @@ def test_reduction_de_b_et_de_d():
     at = _page(reduction=True, reduction_de_b="4 mm", reduction_de_d="10 mm", T_f="28.4 kN")
     assert _T_r(at)[1] == 28.4  # kN
     # 28.4 kN / 28.4433 kN = 99.85 %
-    assert "État limite respecté: 99.85%" in _messages(at)
+    assert "État limite respecté : 99.85%" in _messages(at)
 
 
 def test_reduction_activee_mais_vide():
@@ -186,7 +186,7 @@ def test_msr_sous_64_mm_refuse():
     """
     at = _connecte_2x6("admin", "mot-admin")
     [t for t in at.text_input if t.key == "piece"][0].set_value("2x2").run()
-    [s for s in at.segmented_control if s.label == "Bois classé mécaniquement?"][0].set_value("MSR").run()
+    [s for s in at.segmented_control if s.label == "Bois classé mécaniquement ?"][0].set_value("MSR").run()
     assert not at.exception
     assert any("tableau 6.8" in e.value for e in at.error)
     assert not any(m.value.startswith("$T_r = ") for m in at.markdown)
@@ -200,7 +200,7 @@ def test_msr_2x4_accepte():
     """
     at = _connecte_2x6("admin", "mot-admin")
     [t for t in at.text_input if t.key == "piece"][0].set_value("2x4").run()
-    [s for s in at.segmented_control if s.label == "Bois classé mécaniquement?"][0].set_value("MSR").run()
+    [s for s in at.segmented_control if s.label == "Bois classé mécaniquement ?"][0].set_value("MSR").run()
     assert not at.exception
     assert _T_r(at)[1] > 0
     assert not any("tableau 6.8" in e.value for e in at.error)

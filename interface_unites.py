@@ -294,7 +294,7 @@ def champ(
     for inutile in ("step", "format", "value"):
         kwargs.pop(inutile, None)
     saisie = conteneur.text_input(
-        libelle.replace("{unite}", unite(nom_grandeur).replace("·", " \\cdot ")),
+        libelle.replace("{unite}", unite(nom_grandeur)),
         key=key,
         help=f"{aide} {exemples}" if aide else exemples,
         **kwargs,

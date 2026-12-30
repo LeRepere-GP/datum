@@ -74,7 +74,8 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   **supérieure** (KZ diminue avec la dimension, donc conservateur). Une face étroite entre deux colonnes
   (65 à 88 mm, 103 à 113 mm) prend la **plus petite** valeur des deux colonnes voisines.
 - **KT (tableau 6.11)** (issue #45) : bois traité et incisé de plus de 89 mm d'épaisseur (absent du
-  tableau) : KT = 1,00.
+  tableau) : KT = 1,00. « Bois incisé » coché sans « Bois traité » : le bois est considéré comme traité
+  (décision de Gabriel, 27 déc. 2026, issue #210).
 - **Pièce par défaut de la page Bois de sciage** (issue #209, décisions de Gabriel, 29 déc. 2026) : **2-2x6** ; en
   compression parallèle, L, L_(b) et L_(d) vides = 8 pi (2438 mm), sans appui latéral.
 - **Pièce entrée à plat** (largeur d'un pli plus grande que la hauteur, ex. 12x6, 6x2 ; PR #208, décision de
@@ -197,12 +198,22 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   (CSA S16), acier formé à froid (CSA S136) et panneaux structuraux, **côté tête d'un assemblage à deux éléments
   seulement** (la seule position de l'acier à la figure 12.17). La résistance de la plaque elle-même n'est **pas
   vérifiée** : un avertissement le dit dans la page et une note le dit dans la note de calcul.
+- **Clouage et vissage en biais (12.9.3.1, 12.11.3.1)** (issue #217, décision de Gabriel, 30 déc. 2026) : pose
+  normale (éléments superposés) avec une attache inclinée de **30° par rapport à la perpendiculaire à la face** (60°
+  avec le fil). t_1 = épaisseur côté tête ; pénétration = longueur x cos 30° - épaisseur côté tête. Deux éléments
+  en bois seulement. Espacements et distances du tableau 12.25 mesurés à la
+  **tête** du clou, même incliné (PR #218). Bout d'une pièce sur l'autre (issue #221) : distance de bout = a
+  (tableau 12.25), clou à 30° du fil de la pièce de bout, **t_1 = a x tan 30°** (perpendiculaire à la face où le clou
+  est planté) et t_2 = longueur x cos 30° - a.
 - **Espacement des clous (12.9.2.1, tableau 12.25)** (PR #186) : l'espacement dépend de la densité du bois,
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
   « Épinette-pin-sapin et essences nordiques ». Ne pas proposer les 4 groupes d'essences.
   Essences nordiques : la **2e colonne** est proposée par défaut (décision de Gabriel, 23 déc. 2026) ; le thuya
   géant demande la 1re colonne, à choisir à la main.
+- **Symbole de la charge pondérée des clous et des vis à bois (12.9, 12.11)** (issue #61, décisions de Gabriel, 17 et
+  30 déc. 2026) : la norme n'en donne pas. Charge latérale : **N_f**, comparée à N_r (symbole de 12.4.4.2 a), p. 201).
+  Charge d'arrachement : **P_fw**, comparée à P_rw ou à P_pt (P_f est déjà la charge parallèle au fil, 12.4.4.2 b)).
 - **Déformation des clous (12.9.3.3, A.12.9.3.3)** (PR #187) : la formule ne vaut que pour P <= n_u / 3 ;
   au-delà, **calcul refusé** (ni estimation ni avertissement).
 - **K_T des assemblages (12.2.1.7.3)** (PR #190) : la norme ne donne pas de valeur ; K_T = 1,00 avec une

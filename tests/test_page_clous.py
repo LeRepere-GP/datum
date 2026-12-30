@@ -61,7 +61,7 @@ def test_ajuster_le_nombre_de_clous_et_verifier():
     """6 clous : N_r = 0.8 x 884.24 N x 6 = 4244.4 N = 4.24 kN ; N_f = 4 kN : 4 / 4.2444 = 94.24 %."""
     at = _page(clous_n_F_entre=6, clous_nf="4 kN")
     assert _N_r(at) == 4.24
-    assert any(s.value == "État limite respecté: 94.24%" for s in at.success)
+    assert any(s.value == "État limite respecté : 94.24%" for s in at.success)
     assert "Conforme" in _ligne_du_resume(at)
 
 
@@ -207,7 +207,7 @@ def test_voir_plus_quatre_lignes_et_un_tableau():
     datum-retours #31 : « Voir plus » = n_u (mode qui gouverne), N_u, J_F et N_r, puis les valeurs des autres
     modes sans leurs formules : a) = b) = 2813.8 N, d) = e) = 1004.9 N, f) = 1125.5 N (en tête du fichier).
     """
-    voir_plus = next(e for e in _page().expander if e.label == "Voir plus:")
+    voir_plus = next(e for e in _page().expander if e.label == "Voir plus :")
     *lignes, tableau = [m.value for m in voir_plus.markdown]
     assert len(lignes) == 4
     for ligne, debut in zip(lignes, ("n_u", "N_u", "J_F", "N_r")):
@@ -227,6 +227,43 @@ def test_fil_de_bout_sans_disposition():
     assert _N_r(at) == 1.90
     assert not [s for s in at.success if "Disposition proposée" in s.value]
     assert any("aucune disposition proposée" in c.value for c in at.caption)
+
+
+def test_clouage_en_biais_deux_elements_seulement():
+    at = _page()
+    case = lambda: next(c for c in at.checkbox if c.key == "clous_biais")  # noqa: E731
+    case().check().run()
+    assert not at.exception
+    en_biais = _N_r(at)
+    # Trois éléments : refusé avec un message, jamais calculé comme des clous droits (12.9.3.1, issue #217)
+    [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
+    assert not at.exception
+    assert any("deux éléments en bois seulement" in e.value for e in at.error)
+    onglet = next(t for t in at.tabs if t.label == "Clous")  # l'onglet Vis affiche sa propre N_r
+    assert not [m for m in onglet.markdown if m.value.startswith("$N_r = ")]
+    [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(2).run()
+    assert not at.exception
+    assert _N_r(at) == en_biais
+
+
+def test_pose_en_biais_au_bout_d_une_piece():
+    """Issue #221 : choix de la pose, affiché seulement si « Clouage en biais » est coché, gardé d'une fois à l'autre."""
+    at = _page()
+    case = lambda: next(c for c in at.checkbox if c.key == "clous_biais")  # noqa: E731
+    pose = lambda: [c for c in at.radio if c.key == "clous_pose_en_biais"]  # noqa: E731
+    assert not pose()
+    case().check().run()
+    assert pose()[0].value == "Pièces superposées"
+    superposees = _N_r(at)
+    pose()[0].set_value("Bout d'une pièce sur l'autre").run()
+    assert not at.exception
+    assert _N_r(at) != superposees
+    assert any("aucune disposition proposée pour le bout" in c.value for c in at.caption)
+    assert any("Placer les clous à $a$ = 43.9 mm" in i.value for i in at.info)  # 12 x 3.66 mm = 43.92 mm
+    case().uncheck().run()
+    assert not at.exception and not pose()
+    case().check().run()
+    assert pose()[0].value == "Bout d'une pièce sur l'autre"
 
 
 def test_conditions_de_l_assemblage():
@@ -294,12 +331,12 @@ def test_espacements_affiches_comme_des_minimums():
     """
     datum-retours #37 : les valeurs du tableau 12.25 sont des minimums, écrits « ≥ » devant chaque valeur.
     É-P-S (2e colonne), d_F = 3.66 mm : S_P = 16 x 3.66 mm = 58.56 mm, S_Q = 8 x 3.66 mm = 29.28 mm,
-    a = 12 x 3.66 mm = 43.92 mm, e = 4 x 3.66 mm = 14.64 mm.
+    a = 12 x 3.66 mm = 43.92 mm, e = 4 x 3.66 mm = 14.64 mm. Affichés arrondis vers le haut (jamais sous le minimum).
     """
     at = _page()
     onglet = next(t for t in at.tabs if t.label == "Clous")
     texte = next(c.value for c in onglet.caption if c.value.startswith("Espacements minimaux (tableau 12.25)"))
-    for symbole, valeur in (("S_P", "58.6"), ("S_Q", "29.3"), ("a", "43.9"), ("e", "14.6")):
+    for symbole, valeur in (("S_P", "58.6"), ("S_Q", "29.3"), ("a", "44 mm"), ("e", "14.7")):
         assert f"${symbole}$ ≥ {valeur}" in texte
 
 
@@ -337,7 +374,7 @@ def test_nombre_de_clous_propose_selon_N_f():
     assert champ.value is None and champ.placeholder == "Proposé : 6"
     assert propositions[0].startswith("**Proposé : 6 clous**") and "3 po (calibre 9)" in propositions[0]
     assert _N_r(at) == 4.24
-    assert any(s.value == "État limite respecté: 94.24%" for s in at.success)
+    assert any(s.value == "État limite respecté : 94.24%" for s in at.success)
 
 
 def test_nombre_de_clous_entre_garde_la_priorite():

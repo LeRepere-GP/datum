@@ -15,7 +15,7 @@ from tests.test_acces import _connecte
 
 
 def _champ_classe(at):
-    return next(b for b in at.button_group if b.label == "Classe:")
+    return next(b for b in at.button_group if b.label == "Classe :")
 
 
 def test_liste_vide_message_clair_sans_exception():
@@ -24,7 +24,7 @@ def test_liste_vide_message_clair_sans_exception():
     # Pas d'IndexError : un message clair, puis la page s'arrête (st.stop())
     assert not at.exception
     assert any("Aucune classe n'est offerte" in e.value for e in at.error)
-    assert not [b for b in at.button_group if b.label == "Classe:"]
+    assert not [b for b in at.button_group if b.label == "Classe :"]
 
 
 def test_une_seule_classe_prise_par_defaut():
