@@ -214,3 +214,17 @@ def test_largeur_d_appui_refusee_rien_de_calcule():
         for article in ("6.5.6.2", "6.5.6.3"):
             assert "Non calculé" in _ligne_du_resume(at, article)
     assert _affiche(_largeur_d_appui(at, ""), "Q_r") == 14.3  # kN
+
+
+def test_f_cp_par_densite_sans_avertissement_a_valeurs_egales():
+    """
+    Issue #210 : essences nordiques, G = 0.35 (tableau A.11), f_cp de A.6.5.6 = 3.50 MPa à l'écran, comme le
+    tableau 6.4 : pas d'avertissement « non conservateur ». G = 0.45 : f_cp plus élevé, avertissement.
+    """
+    at = _connecte("admin", "mot-admin")
+    [s for s in at.segmented_control if "N. Species" in s.options][0].set_value("N. Species").run()
+    at.checkbox(key="cp_use_density").check().run()
+    assert at.number_input(key="cp_density").value == 0.35
+    assert not any("non conservateur" in w.value for w in at.warning)
+    at.number_input(key="cp_density").set_value(0.45).run()
+    assert any("non conservateur" in w.value for w in at.warning)

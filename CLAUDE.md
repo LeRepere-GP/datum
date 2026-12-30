@@ -74,7 +74,8 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   **supérieure** (KZ diminue avec la dimension, donc conservateur). Une face étroite entre deux colonnes
   (65 à 88 mm, 103 à 113 mm) prend la **plus petite** valeur des deux colonnes voisines.
 - **KT (tableau 6.11)** (issue #45) : bois traité et incisé de plus de 89 mm d'épaisseur (absent du
-  tableau) : KT = 1,00.
+  tableau) : KT = 1,00. « Bois incisé » coché sans « Bois traité » : le bois est considéré comme traité
+  (décision de Gabriel, 27 déc. 2026, issue #210).
 - **Mode « dimensions brutes »** : convention de l'utilisateur (hors tableau A.3), à conserver telle quelle.
 - **Traction du MSR de plus de 184 mm (tableau 6.8)** (issue #31) : pour les classes sans valeur dans la
   colonne « > 184 mm », utiliser le f_t de la colonne « 64 à 184 mm ». Note * du tableau 6.8 (p. 58) : les
