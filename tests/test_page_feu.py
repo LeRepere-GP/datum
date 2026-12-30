@@ -101,6 +101,14 @@ def test_poteau_longueur_par_defaut_de_3_m():
         assert "†" not in _lignes_du_resume(at)[0]
 
 
+def test_poteau_entraxe_plus_grand_que_L_refuse():
+    # Issue #210 : L vide (3 m par défaut) ou entrée, un entraxe plus grand est impossible
+    for champs in ({"feu_L_d": "4000 mm"}, {"feu_L": "2000 mm", "feu_L_b": "2500 mm"}):
+        at = _page(type_d_element="poteau", **champs)
+        assert _resistance(at, "P_r") is None
+        assert any("plus grand que la longueur du poteau" in e.value for e in at.error)
+
+
 def test_poteau_suit_la_longueur_de_l_onglet_compression_mais_pas_ses_appuis():
     """
     L = 2000 mm entrée dans l'onglet Compression : reprise au feu. L_(b) = 1000 mm de cet onglet n'est pas

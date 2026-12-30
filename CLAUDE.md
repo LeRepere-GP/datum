@@ -74,7 +74,8 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   **supérieure** (KZ diminue avec la dimension, donc conservateur). Une face étroite entre deux colonnes
   (65 à 88 mm, 103 à 113 mm) prend la **plus petite** valeur des deux colonnes voisines.
 - **KT (tableau 6.11)** (issue #45) : bois traité et incisé de plus de 89 mm d'épaisseur (absent du
-  tableau) : KT = 1,00.
+  tableau) : KT = 1,00. « Bois incisé » coché sans « Bois traité » : le bois est considéré comme traité
+  (décision de Gabriel, 27 déc. 2026, issue #210).
 - **Mode « dimensions brutes »** : convention de l'utilisateur (hors tableau A.3), à conserver telle quelle.
 - **Traction du MSR de plus de 184 mm (tableau 6.8)** (issue #31) : pour les classes sans valeur dans la
   colonne « > 184 mm », utiliser le f_t de la colonne « 64 à 184 mm ». Note * du tableau 6.8 (p. 58) : les
@@ -192,6 +193,11 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   (CSA S16), acier formé à froid (CSA S136) et panneaux structuraux, **côté tête d'un assemblage à deux éléments
   seulement** (la seule position de l'acier à la figure 12.17). La résistance de la plaque elle-même n'est **pas
   vérifiée** : un avertissement le dit dans la page et une note le dit dans la note de calcul.
+- **Clouage et vissage en biais (12.9.3.1, 12.11.3.1)** (issue #217, décision de Gabriel, 30 déc. 2026) : pose
+  normale (éléments superposés) avec une attache inclinée de **30° par rapport à la perpendiculaire à la face** (60°
+  avec le fil). t_1 = épaisseur côté tête ; pénétration = longueur x cos 30° - épaisseur côté tête. Deux éléments
+  en bois seulement. Espacements et distances du tableau 12.25 mesurés à la
+  **tête** du clou, même incliné (PR #218). Le bout d'une pièce posé sur l'autre est un cas à part (issue #221).
 - **Espacement des clous (12.9.2.1, tableau 12.25)** (PR #186) : l'espacement dépend de la densité du bois,
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et

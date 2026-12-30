@@ -998,7 +998,8 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     (approuvé par Gabriel, 25 déc. 2026).
 
     Un clou décalé entre les files est un rond vide (figure 12.16). Pièces à un angle : _clous_a_angle().
-    Clouage en fil de bout ou en biais : l'élévation seulement (aucune disposition dans la norme).
+    Clouage en fil de bout : l'élévation seulement (aucune disposition dans la norme). Clouage en biais :
+    figure() ne dessine rien (figure à faire approuver, issue #217).
 
     Pas à l'échelle ; symboles seulement (les valeurs sont dans la trace). Sans disposition dans la trace
     (largeur de la face non donnée) : 2 rangées de 2 clous.
@@ -1488,10 +1489,14 @@ def figure(
             largeur d'appui b sur la section.
 
     Returns:
-        str | None: SVG de la figure, ou None si la vérification n'a pas encore de figure.
+        str | None: SVG de la figure, ou None si la vérification n'a pas encore de figure (une attache en
+            biais, 12.9.3.1, n'en a pas encore).
     """
     dessiner = _FIGURES.get(resultat.article)
-    if dessiner is None:
+    # En biais (issue #217), clous() dessine encore un clou droit : aucune figure tant que Gabriel n'a pas
+    # approuvé celle d'une attache inclinée.
+    en_biais = any("pose en biais" in note for note in resultat.notes)
+    if dessiner is None or en_biais:
         return None
     if resultat.article in _FIGURES_AVEC_LA_SECTION_DE_L_ELEMENT:
         return dessiner(resultat, principale, accent, avec_section)
