@@ -1088,7 +1088,7 @@ def verifier_resistance_laterale(
        disposition proposée (disposition_des_clous() de 12.9.2 : rangées, distance de rive et longueur
        de chevauchement minimale) et, si la longueur de chevauchement est donnée, le nombre maximal de
        clous qui y entrent. Les n_F clous qui n'entrent pas ne refusent pas le calcul de N_r : une note
-       de la trace le dit (l'interface l'affiche en erreur). Clouage en fil de bout ou en biais : aucune
+       de la trace le dit (l'interface l'affiche en erreur). Clouage en fil de bout : aucune
        disposition proposée (voir disposition_applicable()).
     5. Vérification : N_f <= N_r (12.9.3.1 : N_r « doit être égale ou supérieure à l'effet des charges
        pondérées »). N_f = « charge pondérée sur l'assemblage », symbole défini en 12.4.4.2 a) (p. 201),
@@ -1325,7 +1325,7 @@ def verifier_resistance_laterale(
             rf"{symbole} = {multiple:g} \, d_F", rf"{multiple:g} \times {cs(d_F)}",
             espacements[symbole], "mm", "dimension",
         ))
-    if largeur_de_la_face is not None and not disposition_applicable(clouage_en_fil_de_bout, clouage_en_biais):
+    if largeur_de_la_face is not None and not disposition_applicable(clouage_en_fil_de_bout):
         r.ajouter_note(NOTE_SANS_DISPOSITION)
     elif largeur_de_la_face is not None and angle_entre_les_pieces > 0:
         _ajouter_la_disposition_a_angle(
@@ -1376,7 +1376,8 @@ def note_de_la_pose_en_biais(attache: SorteDAttache) -> str:
     """Note de la trace d'une attache en biais : géométrie prise pour la pénétration (issue #217)."""
     return (
         f"{attache.article_en_biais} : pose en biais, à 30° de la perpendiculaire à la face des éléments. La pénétration "
-        f"est calculée avec la longueur {attache.du_nom} x cos 30° (la norme ne donne pas de formule)."
+        f"est calculée avec la longueur {attache.du_nom} x cos 30° (la norme ne donne pas de formule). "
+        "Les espacements et les distances se mesurent aux têtes, sur la face."
     )
 
 
@@ -1398,28 +1399,28 @@ DEBUT_NOTE_IMPOSSIBLE = "Disposition impossible (12.9.2.1)"
 DEBUT_NOTE_NON_CENTREE = "Clous non centrés"
 # Note de la trace quand aucune disposition n'est proposée (affichée aussi à l'écran)
 NOTE_SANS_DISPOSITION = (
-    "12.9.2.1 : aucune disposition proposée pour le clouage en fil de bout ou en biais. La figure 12.16 montre "
+    "12.9.2.1 : aucune disposition proposée pour le clouage en fil de bout. La figure 12.16 montre "
     "seulement des clous posés sur la face d'éléments qui se chevauchent."
 )
 
 
-def disposition_applicable(clouage_en_fil_de_bout: bool = False, clouage_en_biais: bool = False) -> bool:
+def disposition_applicable(clouage_en_fil_de_bout: bool = False) -> bool:
     """
     12.9.2.1 et figure 12.16 (p. 253-254) : dit si la disposition de disposition_des_clous() s'applique.
 
     L'article vise la « disposition des clous et des pointes sur la face » et la figure 12.16 montre des
     éléments posés l'un sur l'autre, cloués à travers leurs faces. En fil de bout (J_E = 0,67), le clou entre
-    dans le bout de l'élément ; en biais (J_A = 0,83), il traverse l'extrémité d'un élément. Il n'y a donc
-    pas de longueur de chevauchement : en proposer une serait trompeur.
+    dans le bout de l'élément. Il n'y a donc pas de longueur de chevauchement : en proposer une serait trompeur.
+    En biais (J_A = 0,83), les éléments sont superposés comme pour un clou droit (décision de Gabriel, issue #217) :
+    la disposition s'applique, mesurée aux têtes des clous sur la face.
 
     Args:
         clouage_en_fil_de_bout (bool, optional): Condition de J_E. Default to False.
-        clouage_en_biais (bool, optional): Condition de J_A. Default to False.
 
     Returns:
         bool: True si les clous sont posés sur la face d'éléments qui se chevauchent.
     """
-    return not (clouage_en_fil_de_bout or clouage_en_biais)
+    return not clouage_en_fil_de_bout
 
 
 def _ajouter_la_disposition(r: Resultat, n_F: int, largeur_de_la_face: float, d_F: float,

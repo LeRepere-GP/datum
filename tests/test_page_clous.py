@@ -237,11 +237,11 @@ def test_clouage_en_biais_deux_elements_seulement():
     en_biais = _N_r(at)
     # La figure montre encore un clou droit : elle est remplacée par une ligne (issue #217)
     assert any("Figure du clouage en biais à venir" in c.value for c in at.caption)
-    # Trois éléments : la case est désactivée et n'est plus prise en compte (12.9.3.1, issue #217)
+    # Trois éléments : refusé avec un message, jamais calculé comme des clous droits (12.9.3.1, issue #217)
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
     assert not at.exception
-    assert case().disabled
-    assert not at.error
+    assert any("deux éléments en bois seulement" in e.value for e in at.error)
+    assert not [m for m in at.markdown if m.value.startswith("$N_r = ")]
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(2).run()
     assert not at.exception
     assert _N_r(at) == en_biais

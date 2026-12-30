@@ -132,7 +132,7 @@ def afficher_la_disposition_des_clous(resultat) -> None:
         return iu.texte(resultat.etape(symbole).valeur, "dimension")
 
     if art_12_9_3.NOTE_SANS_DISPOSITION in resultat.notes:
-        # Clouage en fil de bout ou en biais : pas de chevauchement, donc aucune disposition (12.9.2.1)
+        # Clouage en fil de bout : pas de chevauchement, donc aucune disposition (12.9.2.1)
         st.caption(art_12_9_3.NOTE_SANS_DISPOSITION, width=550)
         return
     def donnee(debut: str):
@@ -547,7 +547,6 @@ if "clous" in ONGLETS:
                     fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
                     biais = st.checkbox(
                         "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
-                        disabled=TROIS or AVEC_PLAQUE,
                         help="Deux éléments en bois seulement (12.9.3.1). Clous inclinés de 30° par rapport à la perpendiculaire "
                         "à la face : leur pénétration est réduite.",
                     )
@@ -588,7 +587,7 @@ if "clous" in ONGLETS:
                 K_D=K_D_DE_L_ASSEMBLAGE,
                 K_SF=K_SF_clous,
                 clouage_en_fil_de_bout=fil_de_bout,
-                clouage_en_biais=biais and not (TROIS or AVEC_PLAQUE),
+                clouage_en_biais=biais,
                 clous_rivetes=rivetes and not TROIS,
                 diaphragme_ou_mur_de_refend=diaphragme,
                 N_f=N_f_clous,
@@ -604,7 +603,10 @@ if "clous" in ONGLETS:
             n_F_entre = st.session_state.get("clous_n_F_entre")
             NOMBRE_A_PROPOSER = n_F_entre is None and bool(N_f_clous)
             # Dimension illisible ou f_u à entrer : rien n'est calculé, ni clou proposé ni N_r
-            ENTREE_MANQUANTE = EPAISSEUR_INVALIDE or F_U_MANQUANTE
+            # Biais à trois éléments ou avec une plaque : refusé par le moteur. Un message le dit, au lieu de
+            # « aucun clou ne convient » (la proposition essaie tous les clous et garde seulement un refus).
+            BIAIS_REFUSE = biais and (TROIS or AVEC_PLAQUE)
+            ENTREE_MANQUANTE = EPAISSEUR_INVALIDE or F_U_MANQUANTE or BIAIS_REFUSE
             n_F_entre_ou_par_defaut = n_F_entre or NOMBRE_DE_CLOUS_PAR_DEFAUT
 
             def verifier_le_clou(clou):
@@ -648,6 +650,9 @@ if "clous" in ONGLETS:
                     st.info("Corrigez la dimension entrée pour calculer $N_r$.", icon=":material/info:")
                 elif F_U_MANQUANTE:
                     st.info("Entrez $f_u$ de l'acier pour calculer $N_r$.", icon=":material/info:")
+                elif BIAIS_REFUSE:
+                    st.error("Clouage en biais (12.9.3.1) : calculé pour deux éléments en bois seulement. Décochez "
+                             "« Clouage en biais » ou changez l'assemblage.", icon=":material/error:")
                 elif CLOU is None and not A_LA_MAIN:
                     st.error(
                         "Aucun clou de la liste ne respecte les épaisseurs et la pénétration minimales de "
