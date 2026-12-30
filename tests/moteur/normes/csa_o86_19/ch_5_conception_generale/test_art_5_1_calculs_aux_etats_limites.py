@@ -11,14 +11,14 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats
 @pytest.mark.parametrize(
     "charge, resistance, attendu",
     [
-        (12.3, 27, "État limite respecté: 45.56%"),  # 12,3 kN / 27 kN = 0,45556
-        (26.9, 27, "État limite respecté: 99.63%"),  # 26,9 kN / 27 kN = 0,99630
-        (27, 27, "État limite respecté: 100.00%"),  # 27 kN / 27 kN = 1,00 : ne dépasse pas
-        (27.0001, 27, "État limite dépassé: 100.00%"),  # 27,0001 kN / 27 kN = 1,0000037 > 1
-        (30, 27, "État limite dépassé: 111.11%"),  # 30 kN / 27 kN = 1,11111
-        (0, 27, "État limite respecté: 0.00%"),  # 0 kN / 27 kN
-        (5, 0, "État limite dépassé: résistance pondérée nulle ou négative"),  # 5 kN / 0 kN
-        (0, 0, "État limite dépassé: résistance pondérée nulle ou négative"),  # 0 kN / 0 kN
+        (12.3, 27, "État limite respecté : 45.56%"),  # 12,3 kN / 27 kN = 0,45556
+        (26.9, 27, "État limite respecté : 99.63%"),  # 26,9 kN / 27 kN = 0,99630
+        (27, 27, "État limite respecté : 100.00%"),  # 27 kN / 27 kN = 1,00 : ne dépasse pas
+        (27.0001, 27, "État limite dépassé : 100.00%"),  # 27,0001 kN / 27 kN = 1,0000037 > 1
+        (30, 27, "État limite dépassé : 111.11%"),  # 30 kN / 27 kN = 1,11111
+        (0, 27, "État limite respecté : 0.00%"),  # 0 kN / 27 kN
+        (5, 0, "État limite dépassé : résistance pondérée nulle ou négative"),  # 5 kN / 0 kN
+        (0, 0, "État limite dépassé : résistance pondérée nulle ou négative"),  # 0 kN / 0 kN
     ],
 )
 def test_message(charge, resistance, attendu):

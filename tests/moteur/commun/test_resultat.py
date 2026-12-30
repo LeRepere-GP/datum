@@ -44,4 +44,4 @@ def test_message_avec_motif():
     from moteur.commun.resultat import Verification
 
     v = Verification("6.5.9", "P_f", 10, "P_E", 4.5632, float("inf"), False, "kN", "force", motif="raison")
-    assert v.message() == "État limite dépassé: raison"
+    assert v.message() == "État limite dépassé : raison"

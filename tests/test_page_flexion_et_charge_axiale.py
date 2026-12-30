@@ -84,7 +84,7 @@ def test_traction():
     """
     at, traces = _page(T_f="10 kN", traction=True)
     assert traces["6.5.9"].verification.ratio == pytest.approx(0.833931, rel=1e-4)
-    assert "État limite respecté: 83.39%" in _messages(at)
+    assert "État limite respecté : 83.39%" in _messages(at)
 
 
 def test_compression_a_plat():

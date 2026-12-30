@@ -191,7 +191,7 @@ def test_verification_axe_fort():
     # 500 000 N·mm / 3 000 000 N·mm x 1.192 53 = 0.198 76 ; total = 0.226 54
     assert r.verification.ratio == pytest.approx(0.22654, rel=1e-4)
     assert r.verification.respecte
-    assert r.verification.message() == "État limite respecté: 22.65%"
+    assert r.verification.message() == "État limite respecté : 22.65%"
 
 
 def test_K_T_du_module_d_elasticite_dans_P_E():
@@ -210,7 +210,7 @@ def test_verification_axe_faible_P_f_atteint_P_E():
     assert not v.respecte and math.isinf(v.ratio)
     assert (v.symbole_charge, v.charge, v.symbole_resistance) == ("P_f", 10, "P_E")
     assert v.resistance == pytest.approx(4.5632, rel=1e-4)  # kN
-    assert v.message() == f"État limite dépassé: {MOTIF_P_F_ATTEINT_P_E}"
+    assert v.message() == f"État limite dépassé : {MOTIF_P_F_ATTEINT_P_E}"
     # Aucune étape d'équation d'interaction (le terme serait infini ou négatif)
     assert not [e for e in r.etapes if "Équation" in e.description]
 

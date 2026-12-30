@@ -51,11 +51,11 @@ class Verification:
         """Message affiché à l'utilisateur, avec le ratio en % (2 décimales)."""
         if self.motif:
             # Ratio non calculable (ex. 6.5.9, P_f >= P_E) : la raison remplace le ratio
-            return f"État limite dépassé: {self.motif}"
+            return f"État limite dépassé : {self.motif}"
         if self.resistance <= 0:
-            return "État limite dépassé: résistance pondérée nulle ou négative"
+            return "État limite dépassé : résistance pondérée nulle ou négative"
         etat = "respecté" if self.respecte else "dépassé"
-        return f"État limite {etat}: {self.ratio * 100:.2f}%"
+        return f"État limite {etat} : {self.ratio * 100:.2f}%"
 
 
 @dataclass(frozen=True)

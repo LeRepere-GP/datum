@@ -65,7 +65,7 @@ def test_section_suit_le_nombre_de_plis():
 def test_figures_apres_le_calcul_sans_section():
     """Une fois la vérification faite (V_f entré), la figure tirée de la trace reste sans section."""
     at = _connecte("admin", "mot-admin")
-    [n for n in at.text_input if n.label == "$V_f: (kN)$"][0].set_value("5.0").run()  # kN
+    [n for n in at.text_input if n.label == "$V_f$ (kN)"][0].set_value("5.0").run()  # kN
     assert not at.exception
     svgs = _svg_affiches(at._tree)
     cisaillement = next(s for s in svgs if "Vf" in _texte(s) and "dn" not in _texte(s))
@@ -86,7 +86,7 @@ def test_element_compose_trace_avec_la_largeur_totale():
     """
     at = _connecte("admin", "mot-admin")
     [t for t in at.text_input if t.key == "piece"][0].set_value("2 2x6").run()  # 2 plis de 2x6 (datum-retours #20)
-    [n for n in at.text_input if n.label == "$V_f: (kN)$"][0].set_value("1.0").run()  # kN
+    [n for n in at.text_input if n.label == "$V_f$ (kN)"][0].set_value("1.0").run()  # kN
     assert not at.exception
     v_r_affiche = next(m.value for m in at.markdown if m.value.startswith("$V_r = "))
     v_r_affiche = float(v_r_affiche.removeprefix("$V_r = \\text{").split(" kN")[0])  # « 14.7 kN (3 310 lb) »
