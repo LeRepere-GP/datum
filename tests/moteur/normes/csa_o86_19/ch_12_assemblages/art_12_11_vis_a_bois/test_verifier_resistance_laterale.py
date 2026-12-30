@@ -164,18 +164,18 @@ def test_note_des_avant_trous():
 
 def test_vissage_en_biais():
     """
-    12.11.3.1, issue #217 : t_1 = 76.2 / 3 = 25.4 mm ; t_2 = 76.2 x (cos 30° - 1/3) = 40.591 mm.
-    d) = 464.37 N x (1.5496 + 25.4 / 4.82 / 5) = 464.37 x 2.60354 = 1209.0 N ;
-    f) = 464.37 / 5 x (25.4 + 40.591) / 4.82 = 1271.5 N ; g) = 1439.2 N. d) gouverne.
-    N_r = 0.8 x 1209.0 N x 4 x 1 x 0.83 = 3211 N
+    12.11.3.1, issue #217 : t_1 = 38 mm ; t_2 = 76.2 x cos 30° - 38 = 27.991 mm.
+    e) = 464.37 N x (1.5496 + 27.991 / 4.82 / 5) = 464.37 x 2.71105 = 1258.9 N ;
+    f) = 464.37 / 5 x (38 + 27.991) / 4.82 = 1271.5 N ; g) = 1439.2 N ; d) = 1451.8 N. e) gouverne.
+    N_r = 0.8 x 1258.9 N x 4 x 1 x 0.83 = 3344 N
     """
     r = verifier(**ENTREES, vissage_en_biais=True)
-    assert r.etape("t_1").valeur == pytest.approx(25.4)
-    assert r.etape("t_2").valeur == pytest.approx(40.591, abs=0.001)
-    assert r.etape("n_u").valeur == pytest.approx(1209.0, abs=0.1)
-    assert r.etape("N_r").valeur == pytest.approx(3211, abs=1)
+    assert r.etape("t_1").valeur == pytest.approx(38)
+    assert r.etape("t_2").valeur == pytest.approx(27.991, abs=0.001)
+    assert r.etape("n_u").valeur == pytest.approx(1258.9, abs=0.1)
+    assert r.etape("N_r").valeur == pytest.approx(3344, abs=1)
     assert any("pose en biais" in note for note in r.notes)
-    # Exemple de l'issue #217 : 40 mm x 0.532692 = 21.3 mm, sous 5 x 4.82 mm = 24.1 mm
+    # Exemple de l'issue #217 : 40 mm x 0.866025 - 15 mm = 19.6 mm, sous 5 x 4.82 mm = 24.1 mm
     with pytest.raises(ValueError, match="une vis plus longue"):
         verifier(**ENTREES | dict(longueur_de_la_vis=40, epaisseur_de_l_element_cote_tete=15), vissage_en_biais=True)
     with pytest.raises(ValueError, match="12.11.3.1"):

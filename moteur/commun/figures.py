@@ -1493,10 +1493,9 @@ def figure(
             biais, 12.9.3.1, n'en a pas encore).
     """
     dessiner = _FIGURES.get(resultat.article)
-    # En biais, t_1 est le tiers de la longueur du clou (issue #217). clous() dessine un clou droit et cote
-    # t_1 sur toute l'épaisseur de l'élément côté tête : la figure contredirait le calcul, donc aucune figure
-    # tant que Gabriel n'a pas approuvé celle d'une attache en biais.
-    en_biais = _etape_sans_symbole(resultat, "Longueur dans l'élément côté tête, en biais") is not None
+    # En biais (issue #217), clous() dessine encore un clou droit : aucune figure tant que Gabriel n'a pas
+    # approuvé celle d'une attache inclinée.
+    en_biais = any("pose en biais" in note for note in resultat.notes)
     if dessiner is None or en_biais:
         return None
     if resultat.article in _FIGURES_AVEC_LA_SECTION_DE_L_ELEMENT:

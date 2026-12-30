@@ -81,49 +81,48 @@ def test_coefficients_k_et_j():
     """
     K_D = 1.15 (courte), K_SF = 0.80 (vert, milieu sec), clouage en biais (J_A = 0.83) dans un
     diaphragme (J_D = 1.3), clous rivetés (J_B = 1.6 : le clou de 101.6 mm traverse les 76 mm) :
-    vrillé 4 po, d_F = 4.33 mm, en biais (issue #217) : t_1 = 101.6 / 3 = 33.867 mm ; profondeur côté pointe
-    101.6 x (0.86603 - 0.33333) = 54.12 mm, plus que les 38 mm de la pièce, donc t_2 = 38 mm ;
+    vrillé 4 po, d_F = 4.33 mm, en biais (issue #217) : t_1 = 38 mm ; profondeur côté pointe
+    101.6 x 0.866025 - 38 = 49.99 mm, plus que les 38 mm de la pièce, donc t_2 = 38 mm ;
     f_1 = 50 x 0.42 x 0.9567 = 20.0907 MPa ; f_1 d_F² = 20.0907 x 18.7489 = 376.68 N ;
-    d) = 376.68 x (1.59201 + 33.867 / 4.33 / 5) = 376.68 x 3.15629 = 1188.91 N, la moindre
-    (g) = 376.68 x 3.18402 = 1199.35 N, e) = 1260.8 N, f) = 376.68 / 5 x (7.8214 + 8.7760) = 1250.4 N) ;
-    N_u = 1188.91 x (1.15 x 0.80 x 1.00) = 1093.80 N ; J_F = 1.0 x 0.83 x 1.6 x 1.3 = 1.72640 ;
-    N_r = 0.8 x 1093.80 N x 4 x 1 x 1.7264 = 6042.7 N.
+    g) = 376.68 x 3.18402 = 1199.35 N, la moindre (d) = e) = 376.68 x (1.59201 + 38 / 4.33 / 5) = 1260.8 N ;
+    f) = 376.68 / 5 x (8.7760 + 8.7760) = 1322.3 N) ;
+    N_u = 1199.35 x (1.15 x 0.80 x 1.00) = 1103.40 N ; J_F = 1.0 x 0.83 x 1.6 x 1.3 = 1.72640 ;
+    N_r = 0.8 x 1103.40 N x 4 x 1 x 1.7264 = 6095.7 N.
     """
     r = _deux_elements(
         clou=CLOU_VRILLE_4_PO, K_D=1.15, K_SF=0.80, clouage_en_biais=True, clous_rivetes=True,
         diaphragme_ou_mur_de_refend=True,
     )
-    assert r.etape("n_u").valeur == pytest.approx(1188.91, abs=0.02)
-    assert r.etape("t_1").valeur == pytest.approx(33.867, abs=0.001)
-    assert r.etape("N_u").valeur == pytest.approx(1093.80, abs=0.02)
+    assert r.etape("n_u").valeur == pytest.approx(1199.35, abs=0.02)
+    assert r.etape("t_1").valeur == 38
+    assert r.etape("N_u").valeur == pytest.approx(1103.40, abs=0.02)
     assert r.etape("J_F").valeur == pytest.approx(1.7264)
-    assert r.etape("N_r").valeur == pytest.approx(6042.7, abs=0.1)
+    assert r.etape("N_r").valeur == pytest.approx(6095.7, abs=0.1)
 
 
 def test_clouage_en_biais_penetration():
     """
-    12.9.3.1, issue #217 : la profondeur côté pointe est longueur x (cos 30° - 1/3) = 0.532692 x longueur.
-    Minimum : 5 x 3.66 mm = 18.3 mm, soit un clou de 18.3 / 0.532692 = 34.354 mm.
+    12.9.3.1, issue #217 : la profondeur côté pointe est longueur x cos 30° - 38 mm.
+    Minimum : 5 x 3.66 mm = 18.3 mm, soit un clou de (18.3 + 38) / 0.866025 = 65.01 mm.
     """
     def biais(longueur, **autres):
         return _deux_elements(clou=clou_entre_a_la_main(3.66, longueur), clouage_en_biais=True, **autres)
 
-    r = biais(60)
-    assert r.etape("t_1").valeur == pytest.approx(20)  # 60 mm / 3
-    assert r.etape("t_2").valeur == pytest.approx(31.962, abs=0.001)  # 60 mm x 0.532692, au lieu de 60 - 38 = 22 mm
+    r = biais(76.2)
+    assert r.etape("t_1").valeur == 38
+    assert r.etape("t_2").valeur == pytest.approx(27.991, abs=0.001)  # 76.2 x 0.866025 - 38, au lieu de 38 mm
     assert any("pose en biais" in note for note in r.notes)
     assert not any("pose en biais" in note for note in _deux_elements().notes)
-    biais(34.36)
+    biais(65.02)
     with pytest.raises(ValueError, match="5 d_F"):
-        biais(34.35)
-    # L'attache s'écarte de 60 / 3 x tan 30° = 11.547 mm dans l'élément côté tête (plus que 3 d_F = 10.98 mm)
-    biais(60, epaisseur_de_l_element_cote_tete=11.55)
-    with pytest.raises(ValueError, match="ressort"):
-        biais(60, epaisseur_de_l_element_cote_tete=11.54)
-    # Clous rivetés : la profondeur en biais (31.96 mm) doit traverser l'élément côté pointe
-    biais(60, epaisseur_de_l_element_principal=31, clous_rivetes=True)
+        biais(64.9)
+    # 43 x 0.866025 = 37.2 mm : un clou droit de 43 mm dépasse la pièce de 38 mm, pas un clou en biais
+    with pytest.raises(ValueError, match="n'atteint pas"):
+        biais(43)
+    # Clous rivetés : la profondeur en biais (27.99 mm) doit traverser l'élément côté pointe
+    biais(76.2, epaisseur_de_l_element_principal=27.9, clous_rivetes=True)
     with pytest.raises(ValueError, match="traverser"):
-        biais(60, epaisseur_de_l_element_principal=32, clous_rivetes=True)
+        biais(76.2, epaisseur_de_l_element_principal=28, clous_rivetes=True)
 
 
 @pytest.mark.parametrize("autres", [

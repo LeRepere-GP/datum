@@ -243,8 +243,8 @@ def verifier_resistance_laterale(
         K_SF (float, optional): Coefficient de conditions d'utilisation, ligne « Charges latérales » du
             tableau 12.1. Default to 1.
         vis_posees_dans_le_bois_de_bout (bool, optional): Condition de J_E = 0,67. Default to False.
-        vissage_en_biais (bool, optional): Condition de J_A = 0,83. t_1 et t_2 viennent de la géométrie
-            décrite à 12.11.3.1 (longueurs_en_biais(), issue #217) ; deux éléments en bois seulement. Default to
+        vissage_en_biais (bool, optional): Condition de J_A = 0,83. La pénétration est calculée avec
+            longueur x cos 30° (profondeur_en_biais(), issue #217) ; deux éléments en bois seulement. Default to
             False.
         N_f (float | None, optional): Charge pondérée sur l'assemblage, kN. Default to None (pas de
             vérification).
@@ -339,7 +339,7 @@ def verifier_resistance_laterale(
     )
     t_1, t_2, f_1, f_2, f_3_bois = etapes_de_l_enfoncement(
         r, VIS_A_BOIS, d_F, trois_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
-        penetration, G, G_de_l_element_principal, plaque, longueur_de_la_vis if vissage_en_biais else None,
+        penetration, G, G_de_l_element_principal, plaque,
     )
     valeur_n_u = etapes_des_modes_de_rupture(
         r, VIS_A_BOIS, nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y,

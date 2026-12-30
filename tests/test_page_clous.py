@@ -235,7 +235,7 @@ def test_clouage_en_biais_deux_elements_seulement():
     case().check().run()
     assert not at.exception
     en_biais = _N_r(at)
-    # La figure d'un clou droit contredirait t_1 : elle est remplacée par une ligne (issue #217)
+    # La figure montre encore un clou droit : elle est remplacée par une ligne (issue #217)
     assert any("Figure du clouage en biais à venir" in c.value for c in at.caption)
     # Trois éléments : la case est désactivée et n'est plus prise en compte (12.9.3.1, issue #217)
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()

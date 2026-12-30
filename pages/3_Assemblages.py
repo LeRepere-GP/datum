@@ -548,8 +548,8 @@ if "clous" in ONGLETS:
                     biais = st.checkbox(
                         "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
                         disabled=TROIS or AVEC_PLAQUE,
-                        help="Deux éléments en bois seulement. Clous amorcés au tiers environ de leur longueur depuis l'extrémité d'un élément "
-                        "et enfoncés à un angle de 30° environ par rapport au fil (12.9.3.1).",
+                        help="Deux éléments en bois seulement (12.9.3.1). Clous inclinés de 30° par rapport à la perpendiculaire "
+                        "à la face : leur pénétration est réduite.",
                     )
                     rivetes = st.checkbox(
                         "Clous rivetés du côté éloigné ($J_B$ = 1.6)", key="clous_rivetes",
@@ -735,7 +735,7 @@ if "clous" in ONGLETS:
                 # Figure de l'assemblage (élévation et disposition proposée) et modes de rupture de 12.9.3.2
                 apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
                 svg = figure(clous_verifies, apparence.principale, apparence.accent, avec_section=False)
-                if svg is None:  # clouage en biais : la figure d'un clou droit contredirait t_1 et t_2
+                if svg is None:  # clouage en biais : la figure montre encore un clou droit
                     st.caption("Figure du clouage en biais à venir.")
                 else:
                     st.image(svg, width=round(440 / 360 * largeur_de_la_vue(svg)))
