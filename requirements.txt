@@ -1,4 +1,4 @@
 # Dépendances de l'application, en versions exactes (testées ensemble).
 # Dependabot propose les mises à jour par PR ; les tests automatiques les vérifient.
-streamlit==1.68.0
+streamlit==1.69.0
 typst==0.15.2
