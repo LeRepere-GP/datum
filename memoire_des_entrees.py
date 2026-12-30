@@ -153,9 +153,12 @@ OUTIL_BOIS_DE_SCIAGE = "bois_de_sciage"
 OUTIL_ASSEMBLAGES = "assemblages"
 OUTIL_CALCULATRICE_UNITES = "calculatrice_unites"
 PREFIXES_DES_OUTILS = {
-    # pages/3_Assemblages.py : champs des clous, valeurs retenues par interface_unites.champ() (« _clous_… »),
-    # titre et commentaires généraux de la note, commentaire et case à cocher de l'onglet Clous
-    OUTIL_ASSEMBLAGES: ("clous_", "_clous_", "assemblages_", "note_commentaire_clous", "note_Clous"),
+    # pages/3_Assemblages.py : champs des clous et des vis, valeurs retenues par interface_unites.champ() (« _clous_… », « _vis_… »),
+    # titre et commentaires généraux de la note, commentaire et case à cocher des onglets Clous et Vis
+    OUTIL_ASSEMBLAGES: (
+        "clous_", "_clous_", "vis_", "_vis_", "assemblages_", "note_commentaire_clous", "note_commentaire_vis",
+        "note_Clous", "note_Vis",
+    ),
     OUTIL_CALCULATRICE_UNITES: ("calc_",),  # pages/2_Calculatrice d unites.py
 }
 

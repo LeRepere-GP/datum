@@ -81,7 +81,7 @@ def test_chaque_tuile_mene_a_une_page_du_menu():
     for outil in module.OUTILS:
         assert (RACINE / outil.page).is_file(), outil.page
         assert f'"{outil.page}"' in accueil, outil.page
-        assert outil.fonction is None or outil.fonction in acces.FONCTIONS
+        assert set(outil.fonctions) <= set(acces.FONCTIONS)
 
 
 def test_chaque_outil_s_ouvre_depuis_l_accueil():

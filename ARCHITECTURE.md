@@ -428,7 +428,7 @@ la charge P_f, la longueur L et la section b × d.
   connexion, puis affiché pour changer d'outil. Le fichier ne s'appelle pas `0_Accueil.py` : Streamlit
   réserve déjà l'adresse `/Accueil` au point d'entrée.
 - **Page Assemblages** (datum-retours #30, accord de l'utilisateur du 22 déc. 2026) : `pages/3_Assemblages.py`,
-  chapitre 12, un onglet par type d'attache (clous d'abord), avec sa tuile. Chaque élément a ses propres
+  chapitre 12, un onglet par type d'attache (clous et vis), avec sa tuile. Chaque élément a ses propres
   entrées (épaisseur, bois), indépendantes de la page Bois de sciage. Les deux pages partagent
   `interface_commune.py` (résistance et vérification, titre d'onglet, charges de K_D) et `interface_note.py`
   (en-tête, résumé, commentaires et note PDF).
@@ -642,8 +642,9 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   structural côté tête, sans vérifier la plaque elle-même ; à venir : arrachement et déformation dans l'onglet) ;
 - 12.11 Vis à bois (fonctions simples terminées et validées avec le manuel CWC ; vérifications
   avec trace : arrachement à deux éléments (12.11.4) et résistance latérale à deux ou trois éléments, plaque d'acier
-  ou panneau côté tête (12.11.3), dont les étapes communes avec les clous sont écrites dans 12.9.3 ; à venir :
-  arrachement à trois éléments, disposition proposée, figure et onglet) ;
+  ou panneau côté tête (12.11.3), dont les étapes communes avec les clous sont écrites dans 12.9.3 ; figures et
+  onglet Vis de la page Assemblages, vis et nombre de vis proposés ; à venir : arrachement à trois éléments et
+  disposition proposée) ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;
   fonctions simples terminées : 12.4.3 disposition et 12.4.4 exigences, rupture ductile et ruptures fragiles ;
   vérifications avec trace : élément en bois fixé à une ou deux plaques d'acier et bois sur bois à deux ou trois

@@ -8,7 +8,18 @@ sont présentés au tableau 12.27. »
 Symboles : d_F = diamètre nominal de l'attache (tableau 12.27, « diamètre extérieur des filets ») ;
 f_y = limite d'élasticité de l'attache en flexion (12.11.3.2). Le calibre d'une vis (6, 8, 10 ou 12) n'a
 pas de symbole dans la norme.
+
+Dimensions courantes des vis (longueurs, partie filetée, tête) : la norme ne les donne pas. Elles viennent du
+manuel de calcul des charpentes en bois 2021 (CWC), vol. 1, p. 399 et 401, et servent seulement de valeurs
+proposées dans l'interface.
 """
+
+import math
+from collections.abc import Callable
+
+from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats_limites import (
+    verifier_etat_limite_ultime,
+)
 
 # Tableau 12.27 (p. 262) : calibre de la vis -> (d_F en mm, f_y en MPa)
 _TABLEAU_12_27 = {
@@ -20,6 +31,61 @@ _TABLEAU_12_27 = {
 
 # Calibres offerts, dans l'ordre du tableau 12.27
 CALIBRES = tuple(_TABLEAU_12_27)
+
+# Longueurs courantes, po (manuel CWC 2021, vol. 1, p. 399) : de 1 à 2 3/4 po par 1/4 po, puis par 1/2 po à partir
+# de 3 po. Le manuel ne donne pas de longueur maximale : la liste s'arrête à 6 po.
+LONGUEURS_COURANTES_PO = (1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0)
+
+# Diamètre de la tête d_w selon le calibre, mm (manuel CWC 2021, vol. 1, p. 401, tableau 7.5)
+D_W_COURANTS = {6: 6.2, 8: 7.42, 10: 8.64, 12: 9.88}
+
+# Source de n_F dans la note de calcul quand Datum propose le nombre de vis
+SOURCE_N_F_PROPOSE = "Proposé : le plus petit n_F dont la résistance pondérée suffit"
+
+
+def longueur_filetee_courante(longueur_de_la_vis: float) -> float:
+    """
+    Longueur courante de la partie filetée : « approximativement aux 2/3 de la longueur de la vis » (manuel CWC
+    2021, vol. 1, p. 399). La norme n'en donne pas : valeur proposée, à remplacer par celle de la vis choisie.
+
+    Args:
+        longueur_de_la_vis (float): Longueur de la vis, mm.
+
+    Returns:
+        float: Longueur de la partie filetée, mm.
+    """
+    return longueur_de_la_vis * 2 / 3
+
+
+def nombre_de_vis_requis(charge: float, resistance: Callable[[int], float]) -> int:
+    """
+    Plus petit nombre de vis n_F dont la résistance pondérée est au moins égale à la charge pondérée. Commun à la
+    charge latérale (12.11.3.1) et à l'arrachement (12.11.4.1), dont les résistances sont proportionnelles à n_F.
+
+    Args:
+        charge (float): Charge pondérée sur l'assemblage (N_f ou P_fw), kN (> 0).
+        resistance (Callable[[int], float]): Résistance pondérée de l'assemblage, N, pour un nombre de vis donné.
+
+    Returns:
+        int: Nombre de vis (au moins 1 : la norme ne donne pas de nombre minimal).
+
+    Raises:
+        ValueError: Si la charge n'est pas positive.
+    """
+    if not charge > 0:
+        raise ValueError(f"La charge pondérée doit être positive (reçu : {charge}).")
+
+    def respecte(n_F: int) -> bool:
+        # Même comparaison que la vérification de la trace (kN), avant tout arrondi
+        return verifier_etat_limite_ultime(charge, resistance(n_F) / 1000).respecte
+
+    n_F = max(1, math.ceil(charge * 1000 / resistance(1)))  # 1 kN = 1000 N
+    # L'arrondi des nombres à virgule peut décaler le plafond d'une vis quand le ratio est exactement 1.00
+    if n_F > 1 and respecte(n_F - 1):
+        n_F -= 1
+    elif not respecte(n_F):
+        n_F += 1
+    return n_F
 
 
 def _ligne_du_tableau_12_27(calibre: int) -> tuple[float, float]:

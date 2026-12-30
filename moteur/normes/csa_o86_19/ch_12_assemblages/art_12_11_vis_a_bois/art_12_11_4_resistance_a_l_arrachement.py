@@ -11,7 +11,7 @@ CSA O86:19 - 12.11.4 Résistance à l'arrachement (p. 265 et 266).
               charges d'arrachement
 
 Fonctions simples, puis la vérification avec trace d'un assemblage à deux éléments
-(verifier_resistance_a_l_arrachement()). Les assemblages à trois éléments et la figure viendront ensuite.
+(verifier_resistance_a_l_arrachement()). Les assemblages à trois éléments viendront ensuite.
 
 Différences avec les clous (12.9.4) : l'arrachement des vis n'est pas limité aux charges de durée
 d'application courte et Y_w contient K_D.
@@ -30,6 +30,7 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_1_generalites import (
     d_F as d_F_du_calibre,
+    nombre_de_vis_requis,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_2_configuration_des_assemblages import (  # noqa: E501
     avant_trous_exiges,
@@ -57,7 +58,8 @@ PHI_POINCONNEMENT = 0.4  # 12.11.4.3 (p. 266)
 
 __all__ = [
     "ACIER", "BOIS", "CONTREPLAQUE_OU_OSB", "MATERIAUX_COTE_TETE", "PHI_ARRACHEMENT", "PHI_POINCONNEMENT",
-    "J_x", "L_pt", "P_pt_acier", "P_pt_bois", "P_rw", "Y_w", "resistance_ponderee_a_l_arrachement",
+    "J_x", "L_pt", "P_pt_acier", "P_pt_bois", "P_rw", "Y_w", "nombre_requis", "resistance_ponderee_a_l_arrachement",
+    "symbole_de_la_resistance",
     "verifier_arrachement_permis", "verifier_resistance_a_l_arrachement", "y_w",
 ]
 
@@ -278,6 +280,7 @@ def verifier_resistance_a_l_arrachement(
     G_de_l_element_cote_tete: float | None = None,
     source_G: str = "Tableau A.11",
     source_K_D: str = "Tableau 5.1",
+    source_n_F: str = "",
 ) -> Resultat:
     """
     12.11.4 Résistance pondérée à l'arrachement d'un assemblage à deux éléments réalisé au moyen de vis à
@@ -328,6 +331,7 @@ def verifier_resistance_a_l_arrachement(
             à P_rw ni à P_pt. Default to None (même densité G que l'élément côté pointe).
         source_G (str, optional): Source de G pour la note. Default to "Tableau A.11".
         source_K_D (str, optional): Source de K_D pour la note. Default to "Tableau 5.1".
+        source_n_F (str, optional): Source de n_F pour la note (nombre proposé). Default to "" (entré).
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -374,7 +378,7 @@ def verifier_resistance_a_l_arrachement(
         Donnee("G", "Densité relative moyenne, élément côté pointe", G, source=source_G),
         *([Donnee("G", "Densité relative moyenne, élément côté tête", G_de_l_element_cote_tete, source=source_G)]
           if len(densites_du_bois) == 2 else []),
-        Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F),
+        Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F, source=source_n_F),
         Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
         Donnee("K_{SF}", "Coefficient de conditions d'utilisation", K_SF, source="Tableau 12.1"),
         Donnee("K_T", "Coefficient de traitement", 1.0, source="12.2.1.7.3"),
@@ -482,8 +486,34 @@ def verifier_resistance_a_l_arrachement(
     r.ajouter_note("12.11.2.2 : l'espacement des vis (tableau 12.25) n'est pas vérifié par ce calcul.")
 
     if P_fw is not None:
-        symbole = "P_{rw}" if valeur_P_rw <= valeur_P_pt else "P_{pt}"
+        symbole = symbole_de_la_resistance(r)
         r.verification = verifier_etat_limite_ultime(
             P_fw, resistance / 1000, "P_{fw}", symbole, "kN", "force",
         )
     return r
+
+
+def symbole_de_la_resistance(resultat: Resultat) -> str:
+    """Symbole de la résistance qui gouverne dans la trace (12.11.4.1) : la moindre de P_rw et de P_pt."""
+    return min(("P_{rw}", "P_{pt}"), key=lambda symbole: resultat.etape(symbole).valeur)
+
+
+def nombre_requis(P_fw: float, **entrees) -> int:
+    """
+    12.11.4.1 : plus petit nombre de vis n_F tel que P_fw est au plus égale à la moindre de P_rw et de P_pt.
+
+    Args:
+        P_fw (float): Charge d'arrachement pondérée sur l'assemblage, kN (> 0).
+        **entrees: Les autres arguments de verifier_resistance_a_l_arrachement(), sauf n_F.
+
+    Returns:
+        int: Nombre de vis (au moins 1).
+
+    Raises:
+        ValueError: Si verifier_resistance_a_l_arrachement() refuse l'assemblage.
+    """
+    def resistance(n_F: int) -> float:
+        trace = verifier_resistance_a_l_arrachement(n_F=n_F, **entrees)
+        return resistance_ponderee_a_l_arrachement(trace.etape("P_{rw}").valeur, trace.etape("P_{pt}").valeur)
+
+    return nombre_de_vis_requis(P_fw, resistance)
