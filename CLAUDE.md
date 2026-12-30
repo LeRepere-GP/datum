@@ -206,6 +206,9 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   « Épinette-pin-sapin et essences nordiques ». Ne pas proposer les 4 groupes d'essences.
   Essences nordiques : la **2e colonne** est proposée par défaut (décision de Gabriel, 23 déc. 2026) ; le thuya
   géant demande la 1re colonne, à choisir à la main.
+- **Symbole de la charge pondérée des clous et des vis à bois (12.9, 12.11)** (issue #61, décisions de Gabriel, 17 et
+  30 déc. 2026) : la norme n'en donne pas. Charge latérale : **N_f**, comparée à N_r (symbole de 12.4.4.2 a), p. 201).
+  Charge d'arrachement : **P_fw**, comparée à P_rw ou à P_pt (P_f est déjà la charge parallèle au fil, 12.4.4.2 b)).
 - **Déformation des clous (12.9.3.3, A.12.9.3.3)** (PR #187) : la formule ne vaut que pour P <= n_u / 3 ;
   au-delà, **calcul refusé** (ni estimation ni avertissement).
 - **K_T des assemblages (12.2.1.7.3)** (PR #190) : la norme ne donne pas de valeur ; K_T = 1,00 avec une

@@ -31,7 +31,7 @@ class Verification:
         grandeur (str | None): Grandeur pour l'affichage en impérial (voir unites.GRANDEURS).
         motif (str): Raison d'un état limite dépassé sans ratio calculable (ex. 6.5.9 : P_f >= P_E,
             l'élément flambe dans le plan du moment ; ratio infini). Vide dans les autres cas.
-        nom_charge (str): Nom de la charge quand la norme ne lui donne pas de symbole (ex. 12.11.4), affiché
+        nom_charge (str): Nom de la charge quand la norme ne lui donne pas de symbole (ex. B.7), affiché
             dans la note de calcul à la place du symbole. Vide dans les autres cas.
     """
 
