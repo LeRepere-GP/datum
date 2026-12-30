@@ -132,7 +132,7 @@ def afficher_la_disposition_des_clous(resultat) -> None:
         return iu.texte(resultat.etape(symbole).valeur, "dimension")
 
     if art_12_9_3.NOTE_SANS_DISPOSITION in resultat.notes:
-        # Clouage en fil de bout ou en biais : pas de chevauchement, donc aucune disposition (12.9.2.1)
+        # Clouage en fil de bout : pas de chevauchement, donc aucune disposition (12.9.2.1)
         st.caption(art_12_9_3.NOTE_SANS_DISPOSITION, width=550)
         return
     def donnee(debut: str):
@@ -547,8 +547,9 @@ if "clous" in ONGLETS:
                     fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
                     biais = st.checkbox(
                         "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
-                        help="Clous amorcés au tiers environ de leur longueur depuis l'extrémité d'un élément "
-                        "et enfoncés à un angle de 30° environ par rapport au fil (12.9.3.1).",
+                        help="Deux éléments en bois superposés seulement (12.9.3.1) ; le bout d'une pièce posé sur l'autre "
+                        "n'est pas couvert. Clous inclinés de 30° par rapport à la perpendiculaire "
+                        "à la face : leur pénétration est réduite.",
                     )
                     rivetes = st.checkbox(
                         "Clous rivetés du côté éloigné ($J_B$ = 1.6)", key="clous_rivetes",
@@ -603,7 +604,10 @@ if "clous" in ONGLETS:
             n_F_entre = st.session_state.get("clous_n_F_entre")
             NOMBRE_A_PROPOSER = n_F_entre is None and bool(N_f_clous)
             # Dimension illisible ou f_u à entrer : rien n'est calculé, ni clou proposé ni N_r
-            ENTREE_MANQUANTE = EPAISSEUR_INVALIDE or F_U_MANQUANTE
+            # Biais à trois éléments ou avec une plaque : refusé par le moteur. Un message le dit, au lieu de
+            # « aucun clou ne convient » (la proposition essaie tous les clous et garde seulement un refus).
+            BIAIS_REFUSE = biais and (TROIS or AVEC_PLAQUE)
+            ENTREE_MANQUANTE = EPAISSEUR_INVALIDE or F_U_MANQUANTE or BIAIS_REFUSE
             n_F_entre_ou_par_defaut = n_F_entre or NOMBRE_DE_CLOUS_PAR_DEFAUT
 
             def verifier_le_clou(clou):
@@ -647,6 +651,9 @@ if "clous" in ONGLETS:
                     st.info("Corrigez la dimension entrée pour calculer $N_r$.", icon=":material/info:")
                 elif F_U_MANQUANTE:
                     st.info("Entrez $f_u$ de l'acier pour calculer $N_r$.", icon=":material/info:")
+                elif BIAIS_REFUSE:
+                    st.error("Clouage en biais (12.9.3.1) : calculé pour deux éléments en bois seulement. Décochez "
+                             "« Clouage en biais » ou changez l'assemblage.", icon=":material/error:")
                 elif CLOU is None and not A_LA_MAIN:
                     st.error(
                         "Aucun clou de la liste ne respecte les épaisseurs et la pénétration minimales de "
@@ -734,7 +741,10 @@ if "clous" in ONGLETS:
                 # Figure de l'assemblage (élévation et disposition proposée) et modes de rupture de 12.9.3.2
                 apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
                 svg = figure(clous_verifies, apparence.principale, apparence.accent, avec_section=False)
-                st.image(svg, width=round(440 / 360 * largeur_de_la_vue(svg)))
+                if svg is None:  # clouage en biais : la figure montre encore un clou droit
+                    st.caption("Figure du clouage en biais à venir.")
+                else:
+                    st.image(svg, width=round(440 / 360 * largeur_de_la_vue(svg)))
                 svg_des_modes = modes_de_rupture_des_clous(clous_verifies, accent=apparence.accent)
                 with st.container(width=550):
                     st.caption("Modes de rupture de 12.9.3.2 : celui qui gouverne est encadré (rotules "
