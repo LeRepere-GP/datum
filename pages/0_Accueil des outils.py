@@ -29,15 +29,15 @@ class Outil:
         titre (str): Nom de l'outil, affiché sur la tuile et dans le menu.
         icone (str): Icône Material de Streamlit (ex. « :material/park: »).
         phrase (str): Une phrase qui dit ce que fait l'outil.
-        fonction (str | None): Identifiant de ACCES_GROUPE_LANTIER.md qui donne accès à l'outil, ou
-            None si l'outil est offert à tous les comptes connectés.
+        fonctions (tuple[str, ...]): Identifiants de ACCES_GROUPE_LANTIER.md : un seul offert au compte donne
+            accès à l'outil. Vide si l'outil est offert à tous les comptes connectés.
     """
 
     page: str
     titre: str
     icone: str
     phrase: str
-    fonction: str | None = None
+    fonctions: tuple[str, ...] = ()
 
 
 # Outils de Datum, dans l'ordre des tuiles. Un nouvel outil (lamellé-collé, assemblages, acier…)
@@ -56,15 +56,15 @@ OUTILS = (
         page="pages/3_Assemblages.py",
         titre="Assemblages",
         icone=":material/construction:",
-        phrase="CSA O86:19, chapitre 12 : clous et pointes (résistance latérale), avec la note de calcul PDF.",
-        fonction="clous",
+        phrase="CSA O86:19, chapitre 12 : clous et pointes (résistance latérale) et vis à bois, avec la note de calcul PDF.",
+        fonctions=("clous", "vis"),
     ),
     Outil(
         page="pages/2_Calculatrice d unites.py",
         titre="Calculatrice d'unités",
         icone=":material/calculate:",
         phrase="Conversions et calculs avec unités (ex. 8\" x 600 mm en m²), indépendants de la norme.",
-        fonction="calculatrice_unites",
+        fonctions=("calculatrice_unites",),
     ),
 )
 
@@ -79,7 +79,9 @@ def outils_offerts(compte: str | None = None) -> list[Outil]:
     Returns:
         list[Outil]: Les outils sans case d'accès et ceux dont la case est offerte au compte.
     """
-    return [o for o in OUTILS if o.fonction is None or acces.permis(o.fonction, compte)]
+    return [
+        o for o in OUTILS if not o.fonctions or any(acces.permis(f, compte) for f in o.fonctions)
+    ]
 
 
 # Avertissement du README : l'outil aide à la conception, il ne remplace pas le jugement de l'ingénieur.

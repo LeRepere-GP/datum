@@ -35,6 +35,11 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes import
     art_12_9_2_configuration_des_assemblages as art_12_9_2,
     art_12_9_3_resistance_laterale as art_12_9_3,
 )
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois import (
+    art_12_11_1_generalites as art_12_11_1,
+    art_12_11_3_resistance_laterale as art_12_11_3,
+    art_12_11_4_resistance_a_l_arrachement as art_12_11_4,
+)
 
 # Bois offerts pour chaque élément : texte affiché -> (groupe d'essences, module E en MPa) de
 # tableau_A_11.G() et de categorie_d_essences_par_defaut(). Bois classé visuellement : G selon le groupe
@@ -84,7 +89,7 @@ MATERIAUX_COTE_TETE = {
 AUTRE_NUANCE = "Autre acier"
 
 
-def choisir_l_acier(materiau: str, cle: str, colonne) -> art_12_9_3.Plaque | None:
+def choisir_l_acier(materiau: str, cle: str, colonne, prefixe: str = "clous") -> art_12_9_3.Plaque | None:
     """
     Nuance de l'acier de la plaque, avec les f_u de la note de 12.9.3.2 (p. 259), ou f_u entrée à la main.
 
@@ -92,13 +97,14 @@ def choisir_l_acier(materiau: str, cle: str, colonne) -> art_12_9_3.Plaque | Non
         materiau (str): Acier de art_12_9_3.Plaque (CSA S16 ou CSA S136).
         cle (str): Fin de la clé des champs (une nuance gardée par sorte d'acier).
         colonne: Colonne de la page où placer les champs.
+        prefixe (str, optional): Début de la clé des champs, propre à l'onglet. Default to "clous".
 
     Returns:
         Plaque | None: La plaque, ou None tant que f_u n'est pas entrée.
     """
     nuances = art_12_9_3.F_U_DE_LA_NOTE[materiau]
     nuance = champ_garde(
-        colonne.selectbox, "Nuance de l'acier", f"clous_nuance{cle}", next(iter(nuances)),
+        colonne.selectbox, "Nuance de l'acier", f"{prefixe}_nuance{cle}", next(iter(nuances)),
         options=[*nuances, AUTRE_NUANCE],
         help="Résistance ultime en traction $f_u$ de la note de 12.9.3.2.",
     )
@@ -106,7 +112,7 @@ def choisir_l_acier(materiau: str, cle: str, colonne) -> art_12_9_3.Plaque | Non
         colonne.caption(f"$f_u$ = {iu.texte(nuances[nuance], 'contrainte')}")
         return art_12_9_3.Plaque(materiau, nuances[nuance])
     f_u = champ_garde(
-        colonne.number_input, "$f_u$ (MPa)", f"clous_f_u{cle}", None, min_value=0.0, value=None, step=10.0,
+        colonne.number_input, "$f_u$ (MPa)", f"{prefixe}_f_u{cle}", None, min_value=0.0, value=None, step=10.0,
         placeholder="Résistance ultime",
         help="Résistance ultime en traction minimale prévue de l'acier, selon la norme de l'acier.",
     )
@@ -268,6 +274,32 @@ def afficher_voir_plus_des_clous(resultat, mode_qui_gouverne) -> None:
     ]))
 
 
+def afficher_une_etape(etape) -> None:
+    """Une étape de la trace sur une ligne : article, formule, substitution et valeur (kN et lb pour une force)."""
+    fin = f"{cs(etape.valeur)}$ N $= {valeur_de_l_etape(etape)}$" if etape.unite == "N" else (
+        f"{valeur_de_l_etape(etape)}$")
+    # Une formule qui commence par son symbole l'a déjà à gauche du signe égal
+    st.markdown(f"{etape.article} ${etape.formule} = {etape.substitution} = {fin}")
+
+
+def afficher_voir_plus_des_vis(resultat, mode_qui_gouverne) -> None:
+    """
+    « Voir plus » de l'onglet Vis, comme celui des clous : n_u (formule du mode qui gouverne), N_u et N_r, puis les
+    valeurs des autres modes. Le détail complet est dans la note PDF.
+    """
+    n_u = resultat.etape("n_u")
+    st.markdown(f"{n_u.article} Mode {mode_qui_gouverne.article.split()[-1]} : "
+                f"$n_u = {mode_qui_gouverne.formule} = {cs(n_u.valeur)}$ N")
+    for symbole in ("N_u", "N_r"):
+        afficher_une_etape(resultat.etape(symbole))
+    st.markdown("\n".join([
+        "| Autres modes (12.11.3.2) | Valeur |",
+        "|---|---|",
+        *(f"| {e.article.split()[-1]} | {cs(e.valeur)} N |" for e in etapes_des_modes(resultat)
+          if e is not mode_qui_gouverne),
+    ]))
+
+
 def etapes_des_modes(resultat) -> list:
     """Étapes de la trace qui donnent les modes de rupture de 12.9.3.2, dans l'ordre de la norme."""
     return [e for e in resultat.etapes if e.description.startswith("Mode de rupture")]
@@ -275,8 +307,8 @@ def etapes_des_modes(resultat) -> list:
 
 # ---- en-tête ----
 config.configurer_page("Assemblages")
-# Attaches offertes au compte connecté (acces.py, ACCES_GROUPE_LANTIER.md) : une seule pour l'instant
-ONGLETS_POSSIBLES = {"clous": "Clous"}
+# Attaches offertes au compte connecté (acces.py, ACCES_GROUPE_LANTIER.md)
+ONGLETS_POSSIBLES = {"clous": "Clous", "vis": "Vis"}
 OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
 if not OFFERTS:
     # Le menu ne montre la page qu'aux comptes qui y ont accès ; cette garde couvre un accès direct.
@@ -763,6 +795,405 @@ if "clous" in ONGLETS:
                     afficher_voir_plus_des_clous(clous_verifies, ETAPE_DU_MODE)
 
 
+# Vis à bois (12.11, issue #61) : même principe proactif que les clous. Dès l'ouverture, deux 2x6 S-P-F sont
+# assemblés par 4 vis de calibre 10 et de 3 po. La résistance latérale (12.11.3) est toujours calculée ;
+# l'arrachement (12.11.4), si l'utilisateur le demande. Un seul nombre de vis sert aux deux vérifications.
+NOM_VIS = "Vis : résistance latérale (12.11.3)"
+NOM_VIS_ARRACHEMENT = "Vis : arrachement (12.11.4)"
+NOMBRE_DE_VIS_PAR_DEFAUT = 4
+VIS_PROPOSEE = "Proposé"  # premier choix du calibre et de la longueur
+VIS_AUTRE_LONGUEUR = "Autre longueur"
+# Longueur affichée (ex. « 2 3/4 po (70 mm) ») -> longueur en mm (1 po = 25.4 mm)
+_FRACTIONS = {0.0: "", 0.25: " 1/4", 0.5: " 1/2", 0.75: " 3/4"}
+LONGUEURS_DES_VIS = {
+    f"{int(po)}{_FRACTIONS[po % 1]} po ({po * 25.4:.0f} mm)": po * 25.4 for po in art_12_11_1.LONGUEURS_COURANTES_PO
+}
+# Ordre des vis proposées : calibre 10, le plus proche ensuite ; longueur de 3 po d'abord, puis de la plus courte à
+# la plus longue
+CALIBRES_A_PROPOSER = (10, 8, 12, 6)
+LONGUEURS_A_PROPOSER = sorted(LONGUEURS_DES_VIS.values(), key=lambda longueur: (longueur != 3 * 25.4, longueur))
+# Matériau de l'élément côté tête pour l'arrachement (12.11.4.3) : même choix que pour la charge latérale
+MATERIAUX_DE_L_ARRACHEMENT = {
+    None: art_12_11_4.BOIS,
+    art_12_9_3.ACIER_DOUX_CSA_S16: art_12_11_4.ACIER,
+    art_12_9_3.ACIER_FORME_A_FROID_CSA_S136: art_12_11_4.ACIER,
+    art_12_9_3.PANNEAU_CONTREPLAQUE_SAPIN_DE_DOUGLAS: art_12_11_4.CONTREPLAQUE_OU_OSB,
+    art_12_9_3.PANNEAU_CONTREPLAQUE_RESINEUX_CANADIENS_ET_OSB: art_12_11_4.CONTREPLAQUE_OU_OSB,
+}
+
+
+def dimension_ou_defaut(libelle: str, cle: str, colonne, par_defaut: float, aide: str) -> float | None:
+    """
+    Champ d'une dimension avec une valeur par défaut écrite en gris et répétée dessous (datum-retours #32).
+
+    Returns:
+        float | None: La dimension en mm ; la valeur par défaut si le champ est vide ; None si le texte entré est
+            illisible ou nul (aucun calcul : jamais la valeur par défaut à la place d'une valeur entrée).
+    """
+    valeur, _ = iu.champ_avec_defaut(
+        f"{libelle} ({{unite}})", "dimension", cle, par_defaut, colonne, min_value=0.0,
+        help=f"{aide} Vide : {iu.texte(par_defaut, 'dimension')}.",
+    )
+    return valeur or None
+
+
+if "vis" in ONGLETS:
+    with ONGLETS["vis"]:
+        afficher_titre_de_l_onglet("Vis à bois : résistance latérale (12.11.3) et arrachement (12.11.4)", "12.11.3")
+        acces.avertir_si_en_test("vis")
+        with st.container(horizontal_alignment="center"):
+            # --- 1. Le nombre de vis et la vis : champs créés plus bas (ils dépendent de l'assemblage)
+            with st.container(width=550):
+                PLACE_DU_NOMBRE_DE_VIS = st.empty()
+                PLACE_DE_LA_VIS = st.container()
+
+                # --- 2. L'assemblage : 2 ou 3 éléments (12.11.3.2), matériaux et épaisseurs
+                st.session_state.setdefault("vis_nombre_d_elements", 2)
+                VIS_TROIS = (st.segmented_control(
+                    "Assemblage", options=(2, 3), format_func=lambda n: f"{n} éléments",
+                    key="vis_nombre_d_elements", width="stretch",
+                    help="12.11.3.2 : assemblages à deux ou à trois éléments seulement. La vis entre par "
+                    "l'élément côté tête et sa pointe pénètre dans l'élément côté pointe.",
+                ) or 2) == 3
+                materiau_des_vis = MATERIAU_BOIS if VIS_TROIS else champ_garde(
+                    st.selectbox, "Matériau, côté tête", "vis_materiau_cote_tete", MATERIAU_BOIS,
+                    options=list(MATERIAUX_COTE_TETE),
+                    help="Élément traversé par la vis, du côté de sa tête : bois, plaque d'acier ou panneau "
+                    "structural (12.11.3.2). L'élément où pénètre la pointe est toujours en bois.",
+                )
+                MATERIAU_DE_LA_PLAQUE_DES_VIS, epaisseur_du_materiau, cle_du_materiau = (
+                    MATERIAUX_COTE_TETE[materiau_des_vis]
+                )
+                VIS_AVEC_PLAQUE = MATERIAU_DE_LA_PLAQUE_DES_VIS is not None
+                # (clé de l'épaisseur, nom de l'élément, épaisseur par défaut, clé du bois)
+                elements_des_vis = [
+                    (f"vis_t_tete{cle_du_materiau}", "côté tête", epaisseur_du_materiau, "vis_bois_lateral"),
+                    ("vis_t_central", "central", EPAISSEUR_PAR_DEFAUT, "vis_bois_principal") if VIS_TROIS else
+                    ("vis_t_principal", "principal (côté pointe)", EPAISSEUR_PAR_DEFAUT, "vis_bois_principal"),
+                    *([("vis_t_pointe", "côté pointe", EPAISSEUR_PAR_DEFAUT, "vis_bois_cote_pointe")]
+                      if VIS_TROIS else []),
+                ]
+                epaisseurs_des_vis = [
+                    dimension_ou_defaut(f"Élément {nom}", cle, colonne, par_defaut,
+                                        "Épaisseur de l'élément, dans le sens de la vis.")
+                    for colonne, (cle, nom, par_defaut, _) in zip(st.columns(len(elements_des_vis)), elements_des_vis)
+                ]
+                VIS_ENTREE_INVALIDE = None in epaisseurs_des_vis
+                plaque_des_vis, bois_des_vis = None, []
+                for i, (colonne, (_, nom, _, cle)) in enumerate(zip(st.columns(len(elements_des_vis)), elements_des_vis)):
+                    if i == 0 and VIS_AVEC_PLAQUE:
+                        if MATERIAU_DE_LA_PLAQUE_DES_VIS in art_12_9_3.F_U_DE_LA_NOTE:
+                            plaque_des_vis = choisir_l_acier(
+                                MATERIAU_DE_LA_PLAQUE_DES_VIS, cle_du_materiau, colonne, "vis"
+                            )
+                        else:
+                            plaque_des_vis = art_12_9_3.Plaque(MATERIAU_DE_LA_PLAQUE_DES_VIS)
+                            colonne.caption(f"Panneau : $G$ = {plaque_des_vis.G} (12.11.3.2)")
+                        continue
+                    bois_des_vis.append(champ_garde(
+                        colonne.selectbox, f"Bois, {nom.split(' (')[0]}", cle, BOIS_PAR_DEFAUT, options=BOIS_OFFERTS,
+                        help=AIDE_DU_BOIS,
+                    ))
+                VIS_F_U_MANQUANTE = VIS_AVEC_PLAQUE and plaque_des_vis is None
+                # Densités : l'élément principal (ou central) et l'élément latéral. À trois éléments, un seul f_1
+                # pour les deux éléments latéraux : la plus petite densité des deux (conservateur)
+                G_principal_des_vis = G_du_bois(bois_des_vis[0] if VIS_AVEC_PLAQUE else bois_des_vis[1])
+                G_lateral_des_vis = min(G_du_bois(bois) for i, bois in enumerate(bois_des_vis) if i != 1)
+
+                # Colonne du tableau 12.25 : même règle que pour les clous, la 1re (espacements plus grands) dès
+                # qu'un des éléments la demande. Elle suit le bois tant qu'elle n'a pas été changée à la main.
+                colonne_des_vis = (
+                    art_12_9_2.ESSENCES_DOUGLAS_PRUCHE_ET_THUYA
+                    if any(art_12_9_2.categorie_d_essences_par_defaut(ESSENCES[bois][0])
+                           == art_12_9_2.ESSENCES_DOUGLAS_PRUCHE_ET_THUYA for bois in bois_des_vis)
+                    else art_12_9_2.ESSENCES_EPS_ET_NORDIQUES
+                )
+                if st.session_state.get("vis_categorie_d_essences") in (
+                    None, st.session_state.get("vis_categorie_d_essences_defaut")
+                ):
+                    st.session_state["vis_categorie_d_essences"] = colonne_des_vis
+                st.session_state["vis_categorie_d_essences_defaut"] = colonne_des_vis
+
+                # --- 3. Conditions moins courantes, repliées
+                with st.expander("Durée de la charge et conditions", icon=":material/tune:"):
+                    duree_des_vis = DUREES[st.radio(
+                        "Durée d'application de la charge", options=DUREES, index=1, key="vis_duree_de_la_charge"
+                    )]
+                    charges_des_vis, SOURCE_KD_DES_VIS = (
+                        choisir_les_charges_de_K_D("vis_") if duree_des_vis == "continue" else (None, "Tableau 5.1")
+                    )
+                    K_D_DES_VIS = art_5_3.K_D_selon_les_charges(duree_des_vis, **(charges_des_vis or {}))
+                    conditions_des_vis = dict(
+                        milieu_humide=st.checkbox(
+                            "Utilisation en milieu humide", key="vis_milieu_humide", help="Tableau 12.1 (K_SF)."
+                        ),
+                        bois_vert_a_la_fabrication=st.checkbox(
+                            "Bois vert à la fabrication de l'assemblage (> 19 %)", key="vis_vert",
+                            help="Tableau 12.1 (K_SF). À cocher si un des éléments est vert.",
+                        ),
+                    )
+                    vis_bois_traite = st.checkbox(
+                        "Bois traité", key="vis_bois_traite",
+                        help="12.2.1.7.3 : aucune valeur de K_T pour les assemblages. À cocher si un des "
+                        "éléments est traité : un avertissement rappelle quand des essais sont exigés.",
+                    )
+                    categorie_des_vis = st.segmented_control(
+                        "Espacements (tableau 12.25)", options=CATEGORIES_D_ESSENCES_DES_CLOUS,
+                        key="vis_categorie_d_essences",
+                        help="12.11.2.2 renvoie au tableau 12.25 : colonne selon la densité du bois. Thuya géant : "
+                        "choisir la 1re colonne, même s'il est vendu avec les essences nordiques.",
+                    ) or colonne_des_vis
+                    vis_fil_de_bout = st.checkbox("Vis dans le bois de bout ($J_E$ = 0.67)", key="vis_fil_de_bout")
+                    vis_biais = st.checkbox(
+                        "Vissage en biais ($J_A$ = 0.83)", key="vis_biais",
+                        help="Deux éléments en bois seulement (12.11.3.1). Vis inclinées de 30° par rapport à la "
+                        "verticale : leur pénétration est réduite.",
+                    )
+                    VIS_AU_BOUT = vis_biais and champ_garde(
+                        st.radio, "Pose en biais", "vis_pose_en_biais", POSES_EN_BIAIS[0], options=POSES_EN_BIAIS,
+                        help="Bout d'une pièce sur l'autre (ex. montant sur lisse) : l'élément côté tête est la "
+                        "pièce de bout et la vis entre à la distance $a$ (tableau 12.25) de son extrémité.",
+                    ) == art_12_9_3.POSE_AU_BOUT
+
+                # --- 4. Arrachement, en option (12.11.4 : moteur à deux éléments ; rien dans la norme sur une vis
+                # inclinée tirée en arrachement)
+                ARRACHEMENT_POSSIBLE = not VIS_TROIS and not vis_biais
+                VIS_ARRACHEMENT = st.toggle(
+                    "Vérifier aussi l'arrachement (12.11.4)", key="vis_arrachement", disabled=not ARRACHEMENT_POSSIBLE,
+                    help="Charge dans l'axe des vis. Offert pour deux éléments, sans vissage en biais.",
+                ) and ARRACHEMENT_POSSIBLE
+
+            # --- 5. Les charges
+            COL_N_F, COL_N_R = st.columns(2, width=550)
+            N_f_vis = iu.champ(
+                "$N_f$ ({unite})", "force", key="vis_nf", conteneur=COL_N_F, min_value=0.0,
+                placeholder="Charge latérale pondérée", icon=":material/input:",
+                help="Charge latérale pondérée sur l'assemblage (12.4.4.2), comparée à N_r (12.11.3.1).",
+            )
+            P_fw_vis = None
+            if VIS_ARRACHEMENT:
+                COL_P_FW, COL_P_R = st.columns(2, width=550)
+                P_fw_vis = iu.champ(
+                    "$P_{fw}$ ({unite})", "force", key="vis_pfw", conteneur=COL_P_FW, min_value=0.0,
+                    placeholder="Charge d'arrachement pondérée", icon=":material/input:",
+                    help="Charge d'arrachement pondérée sur l'assemblage, comparée à la moindre de P_rw et de P_pt "
+                    "(12.11.4.1).",
+                )
+
+            entrees_des_vis = dict(
+                nombre_d_elements=3 if VIS_TROIS else 2,
+                epaisseur_de_l_element_cote_tete=epaisseurs_des_vis[0],
+                epaisseur_de_l_element_principal=epaisseurs_des_vis[1],
+                epaisseur_de_l_element_cote_pointe=epaisseurs_des_vis[2] if VIS_TROIS else None,
+                G=G_lateral_des_vis, G_de_l_element_principal=G_principal_des_vis,
+                categorie_d_essences=categorie_des_vis, K_D=K_D_DES_VIS,
+                K_SF=art_12_2.K_SF(art_12_2.CHARGES_LATERALES, **conditions_des_vis),
+                vis_posees_dans_le_bois_de_bout=vis_fil_de_bout, vissage_en_biais=vis_biais, biais_au_bout=VIS_AU_BOUT,
+                plaque=plaque_des_vis, source_K_D=SOURCE_KD_DES_VIS,
+            )
+            VIS_BIAIS_REFUSE = vis_biais and (VIS_TROIS or VIS_AVEC_PLAQUE)
+            CALCUL_DES_VIS_POSSIBLE = not (VIS_ENTREE_INVALIDE or VIS_F_U_MANQUANTE or VIS_BIAIS_REFUSE)
+
+            # --- 6. La vis, à sa place en haut : calibre et longueur proposés, choisis ou entrés
+            with PLACE_DE_LA_VIS:
+                COL_CALIBRE, COL_LONGUEUR = st.columns(2)
+                # Choix lus avant la création des champs : le texte « Proposé : … » en dépend
+                calibre_choisi = st.session_state.get("vis_calibre", VIS_PROPOSEE)
+                longueur_choisie = st.session_state.get("vis_longueur", VIS_PROPOSEE)
+                longueur_a_la_main = None
+                if longueur_choisie == VIS_AUTRE_LONGUEUR:
+                    longueur_a_la_main = iu.champ(
+                        "Longueur de la vis ({unite})", "dimension", key="vis_longueur_entree", min_value=0.0,
+                        placeholder="Longueur",
+                    )
+                calibres = CALIBRES_A_PROPOSER if calibre_choisi == VIS_PROPOSEE else (calibre_choisi,)
+                longueurs = (
+                    LONGUEURS_A_PROPOSER if longueur_choisie == VIS_PROPOSEE
+                    else [longueur_a_la_main] if longueur_choisie == VIS_AUTRE_LONGUEUR
+                    else [LONGUEURS_DES_VIS[longueur_choisie]]
+                )
+                VIS_CHOISIE_AU_COMPLET = VIS_PROPOSEE not in (calibre_choisi, longueur_choisie)
+                LONGUEUR_MANQUANTE = longueurs == [None]
+                vis = None
+                if CALCUL_DES_VIS_POSSIBLE and not LONGUEUR_MANQUANTE:
+                    vis = (
+                        (calibres[0], longueurs[0]) if VIS_CHOISIE_AU_COMPLET else art_12_11_3.premiere_vis_acceptee(
+                            [(c, l) for c in calibres for l in longueurs], **entrees_des_vis)
+                    )
+                nom_de_la_longueur = {valeur: nom for nom, valeur in LONGUEURS_DES_VIS.items()}
+                COL_CALIBRE.selectbox(
+                    "Calibre de la vis", options=[VIS_PROPOSEE, *art_12_11_1.CALIBRES], key="vis_calibre",
+                    format_func=lambda c: f"{c} : {vis[0]}" if c == VIS_PROPOSEE and vis else str(c),
+                    help="Vis à bois ASME B18.6.1 des calibres 6 à 12 (tableau 12.27). « Proposé » : Datum choisit "
+                    "une vis qui respecte les épaisseurs et la pénétration de 12.11.2.4, le calibre 10 si possible.",
+                )
+                COL_LONGUEUR.selectbox(
+                    "Longueur de la vis", options=[VIS_PROPOSEE, *LONGUEURS_DES_VIS, VIS_AUTRE_LONGUEUR],
+                    key="vis_longueur",
+                    format_func=lambda l: f"{l} : {nom_de_la_longueur.get(vis[1], '')}"
+                    if l == VIS_PROPOSEE and vis else l,
+                    help="Longueurs courantes ; confirmer la disponibilité auprès du fournisseur.",
+                )
+
+            # --- 7. Entrées propres à l'arrachement : partie filetée et, avec l'acier, tête de la vis
+            entrees_de_l_arrachement = None
+            if VIS_ARRACHEMENT and vis:
+                with st.container(width=550):
+                    COL_FILET, COL_TETE = st.columns(2)
+                    longueur_filetee = dimension_ou_defaut(
+                        "Partie filetée", "vis_longueur_filetee", COL_FILET,
+                        art_12_11_1.longueur_filetee_courante(vis[1]),
+                        "Longueur filetée, à partir de la pointe. Environ les 2/3 de la vis (manuel CWC 2021, p. 399).",
+                    )
+                    acier_cote_tete = MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS] == art_12_11_4.ACIER
+                    d_w = dimension_ou_defaut(
+                        "$d_w$", "vis_d_w", COL_TETE, art_12_11_1.D_W_COURANTS[vis[0]],
+                        "Diamètre de la tête de la vis (12.11.4.3 a)). Valeur courante du manuel CWC 2021, p. 401.",
+                    ) if acier_cote_tete else None
+                if longueur_filetee and (d_w or not acier_cote_tete):
+                    entrees_de_l_arrachement = dict(
+                        calibre=vis[0], longueur_de_la_vis=vis[1], longueur_filetee=longueur_filetee,
+                        t_1=epaisseurs_des_vis[0], epaisseur_de_l_element_cote_pointe=epaisseurs_des_vis[1],
+                        G=G_principal_des_vis,
+                        G_de_l_element_cote_tete=None if VIS_AVEC_PLAQUE else G_lateral_des_vis,
+                        materiau_cote_tete=MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS],
+                        d_w=d_w, f_u=plaque_des_vis.f_u if acier_cote_tete else None, K_D=K_D_DES_VIS,
+                        K_SF=art_12_2.K_SF(art_12_2.CHARGES_D_ARRACHEMENT, **conditions_des_vis),
+                        vis_posees_dans_le_fil_de_bout=vis_fil_de_bout, source_K_D=SOURCE_KD_DES_VIS,
+                    )
+
+            # --- 8. Le résultat
+            vis_verifiees = arrachement_verifie = None
+            with st.container(width=550):
+                if VIS_ENTREE_INVALIDE or (LONGUEUR_MANQUANTE and longueur_a_la_main is None
+                                           and str(st.session_state.get("vis_longueur_entree", "")).strip()):
+                    st.info("Corrigez la dimension entrée pour calculer $N_r$.", icon=":material/info:")
+                elif VIS_F_U_MANQUANTE:
+                    st.info("Entrez $f_u$ de l'acier pour calculer $N_r$.", icon=":material/info:")
+                elif VIS_BIAIS_REFUSE:
+                    st.error("Vissage en biais (12.11.3.1) : calculé pour deux éléments en bois seulement. Décochez "
+                             "« Vissage en biais » ou changez l'assemblage.", icon=":material/error:")
+                elif LONGUEUR_MANQUANTE:
+                    st.info("Entrez la longueur de la vis.", icon=":material/info:")
+                elif vis is None:
+                    st.error("Aucune vis courante de ce choix ne respecte les épaisseurs et la pénétration minimales "
+                             "de 12.11.2.4 pour cet assemblage.", icon=":material/error:")
+                else:
+                    entrees_des_vis |= dict(calibre=vis[0], longueur_de_la_vis=vis[1])
+                    n_F_des_vis = st.session_state.get("vis_n_F_entre")
+                    source_n_F = ""
+                    try:
+                        # Nombre proposé : le plus petit qui suffit pour les deux charges entrées
+                        if n_F_des_vis is None:
+                            requis = []
+                            if N_f_vis:
+                                requis.append(art_12_11_3.nombre_requis(N_f_vis, **entrees_des_vis))
+                            if P_fw_vis and entrees_de_l_arrachement and not vis_fil_de_bout:
+                                requis.append(art_12_11_4.nombre_requis(P_fw_vis, **entrees_de_l_arrachement))
+                            n_F_des_vis = max(requis, default=NOMBRE_DE_VIS_PAR_DEFAUT)
+                            source_n_F = art_12_11_1.SOURCE_N_F_PROPOSE if requis else ""
+                        vis_verifiees = art_12_11_3.verifier_resistance_laterale(
+                            n_F=n_F_des_vis, N_f=N_f_vis, source_n_F=source_n_F, **entrees_des_vis
+                        )
+                        NOTE[NOM_VIS] = vis_verifiees
+                    except ValueError as error:
+                        st.error(str(error), icon=":material/error:")
+                    if vis_verifiees is not None and VIS_ARRACHEMENT:
+                        if entrees_de_l_arrachement is None:
+                            st.info("Corrigez la dimension entrée pour calculer l'arrachement.", icon=":material/info:")
+                        else:
+                            try:
+                                arrachement_verifie = art_12_11_4.verifier_resistance_a_l_arrachement(
+                                    n_F=n_F_des_vis, P_fw=P_fw_vis, source_n_F=source_n_F, **entrees_de_l_arrachement
+                                )
+                                # Valeurs proposées, pas entrées : « † » au Résumé et dans la note (issue #209)
+                                for cle, nom, source in (
+                                    ("vis_longueur_filetee", "Longueur de la partie filetée", "2/3 de la vis, p. 399"),
+                                    ("vis_d_w", "Diamètre de la tête, d_w", "tableau 7.5, p. 401"),
+                                ):
+                                    if (cle != "vis_d_w" or acier_cote_tete) and not str(
+                                            st.session_state.get(cle, "")).strip():
+                                        arrachement_verifie.ajouter_valeur_par_defaut(
+                                            f"{nom} : valeur courante du manuel CWC 2021, vol. 1 ({source})."
+                                        )
+                                NOTE[NOM_VIS_ARRACHEMENT] = arrachement_verifie
+                            except ValueError as error:  # ex. fil de bout (12.11.4.4)
+                                st.error(str(error), icon=":material/error:")
+
+            if vis_verifiees is not None:
+                with COL_N_R:
+                    afficher_resistance_et_verification(vis_verifiees, "N_r")
+                if arrachement_verifie is not None:
+                    with COL_P_R:
+                        afficher_resistance_et_verification(
+                            arrachement_verifie, art_12_11_4.symbole_de_la_resistance(arrachement_verifie)
+                        )
+                with st.container(width=550):
+                    if source_n_F:
+                        st.markdown(f"**Proposé : {n_F_des_vis} vis**, calibre {vis[0]}, "
+                                    f"{nom_de_la_longueur.get(vis[1]) or iu.texte(vis[1], 'dimension')}")
+                    if vis_bois_traite:
+                        st.warning(
+                            "Bois traité : 12.2.1.7.3 ne donne pas de $K_T$ pour les assemblages. Si le traitement est "
+                            "ignifuge ou réduit la résistance, la résistance doit venir d'essais documentés (4.3.2) : "
+                            "les résistances affichées ne s'appliquent pas.", icon=":material/warning:",
+                        )
+                    if VIS_AVEC_PLAQUE:
+                        st.warning(art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE, icon=":material/warning:")
+                    if arrachement_verifie is not None and arrachement_verifie.valeurs_par_defaut:
+                        st.info("Arrachement calculé avec des valeurs par défaut, à confirmer pour la vis choisie. "
+                                + " ".join(arrachement_verifie.valeurs_par_defaut), icon=":material/info:")
+                    if N_f_vis and P_fw_vis and arrachement_verifie is not None:
+                        # Aucune équation d'interaction en 12.11 : chaque charge est comparée à sa résistance
+                        st.warning("Charge latérale et arrachement en même temps : 12.11 ne donne pas d'équation "
+                                   "d'interaction pour les vis à bois. Chaque charge est vérifiée séparément.",
+                                   icon=":material/warning:")
+                    n_u_des_vis = vis_verifiees.etape("n_u").valeur
+                    MODE_DES_VIS = next(e for e in etapes_des_modes(vis_verifiees) if e.valeur == n_u_des_vis)
+                    st.caption(
+                        f"Mode de rupture qui gouverne : {MODE_DES_VIS.article.split()[-1]} (12.11.3.2). "
+                        f"$K_D = {cs(K_D_DES_VIS)}$, $K_{{SF}} = {cs(entrees_des_vis['K_SF'])}$."
+                    )
+                    if VIS_AU_BOUT:
+                        st.info(f"Placer les vis à $a$ = {iu.texte(vis_verifiees.etape('a').valeur, 'dimension')} de "
+                                "l'extrémité de la pièce de bout. $N_r$ vaut pour cette distance : plus loin, $t_2$ "
+                                "diminue.", icon=":material/straighten:")
+                    st.caption("Espacements minimaux (tableau 12.25) : " + ", ".join(
+                        f"${s}$ ≥ {iu.texte(vis_verifiees.etape(s).valeur, 'dimension')}"
+                        for s in ("S_P", "S_Q", "a", "e")
+                    ) + ". La disposition des vis dans les éléments n'est pas vérifiée.")
+                    for note in vis_verifiees.notes:
+                        if note.startswith("12.11.2.1"):  # avant-trous exigés (G >= 0.50) : à savoir pour la pose
+                            st.info(note, icon=":material/info:")
+
+            with PLACE_DU_NOMBRE_DE_VIS:
+                st.number_input(
+                    "Nombre de vis, $n_F$", min_value=1, step=1, value=None, key="vis_n_F_entre",
+                    placeholder="Proposé" if vis_verifiees is None else f"Proposé : {n_F_des_vis}",
+                    icon=":material/tag:",
+                    help="Nombre d'attaches dans l'assemblage (12.11.3.1). Vide : Datum propose le plus petit nombre "
+                    f"qui suffit pour les charges entrées ({NOMBRE_DE_VIS_PAR_DEFAUT} vis sans charge).",
+                )
+
+            if vis_verifiees is not None:
+                apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
+                for trace in (vis_verifiees, arrachement_verifie):
+                    if trace is not None:
+                        svg = figure(trace, apparence.principale, apparence.accent, avec_section=False)
+                        st.image(svg, width=round((440 if trace is vis_verifiees else 330) / 360 * largeur_de_la_vue(svg)))
+                svg_des_modes = modes_de_rupture_des_clous(vis_verifiees, accent=apparence.accent)
+                with st.container(width=550):
+                    st.caption("Modes de rupture de 12.11.3.2 : celui qui gouverne est encadré (rotules "
+                               "plastiques en points, bois écrasé en gris).")
+                st.image(svg_des_modes, width=round(440 / 360 * largeur_de_la_vue(svg_des_modes) * 0.8))
+                with st.expander("Voir plus:", width=650):
+                    afficher_voir_plus_des_vis(vis_verifiees, MODE_DES_VIS)
+                    if arrachement_verifie is not None:
+                        for etape in arrachement_verifie.etapes:
+                            if etape.article.startswith("12.11.4"):
+                                afficher_une_etape(etape)
+
+
 # --- résumé et note de calcul PDF ---
 # Vérifications de la page, dans l'ordre des onglets : (nom dans NOTE, onglet, vérification prévue)
 VERIFICATIONS_DE_LA_PAGE = [
@@ -770,7 +1201,17 @@ VERIFICATIONS_DE_LA_PAGE = [
     # 17 déc. 2026) comparée à N_r ; symboles de verifier_resistance_laterale()
     (NOM_CLOUS, "clous",
      VerificationPrevue("Résistance latérale des clous et des pointes", "12.9.3", "N_f", "N_r", "kN", "force")),
+    (NOM_VIS, "vis",
+     VerificationPrevue("Résistance latérale des vis à bois", "12.11.3", "N_f", "N_r", "kN", "force")),
 ]
+if "vis" in ONGLETS and VIS_ARRACHEMENT:
+    # Arrachement : ligne ajoutée seulement s'il est demandé. La résistance affichée est la moindre des deux
+    # (12.11.4.1), avec son symbole P_rw ou P_pt.
+    VERIFICATIONS_DE_LA_PAGE.append((NOM_VIS_ARRACHEMENT, "vis", VerificationPrevue(
+        "Résistance à l'arrachement des vis à bois", "12.11.4", "P_{fw}",
+        art_12_11_4.symbole_de_la_resistance(NOTE[NOM_VIS_ARRACHEMENT]) if NOM_VIS_ARRACHEMENT in NOTE else "P_{rw}",
+        "kN", "force",
+    )))
 interface_note.resume_et_note(
     VERIFICATIONS_DE_LA_PAGE, NOTE, ONGLETS, EN_TETE_DE_LA_NOTE,
     titre_par_defaut="Assemblage", prefixe="assemblages_",

@@ -239,7 +239,8 @@ def test_clouage_en_biais_deux_elements_seulement():
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
     assert not at.exception
     assert any("deux éléments en bois seulement" in e.value for e in at.error)
-    assert not [m for m in at.markdown if m.value.startswith("$N_r = ")]
+    onglet = next(t for t in at.tabs if t.label == "Clous")  # l'onglet Vis affiche sa propre N_r
+    assert not [m for m in onglet.markdown if m.value.startswith("$N_r = ")]
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(2).run()
     assert not at.exception
     assert _N_r(at) == en_biais

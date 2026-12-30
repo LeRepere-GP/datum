@@ -7,7 +7,7 @@ CSA O86:19 - 12.11.3 Résistance latérale (p. 263 à 265).
     12.11.3.3 Déformation des assemblages : renvoie à A.12.9.3.3 (annexe A), sans formule ici
 
 Fonctions simples, puis la vérification avec trace d'un assemblage à deux ou à trois éléments
-(verifier_resistance_laterale()). La figure et la disposition proposée des vis viendront avec l'interface.
+(verifier_resistance_laterale()). La disposition proposée des vis viendra ensuite.
 
 Ce qui est pareil aux clous : les formules de 12.11.3.2 (modes a) à g), f_1, f_2 et f_3 du bois, des
 panneaux structuraux et de l'acier, J_x, K_sp, phi_acier et phi_bois) ont été comparées une à une à celles
@@ -33,6 +33,7 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_1_generalites import (
     d_F as d_F_du_calibre,
     f_y as f_y_de_la_vis,
+    nombre_de_vis_requis,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_2_configuration_des_assemblages import (  # noqa: E501
     avant_trous_exiges,
@@ -71,7 +72,8 @@ VIS_A_BOIS = SorteDAttache("12.11.2.4", "12.11.3.2", "12.11.3.1", "la vis", "de 
 
 __all__ = [
     "PHI", "VIS_A_BOIS", "J_A", "J_E", "J_x", "K_sp", "N_r", "N_u", "Plaque", "f_1_acier",
-    "f_1_bois", "f_1_panneau_structural", "f_3", "modes_de_rupture", "n_u", "phi_acier", "verifier_resistance_laterale",
+    "f_1_bois", "f_1_panneau_structural", "f_3", "modes_de_rupture", "n_u", "nombre_requis", "phi_acier",
+    "premiere_vis_acceptee", "verifier_resistance_laterale",
 ]
 
 
@@ -203,6 +205,7 @@ def verifier_resistance_laterale(
     source_G: str = "Tableau A.11",
     source_K_D: str = "Tableau 5.1",
     biais_au_bout: bool = False,
+    source_n_F: str = "",
 ) -> Resultat:
     """
     12.11.3 Résistance latérale pondérée d'un assemblage réalisé au moyen de vis à bois (p. 263 à 265), avec
@@ -262,6 +265,7 @@ def verifier_resistance_laterale(
         source_K_D (str, optional): Source de K_D pour la note. Default to "Tableau 5.1".
         biais_au_bout (bool, optional): Avec vissage_en_biais : bout d'une pièce (élément côté tête) sur l'autre
             (issue #221) : t_1 = a x tan 30° et t_2 = longueur x cos 30° - a. Default to False.
+        source_n_F (str, optional): Source de n_F pour la note (nombre proposé). Default to "" (entré).
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -329,7 +333,7 @@ def verifier_resistance_laterale(
         *(donnees_de_la_plaque(plaque, "12.11.3.2") if plaque is not None else []),
         *(Donnee("G", "Densité relative moyenne" + (f", {element}" if element else ""), densite, source=source_G)
           for element, densite in densites),
-        Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F),
+        Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F, source=source_n_F),
         Donnee("n_s", "Nombre de plans de cisaillement par attache", n_s, source="12.11.3.1"),
         Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
         Donnee("K_{SF}", "Coefficient de conditions d'utilisation", K_SF, source="Tableau 12.1"),
@@ -406,3 +410,48 @@ def verifier_resistance_laterale(
     if N_f is not None:
         r.verification = verifier_etat_limite_ultime(N_f, valeur_N_r / 1000, "N_f", "N_r", "kN", "force")
     return r
+
+
+# --- Propositions pour l'interface (application proactive, CLAUDE.md, « Rapidité »)
+
+def nombre_requis(N_f: float, **entrees) -> int:
+    """
+    12.11.3.1 : plus petit nombre de vis n_F tel que N_f <= N_r.
+
+    Args:
+        N_f (float): Charge pondérée sur l'assemblage, kN (> 0).
+        **entrees: Les autres arguments de verifier_resistance_laterale(), sauf n_F.
+
+    Returns:
+        int: Nombre de vis (au moins 1).
+
+    Raises:
+        ValueError: Si verifier_resistance_laterale() refuse l'assemblage (ex. vis trop courte).
+    """
+    # N_u, n_s, J_A et J_E ne dépendent pas du nombre de vis : ils sont lus dans la trace d'une seule vis
+    une_vis = verifier_resistance_laterale(n_F=1, **entrees)
+    valeur_N_u = une_vis.etape("N_u").valeur
+    n_s, valeur_J_A, valeur_J_E = (
+        next(d.valeur for d in une_vis.donnees if d.symbole == symbole) for symbole in ("n_s", "J_A", "J_E")
+    )
+    return nombre_de_vis_requis(N_f, lambda n_F: N_r(valeur_N_u, n_F, n_s, valeur_J_A, valeur_J_E))
+
+
+def premiere_vis_acceptee(vis: list[tuple[int, float]], **entrees) -> tuple[int, float] | None:
+    """
+    Première vis acceptée par 12.11.2.4 pour l'assemblage (épaisseurs et pénétration minimales).
+
+    Args:
+        vis (list[tuple[int, float]]): Vis à essayer, dans l'ordre voulu : (calibre, longueur en mm).
+        **entrees: Les autres arguments de verifier_resistance_laterale(), sauf n_F, calibre et longueur_de_la_vis.
+
+    Returns:
+        tuple[int, float] | None: (calibre, longueur en mm), ou None si aucune ne convient.
+    """
+    for calibre, longueur in vis:
+        try:
+            verifier_resistance_laterale(calibre=calibre, longueur_de_la_vis=longueur, n_F=1, **entrees)
+        except ValueError:
+            continue  # vis refusée (12.11.2.4 ou autre) : la suivante
+        return calibre, longueur
+    return None

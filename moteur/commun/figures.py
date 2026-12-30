@@ -816,18 +816,39 @@ def _pose_en_biais(resultat: Resultat) -> bool:
     return any("pose en biais" in note for note in resultat.notes)
 
 
-def _clou_en_elevation(x: float, y_tete: float, y_pointe: float, en_biais: bool, accent: str | None = None) -> str:
+def _est_une_vis(resultat: Resultat) -> bool:
+    """Vrai pour la trace d'un assemblage de vis à bois (12.11), dont la figure est celle des clous avec des vis."""
+    return resultat.article.startswith("12.11")
+
+
+def _vis_dessinee(x: float, y_tete: float, y_filet: float, y_pointe: float) -> str:
+    """
+    Vis à bois verticale à tête fraisée (figures approuvées par Gabriel, 30 déc. 2026) : tête au ras de la face
+    en y_tete, tige lisse jusqu'à y_filet, puis filet (traits obliques) jusqu'à la pointe en y_pointe.
+    """
+    filets = " ".join(f"M{x - 4:g} {y + 2.5:.1f} L{x + 4:g} {y:.1f}"
+                      for y in range(math.ceil(y_filet), int(y_pointe - 7), 5))
+    return (f"<path d='M{x - 7:g} {y_tete:g} H{x + 7:g} L{x + 2:g} {y_tete + 6:g} V{y_pointe - 7:.1f} "
+            f"L{x:g} {y_pointe:.1f} L{x - 2:g} {y_pointe - 7:.1f} V{y_tete + 6:g} Z' stroke='{NOIR}' "
+            f"stroke-width='1.2' fill='#FFFFFF'/><path d='{filets}' stroke='{NOIR}' stroke-width='1.3'/>")
+
+
+def _clou_en_elevation(x: float, y_tete: float, y_pointe: float, en_biais: bool, accent: str | None = None,
+                       vis: bool = False) -> str:
     """
     Clou caché (pointillé), de sa tête en (x, y_tete) à la profondeur y_pointe.
 
     En biais, le clou est dessiné vertical et plus long, puis tourné autour de sa tête : sa pointe reste à la
-    profondeur y_pointe. Avec une couleur accent, l'angle de 30° avec la verticale est montré.
+    profondeur y_pointe. Avec une couleur accent, l'angle de 30° avec la verticale est montré. Une vis à bois
+    (vis=True) est dessinée à la place du clou, filetée sur sa moitié du bas environ (pas à l'échelle).
     """
     inclinaison = INCLINAISON_EN_BIAIS if en_biais else 0.0
     bout = y_tete + (y_pointe - y_tete) / math.cos(inclinaison)
     clou = (f"<path d='M{x - 1.5:g} {y_tete:g} V{bout - 3:g} L{x:g} {bout:g} L{x + 1.5:g} {bout - 3:g} V{y_tete:g}' "
             f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'/>"
             f"<path d='M{x - 5:g} {y_tete - 1.5:g} H{x + 5:g}' stroke='{NOIR}' stroke-width='3'/>")
+    if vis:
+        clou = _vis_dessinee(x, y_tete, y_tete + 0.48 * (bout - y_tete), bout)
     if not en_biais:
         return clou
     clou = f"<g transform='rotate(-30 {x:g} {y_tete:g})'>{clou}</g>"
@@ -842,7 +863,7 @@ def _clou_en_elevation(x: float, y_tete: float, y_pointe: float, en_biais: bool,
     )
 
 
-def _clous_au_bout(accent: str) -> str:
+def _clous_au_bout(accent: str, vis: bool = False) -> str:
     """
     Figure de 12.9.3 en biais, bout d'une pièce sur l'autre (issue #221, approuvée par Gabriel, 30 déc. 2026) :
     le clou entre dans la face de la pièce de bout, à la distance a de son extrémité, à 30° de son fil. t_1 est
@@ -852,6 +873,7 @@ def _clous_au_bout(accent: str) -> str:
 
     Args:
         accent (str): Couleur de la charge et des cotes.
+        vis (bool, optional): Vis à bois au lieu d'un clou (12.11.3). Default to False.
 
     Returns:
         str: SVG de la figure.
@@ -876,6 +898,9 @@ def _clous_au_bout(accent: str) -> str:
         f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'/>"
         f"<path d='M{face - 5} {y_tete - 1.5} H{face + 5}' stroke='{NOIR}' stroke-width='3'/></g>"
     )
+    if vis:
+        clou = (f"<g transform='rotate(-30 {face} {y_tete})'>"
+                f"{_vis_dessinee(face, y_tete, y_tete + 0.48 * (bout - y_tete), bout)}</g>")
     angle = (
         f"<path d='M{face} {y_tete + 30} A30 30 0 0 0 {face + 15} {y_tete + 30 * math.cos(INCLINAISON_EN_BIAIS):g}' "
         f"stroke='{accent}' stroke-width='1.2'/>"
@@ -1087,6 +1112,8 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     (approuvé par Gabriel, 25 déc. 2026).
 
     Un clou décalé entre les files est un rond vide (figure 12.16). Pièces à un angle : _clous_a_angle().
+    Vis à bois (12.11.3) : même figure avec des vis (approuvée par Gabriel, 30 déc. 2026) ; sans disposition dans
+    la trace, la vue en plan montre 2 rangées de 2 vis.
     Clouage en fil de bout : l'élévation seulement (aucune disposition dans la norme). En biais, le clou est
     incliné de 30° par rapport à la verticale (issue #217) ; bout d'une pièce sur l'autre : _clous_au_bout().
 
@@ -1120,7 +1147,7 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
 
     if _sans_symbole(resultat, "Pose en biais") is not None:
-        return _clous_au_bout(accent)
+        return _clous_au_bout(accent, _est_une_vis(resultat))
     if _sans_symbole(resultat, "Angle entre les pièces") is not None:
         return _clous_a_angle(resultat, trois, accent)
 
@@ -1156,7 +1183,8 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     y_pointe = y[-2] + 0.75 * epaisseurs[-1]
     for x in colonnes:
         # En biais, l'angle est montré sur le dernier clou seulement
-        elevation += _clou_en_elevation(x, y0, y_pointe, en_biais, accent if x == colonnes[-1] else None)
+        elevation += _clou_en_elevation(x, y0, y_pointe, en_biais, accent if x == colonnes[-1] else None,
+                                        vis=_est_une_vis(resultat))
     x_pointe = colonnes[-1] + ((y_pointe - y0) * math.tan(INCLINAISON_EN_BIAIS) if en_biais else 0)
     # Charges : l'élément côté tête (et côté pointe à 3 éléments) vers la gauche, l'autre vers la droite
     milieu_1 = y0 + epaisseurs[0] / 2
@@ -1183,7 +1211,10 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
 
     # Clouage en fil de bout : aucune disposition (12.9.2.1, note de la trace), donc pas de vue en
     # plan. Elle montrerait des clous et des espacements qui ne sont pas ceux de l'assemblage.
-    if any("aucune disposition proposée" in note for note in resultat.notes):
+    # Vis à bois : même règle, le bois de bout est dit par J_E < 1 (12.11.3.1).
+    if any("aucune disposition proposée" in note for note in resultat.notes) or (
+        _est_une_vis(resultat) and _donnee(resultat, "J_E") < 1
+    ):
         vue = f"-84 10 {x_fin + 168:g} {y[-1]:g}"
         return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{vue}' fill='none'>{elevation}{cotes}{charges}</svg>"
 
@@ -1400,6 +1431,52 @@ def clou_en_arrachement(
     )
 
 
+def vis_en_arrachement(
+    resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT
+) -> str:
+    """
+    Figure de 12.11.4 (arrachement des vis à bois), approuvée par Gabriel (30 déc. 2026) : une vis tirée dans son
+    axe par la charge P_fw. Cote : L_pt, la partie filetée dans l'élément côté pointe (12.11.4.2).
+
+    Si le filet commence dans l'élément côté tête, seule sa partie sous le joint est cotée, comme dans le calcul.
+    Élément côté tête en acier : plus mince et hachuré, comme pour les clous.
+
+    Args:
+        resultat (Resultat): Trace de verifier_resistance_a_l_arrachement().
+        principale (str, optional): Non utilisée : les traits sont noirs (CLAUDE.md).
+        accent (str, optional): Couleur de la charge et de la cote. Default to celle de la marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    acier = _sans_symbole(resultat, "Matériau de l'élément côté tête") == "Acier"
+    # Le filet commence sous le joint si L_pt est plus petite que toute la pénétration de la vis
+    penetration = _etape_sans_symbole(resultat, "Profondeur de pénétration de la vis")
+    filet_sous_le_joint = _etape(resultat, "L_{pt}") < penetration - 1e-9
+    haut, epaisseur_1, epaisseur_2, x = 60, 10 if acier else 20, 60, 120
+    joint = haut + epaisseur_1
+    y_pointe = joint + 48
+    y_filet = joint + 14 if filet_sous_le_joint else haut + 0.6 * epaisseur_1
+    y_cote = y_filet if filet_sous_le_joint else joint
+    trait = f"stroke='{NOIR}' stroke-width='2'"
+    rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+    plaque = (_hachures(40, haut, 160, epaisseur_1, NOIR) if acier
+              else f"<rect x='40' y='{haut}' width='160' height='{epaisseur_1}' {trait}/>")
+    return (
+        f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 0 280 {joint + epaisseur_2 + 12}' fill='none'>"
+        f"{plaque}<rect x='0' y='{joint}' width='240' height='{epaisseur_2}' {trait}/>"
+        + _vis_dessinee(x, haut, y_filet, y_pointe)
+        # Charge d'arrachement dans l'axe de la vis
+        + f"<path d='M{x} {haut - 6} V{haut - 40} M{x - 5} {haut - 33} L{x} {haut - 40} L{x + 5} {haut - 33}' "
+        f"stroke='{accent}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
+        + _etiquette(x + 12, haut - 26, "P_fw", ancre="start")
+        + f"<path d='M{x + 6} {y_cote:g} H{x + 68} M{x + 4} {y_pointe} H{x + 68}' {rappel}/>"
+        + _cote_verticale(x + 64, y_cote, y_pointe, accent)
+        + _etiquette(x + 72, (y_cote + y_pointe) / 2 + 6, "L_pt", ancre="start")
+        + "</svg>"
+    )
+
+
 # --- Résistance au feu (annexe B) : figure approuvée par Gabriel (27 déc. 2026), traits et cotes noirs
 
 @functools.lru_cache(maxsize=16)  # 8 cas seulement : dessinée une fois, relue à chaque passage de la page
@@ -1553,6 +1630,8 @@ _FIGURES = {
     "6.5.7": embrevement,  # compression oblique, embrèvement (issue #122)
     "B.6.3": resistance_au_feu,  # section effective (annexe B, issue #30)
     "12.9.3": clous,  # résistance latérale des clous et des pointes (disposition et épaisseurs)
+    "12.11.3": clous,  # résistance latérale des vis à bois : même figure, avec des vis
+    "12.11.4": vis_en_arrachement,
 }
 
 
