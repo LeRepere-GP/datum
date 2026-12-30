@@ -157,10 +157,10 @@ def afficher_la_disposition_des_clous(resultat) -> None:
         return
     if rangees is None:
         # Face plus étroite que 2 e : aucune rangée possible
-        st.error(f"Face trop étroite : il faut au moins 2 $e$ = {iu.texte(2 * resultat.etape('e').valeur, 'dimension')} "
+        st.error(f"Face trop étroite : il faut au moins 2 $e$ = {iu.texte_du_minimum(2 * resultat.etape('e').valeur)} "
                  "pour une rangée de clous (tableau 12.25).", icon=":material/error:", width=550)
         return
-    longueur = iu.texte(valeur("Longueur de chevauchement minimale"), "dimension")
+    longueur = iu.texte_du_minimum(valeur("Longueur de chevauchement minimale"))
     disposition = (
         f"{int(rangees)} rangée{'s' if rangees > 1 else ''} de {int(par_rangee)} clou{'s' if par_rangee > 1 else ''}"
         + texte_des_clous_restants(n_F, rangees * par_rangee, valeur("Clous décalés"),
@@ -168,9 +168,13 @@ def afficher_la_disposition_des_clous(resultat) -> None:
     )
     # Les valeurs du tableau 12.25 sont des minimums à respecter (« Espacement minimum ») : chacune est
     # écrite avec « ≥ » pour que ce soit clair à la pose, pas un seul mot à la fin (datum-retours #37)
+    # Arrondis vers le haut (texte_du_minimum) : la valeur affichée en pouces respecte toujours le minimum
+    def minimum(symbole: str) -> str:
+        return iu.texte_du_minimum(resultat.etape(symbole).valeur)
+
     espacements = (
-        f"Espacements minimaux (tableau 12.25) : $S_P$ ≥ {texte('S_P')}, $S_Q$ ≥ {texte('S_Q')}, "
-        f"$a$ ≥ {texte('a')}, $e$ ≥ {texte('e')}."
+        f"Espacements minimaux (tableau 12.25) : $S_P$ ≥ {minimum('S_P')}, $S_Q$ ≥ {minimum('S_Q')}, "
+        f"$a$ ≥ {minimum('a')}, $e$ ≥ {minimum('e')}."
     )
     maximum = valeur("Nombre maximal de clous")
     if maximum is not None and n_F > maximum:
@@ -237,12 +241,12 @@ def afficher_la_disposition_a_angle(resultat, n_F: int) -> None:
             f"Disposition proposée : {rangees} rangée{'s' if rangees > 1 else ''} de {par_rangee} "
             f"clou{'s' if par_rangee > 1 else ''}"
             + texte_des_clous_restants(n_F, rangees * par_rangee, etape("Clous décalés"))
-            + (f". L'élément incliné dépasse l'autre d'au moins {iu.texte(depassement, 'dimension')}"
+            + (f". L'élément incliné dépasse l'autre d'au moins {iu.texte_du_minimum(depassement)}"
                if depassement else "") + ".",
             icon=":material/grid_on:", width=550,
         )
     st.caption("Espacements minimaux (tableau 12.25) : " + ", ".join(
-        f"${s}$ ≥ {iu.texte(resultat.etape(s).valeur, 'dimension')}" for s in ("S_P", "S_Q", "a", "e")
+        f"${s}$ ≥ {iu.texte_du_minimum(resultat.etape(s).valeur)}" for s in ("S_P", "S_Q", "a", "e")
     ) + ".", width=550)
 
 
@@ -801,6 +805,10 @@ if "clous" in ONGLETS:
 NOM_VIS = "Vis : résistance latérale (12.11.3)"
 NOM_VIS_ARRACHEMENT = "Vis : arrachement (12.11.4)"
 NOMBRE_DE_VIS_PAR_DEFAUT = 4
+NOTE_SANS_INTERACTION = (
+    "Charge latérale et arrachement en même temps : 12.11 ne donne pas d'équation d'interaction pour les vis à bois. "
+    "Chaque charge est vérifiée séparément."
+)
 VIS_PROPOSEE = "Proposé"  # premier choix du calibre et de la longueur
 VIS_AUTRE_LONGUEUR = "Autre longueur"
 # Longueur affichée (ex. « 2 3/4 po (70 mm) ») -> longueur en mm (1 po = 25.4 mm)
@@ -957,11 +965,16 @@ if "vis" in ONGLETS:
 
                 # --- 4. Arrachement, en option (12.11.4 : moteur à deux éléments ; rien dans la norme sur une vis
                 # inclinée tirée en arrachement)
-                ARRACHEMENT_POSSIBLE = not VIS_TROIS and not vis_biais
-                VIS_ARRACHEMENT = st.toggle(
-                    "Vérifier aussi l'arrachement (12.11.4)", key="vis_arrachement", disabled=not ARRACHEMENT_POSSIBLE,
+                ARRACHEMENT_DEMANDE = st.toggle(
+                    "Vérifier aussi l'arrachement (12.11.4)", key="vis_arrachement",
                     help="Charge dans l'axe des vis. Offert pour deux éléments, sans vissage en biais.",
-                ) and ARRACHEMENT_POSSIBLE
+                )
+                VIS_ARRACHEMENT = ARRACHEMENT_DEMANDE and not VIS_TROIS and not vis_biais
+                if ARRACHEMENT_DEMANDE and not VIS_ARRACHEMENT:
+                    # Jamais ignoré en silence : la ligne 12.11.4 reste « Non calculé » au Résumé
+                    st.error("Arrachement non calculé : offert pour deux éléments, sans vissage en biais. La charge "
+                             "$P_{fw}$ n'est pas vérifiée et ne compte pas dans le nombre de vis proposé.",
+                             icon=":material/error:")
 
             # --- 5. Les charges
             COL_N_F, COL_N_R = st.columns(2, width=550)
@@ -1088,8 +1101,11 @@ if "vis" in ONGLETS:
                             requis = []
                             if N_f_vis:
                                 requis.append(art_12_11_3.nombre_requis(N_f_vis, **entrees_des_vis))
-                            if P_fw_vis and entrees_de_l_arrachement and not vis_fil_de_bout:
-                                requis.append(art_12_11_4.nombre_requis(P_fw_vis, **entrees_de_l_arrachement))
+                            if P_fw_vis and entrees_de_l_arrachement:
+                                try:
+                                    requis.append(art_12_11_4.nombre_requis(P_fw_vis, **entrees_de_l_arrachement))
+                                except ValueError:
+                                    pass  # arrachement refusé : message plus bas ; N_r reste calculée
                             n_F_des_vis = max(requis, default=NOMBRE_DE_VIS_PAR_DEFAUT)
                             source_n_F = art_12_11_1.SOURCE_N_F_PROPOSE if requis else ""
                         vis_verifiees = art_12_11_3.verifier_resistance_laterale(
@@ -1144,10 +1160,10 @@ if "vis" in ONGLETS:
                         st.info("Arrachement calculé avec des valeurs par défaut, à confirmer pour la vis choisie. "
                                 + " ".join(arrachement_verifie.valeurs_par_defaut), icon=":material/info:")
                     if N_f_vis and P_fw_vis and arrachement_verifie is not None:
-                        # Aucune équation d'interaction en 12.11 : chaque charge est comparée à sa résistance
-                        st.warning("Charge latérale et arrachement en même temps : 12.11 ne donne pas d'équation "
-                                   "d'interaction pour les vis à bois. Chaque charge est vérifiée séparément.",
-                                   icon=":material/warning:")
+                        # Aucune équation d'interaction en 12.11 : dit à l'écran et dans la note PDF
+                        st.warning(NOTE_SANS_INTERACTION, icon=":material/warning:")
+                        for trace in (vis_verifiees, arrachement_verifie):
+                            trace.ajouter_note(NOTE_SANS_INTERACTION)
                     n_u_des_vis = vis_verifiees.etape("n_u").valeur
                     MODE_DES_VIS = next(e for e in etapes_des_modes(vis_verifiees) if e.valeur == n_u_des_vis)
                     st.caption(
@@ -1159,7 +1175,7 @@ if "vis" in ONGLETS:
                                 "l'extrémité de la pièce de bout. $N_r$ vaut pour cette distance : plus loin, $t_2$ "
                                 "diminue.", icon=":material/straighten:")
                     st.caption("Espacements minimaux (tableau 12.25) : " + ", ".join(
-                        f"${s}$ ≥ {iu.texte(vis_verifiees.etape(s).valeur, 'dimension')}"
+                        f"${s}$ ≥ {iu.texte_du_minimum(vis_verifiees.etape(s).valeur)}"
                         for s in ("S_P", "S_Q", "a", "e")
                     ) + ". La disposition des vis dans les éléments n'est pas vérifiée.")
                     for note in vis_verifiees.notes:
@@ -1204,7 +1220,7 @@ VERIFICATIONS_DE_LA_PAGE = [
     (NOM_VIS, "vis",
      VerificationPrevue("Résistance latérale des vis à bois", "12.11.3", "N_f", "N_r", "kN", "force")),
 ]
-if "vis" in ONGLETS and VIS_ARRACHEMENT:
+if "vis" in ONGLETS and ARRACHEMENT_DEMANDE:
     # Arrachement : ligne ajoutée seulement s'il est demandé. La résistance affichée est la moindre des deux
     # (12.11.4.1), avec son symbole P_rw ou P_pt.
     VERIFICATIONS_DE_LA_PAGE.append((NOM_VIS_ARRACHEMENT, "vis", VerificationPrevue(

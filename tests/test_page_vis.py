@@ -80,7 +80,13 @@ def test_arrachement_la_moindre_des_deux_resistances():
     assert _nombre(at) == "Proposé : 5"
     at = _page(at, vis_nf="5.8 kN")
     assert _nombre(at) == "Proposé : 6"
-    assert any("équation d'interaction" in w.value.replace("\n", " ") for w in _onglet(at).warning)
+    # Même avertissement à l'écran et dans les deux pages de la note PDF
+    with mock.patch("interface_note.resume_et_note") as note:
+        at.run()
+    traces = note.call_args.args[1]
+    for nom in ("Vis : résistance latérale (12.11.3)", "Vis : arrachement (12.11.4)"):
+        assert sum("équation d'interaction" in n for n in traces[nom].notes) == 1
+    assert any("équation d'interaction" in w.value for w in _onglet(at).warning)
 
 
 def test_arrachement_dans_le_fil_de_bout_refuse():
@@ -98,7 +104,27 @@ def test_trois_elements_vis_proposee():
     choix = {s.key: s.options[0] for s in at.selectbox if s.key in ("vis_calibre", "vis_longueur")}
     assert choix == {"vis_calibre": "Proposé : 8", "vis_longueur": "Proposé : 4 po (102 mm)"}
     assert _kN(at, "N_r") > 0
-    assert next(t for t in at.toggle if t.key == "vis_arrachement").disabled
+
+
+@pytest.mark.parametrize("cle, valeur", [("vis_biais", True), ("vis_nombre_d_elements", 3)])
+def test_arrachement_demande_mais_non_offert_jamais_ignore(cle, valeur):
+    """La charge P_fw entrée ne disparaît pas en silence : message et ligne « Non calculé » au Résumé."""
+    at = _page(vis_nf="4 kN", vis_arrachement=True, vis_pfw="50 kN", **{cle: valeur})
+    assert "Arrachement non calculé" in _erreurs(at)
+    assert "Non calculé" in _lignes(at, "12.11.4")[0]
+
+
+def test_arrachement_refuse_N_r_reste_calculee():
+    # Filet de 100 mm, plus long que la vis de 76.2 mm : 12.11.4 refusé, 12.11.3 calculé (4 vis pour 4 kN)
+    at = _page(vis_nf="4 kN", vis_arrachement=True, vis_longueur_filetee="100 mm", vis_pfw="1 kN")
+    assert _kN(at, "N_r") == pytest.approx(4 * 1.15, rel=0.005)
+    assert "filet" in _erreurs(at)
+
+
+def test_espacements_en_pouces_jamais_sous_le_minimum():
+    # a = 12 x 4.82 = 57.84 mm = 2.277 po -> 2 5/16 po (et non 2 1/4 po = 57.15 mm) ; e = 19.28 mm -> 13/16 po
+    texte = next(c.value for c in _onglet(_page()).caption if c.value.startswith("Espacements minimaux"))
+    assert "57.9 mm (2 5/16 po)" in texte and "19.3 mm (13/16 po)" in texte
 
 
 def test_plaque_d_acier_et_arrachement():

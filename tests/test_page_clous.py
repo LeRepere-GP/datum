@@ -331,12 +331,12 @@ def test_espacements_affiches_comme_des_minimums():
     """
     datum-retours #37 : les valeurs du tableau 12.25 sont des minimums, écrits « ≥ » devant chaque valeur.
     É-P-S (2e colonne), d_F = 3.66 mm : S_P = 16 x 3.66 mm = 58.56 mm, S_Q = 8 x 3.66 mm = 29.28 mm,
-    a = 12 x 3.66 mm = 43.92 mm, e = 4 x 3.66 mm = 14.64 mm.
+    a = 12 x 3.66 mm = 43.92 mm, e = 4 x 3.66 mm = 14.64 mm. Affichés arrondis vers le haut (jamais sous le minimum).
     """
     at = _page()
     onglet = next(t for t in at.tabs if t.label == "Clous")
     texte = next(c.value for c in onglet.caption if c.value.startswith("Espacements minimaux (tableau 12.25)"))
-    for symbole, valeur in (("S_P", "58.6"), ("S_Q", "29.3"), ("a", "43.9"), ("e", "14.6")):
+    for symbole, valeur in (("S_P", "58.6"), ("S_Q", "29.3"), ("a", "44 mm"), ("e", "14.7")):
         assert f"${symbole}$ ≥ {valeur}" in texte
 
 
