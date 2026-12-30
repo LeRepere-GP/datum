@@ -252,3 +252,26 @@ def test_racine_carree(texte, unite, attendu):
 def test_racine_carree_refus(texte, message):
     with pytest.raises(ValueError, match=message):
         calculer(texte)
+
+
+@pytest.mark.parametrize(
+    ("texte", "unite", "attendu"),
+    [
+        # Unité gardée après un calcul, comme dans les champs (revue, issue #180, bloc 7)
+        ("(2 po + 3 po) + 4", "po", 9.0),
+        ("4 + (2 po + 3 po)", "po", 9.0),
+        ("(5 lb + 2 lb) + 3", "lb", 10.0),
+        ("5 po / (6 po / 2 pi) + 4", "po", 24.0),  # 5 po / (6/24) = 20 po, + 4 po
+        # Espace de milliers devant une division
+        ("40 000/2 N", "N", 20000.0),
+        ("2 500/2 N", "N", 1250.0),
+        ("40 000/2 000 kN", "kN", 20.0),
+    ],
+)
+def test_unite_gardee_et_milliers(texte, unite, attendu):
+    assert calculer(texte).dans(unite) == pytest.approx(attendu)
+
+
+def test_milliers_ou_fraction_ambigu():
+    with pytest.raises(ValueError, match="ambiguë"):
+        calculer("2 500/800 kN")
