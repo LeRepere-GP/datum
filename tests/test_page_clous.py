@@ -235,8 +235,6 @@ def test_clouage_en_biais_deux_elements_seulement():
     case().check().run()
     assert not at.exception
     en_biais = _N_r(at)
-    # La figure montre encore un clou droit : elle est remplacée par une ligne (issue #217)
-    assert any("Figure du clouage en biais à venir" in c.value for c in at.caption)
     # Trois éléments : refusé avec un message, jamais calculé comme des clous droits (12.9.3.1, issue #217)
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
     assert not at.exception
@@ -245,6 +243,26 @@ def test_clouage_en_biais_deux_elements_seulement():
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(2).run()
     assert not at.exception
     assert _N_r(at) == en_biais
+
+
+def test_pose_en_biais_au_bout_d_une_piece():
+    """Issue #221 : choix de la pose, affiché seulement si « Clouage en biais » est coché, gardé d'une fois à l'autre."""
+    at = _page()
+    case = lambda: next(c for c in at.checkbox if c.key == "clous_biais")  # noqa: E731
+    pose = lambda: [c for c in at.radio if c.key == "clous_pose_en_biais"]  # noqa: E731
+    assert not pose()
+    case().check().run()
+    assert pose()[0].value == "Pièces superposées"
+    superposees = _N_r(at)
+    pose()[0].set_value("Bout d'une pièce sur l'autre").run()
+    assert not at.exception
+    assert _N_r(at) != superposees
+    assert any("aucune disposition proposée pour le bout" in c.value for c in at.caption)
+    assert any("Placer les clous à $a$ = 43.9 mm" in i.value for i in at.info)  # 12 x 3.66 mm = 43.92 mm
+    case().uncheck().run()
+    assert not at.exception and not pose()
+    case().check().run()
+    assert pose()[0].value == "Bout d'une pièce sur l'autre"
 
 
 def test_conditions_de_l_assemblage():

@@ -131,10 +131,15 @@ def afficher_la_disposition_des_clous(resultat) -> None:
     def texte(symbole: str) -> str:
         return iu.texte(resultat.etape(symbole).valeur, "dimension")
 
-    if art_12_9_3.NOTE_SANS_DISPOSITION in resultat.notes:
-        # Clouage en fil de bout : pas de chevauchement, donc aucune disposition (12.9.2.1)
-        st.caption(art_12_9_3.NOTE_SANS_DISPOSITION, width=550)
-        return
+    for note in (art_12_9_3.NOTE_SANS_DISPOSITION, art_12_9_3.NOTE_SANS_DISPOSITION_AU_BOUT):
+        if note in resultat.notes:
+            # Fil de bout ou bout d'une pièce sur l'autre : pas de chevauchement, donc aucune disposition (12.9.2.1)
+            if note == art_12_9_3.NOTE_SANS_DISPOSITION_AU_BOUT:
+                # a fixe t_1 et t_2 : N_r vaut seulement pour des clous placés à cette distance (issue #221)
+                st.info(f"Placer les clous à $a$ = {texte('a')} de l'extrémité de la pièce de bout. $N_r$ vaut pour "
+                        "cette distance : plus loin, $t_2$ diminue.", icon=":material/straighten:", width=550)
+            st.caption(note, width=550)
+            return
     def donnee(debut: str):
         return next((d.valeur for d in resultat.donnees if d.description.startswith(debut)), None)
 
@@ -298,6 +303,7 @@ NOM_CLOUS = "Clous : résistance latérale (12.9.3)"
 # pour assembler deux pièces de 38 mm (pénétration d'environ 38 mm dans la 2e pièce, plus que 5 d_F)
 CLOU_PAR_DEFAUT = ("calibre 9", "3")
 # Nombre de clous affiché tant que N_f et le nombre de clous sont vides (rien à dimensionner)
+POSES_EN_BIAIS = ("Pièces superposées", art_12_9_3.POSE_AU_BOUT)  # issues #217 et #221
 NOMBRE_DE_CLOUS_PAR_DEFAUT = 4
 CATEGORIES_D_ESSENCES_DES_CLOUS = art_12_9_2.CATEGORIES_D_ESSENCES
 # Éléments proposés : des 2x6 secs (tableau A.3 : 38 mm x 140 mm), cloués sur leur grande face
@@ -547,10 +553,15 @@ if "clous" in ONGLETS:
                     fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
                     biais = st.checkbox(
                         "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
-                        help="Deux éléments en bois superposés seulement (12.9.3.1) ; le bout d'une pièce posé sur l'autre "
-                        "n'est pas couvert. Clous inclinés de 30° par rapport à la perpendiculaire "
-                        "à la face : leur pénétration est réduite.",
+                        help="Deux éléments en bois seulement (12.9.3.1). Clous inclinés de 30° par rapport à la "
+                        "verticale : leur pénétration est réduite.",
                     )
+                    # Deux poses en biais (issues #217 et #221), avec leur propre géométrie et leur propre figure
+                    AU_BOUT = biais and champ_garde(
+                        st.radio, "Pose en biais", "clous_pose_en_biais", POSES_EN_BIAIS[0], options=POSES_EN_BIAIS,
+                        help="Bout d'une pièce sur l'autre (ex. montant sur lisse) : l'élément côté tête est la "
+                        "pièce de bout et le clou entre à la distance $a$ (tableau 12.25) de son extrémité.",
+                    ) == art_12_9_3.POSE_AU_BOUT
                     rivetes = st.checkbox(
                         "Clous rivetés du côté éloigné ($J_B$ = 1.6)", key="clous_rivetes",
                         disabled=TROIS, help="Deux éléments seulement (12.9.3.1) : le clou traverse "
@@ -589,6 +600,7 @@ if "clous" in ONGLETS:
                 K_SF=K_SF_clous,
                 clouage_en_fil_de_bout=fil_de_bout,
                 clouage_en_biais=biais,
+                biais_au_bout=AU_BOUT,
                 clous_rivetes=rivetes and not TROIS,
                 diaphragme_ou_mur_de_refend=diaphragme,
                 N_f=N_f_clous,
@@ -741,10 +753,7 @@ if "clous" in ONGLETS:
                 # Figure de l'assemblage (élévation et disposition proposée) et modes de rupture de 12.9.3.2
                 apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
                 svg = figure(clous_verifies, apparence.principale, apparence.accent, avec_section=False)
-                if svg is None:  # clouage en biais : la figure montre encore un clou droit
-                    st.caption("Figure du clouage en biais à venir.")
-                else:
-                    st.image(svg, width=round(440 / 360 * largeur_de_la_vue(svg)))
+                st.image(svg, width=round(440 / 360 * largeur_de_la_vue(svg)))
                 svg_des_modes = modes_de_rupture_des_clous(clous_verifies, accent=apparence.accent)
                 with st.container(width=550):
                     st.caption("Modes de rupture de 12.9.3.2 : celui qui gouverne est encadré (rotules "

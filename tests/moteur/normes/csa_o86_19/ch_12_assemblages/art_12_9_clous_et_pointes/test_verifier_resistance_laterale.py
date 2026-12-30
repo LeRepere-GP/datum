@@ -134,6 +134,58 @@ def test_clouage_en_biais_deux_elements_en_bois_seulement(autres):
         _deux_elements(clou=CLOU_VRILLE_4_PO, clouage_en_biais=True, **autres)
 
 
+def test_biais_au_bout_d_une_piece():
+    """
+    Issue #221 : bout d'une pièce de 38 mm sur l'autre, clou de 3 po (d_F = 3.66 mm), É-P-S :
+    a = 12 x 3.66 = 43.92 mm ; t_1 = 43.92 x tan 30° = 25.357 mm ; t_2 = 76.2 x cos 30° - 43.92 = 22.071 mm
+    (minimum 5 d_F = 18.3 mm). f_1 d_F² = 20.2314 x 13.3956 = 271.01 N ;
+    f) = 271.01 / 5 x (25.357 + 22.071) / 3.66 = 702.4 N, la moindre (g) = 884.2 N) ;
+    N_r = 0.8 x 702.4 N x 4 x 1 x 0.83 = 1865.5 N.
+    """
+    def au_bout(**autres):
+        return _deux_elements(clouage_en_biais=True, biais_au_bout=True, **autres)
+
+    r = au_bout(largeur_de_la_face=140, longueur_de_chevauchement=10)
+    assert r.etape("a").valeur == pytest.approx(43.92)
+    assert [e.symbole for e in r.etapes].count("a") == 1
+    assert r.etape("t_1").valeur == pytest.approx(25.357, abs=0.001)
+    assert r.etape("t_2").valeur == pytest.approx(22.071, abs=0.001)
+    assert r.etape("n_u").valeur == pytest.approx(702.4, abs=0.1)
+    assert r.etape("N_r").valeur == pytest.approx(1865.5, abs=0.2)
+    # Les pièces ne se chevauchent pas : aucune disposition, même avec une face et un chevauchement entrés
+    assert any("bout d'une pièce sur l'autre, qui ne se chevauchent pas" in note for note in r.notes)
+    assert not any(note.startswith("Disposition impossible") for note in r.notes)
+    assert any("plus loin de l'extrémité, t_2 diminue" in note for note in r.notes)
+    # Figure propre à ce cas : aucune vue en plan
+    assert "<circle" not in clous(r) and ">a<" in clous(r)
+    # Le clou ressort de la pièce de bout si elle a moins de a x tan 30° = 25.357 mm
+    au_bout(epaisseur_de_l_element_cote_tete=25.36)
+    with pytest.raises(ValueError, match="ressort de la pièce de bout"):
+        au_bout(epaisseur_de_l_element_cote_tete=25.35)
+    # Douglas : a = 15 x 3.66 = 54.9 mm, il reste 65.99 - 54.9 = 11.1 mm, sous 18.3 mm
+    with pytest.raises(ValueError, match="5 d_F"):
+        au_bout(categorie_d_essences=ESSENCES_DOUGLAS_PRUCHE_ET_THUYA)
+    # 50 x cos 30° = 43.3 mm : le clou n'atteint pas le joint, à 43.92 mm
+    with pytest.raises(ValueError, match="distance de bout"):
+        au_bout(clou=clou_entre_a_la_main(3.66, 50))
+    # Clou riveté : la profondeur de 22.07 mm doit traverser l'autre pièce
+    au_bout(epaisseur_de_l_element_principal=22, clous_rivetes=True)
+    with pytest.raises(ValueError, match="traverser"):
+        au_bout(epaisseur_de_l_element_principal=22.1, clous_rivetes=True)
+    with pytest.raises(ValueError, match="pose en biais"):
+        _deux_elements(biais_au_bout=True)
+
+
+def test_figure_en_biais_pieces_superposees():
+    """Clou incliné de 30° dans l'élévation ; la vue en plan reste celle d'un clou droit (issue #217)."""
+    face = dict(largeur_de_la_face=140)
+    droit, biais = clous(_deux_elements(**face)), clous(_deux_elements(**face, clouage_en_biais=True))
+    assert "rotate(-30" in biais and "rotate(-30" not in droit
+    assert biais.count("<circle") == droit.count("<circle") == 4
+    angle = dict(**face, angle_entre_les_pieces=45, largeur_de_l_element_continu=140)
+    assert "rotate(-30" in clous(_deux_elements(**angle, clouage_en_biais=True))
+
+
 def test_fil_de_bout():
     """J_E = 0.67 : N_r = 0.8 x 884.24 N x 4 x 0.67 = 1895.8 N."""
     r = _deux_elements(clouage_en_fil_de_bout=True)

@@ -182,8 +182,28 @@ def test_vissage_en_biais():
         verifier(**TROIS, vissage_en_biais=True)
 
 
+def test_biais_au_bout_d_une_piece():
+    """
+    Issue #221, vis de 101.6 mm : a = 12 x 4.82 = 57.84 mm ; t_1 = 57.84 x tan 30° = 33.394 mm ;
+    t_2 = 101.6 x cos 30° - 57.84 = 30.148 mm ; f) = 464.37 / 5 x (33.394 + 30.148) / 4.82 = 1224.3 N, la moindre
+    (e) = 464.37 x (1.5496 + 30.148 / 24.1) = 1300.5 N) ; N_r = 0.8 x 1224.3 N x 4 x 1 x 0.83 = 3252 N.
+    """
+    vis = ENTREES | dict(longueur_de_la_vis=101.6)
+    r = verifier(**vis, vissage_en_biais=True, biais_au_bout=True)
+    assert r.etape("t_1").valeur == pytest.approx(33.394, abs=0.001)
+    assert r.etape("t_2").valeur == pytest.approx(30.148, abs=0.001)
+    assert r.etape("n_u").valeur == pytest.approx(1224.3, abs=0.1)
+    assert r.etape("N_r").valeur == pytest.approx(3252, abs=1)
+    assert [e.symbole for e in r.etapes].count("a") == 1
+    with pytest.raises(ValueError, match="5 d_F"):  # 76.2 mm : il reste 8.2 mm
+        verifier(**ENTREES, vissage_en_biais=True, biais_au_bout=True)
+    with pytest.raises(ValueError, match="pose en biais"):
+        verifier(**vis, biais_au_bout=True)
+
+
 def test_la_trace_ne_parle_pas_des_clous():
-    for entrees in (ENTREES, ENTREES | dict(vissage_en_biais=True), TROIS, ENTREES | dict(plaque=Plaque(ACIER_DOUX_CSA_S16, f_u=400))):
+    for entrees in (ENTREES, ENTREES | dict(vissage_en_biais=True),
+                    ENTREES | dict(longueur_de_la_vis=101.6, vissage_en_biais=True, biais_au_bout=True), TROIS, ENTREES | dict(plaque=Plaque(ACIER_DOUX_CSA_S16, f_u=400))):
         r = verifier(**entrees, N_f=1)
         textes = [e.article + e.description + e.formule for e in r.etapes] + [str(d.source) for d in r.donnees]
         assert not any("clou" in texte or "12.9" in texte for texte in textes)

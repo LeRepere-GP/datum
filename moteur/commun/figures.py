@@ -808,6 +808,94 @@ def _cote_oblique(x1: float, y1: float, x2: float, y2: float, couleur: str) -> s
     return f"<path d='M{x1:.1f} {y1:.1f} L{x2:.1f} {y2:.1f}{traits}' stroke='{couleur}' stroke-width='1.2'/>"
 
 
+INCLINAISON_EN_BIAIS = math.radians(30)  # angle du clou avec la verticale (issues #217 et #221)
+
+
+def _pose_en_biais(resultat: Resultat) -> bool:
+    """Vrai si l'attache est en biais (note de la trace, note_de_la_pose_en_biais() de 12.9.3)."""
+    return any("pose en biais" in note for note in resultat.notes)
+
+
+def _clou_en_elevation(x: float, y_tete: float, y_pointe: float, en_biais: bool, accent: str | None = None) -> str:
+    """
+    Clou caché (pointillé), de sa tête en (x, y_tete) à la profondeur y_pointe.
+
+    En biais, le clou est dessiné vertical et plus long, puis tourné autour de sa tête : sa pointe reste à la
+    profondeur y_pointe. Avec une couleur accent, l'angle de 30° avec la verticale est montré.
+    """
+    inclinaison = INCLINAISON_EN_BIAIS if en_biais else 0.0
+    bout = y_tete + (y_pointe - y_tete) / math.cos(inclinaison)
+    clou = (f"<path d='M{x - 1.5:g} {y_tete:g} V{bout - 3:g} L{x:g} {bout:g} L{x + 1.5:g} {bout - 3:g} V{y_tete:g}' "
+            f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'/>"
+            f"<path d='M{x - 5:g} {y_tete - 1.5:g} H{x + 5:g}' stroke='{NOIR}' stroke-width='3'/>")
+    if not en_biais:
+        return clou
+    clou = f"<g transform='rotate(-30 {x:g} {y_tete:g})'>{clou}</g>"
+    if accent is None:
+        return clou
+    rayon = 30
+    return clou + (
+        f"<path d='M{x:g} {y_tete + 2:g} V{y_pointe:g}' stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'/>"
+        f"<path d='M{x:g} {y_tete + rayon:g} A{rayon} {rayon} 0 0 0 {x + rayon * math.sin(inclinaison):g} "
+        f"{y_tete + rayon * math.cos(inclinaison):g}' stroke='{accent}' stroke-width='1.2'/>"
+        f"<text x='{x + 14:g}' y='{y_tete + 15:g}' font-size='11' fill='{COULEUR_TEXTE}' {POLICE}>30°</text>"
+    )
+
+
+def _clous_au_bout(accent: str) -> str:
+    """
+    Figure de 12.9.3 en biais, bout d'une pièce sur l'autre (issue #221, approuvée par Gabriel, 30 déc. 2026) :
+    le clou entre dans la face de la pièce de bout, à la distance a de son extrémité, à 30° de son fil. t_1 est
+    horizontal (perpendiculaire à la face, jusqu'au joint) ; t_2 est la profondeur dans l'autre pièce.
+
+    Pas à l'échelle ; symboles seulement.
+
+    Args:
+        accent (str): Couleur de la charge et des cotes.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    trait = f"stroke='{NOIR}' stroke-width='2'"
+    rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+    face, largeur, joint, a, profondeur = 105, 74, 126, 82, 52  # position et dimensions dessinées
+    y_tete, y_pointe = joint - a, joint + profondeur
+    t_1 = a * math.tan(INCLINAISON_EN_BIAIS)
+    x_pointe = face + (a + profondeur) * math.tan(INCLINAISON_EN_BIAIS)
+    bout = y_tete + (a + profondeur) / math.cos(INCLINAISON_EN_BIAIS)
+    pieces = (
+        f"<path d='M{face} 20 V{joint} H{face + largeur} V20' {trait}/>"  # pièce de bout, coupée en haut
+        f"<path d='M{face - 6} 20 H{face + 30} l4 -5 l6 10 l4 -5 H{face + largeur + 6}' stroke='{NOIR}' "
+        f"stroke-width='1.2'/>"
+        f"<rect x='30' y='{joint}' width='225' height='68' {trait}/>"
+    )
+    # Clou vertical, puis tourné autour de sa tête ; la tête est perpendiculaire au clou
+    clou = (
+        f"<g transform='rotate(-30 {face} {y_tete})'>"
+        f"<path d='M{face - 1.5} {y_tete} V{bout - 4:g} L{face} {bout:g} L{face + 1.5} {bout - 4:g} V{y_tete}' "
+        f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'/>"
+        f"<path d='M{face - 5} {y_tete - 1.5} H{face + 5}' stroke='{NOIR}' stroke-width='3'/></g>"
+    )
+    angle = (
+        f"<path d='M{face} {y_tete + 30} A30 30 0 0 0 {face + 15} {y_tete + 30 * math.cos(INCLINAISON_EN_BIAIS):g}' "
+        f"stroke='{accent}' stroke-width='1.2'/>"
+        f"<text x='{face + 24}' y='{y_tete + 18}' font-size='11' fill='{COULEUR_TEXTE}' {POLICE}>30°</text>"
+    )
+    cotes = (
+        f"<path d='M12 {y_tete} H{face - 7} M{x_pointe + 4:g} {y_pointe} H276' {rappel}/>"
+        + _cote_verticale(16, y_tete, joint, accent) + _etiquette(9, (y_tete + joint) / 2 + 6, "a", ancre="end")
+        + _cote_verticale(272, joint, y_pointe, accent)
+        + _etiquette(280, (joint + y_pointe) / 2 + 6, "t_2", ancre="start")
+        + f"<path d='M{face} {joint + 2} V{joint + 24} M{face + t_1:g} {joint + 4} V{joint + 24}' {rappel}/>"
+        + _cote_horizontale(face, round(face + t_1, 1), joint + 20, accent)
+        + _etiquette(round(face + t_1 / 2, 1), joint + 40, "t_1")
+    )
+    charge = (_fleche_horizontale(face + largeur + 42, 55, -32, accent)
+              + _etiquette(face + largeur + 56, 60, "N_f", ancre="start"))
+    return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-12 6 320 196' fill='none'>"
+            f"{pieces}{clou}{angle}{cotes}{charge}</svg>")
+
+
 def _clous_a_angle(resultat: Resultat, trois: bool, accent: str) -> str:
     """
     Figure de 12.9.3 pour des pièces qui se croisent à un angle, comme la figure 12.16 (p. 254) :
@@ -946,8 +1034,9 @@ def _clous_a_angle(resultat: Resultat, trois: bool, accent: str) -> str:
         ys.append(ys[-1] + epaisseur)
     y_pointe = ys[-2] + 0.75 * epaisseurs[-1]
     coupe = "".join(f"<rect x='-60' y='{y:.1f}' width='120' height='{h}' {trait}/>" for y, h in zip(ys, epaisseurs))
-    coupe += (f"<path d='M-1.5 {y0:.1f} V{y_pointe - 3:.1f} L0 {y_pointe:.1f} L1.5 {y_pointe - 3:.1f} V{y0:.1f}' {cache}/>"
-              f"<path d='M-5 {y0 - 1.5:.1f} H5' stroke='{NOIR}' stroke-width='3'/>")
+    en_biais = _pose_en_biais(resultat)
+    x_pointe = round((y_pointe - y0) * math.tan(INCLINAISON_EN_BIAIS), 1) if en_biais else 0
+    coupe += _clou_en_elevation(0, round(y0, 1), round(y_pointe, 1), en_biais, accent)
     haut_t_1, bas_t_1 = (ys[2], y_pointe) if _t_1_est_la_penetration(resultat, trois) else (ys[0], ys[1])
     bas_t_2 = ys[2] if trois else y_pointe
     coupe += (
@@ -955,7 +1044,7 @@ def _clous_a_angle(resultat: Resultat, trois: bool, accent: str) -> str:
         + _etiquette(-81, round((haut_t_1 + bas_t_1) / 2 + 6, 1), "t_1", ancre="end")
         + _cote_verticale(74, round(ys[1], 1), round(bas_t_2, 1), accent)
         + _etiquette(81, round((ys[1] + bas_t_2) / 2 + 6, 1), "t_2", ancre="start")
-        + f"<path d='M{-78 if haut_t_1 == ys[2] else 3} {y_pointe:.1f} H{-3 if haut_t_1 == ys[2] else 78}' {rappel}/>"
+        + f"<path d='M{-78 if haut_t_1 == ys[2] else x_pointe + 3:g} {y_pointe:.1f} H{-3 if haut_t_1 == ys[2] else 78}' {rappel}/>"
         * (not trois or haut_t_1 == ys[2])
     )
     # Cadre : tous les points, avec la place des étiquettes
@@ -998,8 +1087,8 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     (approuvé par Gabriel, 25 déc. 2026).
 
     Un clou décalé entre les files est un rond vide (figure 12.16). Pièces à un angle : _clous_a_angle().
-    Clouage en fil de bout : l'élévation seulement (aucune disposition dans la norme). Clouage en biais :
-    figure() ne dessine rien (figure à faire approuver, issue #217).
+    Clouage en fil de bout : l'élévation seulement (aucune disposition dans la norme). En biais, le clou est
+    incliné de 30° par rapport à la verticale (issue #217) ; bout d'une pièce sur l'autre : _clous_au_bout().
 
     Pas à l'échelle ; symboles seulement (les valeurs sont dans la trace). Sans disposition dans la trace
     (largeur de la face non donnée) : 2 rangées de 2 clous.
@@ -1030,12 +1119,16 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     cache = f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'"
     rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
 
+    if _sans_symbole(resultat, "Pose en biais") is not None:
+        return _clous_au_bout(accent)
     if _sans_symbole(resultat, "Angle entre les pièces") is not None:
         return _clous_a_angle(resultat, trois, accent)
 
     # Le long du fil (x) : l'élément côté tête de 0 à x_fin_1, l'autre élément (central à 3 éléments) de
     # x_debut_2 au bout ; chevauchement = a + (clous par rangée - 1) S_P + a, dessiné sans échelle
-    A, depasse = 26, 60
+    # Attache en biais (issue #217) : même élévation, clou incliné de 30° par rapport à la verticale
+    en_biais = _pose_en_biais(resultat)
+    A, depasse = 42 if en_biais else 26, 60
     P = min(30, 180 / max(par_rangee - 1, 1))
     chevauchement = 2 * A + (par_rangee - 1) * P
     x_debut_2, x_fin_1 = depasse, depasse + chevauchement
@@ -1062,9 +1155,9 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     # Clou caché (pointillé) : de la face côté tête à la pointe, aux 3/4 de l'élément côté pointe
     y_pointe = y[-2] + 0.75 * epaisseurs[-1]
     for x in colonnes:
-        elevation += (f"<path d='M{x - 1.5:g} {y0} V{y_pointe - 3:g} L{x:g} {y_pointe:g} L{x + 1.5:g} "
-                      f"{y_pointe - 3:g} V{y0}' {cache}/>"
-                      f"<path d='M{x - 5:g} {y0 - 1.5} H{x + 5:g}' stroke='{NOIR}' stroke-width='3'/>")
+        # En biais, l'angle est montré sur le dernier clou seulement
+        elevation += _clou_en_elevation(x, y0, y_pointe, en_biais, accent if x == colonnes[-1] else None)
+    x_pointe = colonnes[-1] + ((y_pointe - y0) * math.tan(INCLINAISON_EN_BIAIS) if en_biais else 0)
     # Charges : l'élément côté tête (et côté pointe à 3 éléments) vers la gauche, l'autre vers la droite
     milieu_1 = y0 + epaisseurs[0] / 2
     milieu_2 = y[1] + epaisseurs[1] / 2
@@ -1083,12 +1176,12 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
         (f"<path d='M{colonnes[0] - 3:g} {y_pointe:g} H-18' {rappel}/>" if t_1_a_la_pointe else "")
         + _cote_verticale(-14, haut_t_1, bas_t_1, accent)
         + _etiquette(-20, (haut_t_1 + bas_t_1) / 2 + 6, "t_1", ancre="end")
-        + (f"<path d='M{colonnes[-1] + 3:g} {y_pointe:g} H{x_fin + 18}' {rappel}/>" if not trois else "")
+        + (f"<path d='M{x_pointe + 3:g} {y_pointe:g} H{x_fin + 18}' {rappel}/>" if not trois else "")
         + _cote_verticale(x_fin + 14, y[1], bas_t_2, accent)
         + _etiquette(x_fin + 22, (y[1] + bas_t_2) / 2 + 6, "t_2", ancre="start")
     )
 
-    # Clouage en fil de bout ou en biais : aucune disposition (12.9.2.1, note de la trace), donc pas de vue en
+    # Clouage en fil de bout : aucune disposition (12.9.2.1, note de la trace), donc pas de vue en
     # plan. Elle montrerait des clous et des espacements qui ne sont pas ceux de l'assemblage.
     if any("aucune disposition proposée" in note for note in resultat.notes):
         vue = f"-84 10 {x_fin + 168:g} {y[-1]:g}"
@@ -1489,14 +1582,10 @@ def figure(
             largeur d'appui b sur la section.
 
     Returns:
-        str | None: SVG de la figure, ou None si la vérification n'a pas encore de figure (une attache en
-            biais, 12.9.3.1, n'en a pas encore).
+        str | None: SVG de la figure, ou None si la vérification n'a pas encore de figure.
     """
     dessiner = _FIGURES.get(resultat.article)
-    # En biais (issue #217), clous() dessine encore un clou droit : aucune figure tant que Gabriel n'a pas
-    # approuvé celle d'une attache inclinée.
-    en_biais = any("pose en biais" in note for note in resultat.notes)
-    if dessiner is None or en_biais:
+    if dessiner is None:
         return None
     if resultat.article in _FIGURES_AVEC_LA_SECTION_DE_L_ELEMENT:
         return dessiner(resultat, principale, accent, avec_section)
