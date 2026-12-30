@@ -1377,7 +1377,9 @@ def note_de_la_pose_en_biais(attache: SorteDAttache) -> str:
     return (
         f"{attache.article_en_biais} : pose en biais, à 30° de la perpendiculaire à la face des éléments. La pénétration "
         f"est calculée avec la longueur {attache.du_nom} x cos 30° (la norme ne donne pas de formule). "
-        "Les espacements et les distances se mesurent aux têtes, sur la face."
+        "Pièces superposées seulement : le bout d'une pièce posé sur l'autre n'est pas couvert. Les espacements et "
+        "les distances sont mesurés aux têtes, sur la face : l'inclinaison rapproche l'attache d'une extrémité et "
+        "cette distance réduite n'est pas vérifiée."
     )
 
 

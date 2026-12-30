@@ -547,7 +547,8 @@ if "clous" in ONGLETS:
                     fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
                     biais = st.checkbox(
                         "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
-                        help="Deux éléments en bois seulement (12.9.3.1). Clous inclinés de 30° par rapport à la perpendiculaire "
+                        help="Deux éléments en bois superposés seulement (12.9.3.1) ; le bout d'une pièce posé sur l'autre "
+                        "n'est pas couvert. Clous inclinés de 30° par rapport à la perpendiculaire "
                         "à la face : leur pénétration est réduite.",
                     )
                     rivetes = st.checkbox(
