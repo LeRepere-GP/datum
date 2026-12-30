@@ -94,13 +94,14 @@ def espacements_minimaux_charge_perpendiculaire(
     - e_P (distance de rive non chargée) : 1,5 d_F
     - e_Q (distance de rive chargée) : 4 d_F
 
-    **t n'est défini ni par le tableau ni par 12.6.2.** Cette fonction reçoit donc t en chiffre ; le choix de
-    l'épaisseur à lui donner (élément latéral ou pénétration dans l'élément principal) est à valider avec
-    Gabriel avant la vérification complète. S_P augmente avec t : la plus grande des deux est prudente.
+    **t n'est défini ni par le tableau ni par 12.6.2.** Décision de Gabriel (29 déc. 2026, issue #61) : t est
+    celui de chaque élément chargé perpendiculairement au fil, soit t_1 (épaisseur) pour l'élément latéral et
+    t_2 (pénétration, 12.6.3) pour l'élément principal. Le tableau va dans ce sens : S_Q dépend du « S_P de
+    l'élément attaché », donc S_P se calcule élément par élément.
 
     Args:
         d_F (float): Diamètre nominal du tire-fond, mm.
-        t (float): « t » du tableau 12.19, mm (voir ci-dessus). Au moins 2 d_F : le tableau ne donne rien
+        t (float): t_1 (élément latéral) ou t_2 (élément principal), mm (voir ci-dessus). Au moins 2 d_F : le tableau ne donne rien
             en dessous (2 d_F est aussi l'épaisseur minimale d'un élément latéral en bois, 12.6.4.1).
         S_P_de_l_element_attache (float | None, optional): S_P de l'autre élément de l'assemblage, mm. None
             si l'autre élément n'est pas en bois (plaque d'acier) : S_Q = 3 d_F. Default to None.

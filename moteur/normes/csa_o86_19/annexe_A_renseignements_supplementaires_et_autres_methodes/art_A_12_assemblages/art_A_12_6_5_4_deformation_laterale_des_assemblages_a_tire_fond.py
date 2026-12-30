@@ -25,7 +25,10 @@ from functools import cache
 
 from moteur.normes.csa_o86_19.base_de_donnees import lire
 
-J_Y_PLAQUES_EN_ACIER = 1.5  # A.12.6.5.4 (p. 331) ; la norme ne donne pas de valeur pour les plaques en bois
+J_Y_PLAQUES_EN_ACIER = 1.5  # A.12.6.5.4 (p. 331)
+# La norme ne donne que la valeur de l'acier. Plaques en bois : 1,0, donc aucune augmentation de k_P (décision de
+# Gabriel, 30 déc. 2026, issue #61) ; la déformation calculée est plus grande qu'avec 1,5.
+J_Y_PLAQUES_EN_BOIS = 1.0
 
 _ECART_ACCEPTE = 0.1  # mm : d_F entré arrondi (ex. 9.5 mm pour 3/8 po = 9.525 mm)
 
@@ -76,7 +79,7 @@ def _k(G: float, coefficient: float, J_G: float, K_SF: float) -> float:
     return (5.04 * G - 0.29) * coefficient * J_G * K_SF
 
 
-def k_P(G: float, J_Y: float, J_G: float = 1, K_SF: float = 1) -> float:
+def k_P(G: float, J_Y: float = J_Y_PLAQUES_EN_BOIS, J_G: float = 1, K_SF: float = 1) -> float:
     """
     A.12.6.5.4 Résistance latérale au glissement du tire-fond, charge parallèle au fil, k_P (p. 331).
 
@@ -84,8 +87,8 @@ def k_P(G: float, J_Y: float, J_G: float = 1, K_SF: float = 1) -> float:
 
     Args:
         G (float): Densité relative moyenne (tableau A.11).
-        J_Y (float): Coefficient relatif aux plaques de jonction : J_Y_PLAQUES_EN_ACIER = 1,5. Sans valeur par
-            défaut, parce que la norme n'en donne pas pour les plaques en bois.
+        J_Y (float, optional): Coefficient relatif aux plaques de jonction : J_Y_PLAQUES_EN_ACIER = 1,5 ou
+            J_Y_PLAQUES_EN_BOIS = 1,0. Default to J_Y_PLAQUES_EN_BOIS.
         J_G (float, optional): Coefficient d'action de groupe (tableaux 12.2 et 12.3). Default to 1.
         K_SF (float, optional): Coefficient de conditions d'utilisation (tableau 12.1). Default to 1.
 

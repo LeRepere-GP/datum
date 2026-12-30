@@ -285,8 +285,10 @@ def J_G_plaques_en_acier(attaches_dans_la_file: int, A_m: float, A_s: float) -> 
 
     - Ligne : rapport des aires A_m/A_s (note *), puis A_m.
     - Aucune interpolation : le tableau donne des plages.
-    - Rapport à la limite de deux plages (12, 18, 24, 30 ou 35, écrits dans les deux) : la plus petite des deux
-      valeurs (conservateur).
+    - Rapport à la limite de deux plages (12, 18, 24, 30 ou 35, écrits dans les deux) : la **première** plage,
+      comme le manuel CWC 2021 (décision de Gabriel, 30 déc. 2026, issue #61). À 24, 30 et 35, J_G est plus grand
+      que dans la plage suivante. Si la première plage n'a pas de ligne pour A_m (à 12 seulement : elle finit à
+      130 000 mm²), la plage suivante est la seule valeur du tableau.
     - Hors du tableau (rapport de moins de 2 ou de plus de 42, A_m plus petite que la première ligne ou plus
       grande que la dernière) : la norme ne donne pas de J_G, calcul refusé. Une ou deux attaches font
       exception : J_G = 1,00 dans toutes les lignes, donc aussi à l'extérieur.
@@ -307,16 +309,18 @@ def J_G_plaques_en_acier(attaches_dans_la_file: int, A_m: float, A_s: float) -> 
     if attaches_dans_la_file <= 2:
         return 1.0
     rapport_des_aires = A_m / A_s
-    valeurs = []
+    # Plages dans l'ordre du tableau : la première qui contient le rapport et qui a une ligne pour A_m est prise
     for (minimum, maximum), lignes in _tableau_12_3().items():
-        if minimum <= rapport_des_aires <= maximum:
-            # Plage « 2 à 12 » : pas de ligne au-delà de 130 000 mm² ; les autres finissent par « > 130 000 »
-            if A_m <= lignes[-1][1]:
-                valeurs.append(_J_G_selon_l_aire(lignes, A_m, attaches_dans_la_file))
-    valeurs = [valeur for valeur in valeurs if valeur is not None]
-    if not valeurs:
-        raise ValueError(
-            f"Tableau 12.3 : pas de J_G pour un rapport des aires A_m/A_s = {rapport_des_aires:.2f} avec "
-            f"A_m = {A_m:.0f} mm² et {attaches_dans_la_file} attaches dans la file."
-        )
-    return min(valeurs)
+        # Écart relatif de 1e-9 : un rapport de 12 calculé 12.000000000000002 reste à la limite de 12
+        if not minimum * (1 - 1e-9) <= rapport_des_aires <= maximum * (1 + 1e-9):
+            continue
+        # Plage « 2 à 12 » : pas de ligne au-delà de 130 000 mm² ; les autres finissent par « > 130 000 »
+        if A_m > lignes[-1][1]:
+            continue
+        valeur = _J_G_selon_l_aire(lignes, A_m, attaches_dans_la_file)
+        if valeur is not None:
+            return valeur
+    raise ValueError(
+        f"Tableau 12.3 : pas de J_G pour un rapport des aires A_m/A_s = {rapport_des_aires:.2f} avec "
+        f"A_m = {A_m:.0f} mm² et {attaches_dans_la_file} attaches dans la file."
+    )

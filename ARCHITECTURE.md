@@ -650,6 +650,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   vérifications avec trace : élément en bois fixé à une ou deux plaques d'acier et bois sur bois à deux ou trois
   éléments ; à venir : figure et onglet ;
 - 12.6 Tire-fond ;
+  fonctions simples terminées : 12.6.2 à 12.6.6, J_G (12.2.2.3.4, tableaux 12.2 et 12.3) et déformation
+  (A.12.6.5.4) ; à venir : vérification avec trace, figure et onglet ;
 - puis le reste du chapitre 12.
 
 **Plus tard** : sélecteur d'édition, autres chapitres et nouvelles normes, 3D interactive, projets

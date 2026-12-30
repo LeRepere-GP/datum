@@ -33,6 +33,8 @@ def test_k_et_Delta():
     assert k_Q == pytest.approx(0.731925, rel=1e-5)
     # Sans J_G ni K_SF : k_P = 1,8268 x 1,5 = 2,7402 MPa
     assert art.k_P(0.42, 1.5) == pytest.approx(2.7402)
+    # Plaque en bois, J_Y = 1,0 (défaut) : k_P = 1,8268 MPa
+    assert art.k_P(0.42) == art.k_P(0.42, art.J_Y_PLAQUES_EN_BOIS) == pytest.approx(1.8268)
     # À 30° : 1,68906 x 0,731925 / (1,68906 x 0,25 + 0,731925 x 0,75) = 1,236265 / 0,971209 = 1,27291 MPa
     assert art.k_theta(k_P, k_Q, 30) == pytest.approx(1.27291, rel=1e-5)
     assert art.k_theta(k_P, k_Q, 0) == pytest.approx(k_P)

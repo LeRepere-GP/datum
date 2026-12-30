@@ -1,6 +1,7 @@
 """Tests de 12.2.2.3.4, J_G : tableaux 12.2 et 12.3 (CSA O86:19, p. 176 et 178 à 180) et manuel CWC 2021."""
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -65,15 +66,23 @@ def test_plaques_en_acier_limites_des_lignes(A_m, attendu):
 
 
 @pytest.mark.parametrize(("rapport", "attendu"), [
-    # A_m = 32 768 mm² (ligne 26 001 à 42 000), 8 attaches ; à la limite, la plus petite des deux plages
-    (2, 0.70), (12, 0.70), (12.1, 0.75), (18, 0.75), (18.1, 0.79), (24, 0.74), (24.1, 0.74), (30, 0.68),
-    (35, 0.63), (42, 0.63),
+    # A_m = 32 768 mm² (ligne 26 001 à 42 000), 8 attaches ; à la limite, la première des deux plages
+    (2, 0.70), (12, 0.70), (12.1, 0.75), (18, 0.75), (18.1, 0.79), (24, 0.79), (24.1, 0.74), (30, 0.74),
+    (30.25, 0.68), (35, 0.68), (35.25, 0.63), (42, 0.63),
 ])
 def test_plaques_en_acier_limites_des_rapports(rapport, attendu):
     A_m = 32768
     A_s = A_m / rapport
     assert A_m / A_s == rapport  # la limite est testée exactement, malgré l'arrondi des nombres à virgule
     assert J_G_plaques_en_acier(8, A_m, A_s) == attendu
+
+
+def test_plaques_en_acier_limite_malgre_l_arrondi():
+    # A_s = A_m / 12 peut donner un rapport de 12.000000000000002 : la plage « 2 à 12 » gouverne quand même
+    A_m = 32768
+    A_s = A_m / math.nextafter(12, 13)
+    assert A_m / A_s > 12
+    assert J_G_plaques_en_acier(8, A_m, A_s) == 0.70
 
 
 def test_plaques_en_acier_limite_de_12_sans_ligne_dans_une_des_plages():
