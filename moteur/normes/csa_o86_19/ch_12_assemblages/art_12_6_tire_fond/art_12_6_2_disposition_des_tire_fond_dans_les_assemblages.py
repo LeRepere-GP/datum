@@ -1,0 +1,159 @@
+"""
+CSA O86:19 - 12.6.2 Disposition des tire-fond dans les assemblages (p. 210 à 212).
+
+    12.6.2.1 Composante de charge parallèle au fil : tableau 12.18 (figure 12.11 a)
+    12.6.2.2 Composante de charge perpendiculaire au fil : tableau 12.19 (figure 12.11 b)
+    12.6.2.3 Disposition dans la rive d'un panneau en bois lamellé-croisé : « l'espacement minimum entre
+             les attaches prescrit à l'article 12.4.3.3 doit être respecté », fonction importée
+    12.6.2.4 Distance maximale perpendiculaire au fil : même limite de 125 mm que 12.4.3.4, fonction importée
+    12.6.2.5 Avant-trous des tire-fond
+
+Fonctions simples seulement (un tableau ou une limite chacune) ; la vérification avec trace viendra ensuite.
+
+Symboles : d_F = diamètre nominal du tire-fond ; S_P, S_Q, a, a_L, e, e_P et e_Q sont définis aux tableaux
+12.18 et 12.19. Le français dit « distance de l'extrémité [...] perpendiculaire au fil » pour e, e_P et e_Q ;
+le texte anglais dit « edge distance », donc la distance de **rive**, comme le montre la figure 12.11.
+"""
+
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_3_disposition_des_boulons_et_des_goujons import (  # noqa: E501
+    espacements_minimaux_dans_la_rive_du_clt,  # 12.6.2.3
+    une_seule_plaque_d_acier_permise,  # 12.6.2.4 (p. 211) : même texte que 12.4.3.4 (p. 199)
+)
+
+# Tableaux 12.18 et 12.19 : distance d'extrémité minimale, peu importe le diamètre (« Maximum {4 d_F, 50 mm} »)
+DISTANCE_D_EXTREMITE_MINIMALE = 50.0  # mm
+
+# 12.6.2.5 b) (p. 211) : trois sortes de bois pour l'avant-trou de la partie filetée
+BOIS_DE_FEUILLUS_DENSES = "Bois de feuillus denses"
+SAPIN_DE_DOUGLAS_MELEZE = "Sapin de Douglas-mélèze"
+ESSENCES_MOINS_DENSES = "Essences moins denses"
+_AVANT_TROUS = {  # diamètre / d_F : (minimum, maximum)
+    BOIS_DE_FEUILLUS_DENSES: (0.65, 0.85),
+    SAPIN_DE_DOUGLAS_MELEZE: (0.60, 0.75),
+    ESSENCES_MOINS_DENSES: (0.40, 0.70),
+}
+
+__all__ = [
+    "BOIS_DE_FEUILLUS_DENSES", "ESSENCES_MOINS_DENSES", "SAPIN_DE_DOUGLAS_MELEZE",
+    "avant_trou_de_la_partie_filetee", "espacements_minimaux_charge_parallele",
+    "espacements_minimaux_charge_perpendiculaire", "espacements_minimaux_dans_la_rive_du_clt",
+    "une_seule_plaque_d_acier_permise",
+]
+
+
+def _verifier_positif(**valeurs: float) -> None:
+    """Refuse une valeur nulle ou négative (calculs de base : valeurs positives seulement)."""
+    for nom, valeur in valeurs.items():
+        if not valeur > 0:
+            raise ValueError(f"12.6.2 : {nom} doit être plus grand que 0 (valeur reçue : {valeur:g} mm).")
+
+
+def espacements_minimaux_charge_parallele(d_F: float, S_Q: float | None = None) -> dict[str, float]:
+    """
+    12.6.2.1 Composante de charge parallèle au fil : tableau 12.18 (p. 210).
+
+    - S_P (espacement parallèle au fil) : 4 d_F
+    - S_Q (espacement perpendiculaire au fil) : 2 d_F (3 d_F pour les boulons, tableau 12.15)
+    - a (distance de l'extrémité non chargée) : maximum {4 d_F, 50 mm}
+    - a_L (distance de l'extrémité chargée) : maximum {7 d_F, 50 mm} (5 d_F pour les boulons)
+    - e (distance de rive non chargée) : maximum {1,5 d_F ou 1/2 S_Q}
+
+    Args:
+        d_F (float): Diamètre nominal du tire-fond, mm.
+        S_Q (float | None, optional): Espacement perpendiculaire au fil **réel** entre les files, mm : e
+            augmente avec lui. None pour une seule file, qui n'a pas de S_Q : e = 1,5 d_F. Default to None.
+
+    Returns:
+        dict[str, float]: "S_P", "S_Q", "a", "a_L" et "e" -> espacement ou distance minimum, mm.
+
+    Raises:
+        ValueError: Si d_F ou S_Q est nul ou négatif.
+    """
+    _verifier_positif(d_F=d_F)
+    if S_Q is not None:
+        _verifier_positif(S_Q=S_Q)
+    return {
+        "S_P": 4 * d_F,
+        "S_Q": 2 * d_F,
+        "a": max(4 * d_F, DISTANCE_D_EXTREMITE_MINIMALE),
+        "a_L": max(7 * d_F, DISTANCE_D_EXTREMITE_MINIMALE),
+        "e": max(1.5 * d_F, (S_Q or 0) / 2),
+    }
+
+
+def espacements_minimaux_charge_perpendiculaire(
+    d_F: float, t: float, S_P_de_l_element_attache: float | None = None
+) -> dict[str, float]:
+    """
+    12.6.2.2 Composante de charge perpendiculaire au fil : tableau 12.19 (p. 210 et 211).
+
+    - S_P (espacement parallèle au fil) : 2,5 d_F si t = 2 d_F ; 5 d_F si t >= 6 d_F ; interpolation
+      linéaire entre les deux, donc 2,5 d_F + (t - 2 d_F) x 2,5 / 4
+    - S_Q (espacement perpendiculaire au fil) : max {3 d_F ; S_P de l'élément attaché}
+    - a (distance de l'extrémité non chargée) : maximum {4 d_F, 50 mm}
+    - e_P (distance de rive non chargée) : 1,5 d_F
+    - e_Q (distance de rive chargée) : 4 d_F
+
+    **t n'est défini ni par le tableau ni par 12.6.2.** Cette fonction reçoit donc t en chiffre ; le choix de
+    l'épaisseur à lui donner (élément latéral ou pénétration dans l'élément principal) est à valider avec
+    Gabriel avant la vérification complète. S_P augmente avec t : la plus grande des deux est prudente.
+
+    Args:
+        d_F (float): Diamètre nominal du tire-fond, mm.
+        t (float): « t » du tableau 12.19, mm (voir ci-dessus). Au moins 2 d_F : le tableau ne donne rien
+            en dessous (2 d_F est aussi l'épaisseur minimale d'un élément latéral en bois, 12.6.4.1).
+        S_P_de_l_element_attache (float | None, optional): S_P de l'autre élément de l'assemblage, mm. None
+            si l'autre élément n'est pas en bois (plaque d'acier) : S_Q = 3 d_F. Default to None.
+
+    Returns:
+        dict[str, float]: "S_P", "S_Q", "a", "e_P" et "e_Q" -> espacement ou distance minimum, mm.
+
+    Raises:
+        ValueError: Si une valeur est nulle ou négative ou si t < 2 d_F.
+    """
+    _verifier_positif(d_F=d_F, t=t)
+    if S_P_de_l_element_attache is not None:
+        _verifier_positif(S_P_de_l_element_attache=S_P_de_l_element_attache)
+    if t < 2 * d_F - 1e-9:  # 1e-9 mm : t = 2 d_F est accepté malgré l'arrondi des nombres à virgule
+        raise ValueError(
+            f"12.6.2.2 (tableau 12.19) : t = {t:g} mm est plus petit que 2 d_F = {2 * d_F:g} mm, le tableau ne "
+            f"donne pas d'espacement."
+        )
+    # Interpolation entre (2 d_F ; 2,5 d_F) et (6 d_F ; 5 d_F), constante au-delà de 6 d_F
+    S_P = min(2.5 * d_F + (t - 2 * d_F) * 2.5 / 4, 5 * d_F)
+    return {
+        "S_P": S_P,
+        "S_Q": max(3 * d_F, S_P_de_l_element_attache or 0),
+        "a": max(4 * d_F, DISTANCE_D_EXTREMITE_MINIMALE),
+        "e_P": 1.5 * d_F,
+        "e_Q": 4 * d_F,
+    }
+
+
+def avant_trou_de_la_partie_filetee(d_F: float, bois: str) -> tuple[float, float]:
+    """
+    12.6.2.5 b) Avant-trous des tire-fond : plage de diamètre pour la partie filetée de la tige (p. 211).
+
+    0,65 d_F à 0,85 d_F (feuillus denses) ; 0,60 d_F à 0,75 d_F (sapin de Douglas-mélèze) ; 0,40 d_F à
+    0,70 d_F (essences moins denses). « Le plus grand diamètre d'avant-trou de chaque plage doit s'appliquer
+    aux tire-fond de plus grand diamètre. »
+
+    Autour de la partie non filetée, le trou de dégagement a le diamètre d_F (alinéa a). Note : l'avant-trou
+    n'est pas obligatoire pour un tire-fond d'au plus 10 mm soumis à l'arrachement dans du bois de G <= 0,5,
+    si la disposition prévient le fendage inhabituel.
+
+    Args:
+        d_F (float): Diamètre nominal du tire-fond, mm.
+        bois (str): BOIS_DE_FEUILLUS_DENSES, SAPIN_DE_DOUGLAS_MELEZE ou ESSENCES_MOINS_DENSES.
+
+    Returns:
+        tuple[float, float]: Diamètres minimal et maximal de l'avant-trou, mm.
+
+    Raises:
+        ValueError: Si d_F est nul ou négatif ou si le bois est inconnu.
+    """
+    _verifier_positif(d_F=d_F)
+    if bois not in _AVANT_TROUS:
+        raise ValueError(f"12.6.2.5 : bois inconnu ({bois!r}).")
+    minimum, maximum = _AVANT_TROUS[bois]
+    return minimum * d_F, maximum * d_F
