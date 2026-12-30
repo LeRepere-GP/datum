@@ -277,7 +277,10 @@ with st.container(horizontal_alignment="center"):
             "Pièce entrée à plat : charges sur la grande face, $f_b$ et $E$ corrigés d'office (tableau 6.6, p. 53)."
         )
     elif CATEGORY == "Beam":
-        SIDE = st.toggle(
+        # champ_garde : la bascule disparaît pour une pièce entrée à plat ; revenue, elle retrouve son choix (sinon
+        # f_b non corrigé, non conservateur)
+        SIDE = champ_garde(
+            st.toggle,
             "Charges appliquées sur la grande face",
             help="""
             Les résistances prévues des poutres et des longerons sont fondées sur des charges
@@ -287,6 +290,7 @@ with st.container(horizontal_alignment="center"):
             """,
             width=550,
             key="materiau_charges_sur_la_grande_face",
+            defaut=False,
         )
 
     # --- choix du groupe d'essences et de la classe ---
@@ -717,9 +721,13 @@ if "flexion" in ONGLETS:
         # Pièce déjà entrée à plat (ex. 12x6, 6x2) : la bascule n'est pas offerte. S = b d² / 6 est déjà celui de
         # l'axe faible ; S = d b² / 6 serait celui de l'axe fort, donc M_r trop grande (non conservateur).
         with st.container(horizontal_alignment="center"):
-            A_PLAT = not ENTREE_A_PLAT and st.toggle(
+            # champ_garde : après un détour par une pièce entrée à plat, la bascule retrouve son choix (sinon M_r de
+            # l'axe fort, non conservateur)
+            A_PLAT = not ENTREE_A_PLAT and champ_garde(
+                st.toggle,
                 "Flexion à plat (axe faible)",
                 key="flex_a_plat",
+                defaut=False,
                 help="""Charges appliquées sur la grande face : le moment agit selon l'axe faible
                 ($S = d \\cdot b^2 / 6$). Aucun support latéral n'est requis ($K_L = 1$, 6.5.3.2.1).
                 Élément composé : somme des résistances des plis calculés seuls.""",

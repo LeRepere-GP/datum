@@ -103,9 +103,23 @@ def test_piece_entree_a_plat_sans_bascule():
         assert not at.exception
         assert not [t for t in at.toggle if t.key == "flex_a_plat"]
         assert _M_r(at) == M_r
-    # Pièce de nouveau sur chant : la bascule revient et la page suit ce qu'elle affiche
+    # Pièce de nouveau sur chant : la bascule revient avec son choix (désactivée : 1.85 kN·m, non conservateur)
     at.text_input(key="piece").set_value("2x6").run()
-    assert _M_r(at) == (0.501 if at.toggle(key="flex_a_plat").value else 1.85)
+    assert at.toggle(key="flex_a_plat").value
+    assert _M_r(at) == 0.501
+
+
+def test_charges_sur_la_grande_face_gardees_apres_un_detour_a_plat():
+    # 6x12 sur chant, puis 12x6 (bascule absente), puis 6x12 : le choix de f_b corrigé (tableau 6.6) est gardé
+    cle = "materiau_charges_sur_la_grande_face"
+    at = _page(piece="6x12")
+    at.toggle(key=cle).set_value(True).run()
+    M_r = _M_r(at)
+    at.text_input(key="piece").set_value("12x6").run()
+    assert not [t for t in at.toggle if t.key == cle]
+    at.text_input(key="piece").set_value("6x12").run()
+    assert at.toggle(key=cle).value
+    assert _M_r(at) == M_r
 
 
 def test_section_carree_a_plat_permise():
