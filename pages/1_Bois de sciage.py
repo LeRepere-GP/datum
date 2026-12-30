@@ -599,7 +599,7 @@ SOURCE_F_CP = source_de_f_cp(CATEGORY, resistances.E, ESSENCE)
 
 def afficher_figures(*noms: str, echelle: float = 440 / 360) -> None:
     """
-    Figures schématiques des vérifications (issue #62), dans les couleurs du compte. La figure est
+    Figures schématiques des vérifications (issue #62), traits noirs et accent du compte. La figure est
     affichée dès l'ouverture de l'onglet, avant d'entrer les valeurs (retours #9, #13 et #14) : elle
     ne montre que des symboles. L'article est entre parenthèses à la fin du nom (ex. « (6.5.3) »).
 
