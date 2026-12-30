@@ -64,6 +64,8 @@ class VerificationPrevue:
         grandeur (str | None): Grandeur pour l'affichage en impérial (voir unites.GRANDEURS).
         precision (str): Ajoutée à l'article dans le tableau quand un même article couvre plusieurs
             vérifications (ex. « flexion » : « B.6.3 (flexion) »). Vide dans les autres cas.
+        description_resistance (str): Description de l'étape de la résistance, si elle n'a pas de symbole dans la
+            norme (symbole_resistance vide ; ex. charge N_f maximale de 12.4.4.2). Vide dans les autres cas.
     """
 
     titre: str
@@ -73,6 +75,7 @@ class VerificationPrevue:
     unite: str
     grandeur: str | None = None
     precision: str = ""
+    description_resistance: str = ""
 
 
 @dataclass(frozen=True)
@@ -217,10 +220,13 @@ def resume_des_verifications_offertes(
             continue
         resistance = None
         if r is not None:
-            try:
-                etape = r.etape(prevue.symbole_resistance)
-            except KeyError:
-                etape = None  # trace sans résistance : traitée comme « Non calculé »
+            if prevue.description_resistance:
+                etape = next((e for e in r.etapes if e.description == prevue.description_resistance), None)
+            else:
+                try:
+                    etape = r.etape(prevue.symbole_resistance)
+                except KeyError:
+                    etape = None  # trace sans résistance : traitée comme « Non calculé »
             if etape is not None:
                 if etape.unite == prevue.unite:
                     diviseur = 1

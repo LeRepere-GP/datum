@@ -518,7 +518,9 @@ def test_plaque_absente_a_trois_elements():
     at.run()
     assert not at.exception
     assert "clous_materiau_cote_tete" not in [s.key for s in at.selectbox]
-    assert not any("la plaque elle-même" in w.value for w in at.warning)
+    # Onglet Clous seulement : l'onglet Boulons, avec ses plaques d'acier par défaut, a le même avertissement
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    assert not any("la plaque elle-même" in w.value for w in onglet.warning)
 
 
 def test_aller_retour_de_materiau_garde_les_entrees():

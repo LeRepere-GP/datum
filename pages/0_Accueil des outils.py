@@ -56,8 +56,9 @@ OUTILS = (
         page="pages/3_Assemblages.py",
         titre="Assemblages",
         icone=":material/construction:",
-        phrase="CSA O86:19, chapitre 12 : clous et pointes (résistance latérale) et vis à bois, avec la note de calcul PDF.",
-        fonctions=("clous", "vis"),
+        phrase="CSA O86:19, chapitre 12 : clous et pointes, vis à bois et boulons, "
+        "avec la note de calcul PDF.",
+        fonctions=("clous", "vis", "boulons"),
     ),
     Outil(
         page="pages/2_Calculatrice d unites.py",

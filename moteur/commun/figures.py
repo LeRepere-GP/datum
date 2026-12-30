@@ -1477,6 +1477,212 @@ def vis_en_arrachement(
     )
 
 
+def _boulon_en_coupe(x: float, y_tete: float, y_ecrou: float) -> str:
+    """
+    Boulon vertical vu de côté (figures approuvées par Gabriel, 30 déc. 2026) : tête et rondelle au-dessus de la
+    face y_tete, tige cachée (traits interrompus) dans les éléments, rondelle et écrou sous la face y_ecrou.
+    """
+    contour = f"stroke='{NOIR}' stroke-width='1.5' fill='#FFFFFF'"
+    pieces = (  # (x, y, largeur, hauteur) : rondelle, tête, rondelle, écrou et bout de la tige
+        (x - 10, y_tete - 3, 20, 3), (x - 7, y_tete - 10, 14, 7),
+        (x - 10, y_ecrou, 20, 3), (x - 7, y_ecrou + 3, 14, 7), (x - 3, y_ecrou + 10, 6, 4),
+    )
+    return "".join(f"<rect x='{a:g}' y='{b:g}' width='{c}' height='{d}' {contour}/>" for a, b, c, d in pieces) + (
+        f"<path d='M{x - 3:g} {y_tete:g} V{y_ecrou:g} M{x + 3:g} {y_tete:g} V{y_ecrou:g}' {_TRAIT_CACHE}/>")
+
+
+def _boulon_vu_de_face(x: float, y: float) -> str:
+    """Boulon vu dans son axe : cercle et croix d'axe."""
+    return (f"<circle cx='{x:g}' cy='{y:g}' r='5' stroke='{NOIR}' stroke-width='1.6' fill='#FFFFFF'/>"
+            f"<path d='M{x - 8:g} {y:g} H{x + 8:g} M{x:g} {y - 8:g} V{y + 8:g}' stroke='{NOIR}' stroke-width='0.7'/>")
+
+
+def _bout_casse(x: float, y1: float, y2: float) -> str:
+    """Trait de coupure vertical : l'élément continue au-delà de la figure."""
+    return (f"<path d='M{x:g} {y1 - 4:g} V{(y1 + y2) / 2 - 7:g} l-5 4 l10 6 l-5 4 V{y2 + 4:g}' stroke='{NOIR}' "
+            f"stroke-width='1.2'/>")
+
+
+def _fleche_verticale(x: float, y: float, longueur: float, accent: str) -> str:
+    """Flèche de charge verticale qui part de y, vers le bas (longueur > 0) ou le haut (< 0)."""
+    bout = y + longueur
+    sens = 1 if longueur > 0 else -1
+    return (f"<path d='M{x:g} {y:g} V{bout:g} M{x - 5:g} {bout - 7 * sens:g} L{x:g} {bout:g} "
+            f"L{x + 5:g} {bout - 7 * sens:g}' stroke='{accent}' stroke-width='2' stroke-linecap='round' "
+            f"stroke-linejoin='round'/>")
+
+
+_TRAIT = f"stroke='{NOIR}' stroke-width='2'"
+_TRAIT_CACHE = f"stroke='{NOIR}' stroke-width='1' stroke-dasharray='4 3'"
+MAXIMUM_DESSINE = 3  # boulons par file et files dessinés au plus : la figure est schématique
+
+
+def _groupe_de_boulons(resultat: Resultat) -> tuple[int, int]:
+    """Attaches par file et files à dessiner, vues dans l'élément latéral (ou dans le seul élément en bois)."""
+    n_c = next(d.valeur for d in resultat.donnees if d.description.startswith("Nombre d'attaches par file"))
+    n_R = next(d.valeur for d in resultat.donnees if d.description.startswith("Nombre de files"))
+    return min(int(n_c), MAXIMUM_DESSINE), min(int(n_R), MAXIMUM_DESSINE)
+
+
+def boulons(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT) -> str:
+    """
+    Figure de 12.4.4 (résistance latérale des boulons), approuvée par Gabriel (30 déc. 2026).
+
+    - Plaques d'acier (hachurées) ou éléments en bois parallèles : élévation, avec les épaisseurs t_1 et t_2,
+      puis vue en plan, avec la disposition (S_P, S_Q, e_P et a_L, figure 12.5).
+    - Éléments en bois perpendiculaires : élévation, avec la disposition vue dans chaque élément, puis coupe.
+
+    Élément latéral d'un seul côté pour un assemblage à deux éléments. En compression, les charges sont inversées et
+    la distance d'extrémité est a. Au plus 3 files de 3 boulons sont dessinées.
+
+    Args:
+        resultat (Resultat): Trace de verifier_bois_sur_plaques_d_acier() ou de verifier_bois_sur_bois().
+        principale (str, optional): Non utilisée : les traits sont noirs (CLAUDE.md).
+        accent (str, optional): Couleur des charges et des cotes. Default to celle de la marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    plaques = _sans_symbole(resultat, "Nombre de plaques d'acier")
+    trois = plaques == 2 if plaques else str(_sans_symbole(resultat, "Nombre d'éléments")).startswith("3")
+    traction = any(d.description.startswith("Distance de l'extrémité chargée") for d in resultat.donnees)
+    if not plaques and _donnee(resultat, r"\theta_{(1)}") != _donnee(resultat, r"\theta_{(2)}"):
+        return _boulons_perpendiculaires(resultat, trois, traction, accent)
+    return _boulons_paralleles(resultat, bool(plaques), trois, traction, accent)
+
+
+def _boulons_paralleles(resultat: Resultat, acier: bool, trois: bool, traction: bool, accent: str) -> str:
+    """Élévation et vue en plan : plaques d'acier, ou éléments latéraux en bois, parallèles à l'élément principal."""
+    n_c, n_R = _groupe_de_boulons(resultat)
+    rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+    distance_d_extremite = "a_L" if traction else "a"
+    colonnes = [110 + 55 * i for i in range(n_c)]
+    x_lateral, x_bout = colonnes[-1] + 50, colonnes[-1] + 135  # fin de l'élément latéral et de la figure
+
+    # --- Élévation : élément(s) latéral(aux) et élément principal, de x = 60 à x_bout
+    y_1, t_1, t_2 = (40, 9, 40) if acier else (30, 22, 34)
+    y_2 = y_1 + t_1
+    y_3 = y_2 + t_2
+    lateraux = [y_1, y_3] if trois else [y_1]
+    dessin = [f"<path d='M{x_bout} {y_2} H60 V{y_3} H{x_bout}' {_TRAIT}/>", _bout_casse(x_bout, y_2, y_3)]
+    for y in lateraux:
+        if acier:
+            dessin.append(_hachures(0, y, x_lateral, t_1, NOIR))
+        else:
+            dessin += [f"<path d='M0 {y} H{x_lateral} V{y + t_1} H0' {_TRAIT}/>", _bout_casse(0, y, y + t_1)]
+        # Charge dans l'élément latéral, vers la gauche en traction
+        milieu = y + t_1 / 2
+        dessin += [_fleche_horizontale(-44, milieu, -30, accent) if traction
+                   else _fleche_horizontale(-74, milieu, 30, accent),
+                   _cote_verticale(-14, y, y + t_1, accent), _etiquette(-20, milieu + 6, "t_1", "end")]
+    dessin += [_boulon_en_coupe(x, y_1, y_3 + (t_1 if trois else 0)) for x in colonnes]
+    milieu = (y_2 + y_3) / 2
+    dessin += [
+        _etiquette(-62, milieu + 5 if trois else y_1 + t_1 / 2 - 12, "N_f"),
+        _fleche_horizontale(x_bout + 46, milieu, 30, accent) if traction
+        else _fleche_horizontale(x_bout + 76, milieu, -30, accent),
+        _etiquette(x_bout + 64, milieu - 14, "N_f"),
+        _cote_verticale(x_bout + 18, y_2, y_3, accent), _etiquette(x_bout + 26, milieu + 6, "t_2", "start"),
+    ]
+
+    # --- Vue en plan
+    y, hauteur = 170, 44 + 40 * (n_R - 1)
+    files = [y + 22 + 40 * j for j in range(n_R)]
+    if acier:
+        dessin += [f"<path d='M{x_bout} {y} H60 V{y + hauteur} H{x_bout}' {_TRAIT}/>",
+                   f"<rect x='0' y='{y + 8}' width='{x_lateral}' height='{hauteur - 16}' {_TRAIT_CACHE}/>"]
+    else:
+        dessin += [f"<path d='M0 {y} H{x_bout} M0 {y + hauteur} H{x_bout} M{x_lateral} {y} V{y + hauteur}' {_TRAIT}/>",
+                   f"<path d='M60 {y} V{y + hauteur}' {_TRAIT_CACHE}/>", _bout_casse(0, y, y + hauteur)]
+    dessin.append(_bout_casse(x_bout, y, y + hauteur))
+    dessin += [_boulon_vu_de_face(x, j) for x in colonnes for j in files]
+    # Cotes parallèles au fil : a_L de l'élément principal, S_P, puis a_L de l'élément latéral en bois
+    reperes = [60, *colonnes[:2]] + ([] if acier else [x_lateral])
+    intervalles = [(60, colonnes[0], distance_d_extremite)]
+    if n_c > 1:
+        intervalles.append((colonnes[0], colonnes[1], "S_P"))
+    if not acier:
+        intervalles.append((colonnes[-1], x_lateral, distance_d_extremite))
+        reperes.append(colonnes[-1])
+    dessin.append("<path d='" + " ".join(
+        f"M{x} {y + 12 if x in colonnes else y - 2} V{y - 20}" for x in sorted(set(reperes))) + f"' {rappel}/>")
+    for x1, x2, symbole in intervalles:
+        dessin += [_cote_horizontale(x1, x2, y - 16, accent), _etiquette((x1 + x2) / 2, y - 23, symbole)]
+    # Cotes perpendiculaires au fil : e_P, S_Q et e_P
+    dessin.append("<path d='" + " ".join(f"M102 {j} H-18" for j in files) + f"' {rappel}/>")
+    limites = [y, *files, y + hauteur]
+    symboles = ["e_P", *["S_Q"] * (n_R - 1), "e_P"]
+    for y1, y2, symbole in zip(limites, limites[1:], symboles):
+        dessin += [_cote_verticale(-14, y1, y2, accent), _etiquette(-20, (y1 + y2) / 2 + 6, symbole, "end")]
+    return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-90 12 {x_bout + 180} {y + hauteur}' fill='none'>"
+            + "".join(dessin) + "</svg>")
+
+
+def _boulons_perpendiculaires(resultat: Resultat, trois: bool, traction: bool, accent: str) -> str:
+    """
+    Élévation (élément principal horizontal, éléments latéraux verticaux chargés parallèlement à leur fil), puis
+    coupe avec les épaisseurs. La rive chargée e_Q de l'élément principal est du côté où pousse la charge : en bas
+    si l'élément latéral est tiré vers le bas, en haut s'il est en compression.
+    """
+    n_c, n_R = _groupe_de_boulons(resultat)
+    rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+    marge = 32 if n_R == 1 else 20  # distance e_P de l'élément latéral
+    largeur = 2 * marge + 44 * (n_R - 1)
+    x_1, x_2 = 120 - largeur / 2, 120 + largeur / 2
+    colonnes = [x_1 + marge + 44 * i for i in range(n_R)]
+    marge_haut, marge_bas = (20, 34) if traction else (34, 20)
+    rangees = [60 + marge_haut + 36 * j for j in range(n_c)]
+    y_2 = rangees[-1] + marge_bas  # bas de l'élément principal, dont le haut est à y = 60
+    y_bas = y_2 + 55  # bas des éléments latéraux
+    fleche = (y_bas + 17, 32) if traction else (y_bas + 49, -32)
+
+    dessin = [
+        f"<path d='M0 60 H{x_1:g} M{x_2:g} 60 H240 M0 {y_2} H{x_1:g} M{x_2:g} {y_2} H240' {_TRAIT}/>",
+        f"<path d='M{x_1:g} 60 H{x_2:g} M{x_1:g} {y_2} H{x_2:g}' {_TRAIT_CACHE}/>",
+        _bout_casse(0, 60, y_2), _bout_casse(240, 60, y_2),
+        f"<path d='M{x_1:g} {y_bas} V40 H{x_2:g} V{y_bas}' {_TRAIT}/>",
+        f"<path d='M{x_1 - 6:g} {y_bas} H112 l4 -5 l8 10 l4 -5 H{x_2 + 6:g}' stroke='{NOIR}' stroke-width='1.2'/>",
+        *(_boulon_vu_de_face(x, y) for x in colonnes for y in rangees),
+        _fleche_verticale(120, *fleche, accent), _etiquette(134, y_bas + 41, "N_f", "start"),
+    ]
+    # Disposition vue dans l'élément principal (à gauche)
+    dessin.append("<path d='" + " ".join(f"M{x_1 + 12:g} {y} H-18" for y in rangees) + f"' {rappel}/>")
+    limites = [60, *rangees, y_2]
+    symboles = ["e_P" if traction else "e_Q", *["S_Q"] * (n_c - 1), "e_Q" if traction else "e_P"]
+    for y1, y2, symbole in zip(limites, limites[1:], symboles):
+        dessin += [_cote_verticale(-14, y1, y2, accent), _etiquette(-21, (y1 + y2) / 2 + 6, symbole, "end")]
+    # Disposition vue dans l'élément latéral (à droite et en haut)
+    dessin.append(f"<path d='M{x_2 + 2:g} 40 H262 "
+                  + " ".join(f"M{colonnes[-1] + 8:g} {y} H262" for y in rangees[:2]) + f"' {rappel}/>")
+    limites = [40, *rangees[:2]]
+    for y1, y2, symbole in zip(limites, limites[1:], ["a_L" if traction else "a", "S_P"]):
+        dessin += [_cote_verticale(258, y1, y2, accent), _etiquette(266, (y1 + y2) / 2 + 6, symbole, "start")]
+    dessin.append(f"<path d='M{x_1:g} 38 V18 M{x_2:g} 38 V18 "
+                  + " ".join(f"M{x:g} {rangees[0] - 8} V18" for x in colonnes) + f"' {rappel}/>")
+    limites = [x_1, *colonnes, x_2]
+    for x1, x2, symbole in zip(limites, limites[1:], ["e_P", *["S_Q"] * (n_R - 1), "e_P"]):
+        dessin += [_cote_horizontale(x1, x2, 22, accent), _etiquette((x1 + x2) / 2, 14, symbole)]
+
+    # Coupe : élément latéral, élément principal et, à trois éléments, l'autre élément latéral
+    lateraux = [340, 394] if trois else [340]
+    x_fin = 414 if trois else 394
+    dessin.append(f"<rect x='360' y='60' width='34' height='{y_2 - 60}' {_TRAIT}/>")
+    for x in lateraux:
+        dessin += [f"<rect x='{x}' y='40' width='20' height='{y_bas - 40}' {_TRAIT}/>",
+                   _fleche_verticale(x + 10, *fleche, accent)]
+    centre, demi = (340 + x_fin) / 2, (x_fin - 340) / 2
+    dessin += [f"<g transform='rotate(-90 {centre:g} {y})'>{_boulon_en_coupe(centre, y - demi, y + demi)}</g>"
+               for y in rangees]
+    epaisseurs = [(340, 360, "t_1"), (360, 394, "t_2"), (394, 414, "t_1")][:3 if trois else 2]
+    for x1, x2, symbole in epaisseurs:
+        dessin += [_cote_horizontale(x1, x2, 22, accent), _etiquette((x1 + x2) / 2, 14, symbole)]
+    dessin.append("<path d='" + " ".join(f"M{x} {38 if x != 394 or trois else 58} V18"
+                                         for x in (340, 360, 394, *([414] if trois else []))) + f"' {rappel}/>")
+    dessin.append(_etiquette(377 if trois else 366, y_bas + 41, "N_f", "middle" if trois else "start"))
+    return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-55 -4 {x_fin + 85} {y_bas + 62}' fill='none'>"
+            + "".join(dessin) + "</svg>")
+
+
 # --- Résistance au feu (annexe B) : figure approuvée par Gabriel (27 déc. 2026), traits et cotes noirs
 
 @functools.lru_cache(maxsize=16)  # 8 cas seulement : dessinée une fois, relue à chaque passage de la page
@@ -1629,6 +1835,7 @@ _FIGURES = {
     "A.6.5.5.3": compression_cales_d_espacement,  # cales d'espacement (issue #115)
     "6.5.7": embrevement,  # compression oblique, embrèvement (issue #122)
     "B.6.3": resistance_au_feu,  # section effective (annexe B, issue #30)
+    "12.4.4": boulons,  # résistance latérale des boulons (plaques d'acier ou bois sur bois)
     "12.9.3": clous,  # résistance latérale des clous et des pointes (disposition et épaisseurs)
     "12.11.3": clous,  # résistance latérale des vis à bois : même figure, avec des vis
     "12.11.4": vis_en_arrachement,

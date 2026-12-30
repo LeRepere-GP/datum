@@ -171,6 +171,16 @@ def test_unite_impossible_a_convertir():
         resume_des_verifications_offertes([("", APPUI, trace_sans_charge(APPUI, 14.3, "MPa"))])
 
 
+def test_resistance_sans_symbole_trouvee_par_sa_description():
+    """12.4.4.2 (boulons) : la charge N_f maximale, pas la première étape sans symbole de la trace."""
+    trace_des_boulons = Resultat("CSA O86:19", "12.4.4", "Boulons")
+    trace_des_boulons.ajouter_etape(Etape("12.4.4.4", "Autre valeur", "", "", "", 99.0, "MPa"))
+    trace_des_boulons.ajouter_etape(Etape("12.4.4.2", "Charge maximale", "", "", "", 19_400.0, "N"))
+    prevue = VerificationPrevue("Boulons", "12.4.4", "N_f", "", "kN", "force", description_resistance="Charge maximale")
+    (ligne,) = resume_des_verifications_offertes([("", prevue, trace_des_boulons)])
+    assert (ligne.resistance, ligne.statut) == (19.4, CHARGE_MANQUANTE)
+
+
 def test_trace_sans_l_etape_de_la_resistance():
     # Trace sans l'étape Q_r (ne devrait pas arriver) : « Non calculé », pas d'erreur
     (ligne,) = resume_des_verifications_offertes([("", APPUI, Resultat("CSA O86:19", "6.5.6.2", "Appui"))])

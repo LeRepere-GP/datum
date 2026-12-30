@@ -8,10 +8,12 @@ CSA O86:19 - 12.4.4.2 Exigences pour la résistance latérale des boulons et des
 
 Dans l'ordre : fonctions simples ; étapes de la trace communes aux deux vérifications ; vérification d'un
 élément en bois fixé à une ou deux plaques d'acier (verifier_bois_sur_plaques_d_acier()) ; vérification d'un
-assemblage bois sur bois à deux ou trois éléments (verifier_bois_sur_bois()).
+assemblage bois sur bois à deux ou trois éléments (verifier_bois_sur_bois()) ; choix proposés à l'utilisateur
+(classes de bois, élément en bois de sciage au complet et disposition des boulons).
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from moteur.commun.nombres import cs
@@ -24,6 +26,14 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats
 )
 from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_3_conditions_et_coefficients_influant_sur_la_resistance import (  # noqa: E501
     verifier_section_nette,
+)
+from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux import (
+    tableau_A_11_valeurs_de_densite as tableau_A_11,
+)
+from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import (
+    art_6_2_materiaux as art_6_2,
+    art_6_3_resistances_prevues_et_modules_d_elasticite as art_6_3,
+    art_6_4_coefficients_de_correction as art_6_4,
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances.art_6_5_8_resistance_a_la_traction_parallele_au_fil import (  # noqa: E501
     F_t,
@@ -777,6 +787,11 @@ def _etape_de_la_charge_maximale(
     ))
 
 
+# Étape finale de 12.4.4.2 : la charge permise par les quatre exigences a) à d). Sans symbole dans la norme, elle
+# est trouvée par sa description (page Assemblages et Résumé).
+DESCRIPTION_DE_N_F_MAXIMALE = "Charge pondérée N_f maximale, selon toutes les exigences a) à d)"
+
+
 def _conclure(
     r: Resultat, exigences: list[tuple[str, float, str, float]], N_f: float | None,
     formule: str, valeurs: list[float],
@@ -794,7 +809,7 @@ def _conclure(
     """
     symbole_charge, part_de_N_f, symbole_resistance, resistance = min(exigences, key=_charge_maximale)
     r.ajouter_etape(Etape(
-        "12.4.4.2", "Charge pondérée N_f maximale, selon toutes les exigences a) à d)", "",
+        "12.4.4.2", DESCRIPTION_DE_N_F_MAXIMALE, "",
         rf"\min({formule})", rf"\min({' ; '.join(cs(valeur) for valeur in valeurs)})",
         resistance / part_de_N_f, "N",
     ))
@@ -1388,3 +1403,140 @@ def verifier_bois_sur_bois(
         _notes_de_l_element(r, element, groupes[numero], precisions[numero])
     r.ajouter_note(NOTE_DU_BOIS_NON_TRAITE)
     return r
+
+
+# CHOIX PROPOSÉS À L'UTILISATEUR (application proactive, CLAUDE.md, section « Rapidité »)
+
+@dataclass(frozen=True)
+class ClasseDeBois:
+    """
+    Une classe de bois de sciage offerte pour un élément.
+
+    Args:
+        categorie (str): Code de la catégorie (CATEGORIES), qui dit le tableau des résistances (6.4 à 6.9).
+        groupe (str): Groupe du tableau (art_6_3.classes()) : le groupe d'essences pour le bois classé
+            visuellement ; "courant", "normal" ou "rare" pour le MSR et le MEL.
+        classe (str): Code de la classe, ex. "n1-n2".
+    """
+
+    categorie: str
+    groupe: str
+    classe: str
+
+
+def classes_de_bois(t: float, d: float, essence: str) -> list[ClasseDeBois]:
+    """
+    6.2 et 6.3 Classes offertes pour une pièce de bois de sciage, selon ses dimensions (tableau 6.3).
+
+    Dans l'ordre : tableau 6.4, 6.6 ou 6.7 ; charpente légère (tableau 6.5) si la pièce l'admet ; MSR et MEL si
+    la pièce a 38 mm de largeur (tableaux 6.8 et 6.9 ; issue #214).
+
+    Args:
+        t, d (float): Épaisseur et hauteur de l'élément, mm.
+        essence (str): Groupe d'essences ("df", "hf", "spf" ou "ns").
+
+    Returns:
+        list[ClasseDeBois]: Les classes offertes.
+
+    Raises:
+        ValueError: Si les dimensions sont hors des tableaux (moins de 38 mm ou plus de 412 mm).
+    """
+    categorie = art_6_2.categorie_de_bois(t, d)
+    offertes = [(categorie, essence)]
+    if art_6_2.admet_charpente_legere(t, d):
+        offertes.append(("Light", essence))
+    if art_6_3.largeur_des_tableaux_6_8_et_6_9(t, d):
+        offertes += [("MSR", "courant"), ("MSR", "normal"), ("MSR", "rare"), ("MEL", "normal")]
+    return [ClasseDeBois(c, groupe, classe) for c, groupe in offertes for classe in art_6_3.classes(c, groupe)]
+
+
+def element_en_bois_de_sciage(
+    t: float, d: float, essence: str, classe: ClasseDeBois, theta: float, distance_d_extremite: float,
+    en_traction: bool = True, milieu_humide: bool = False,
+) -> ElementEnBois:
+    """
+    Élément en bois de sciage au complet, à partir de sa pièce et de sa classe : G (tableau A.11), f_v et f_t
+    (tableaux 6.4 à 6.9), K_Sv et K_St (tableau 6.10) et K_Zt (tableau 6.13).
+
+    K_H = 1.00 : aucun système (6.4.4) n'est supposé pour l'assemblage (conservateur). Bois non traité.
+
+    Args:
+        t, d (float): Épaisseur (parallèle aux boulons) et hauteur de l'élément, mm.
+        essence (str): Groupe d'essences ("df", "hf", "spf" ou "ns").
+        classe (ClasseDeBois): Classe du bois (voir classes_de_bois()).
+        theta (float): Angle entre la charge et le fil de l'élément, degrés.
+        distance_d_extremite (float): a_L (élément en traction) ou a, mm.
+        en_traction (bool, optional): La composante parallèle met l'élément en traction. Default to True.
+        milieu_humide (bool, optional): Utilisation en milieu humide (tableau 6.10). Default to False.
+
+    Returns:
+        ElementEnBois: L'élément, groupe de boulons centré dans sa hauteur.
+    """
+    categorie = classe.categorie
+    resistances = art_6_3.resistances_prevues(categorie, classe.groupe, classe.classe, groupe_d_essences=essence)
+    mecanique = categorie in ("MSR", "MEL")
+    return ElementEnBois(
+        t=t, d=d, theta=theta, distance_d_extremite=distance_d_extremite, en_traction=en_traction,
+        G=tableau_A_11.G_du_bois_classe_mecaniquement(essence, resistances.E) if mecanique else tableau_A_11.G(essence),
+        f_v=resistances.f_v, f_t=resistances.f_t, categorie=categorie,
+        K_Sv=art_6_4.K_S(art_6_4.CISAILLEMENT_LONGITUDINAL, milieu_humide, min(t, d)),
+        K_St=art_6_4.K_S(art_6_4.TRACTION_PARALLELE, milieu_humide, min(t, d)),
+        K_Zt=art_6_4.K_Z(art_6_4.TRACTION_PARALLELE, t, d, categorie),
+        source_resistances=art_6_3.tableau_des_resistances(categorie),
+    )
+
+
+# Boulons essayés par disposition_proposee() : au plus 4 files de 8 boulons
+NOMBRE_MAXIMAL_DE_FILES_PROPOSEES = 4
+NOMBRE_MAXIMAL_DE_BOULONS_PAR_FILE_PROPOSES = 8
+# Sans charge N_f : 2 files de 2 boulons, sinon la disposition permise la plus proche
+_BOULONS_PAR_FILE_COURANTS = _FILES_COURANTES = 2
+
+
+def disposition_proposee(
+    verifier: Callable[[int, int], Resultat], N_f: float | None,
+    nombre_d_attaches_par_file: int | None = None, nombre_de_files: int | None = None,
+) -> tuple[int, int, Resultat] | None:
+    """
+    Disposition des boulons proposée : le plus petit nombre de boulons qui suffit pour N_f ; à nombre égal, la
+    disposition la plus résistante. Chaque essai est la vérification complète (12.4.3 et 12.4.4) : ajouter un
+    boulon n'augmente pas toujours la résistance (ruptures fragiles).
+
+    Args:
+        verifier (Callable): Vérification de l'assemblage, qui reçoit (attaches par file, files) ; elle lève
+            ValueError si la disposition n'est pas permise.
+        N_f (float | None): Charge pondérée, kN. None ou 0 : disposition courante, sans calcul du nombre.
+        nombre_d_attaches_par_file, nombre_de_files (int | None, optional): Nombres choisis par l'utilisateur,
+            respectés. Default to None : proposés.
+
+    Returns:
+        tuple[int, int, Resultat] | None: Attaches par file, files et trace. Si aucune disposition essayée ne
+            suffit, la plus résistante (vérification non conforme). None si aucune n'est permise.
+    """
+    par_file = ([nombre_d_attaches_par_file] if nombre_d_attaches_par_file
+                else range(1, NOMBRE_MAXIMAL_DE_BOULONS_PAR_FILE_PROPOSES + 1))
+    files = [nombre_de_files] if nombre_de_files else range(1, NOMBRE_MAXIMAL_DE_FILES_PROPOSEES + 1)
+    choix = [(n_c, n_R) for n_R in files for n_c in par_file]
+    if not N_f:
+        # La plus proche de 2 files de 2 boulons d'abord ; à distance égale, le moins de boulons
+        choix.sort(key=lambda c: (abs(c[0] - _BOULONS_PAR_FILE_COURANTS) + abs(c[1] - _FILES_COURANTES),
+                                  c[0] * c[1]))
+        for n_c, n_R in choix:
+            try:
+                return n_c, n_R, verifier(n_c, n_R)
+            except ValueError:
+                continue
+        return None
+    meilleure = None
+    choix.sort(key=lambda c: c[0] * c[1])
+    for n_c, n_R in choix:
+        if (meilleure is not None and meilleure[2].verification.respecte
+                and n_c * n_R > meilleure[0] * meilleure[1]):
+            break  # un nombre de boulons plus petit suffit déjà
+        try:
+            trace = verifier(n_c, n_R)
+        except ValueError:
+            continue
+        if meilleure is None or trace.verification.ratio < meilleure[2].verification.ratio:
+            meilleure = (n_c, n_R, trace)
+    return meilleure

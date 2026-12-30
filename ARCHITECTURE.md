@@ -428,7 +428,7 @@ la charge P_f, la longueur L et la section b × d.
   connexion, puis affiché pour changer d'outil. Le fichier ne s'appelle pas `0_Accueil.py` : Streamlit
   réserve déjà l'adresse `/Accueil` au point d'entrée.
 - **Page Assemblages** (datum-retours #30, accord de l'utilisateur du 22 déc. 2026) : `pages/3_Assemblages.py`,
-  chapitre 12, un onglet par type d'attache (clous et vis), avec sa tuile. Chaque élément a ses propres
+  chapitre 12, un onglet par type d'attache (clous, vis et boulons), avec sa tuile. Chaque élément a ses propres
   entrées (épaisseur, bois), indépendantes de la page Bois de sciage. Les deux pages partagent
   `interface_commune.py` (résistance et vérification, titre d'onglet, charges de K_D) et `interface_note.py`
   (en-tête, résumé, commentaires et note PDF).
@@ -648,7 +648,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
 - 12.4 Boulons et goujons (avec 12.2.2) ;
   fonctions simples terminées : 12.4.3 disposition et 12.4.4 exigences, rupture ductile et ruptures fragiles ;
   vérifications avec trace : élément en bois fixé à une ou deux plaques d'acier et bois sur bois à deux ou trois
-  éléments ; à venir : figure et onglet ;
+  éléments ; figures et onglet Boulons de la page Assemblages, disposition proposée selon N_f ; à venir : charge
+  oblique et goujons dans l'onglet ;
 - 12.6 Tire-fond ;
 - puis le reste du chapitre 12.
 
