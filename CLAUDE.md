@@ -196,7 +196,8 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
 - **Clouage et vissage en biais (12.9.3.1, 12.11.3.1)** (issue #217, décision de Gabriel, 30 déc. 2026) : pose
   normale (éléments superposés) avec une attache inclinée de **30° par rapport à la perpendiculaire à la face** (60°
   avec le fil). t_1 = épaisseur côté tête ; pénétration = longueur x cos 30° - épaisseur côté tête. Deux éléments
-  en bois seulement. Le bout d'une pièce posé sur l'autre viendra plus tard (décision de Gabriel, 30 déc. 2026).
+  en bois seulement. Espacements et distances du tableau 12.25 mesurés à la
+  **tête** du clou, même incliné (PR #218). Le bout d'une pièce posé sur l'autre est un cas à part (issue #221).
 - **Espacement des clous (12.9.2.1, tableau 12.25)** (PR #186) : l'espacement dépend de la densité du bois,
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
