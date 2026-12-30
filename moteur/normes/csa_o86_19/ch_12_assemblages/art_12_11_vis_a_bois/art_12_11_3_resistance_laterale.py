@@ -39,7 +39,9 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_2
     espacements_minimaux_sur_la_face,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (  # noqa: E501
+    DESCRIPTIONS_DES_ESPACEMENTS,
     NOTE_PLAQUE_NON_VERIFIEE,
+    POSE_AU_BOUT,
     J_A,
     J_E,
     J_x,
@@ -48,6 +50,7 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     Plaque,
     SorteDAttache,
     donnees_de_la_plaque,
+    etape_d_un_espacement,
     etapes_de_l_enfoncement,
     etapes_de_la_configuration,
     etapes_des_modes_de_rupture,
@@ -199,6 +202,7 @@ def verifier_resistance_laterale(
     plaque: Plaque | None = None,
     source_G: str = "Tableau A.11",
     source_K_D: str = "Tableau 5.1",
+    biais_au_bout: bool = False,
 ) -> Resultat:
     """
     12.11.3 Résistance latérale pondérée d'un assemblage réalisé au moyen de vis à bois (p. 263 à 265), avec
@@ -256,6 +260,8 @@ def verifier_resistance_laterale(
             pas vérifiée (note de la trace). Default to None (élément côté tête en bois).
         source_G (str, optional): Source de G pour la note. Default to "Tableau A.11".
         source_K_D (str, optional): Source de K_D pour la note. Default to "Tableau 5.1".
+        biais_au_bout (bool, optional): Avec vissage_en_biais : bout d'une pièce (élément côté tête) sur l'autre
+            (issue #221) : t_1 = a x tan 30° et t_2 = longueur x cos 30° - a. Default to False.
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -270,6 +276,8 @@ def verifier_resistance_laterale(
             f"12.11.3.2 : la norme donne la résistance des assemblages à deux ou à trois éléments seulement "
             f"(nombre d'éléments reçu : {nombre_d_elements})."
         )
+    if biais_au_bout and not vissage_en_biais:
+        raise ValueError("12.11.3.1 : le bout d'une pièce sur l'autre est une pose en biais (vissage en biais).")
     trois_elements = nombre_d_elements == 3
     if plaque is not None and trois_elements:
         # Même limite que pour les clous : la figure 12.17 montre l'acier côté tête de deux éléments seulement
@@ -332,14 +340,21 @@ def verifier_resistance_laterale(
     ):
         r.ajouter_donnee(donnee)
 
+    espacements = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
+    distance_de_bout = None
+    if biais_au_bout:
+        # a fixe la position de la vis, donc t_1 et t_2 (issue #221)
+        r.ajouter_donnee(Donnee("", "Pose en biais", POSE_AU_BOUT))
+        distance_de_bout = etape_d_un_espacement(r, "12.11.2.2", "a", d_F, espacements)
+
     # --- 1. 12.11.2.4 et figure 12.17, puis 2. 12.11.3.2 : étapes communes avec les clous
     penetration = etapes_de_la_configuration(
         r, VIS_A_BOIS, d_F, longueur_de_la_vis, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
-        epaisseur_de_l_element_cote_pointe, plaque, vissage_en_biais,
+        epaisseur_de_l_element_cote_pointe, plaque, vissage_en_biais, distance_de_bout,
     )
     t_1, t_2, f_1, f_2, f_3_bois = etapes_de_l_enfoncement(
         r, VIS_A_BOIS, d_F, trois_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
-        penetration, G, G_de_l_element_principal, plaque,
+        penetration, G, G_de_l_element_principal, plaque, distance_de_bout,
     )
     valeur_n_u = etapes_des_modes_de_rupture(
         r, VIS_A_BOIS, nombre_d_elements, d_F, t_1, t_2, f_1, f_2, f_3_bois, f_y,
@@ -361,24 +376,15 @@ def verifier_resistance_laterale(
     ))
 
     # --- 4. 12.11.2.2, qui renvoie à 12.9.2.1 (tableau 12.25) : espacements minimaux pour la pose
-    espacements = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
-    for symbole, description in (
-        ("S_P", "Espacement parallèle au fil, minimum (tableau 12.25)"),
-        ("S_Q", "Espacement perpendiculaire au fil, minimum (tableau 12.25)"),
-        ("a", "Distance d'extrémité parallèle au fil, minimum (tableau 12.25)"),
-        ("e", "Distance de rive perpendiculaire au fil, minimum (tableau 12.25)"),
-    ):
-        multiple = espacements[symbole] / d_F
-        r.ajouter_etape(Etape(
-            "12.11.2.2", description, symbole, rf"{symbole} = {multiple:g} \, d_F",
-            rf"{multiple:g} \times {cs(d_F)}", espacements[symbole], "mm", "dimension",
-        ))
+    for symbole in DESCRIPTIONS_DES_ESPACEMENTS:
+        if not (biais_au_bout and symbole == "a"):  # a : déjà dans la trace
+            etape_d_un_espacement(r, "12.11.2.2", symbole, d_F, espacements)
 
     # --- Notes de la norme, sans valeur calculée
     if plaque is not None:
         r.ajouter_note(NOTE_PLAQUE_NON_VERIFIEE)
     if vissage_en_biais:
-        r.ajouter_note(note_de_la_pose_en_biais(VIS_A_BOIS))
+        r.ajouter_note(note_de_la_pose_en_biais(VIS_A_BOIS, biais_au_bout))
     r.ajouter_note(
         "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres "
         "produits chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais "

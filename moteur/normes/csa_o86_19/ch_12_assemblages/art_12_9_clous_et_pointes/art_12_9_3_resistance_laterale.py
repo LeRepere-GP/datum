@@ -218,6 +218,24 @@ def profondeur_en_biais(longueur: float) -> float:
     return longueur * math.cos(math.radians(ANGLE_EN_BIAIS))
 
 
+def t_1_au_bout(distance_de_bout: float) -> float:
+    """
+    12.9.3.1 et 12.11.3.1 : t_1 d'une attache en biais qui assemble le bout d'une pièce sur l'autre (ex. montant sur
+    lisse), règle de Gabriel (issue #221, 30 déc. 2026).
+
+    L'attache entre dans la face de la pièce de bout, à la distance a de son extrémité (tableau 12.25), à 30° de son
+    fil. t_1 est mesuré perpendiculairement à cette face, jusqu'au joint : t_1 = a x tan 30°.
+
+    Args:
+        distance_de_bout (float): Distance a entre l'attache et l'extrémité de la pièce de bout, mm.
+
+    Returns:
+        float: t_1, mm.
+    """
+    _verifier_positif(distance_de_bout=distance_de_bout)
+    return distance_de_bout * math.tan(math.radians(ANGLE_EN_BIAIS))
+
+
 def J_B(clous_rivetes: bool = False, nombre_d_elements: int = 2) -> float:
     """
     12.9.3.1 Généralités : coefficient relatif au rivetage des clous, J_B (p. 257).
@@ -806,6 +824,7 @@ def etapes_de_la_configuration(
     epaisseur_de_l_element_cote_pointe: float | None = None,
     plaque: Plaque | None = None,
     en_biais: bool = False,
+    distance_de_bout: float | None = None,
 ) -> float:
     """
     12.9.2.2 et 12.11.2.4, figure 12.17 (p. 256) : épaisseurs minimales et profondeur de pénétration, ajoutées
@@ -823,17 +842,19 @@ def etapes_de_la_configuration(
             None (deux éléments).
         plaque (Plaque | None, optional): Plaque côté tête. Default to None (élément en bois).
         en_biais (bool, optional): Attache en biais (profondeur_en_biais()). Default to False.
+        distance_de_bout (float | None, optional): En biais, bout d'une pièce sur l'autre (t_1_au_bout()) : distance
+            a, mm. L'élément côté tête est la pièce de bout. Default to None (pièces superposées).
 
     Returns:
         float: Profondeur de pénétration dans l'élément côté pointe, mm.
 
     Raises:
         ValueError: Si une épaisseur ou la pénétration est sous son minimum, ou si une attache en biais est demandée
-            avec trois éléments ou une plaque.
+            avec trois éléments ou une plaque, ou ressort de la pièce de bout avant le joint.
     """
     trois_elements = epaisseur_de_l_element_cote_pointe is not None
     if en_biais and (trois_elements or plaque is not None):
-        # Géométrie validée pour deux éléments en bois superposés (issue #217)
+        # Géométrie validée pour deux éléments en bois (issues #217 et #221)
         raise ValueError(
             f"{attache.article_en_biais} : la pose en biais est calculée pour deux éléments en bois seulement."
         )
@@ -856,6 +877,12 @@ def etapes_de_la_configuration(
         raise ValueError(
             f"{attache.article_configuration} (figure 12.17) : l'élément côté tête doit avoir au moins {regle}"
             f"{minimum_cote_tete:.1f} mm d'épaisseur (épaisseur entrée : {epaisseur_de_l_element_cote_tete:g} mm)."
+        )
+    if distance_de_bout is not None and t_1_au_bout(distance_de_bout) > epaisseur_de_l_element_cote_tete:
+        raise ValueError(
+            f"{attache.article_en_biais} : en biais, {attache.le_nom} ressort de la pièce de bout avant le joint "
+            f"(épaisseur d'au moins a x tan 30° = {t_1_au_bout(distance_de_bout):.1f} mm requise ; épaisseur entrée : "
+            f"{epaisseur_de_l_element_cote_tete:g} mm)."
         )
     if trois_elements:
         minimum_central = r.ajouter_etape(Etape(
@@ -882,20 +909,28 @@ def etapes_de_la_configuration(
             rf"{cs(epaisseur_de_l_element_principal)} ; {cs(epaisseur_cote_pointe)})"
         )
     else:
-        # En biais, seule la profondeur perpendiculaire à la face compte
-        longueur_restante = (profondeur_en_biais(longueur) if en_biais else longueur) - epaisseur_de_l_element_cote_tete
+        # En biais, seule la profondeur perpendiculaire au joint compte. Avant le joint, l'attache traverse
+        # l'épaisseur de l'élément côté tête ou, au bout d'une pièce, la distance a
+        avant_le_joint = epaisseur_de_l_element_cote_tete if distance_de_bout is None else distance_de_bout
+        longueur_restante = (profondeur_en_biais(longueur) if en_biais else longueur) - avant_le_joint
         epaisseur_cote_pointe = epaisseur_de_l_element_principal
         inclinaison = r" \times \cos 30°" if en_biais else ""
         formule_penetration = (
-            r"\min(\text{longueur " + attache.du_nom + "}" + inclinaison + r" - \text{épaisseur côté tête} ; "
+            r"\min(\text{longueur " + attache.du_nom + "}" + inclinaison + " - "
+            + (r"\text{épaisseur côté tête}" if distance_de_bout is None else "a") + " ; "
             r"\text{épaisseur côté pointe})"
         )
         substitution_penetration = (
-            rf"\min({cs(longueur)}{inclinaison} - {cs(epaisseur_de_l_element_cote_tete)} ; "
+            rf"\min({cs(longueur)}{inclinaison} - {cs(avant_le_joint)} ; "
             rf"{cs(epaisseur_cote_pointe)})"
         )
     if longueur_restante <= 0:
         traversees = epaisseur_de_l_element_cote_tete + (epaisseur_de_l_element_principal if trois_elements else 0)
+        if distance_de_bout is not None:
+            raise ValueError(
+                f"{attache.article_en_biais} : en biais, {attache.le_nom} de {longueur:g} mm n'atteint pas l'élément côté "
+                f"pointe (distance de bout a = {distance_de_bout:.1f} mm). Choisir {attache.un_nom_plus_long}."
+            )
         raise ValueError(
             f"{attache.article_configuration} : {attache.le_nom} de {longueur:g} mm n'atteint pas l'élément côté "
             f"pointe (épaisseurs traversées : {traversees:g} mm{', attache en biais' if en_biais else ''})."
@@ -929,6 +964,7 @@ def etapes_de_l_enfoncement(
     G: float,
     G_de_l_element_principal: float,
     plaque: Plaque | None = None,
+    distance_de_bout: float | None = None,
 ) -> tuple[float, float, float, float, float]:
     """
     12.9.3.2 et 12.11.3.2 (p. 258, 259, 264 et 265) : t_1, t_2 et résistances à l'enfoncement f_1, f_2 et f_3,
@@ -945,6 +981,8 @@ def etapes_de_l_enfoncement(
         G (float): Densité relative moyenne de l'élément latéral en bois (ne sert pas avec une plaque).
         G_de_l_element_principal (float): Densité de l'élément côté pointe (deux éléments) ou central (trois).
         plaque (Plaque | None, optional): Plaque côté tête. Default to None (élément en bois).
+        distance_de_bout (float | None, optional): En biais, bout d'une pièce sur l'autre : distance a, mm
+            (t_1_au_bout()). Default to None.
 
     Returns:
         tuple[float, float, float, float, float]: t_1 et t_2 (mm), puis f_1, f_2 et f_3 (MPa).
@@ -964,11 +1002,18 @@ def etapes_de_l_enfoncement(
             epaisseur_de_l_element_principal, "mm", "dimension",
         ))
     else:
-        t_1 = r.ajouter_etape(Etape(
-            attache.article_resistance, "Épaisseur de l'élément côté tête", "t_1",
-            r"t_1 = \text{épaisseur côté tête}", cs(epaisseur_de_l_element_cote_tete),
-            epaisseur_de_l_element_cote_tete, "mm", "dimension",
-        ))
+        if distance_de_bout is not None:
+            t_1 = r.ajouter_etape(Etape(
+                attache.article_en_biais, "Pénétration dans la pièce de bout, perpendiculaire à sa face", "t_1",
+                r"t_1 = a \times \tan 30°", rf"{cs(distance_de_bout)} \times \tan 30°",
+                t_1_au_bout(distance_de_bout), "mm", "dimension",
+            ))
+        else:
+            t_1 = r.ajouter_etape(Etape(
+                attache.article_resistance, "Épaisseur de l'élément côté tête", "t_1",
+                r"t_1 = \text{épaisseur côté tête}", cs(epaisseur_de_l_element_cote_tete),
+                epaisseur_de_l_element_cote_tete, "mm", "dimension",
+            ))
         t_2 = r.ajouter_etape(Etape(
             attache.article_resistance, "Profondeur de pénétration dans l'élément côté pointe", "t_2",
             r"t_2 = \text{pénétration côté pointe}", cs(penetration), penetration, "mm", "dimension",
@@ -1066,6 +1111,7 @@ def verifier_resistance_laterale(
     angle_entre_les_pieces: float = 0,
     largeur_de_l_element_continu: float | None = None,
     plaque: Plaque | None = None,
+    biais_au_bout: bool = False,
 ) -> Resultat:
     """
     12.9.3 Résistance latérale pondérée d'un assemblage cloué (clous et pointes), avec les exigences de
@@ -1106,7 +1152,8 @@ def verifier_resistance_laterale(
       central, sans dépasser l'épaisseur de l'élément côté pointe.
 
     Clouage en biais (J_A = 0,83) : la longueur du clou est remplacée par longueur x cos 30° (profondeur_en_biais(),
-    issue #217), pour deux éléments en bois seulement.
+    issue #217), pour deux éléments en bois seulement. Bout d'une pièce sur l'autre (biais_au_bout, issue #221) :
+    distance de bout = a (tableau 12.25), t_1 = a x tan 30° et t_2 = longueur x cos 30° - a.
 
     n_S (nombre de plans de cisaillement par attache) : 1 à deux éléments, 2 à trois éléments (le clou
     traverse l'élément central et pénètre dans l'élément côté pointe d'au moins 5 d_F).
@@ -1166,6 +1213,8 @@ def verifier_resistance_laterale(
             principal reste en bois : sa densité est G_de_l_element_principal, ou G si elle n'est pas donnée
             (G ne sert alors pas à la plaque). La résistance de la plaque elle-même n'est pas vérifiée
             (NOTE_PLAQUE_NON_VERIFIEE). Default to None (élément côté tête en bois).
+        biais_au_bout (bool, optional): Avec clouage_en_biais : bout d'une pièce (élément côté tête) sur l'autre
+            (ex. montant sur lisse, issue #221), au lieu de pièces superposées. Default to False.
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -1189,6 +1238,8 @@ def verifier_resistance_laterale(
             "12.9.2.1 : la longueur de chevauchement vaut pour des pièces alignées (0°) ; à un angle, ce sont les "
             "largeurs des deux pièces qui limitent les clous."
         )
+    if biais_au_bout and not clouage_en_biais:
+        raise ValueError("12.9.3.1 : le bout d'une pièce sur l'autre est une pose en biais (cocher le clouage en biais).")
     trois_elements = nombre_d_elements == 3
     if plaque is not None and trois_elements:
         # Figure 12.17 (p. 256) : l'acier est montré seulement côté tête d'un assemblage à deux éléments, et
@@ -1259,17 +1310,24 @@ def verifier_resistance_laterale(
         r.ajouter_donnee(donnee)
     n_S = 2 if trois_elements else 1
 
+    espacements = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
+    distance_de_bout = None
+    if biais_au_bout:
+        # a sert dès le début : elle fixe la position du clou, donc t_1 et t_2 (issue #221)
+        r.ajouter_donnee(Donnee("", "Pose en biais", POSE_AU_BOUT))
+        distance_de_bout = etape_d_un_espacement(r, "12.9.2.1", "a", d_F, espacements)
+
     # --- 1. 12.9.2.2 et figure 12.17 : épaisseurs et pénétration minimales
     penetration = etapes_de_la_configuration(
         r, CLOU, d_F, clou.longueur, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
-        epaisseur_de_l_element_cote_pointe if trois_elements else None, plaque, clouage_en_biais,
+        epaisseur_de_l_element_cote_pointe if trois_elements else None, plaque, clouage_en_biais, distance_de_bout,
     )
     # J_B = 1,6 (12.9.3.1) vise les clous « rivetés du côté éloigné » : le clou doit traverser
     # l'assemblage pour être riveté. À trois éléments, J_B = 1,0 de toute façon (fonction J_B()).
-    # En biais, seule la profondeur perpendiculaire à la face compte.
+    # En biais, seule la profondeur perpendiculaire au joint compte.
     longueur_apres_la_tete = (
         profondeur_en_biais(clou.longueur) if clouage_en_biais else clou.longueur
-    ) - epaisseur_de_l_element_cote_tete
+    ) - (distance_de_bout if biais_au_bout else epaisseur_de_l_element_cote_tete)
     if clous_rivetes and not trois_elements and longueur_apres_la_tete <= epaisseur_de_l_element_principal:
         raise ValueError(
             "12.9.3.1 : des clous rivetés du côté éloigné doivent traverser l'assemblage (longueur du "
@@ -1280,7 +1338,7 @@ def verifier_resistance_laterale(
     # --- 2. 12.9.3.2 : t_1, t_2, résistances à l'enfoncement, modes de rupture et n_u
     t_1, t_2, f_1, f_2, f_3_bois = etapes_de_l_enfoncement(
         r, CLOU, d_F, trois_elements, epaisseur_de_l_element_cote_tete, epaisseur_de_l_element_principal,
-        penetration, G, G_de_l_element_principal, plaque,
+        penetration, G, G_de_l_element_principal, plaque, distance_de_bout,
     )
     f_y_clou = r.ajouter_etape(Etape(
         "12.9.3.2", "Limite d'élasticité de l'attache en flexion", "f_y",
@@ -1311,21 +1369,12 @@ def verifier_resistance_laterale(
     ))
 
     # --- 4. 12.9.2.1, tableau 12.25 : espacements minimaux pour la pose
-    descriptions = {
-        "S_P": "Espacement parallèle au fil, minimum (tableau 12.25)",
-        "S_Q": "Espacement perpendiculaire au fil, minimum (tableau 12.25)",
-        "a": "Distance d'extrémité parallèle au fil, minimum (tableau 12.25)",
-        "e": "Distance de rive perpendiculaire au fil, minimum (tableau 12.25)",
-    }
-    espacements = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
-    for symbole in descriptions:
-        multiple = espacements[symbole] / d_F
-        r.ajouter_etape(Etape(
-            "12.9.2.1", descriptions[symbole], symbole,
-            rf"{symbole} = {multiple:g} \, d_F", rf"{multiple:g} \times {cs(d_F)}",
-            espacements[symbole], "mm", "dimension",
-        ))
-    if largeur_de_la_face is not None and not disposition_applicable(clouage_en_fil_de_bout):
+    for symbole in DESCRIPTIONS_DES_ESPACEMENTS:
+        if not (biais_au_bout and symbole == "a"):  # a : déjà dans la trace
+            etape_d_un_espacement(r, "12.9.2.1", symbole, d_F, espacements)
+    if biais_au_bout:
+        r.ajouter_note(NOTE_SANS_DISPOSITION_AU_BOUT)
+    elif largeur_de_la_face is not None and not disposition_applicable(clouage_en_fil_de_bout):
         r.ajouter_note(NOTE_SANS_DISPOSITION)
     elif largeur_de_la_face is not None and angle_entre_les_pieces > 0:
         _ajouter_la_disposition_a_angle(
@@ -1337,7 +1386,7 @@ def verifier_resistance_laterale(
 
     # Notes de la norme, sans valeur calculée
     if clouage_en_biais:
-        r.ajouter_note(note_de_la_pose_en_biais(CLOU))
+        r.ajouter_note(note_de_la_pose_en_biais(CLOU, biais_au_bout))
     if plaque is not None:
         r.ajouter_note(NOTE_PLAQUE_NON_VERIFIEE)
         r.ajouter_note(NOTE_ESPACEMENTS_AVEC_UNE_PLAQUE)
@@ -1372,12 +1421,58 @@ def donnees_de_la_plaque(plaque: Plaque, article: str = "12.9.3.2") -> list[Donn
     ]
 
 
-def note_de_la_pose_en_biais(attache: SorteDAttache) -> str:
-    """Note de la trace d'une attache en biais : géométrie prise pour la pénétration (issue #217)."""
+# Tableau 12.25 : espacements et distances, dans l'ordre du tableau
+DESCRIPTIONS_DES_ESPACEMENTS = {
+    "S_P": "Espacement parallèle au fil, minimum (tableau 12.25)",
+    "S_Q": "Espacement perpendiculaire au fil, minimum (tableau 12.25)",
+    "a": "Distance d'extrémité parallèle au fil, minimum (tableau 12.25)",
+    "e": "Distance de rive perpendiculaire au fil, minimum (tableau 12.25)",
+}
+
+
+def etape_d_un_espacement(r: Resultat, article: str, symbole: str, d_F: float, espacements: dict[str, float]) -> float:
+    """
+    12.9.2.1 et 12.11.2.2 : un espacement minimal du tableau 12.25, ajouté à la trace.
+
+    Args:
+        r (Resultat): Trace à compléter.
+        article (str): Article de l'attache (« 12.9.2.1 » ou « 12.11.2.2 »).
+        symbole (str): S_P, S_Q, a ou e.
+        d_F (float): Diamètre nominal de l'attache, mm.
+        espacements (dict[str, float]): espacements_minimaux_sur_la_face(), mm.
+
+    Returns:
+        float: L'espacement, mm.
+    """
+    multiple = espacements[symbole] / d_F
+    return r.ajouter_etape(Etape(
+        article, DESCRIPTIONS_DES_ESPACEMENTS[symbole], symbole,
+        rf"{symbole} = {multiple:g} \, d_F", rf"{multiple:g} \times {cs(d_F)}",
+        espacements[symbole], "mm", "dimension",
+    ))
+
+
+# Donnée de la trace « Pose en biais » : bout d'une pièce sur l'autre (lue par la figure)
+POSE_AU_BOUT = "Bout d'une pièce sur l'autre"
+# Aucune disposition au bout d'une pièce (affichée aussi à l'écran)
+NOTE_SANS_DISPOSITION_AU_BOUT = (
+    "12.9.2.1 : aucune disposition proposée pour le bout d'une pièce sur l'autre, qui ne se chevauchent pas. "
+    "Respecter les espacements et les distances du tableau 12.25 dans les deux pièces : ils ne sont pas vérifiés."
+)
+
+
+def note_de_la_pose_en_biais(attache: SorteDAttache, au_bout: bool = False) -> str:
+    """Note de la trace d'une attache en biais : géométrie prise pour t_1 et t_2 (issues #217 et #221)."""
+    if au_bout:
+        return (
+            f"{attache.article_en_biais} : pose en biais, bout d'une pièce sur l'autre. L'attache entre à la distance a "
+            "(tableau 12.25) de l'extrémité de la pièce de bout, à 30° de son fil : t_1 = a x tan 30° et "
+            f"t_2 = longueur {attache.du_nom} x cos 30° - a (la norme ne donne pas de formule)."
+        )
     return (
         f"{attache.article_en_biais} : pose en biais, à 30° de la perpendiculaire à la face des éléments. La pénétration "
         f"est calculée avec la longueur {attache.du_nom} x cos 30° (la norme ne donne pas de formule). "
-        "Pièces superposées seulement : le bout d'une pièce posé sur l'autre n'est pas couvert. Les espacements et "
+        "Pièces superposées. Les espacements et "
         "les distances sont mesurés aux têtes, sur la face : l'inclinaison rapproche l'attache d'une extrémité et "
         "cette distance réduite n'est pas vérifiée."
     )

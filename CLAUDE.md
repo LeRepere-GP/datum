@@ -197,7 +197,9 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   normale (éléments superposés) avec une attache inclinée de **30° par rapport à la perpendiculaire à la face** (60°
   avec le fil). t_1 = épaisseur côté tête ; pénétration = longueur x cos 30° - épaisseur côté tête. Deux éléments
   en bois seulement. Espacements et distances du tableau 12.25 mesurés à la
-  **tête** du clou, même incliné (PR #218). Le bout d'une pièce posé sur l'autre est un cas à part (issue #221).
+  **tête** du clou, même incliné (PR #218). Bout d'une pièce sur l'autre (issue #221) : distance de bout = a
+  (tableau 12.25), clou à 30° du fil de la pièce de bout, **t_1 = a x tan 30°** (perpendiculaire à la face où le clou
+  est planté) et t_2 = longueur x cos 30° - a.
 - **Espacement des clous (12.9.2.1, tableau 12.25)** (PR #186) : l'espacement dépend de la densité du bois,
   pas des groupes d'essences des propriétés (tableau 6.1). Le calcul des clous offre **deux catégories
   seulement**, les colonnes du tableau : « Sapin de Douglas-mélèze, pruche-sapin et thuya géant » et
