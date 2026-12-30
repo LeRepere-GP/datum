@@ -88,7 +88,7 @@ def test_chaque_outil_s_ouvre_depuis_l_accueil():
     at = _connecte_a_l_accueil("mot-admin")
     at.switch_page("pages/1_Bois de sciage.py").run()
     assert not at.exception
-    assert [h.value for h in at.header][0] == "Bois de Sciage"
+    assert [h.value for h in at.header][0] == "Bois de sciage"
     at.switch_page("pages/3_Assemblages.py").run()
     assert not at.exception
     assert [h.value for h in at.header] == ["Assemblages"]

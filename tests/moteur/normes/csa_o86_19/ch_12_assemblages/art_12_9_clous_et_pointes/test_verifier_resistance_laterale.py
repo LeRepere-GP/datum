@@ -198,7 +198,7 @@ def test_verification_ratio_exactement_1():
     n_r = _deux_elements().etape("N_r").valeur
     r = _deux_elements(N_f=n_r / 1000)
     assert r.verification.respecte
-    assert r.verification.message() == "État limite respecté: 100.00%"
+    assert r.verification.message() == "État limite respecté : 100.00%"
     r = _deux_elements(N_f=n_r / 1000 * 1.01)
     assert not r.verification.respecte
 

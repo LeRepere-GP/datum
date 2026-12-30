@@ -73,8 +73,8 @@ def test_poutre_par_defaut_resultat_sans_rien_entrer():
 def test_poutre_charges_specifiees():
     """2 kN·m / 4.418385 kN·m = 45.27 % ; 20 kN / 17.1255 kN = 116.78 % (dépassé, gouverne)."""
     at = _page(feu_moment="2 kN·m", feu_cisaillement="20 kN")
-    assert "État limite respecté: 45.27%" in [m.value for m in _onglet(at).success]
-    assert "État limite dépassé: 116.78%" in _erreurs(at)
+    assert "État limite respecté : 45.27%" in [m.value for m in _onglet(at).success]
+    assert "État limite dépassé : 116.78%" in _erreurs(at)
     flexion, cisaillement = _lignes_du_resume(at)
     # Charge sans symbole dans la norme (B.7) : « Charge spécifiée », jamais « M_f »
     assert "B.6.3 (flexion)" in flexion and "Charge spécifiée = 2.00 kN·m" in flexion and "M_f" not in flexion
@@ -145,7 +145,7 @@ def test_traction():
     """T_r = 5.6 × 1.725 MPa × 5476 mm² × 1.2 = 63 478 N -> 63.5 kN ; 63.478 kN > 60 kN : 94.52 %."""
     at = _page(type_d_element="tirant", feu_traction="60 kN")
     assert "63.5 kN" in _resistance(at, "T_r")
-    assert "État limite respecté: 94.52%" in [m.value for m in _onglet(at).success]
+    assert "État limite respecté : 94.52%" in [m.value for m in _onglet(at).success]
 
 
 def test_excentricite_note_visible():

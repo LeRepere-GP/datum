@@ -61,7 +61,7 @@ def test_ajuster_le_nombre_de_clous_et_verifier():
     """6 clous : N_r = 0.8 x 884.24 N x 6 = 4244.4 N = 4.24 kN ; N_f = 4 kN : 4 / 4.2444 = 94.24 %."""
     at = _page(clous_n_F_entre=6, clous_nf="4 kN")
     assert _N_r(at) == 4.24
-    assert any(s.value == "État limite respecté: 94.24%" for s in at.success)
+    assert any(s.value == "État limite respecté : 94.24%" for s in at.success)
     assert "Conforme" in _ligne_du_resume(at)
 
 
@@ -207,7 +207,7 @@ def test_voir_plus_quatre_lignes_et_un_tableau():
     datum-retours #31 : « Voir plus » = n_u (mode qui gouverne), N_u, J_F et N_r, puis les valeurs des autres
     modes sans leurs formules : a) = b) = 2813.8 N, d) = e) = 1004.9 N, f) = 1125.5 N (en tête du fichier).
     """
-    voir_plus = next(e for e in _page().expander if e.label == "Voir plus:")
+    voir_plus = next(e for e in _page().expander if e.label == "Voir plus :")
     *lignes, tableau = [m.value for m in voir_plus.markdown]
     assert len(lignes) == 4
     for ligne, debut in zip(lignes, ("n_u", "N_u", "J_F", "N_r")):
@@ -373,7 +373,7 @@ def test_nombre_de_clous_propose_selon_N_f():
     assert champ.value is None and champ.placeholder == "Proposé : 6"
     assert propositions[0].startswith("**Proposé : 6 clous**") and "3 po (calibre 9)" in propositions[0]
     assert _N_r(at) == 4.24
-    assert any(s.value == "État limite respecté: 94.24%" for s in at.success)
+    assert any(s.value == "État limite respecté : 94.24%" for s in at.success)
 
 
 def test_nombre_de_clous_entre_garde_la_priorite():

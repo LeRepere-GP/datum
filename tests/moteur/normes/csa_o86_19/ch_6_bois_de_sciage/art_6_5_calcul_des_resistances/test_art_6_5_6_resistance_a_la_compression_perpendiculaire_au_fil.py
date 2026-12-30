@@ -67,7 +67,7 @@ def test_valeurs_invalides(fonction, args):
 def test_verification_appui():
     r = art.verifier_compression_perpendiculaire_au_fil(38, 140, 89, 5.3, R_f=10.0)
     assert r.etape("Q_r").valeur == pytest.approx(14339.68)
-    assert r.verification.message() == "État limite respecté: 69.74%"  # 10 kN / 14,34 kN
+    assert r.verification.message() == "État limite respecté : 69.74%"  # 10 kN / 14,34 kN
 
 
 def test_verification_appui_avec_K_B():

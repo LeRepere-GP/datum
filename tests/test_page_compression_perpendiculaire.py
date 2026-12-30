@@ -59,7 +59,7 @@ def test_appui_simple():
     """
     at = _page(L_b="89 mm", R_f="10 kN")
     assert _affiche(at, "Q_r") == 14.3  # kN
-    assert "État limite respecté: 69.74%" in _messages(at)
+    assert "État limite respecté : 69.74%" in _messages(at)
     # Onglet = Résumé
     assert "$Q_r$ = 14.3 kN" in _ligne_du_resume(at, "6.5.6.2")
 
@@ -73,7 +73,7 @@ def test_appui_avec_K_B():
     """
     at = _page(L_b="38 mm", R_f="8 kN", conditions_appui=True)
     assert _affiche(at, "Q_r") == 7.66  # kN
-    assert "État limite dépassé: 104.48%" in _messages(at)
+    assert "État limite dépassé : 104.48%" in _messages(at)
 
 
 def test_charge_pres_de_l_appui():
@@ -88,8 +88,8 @@ def test_charge_pres_de_l_appui():
     assert _affiche(at, "Q'_r") == 12.3  # kN
     assert _affiche(at, "Q_r") == 14.3  # kN, l'appui est toujours vérifié
     messages = _messages(at)
-    assert "État limite respecté: 40.65%" in messages
-    assert "État limite respecté: 69.74%" in messages
+    assert "État limite respecté : 40.65%" in messages
+    assert "État limite respecté : 69.74%" in messages
     assert "12.3 kN" in _ligne_du_resume(at, "6.5.6.3")
     # « Voir plus » : détail tiré de la même trace. Conditions de 6.5.6.5 non remplies, donc K_B = 1.00 ;
     # la valeur seulement, sans formule (revue de la PR #162 : pas d'égalité fausse affichée).
@@ -105,7 +105,7 @@ def test_element_compose_de_2_plis():
     """
     at = _page(plis=2, L_b="89 mm", R_f="10 kN")
     assert _affiche(at, "Q_r") == 28.7  # kN
-    assert "État limite respecté: 34.87%" in _messages(at)  # 10 kN / 28.679 kN
+    assert "État limite respecté : 34.87%" in _messages(at)  # 10 kN / 28.679 kN
 
 
 def test_f_cp_a_partir_de_la_densite_NLGA():
@@ -118,7 +118,7 @@ def test_f_cp_a_partir_de_la_densite_NLGA():
     assert [n for n in at.number_input if n.key == "cp_density"][0].value == 0.42
     assert _affiche(at, "Q_r") == 15.8  # kN
     assert any("non conservateur" in w.value for w in at.warning)
-    assert "État limite respecté: 63.12%" in _messages(at)  # 10 kN / 15.844 kN
+    assert "État limite respecté : 63.12%" in _messages(at)  # 10 kN / 15.844 kN
 
 
 def test_sans_longueur_d_appui():
@@ -128,7 +128,7 @@ def test_sans_longueur_d_appui():
     """
     at = _page(R_f="10 kN")
     assert _affiche(at, "Q_r") == 14.3  # kN
-    assert "État limite respecté: 69.74%" in _messages(at)
+    assert "État limite respecté : 69.74%" in _messages(at)
     assert any(c.value.startswith("= 89 mm") and c.value.endswith("par défaut") for c in at.caption)
 
 

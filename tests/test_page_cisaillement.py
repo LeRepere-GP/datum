@@ -56,8 +56,8 @@ def test_fissuration_avec_K_H_de_autre_propriete():
     _, v_r = _affiche(at, "V_r")
     assert v_r == 11.1  # kN
     messages = _messages(at)
-    assert "État limite dépassé: 176.47%" in messages
-    assert "État limite respecté: 35.96%" in messages
+    assert "État limite dépassé : 176.47%" in messages
+    assert "État limite respecté : 35.96%" in messages
     # Onglet = Résumé
     assert "$F_r$ = 2.27 kN" in _ligne_du_resume(at, "6.5.4.4")
     assert "$V_r$ = 11.1 kN" in _ligne_du_resume(at, "6.5.4.3")
@@ -72,8 +72,8 @@ def test_les_deux_verifications_avec_une_entaille():
     assert _affiche(at, "F_r")[1] == 13.3  # kN
     assert _affiche(at, "V_r")[1] == 13.7  # kN
     messages = _messages(at)
-    assert "État limite respecté: 75.32%" in messages  # 10 kN / 13.276 kN
-    assert "État limite respecté: 73.03%" in messages  # 10 kN / 13.694 kN
+    assert "État limite respecté : 75.32%" in messages  # 10 kN / 13.276 kN
+    assert "État limite respecté : 73.03%" in messages  # 10 kN / 13.694 kN
 
 
 def test_sans_entaille_V_r_seulement():
@@ -81,7 +81,7 @@ def test_sans_entaille_V_r_seulement():
     at = _page(plis=1, V_f="1 kN")
     assert _affiche(at, "V_r")[1] == 6.70  # kN
     assert not any(m.value.startswith("$F_r = ") for m in at.markdown)
-    assert "État limite respecté: 14.92%" in _messages(at)  # 1 kN / 6.703 kN
+    assert "État limite respecté : 14.92%" in _messages(at)  # 1 kN / 6.703 kN
 
 
 def test_entaille_sans_charge():
