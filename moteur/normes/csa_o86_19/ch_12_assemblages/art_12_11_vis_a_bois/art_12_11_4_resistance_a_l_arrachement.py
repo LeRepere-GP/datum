@@ -274,7 +274,7 @@ def verifier_resistance_a_l_arrachement(
     K_D: float = 1,
     K_SF: float = 1,
     vis_posees_dans_le_fil_de_bout: bool = False,
-    charge_ponderee: float | None = None,
+    P_fw: float | None = None,
     G_de_l_element_cote_tete: float | None = None,
     source_G: str = "Tableau A.11",
     source_K_D: str = "Tableau 5.1",
@@ -296,8 +296,9 @@ def verifier_resistance_a_l_arrachement(
     Deux profondeurs différentes : la figure 12.17 vise toute la pénétration de la vis dans l'élément côté
     pointe ; L_pt compte seulement la partie filetée.
 
-    Symboles : 12.11.4 n'en donne ni à la charge ni à la moindre des deux résistances. La charge n'a donc
-    pas de symbole. La résistance qui gouverne garde le sien (P_rw ou P_pt).
+    Symboles : 12.11.4 n'en donne ni à la charge ni à la moindre des deux résistances. La charge est P_fw,
+    choisi par Gabriel (30 déc. 2026) sur le modèle de P_rw ; P_f est déjà la charge parallèle au fil
+    (12.4.4.2 b), p. 201). La résistance qui gouverne garde son symbole (P_rw ou P_pt).
 
     Portée : élément côté pointe en bois de sciage (J_x = 1,0). K_T = 1,00 : 12.2.1.7.3 ne donne aucune
     valeur (note de la trace, comme pour les clous, PR #190).
@@ -320,7 +321,7 @@ def verifier_resistance_a_l_arrachement(
         K_SF (float, optional): Coefficient de conditions d'utilisation, ligne « Charges
             d'arrachement » du tableau 12.1. Default to 1.
         vis_posees_dans_le_fil_de_bout (bool, optional): Vis dans le fil de bout. Default to False.
-        charge_ponderee (float | None, optional): Charge d'arrachement pondérée sur l'assemblage, kN.
+        P_fw (float | None, optional): Charge d'arrachement pondérée sur l'assemblage, kN.
             Default to None (pas de vérification).
         G_de_l_element_cote_tete (float | None, optional): Densité relative moyenne de l'élément côté tête,
             s'il est en bois d'œuvre (tableau A.11). Sert seulement à la note des avant-trous (12.11.2.1), jamais
@@ -480,10 +481,9 @@ def verifier_resistance_a_l_arrachement(
     r.ajouter_note("12.11.1 : vis à bois conformes à ASME B18.6.1 seulement.")
     r.ajouter_note("12.11.2.2 : l'espacement des vis (tableau 12.25) n'est pas vérifié par ce calcul.")
 
-    if charge_ponderee is not None:
+    if P_fw is not None:
         symbole = "P_{rw}" if valeur_P_rw <= valeur_P_pt else "P_{pt}"
         r.verification = verifier_etat_limite_ultime(
-            charge_ponderee, resistance / 1000, "", symbole, "kN", "force",
-            nom_charge="Charge d'arrachement pondérée",  # 12.11.4 ne lui donne pas de symbole
+            P_fw, resistance / 1000, "P_{fw}", symbole, "kN", "force",
         )
     return r
