@@ -132,10 +132,10 @@ def test_bois_vert_pris_de_la_piece():
 
 def test_msr_et_charpente_legere_offerts_selon_la_piece():
     at = _page(boulons_entre_acier_piece="2x4")
-    options = next(s for s in at.selectbox if (s.key or "").startswith("boulons_entre_acier_classe")).options
+    options = next(s for s in at.selectbox if s.key == "boulons_entre_acier_classe").options
     assert any("charpente légère" in o for o in options) and "MSR 1650-1.5" in options
     at = _page(boulons_entre_acier_piece="4x6")
-    options = next(s for s in at.selectbox if (s.key or "").startswith("boulons_entre_acier_classe")).options
+    options = next(s for s in at.selectbox if s.key == "boulons_entre_acier_classe").options
     assert not any("MSR" in o or "légère" in o for o in options)
 
 
@@ -147,10 +147,30 @@ def test_valeurs_par_defaut_marquees_dans_la_note():
     assert not any(v.startswith("S_P") for v in trace.valeurs_par_defaut)
     assert any(v.startswith("a_L") for v in trace.valeurs_par_defaut)
     assert any("proposé par Datum" in n for n in trace.notes)
+    # Bois traité : la note ne dit pas aussi « Bois non traité »
     assert any("4.3.2" in n for n in trace.notes)
+    assert not any("non traité" in t for t in [*trace.notes, *(d.description for d in trace.donnees)])
 
 
 def test_acces_a_l_onglet_boulons_seul():
     with mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"boulons", "note_pdf"})}):
         at = _connecte_aux_assemblages("mot-lantier")
         assert [t.label for t in at.tabs][0] == "Boulons"
+
+
+def test_classe_choisie_gardee_quand_la_piece_change():
+    """La classe ne revient pas en silence à n° 1/n° 2, plus résistante, quand les dimensions changent."""
+    def classe(at):
+        return next(s for s in at.selectbox if s.key == "boulons_entre_acier_classe").value
+
+    at = _page(boulons_entre_acier_classe="n3-stud")
+    for piece in ("2x6", "4x4", "4x6"):
+        at = _page(at, boulons_entre_acier_piece=piece)
+        assert classe(at) == "n3-stud"
+    # Non offerte pour un 6x6 (tableau 6.7) : autre classe, avec un message
+    at = _page(at, boulons_entre_acier_piece="6x6")
+    assert classe(at) != "n3-stud" and any("non offerte" in w.value for w in _onglet(at).warning)
+
+
+def test_voir_plus_montre_la_rupture_ductile():
+    assert any("N_r = \\phi_y" in m.value for m in _onglet(_page()).markdown)

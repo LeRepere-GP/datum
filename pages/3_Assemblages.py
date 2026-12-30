@@ -1282,11 +1282,21 @@ def choisir_la_piece(nom: str, cle: str, colonne, par_defaut: str):
         return None
     colonne.caption(f"$t$ = {iu.texte(piece.b, 'dimension')}, $d$ = {iu.texte(piece.d, 'dimension')}")
     par_nom = {nom_de_la_classe(classe): classe for classe in offertes}
-    # Classe par défaut : la 2e de la liste (ex. n° 1/n° 2), comme dans la page Bois de sciage. Une clé par
-    # catégorie : les classes offertes en dépendent
+    # La classe choisie reste la même quand la pièce ou l'essence change, si elle est encore offerte : revenir en
+    # silence à une classe plus résistante serait non conservateur. Sinon, la 2e de la liste (ex. n° 1/n° 2), comme
+    # dans la page Bois de sciage, avec un message.
+    cle_de_la_classe = f"{cle}_classe"
+    copie = f"_boulons_garde_{cle_de_la_classe}"
+    choisie = st.session_state.get(cle_de_la_classe, st.session_state.get(copie))
+    classe_par_defaut = list(par_nom)[1]
+    if choisie not in par_nom:
+        st.session_state[cle_de_la_classe] = classe_par_defaut
+        if choisie is not None:
+            colonne.warning(f"Classe « {choisie} » non offerte pour cette pièce : « {classe_par_defaut} » est prise.",
+                            icon=":material/warning:")
     classe = champ_garde(
-        colonne.selectbox, "Classe", f"{cle}_classe_{offertes[0].categorie}_{len(offertes)}", list(par_nom)[1],
-        options=list(par_nom), help="Résistances f_v et f_t des tableaux 6.4 à 6.9 (ruptures fragiles).",
+        colonne.selectbox, "Classe", cle_de_la_classe, classe_par_defaut, options=list(par_nom),
+        help="Résistances f_v et f_t des tableaux 6.4 à 6.9 (ruptures fragiles).",
     )
     return piece, essence, par_nom[classe]
 
@@ -1299,7 +1309,7 @@ def afficher_voir_plus_des_boulons(resultat) -> None:
     n_u = resultat.etape("n_u")
     mode = next(e for e in etapes_des_modes(resultat) if e.valeur == n_u.valeur)
     st.markdown(f"{n_u.article} Mode {mode.article.split()[-1]} : $n_u = {mode.formule} = {cs(n_u.valeur)}$ N")
-    debuts = ("Résistance pondérée", "Charge pondérée N_f maximale")
+    debuts = ("Résistance latérale ductile pondérée", "Résistance pondérée", "Charge pondérée N_f maximale")
     for etape in resultat.etapes:
         if etape.symbole == "n_u" or not etape.description.startswith(debuts):
             continue
@@ -1454,6 +1464,7 @@ if "boulons" in ONGLETS:
                     conditions_des_boulons = dict(
                         bois_vert_a_la_fabrication=boulons_vert or any(p.vert for p, _, _ in pieces_des_boulons),
                         milieu_humide=boulons_milieu_humide, K_D=K_D_DES_BOULONS, source_K_D=SOURCE_KD_DES_BOULONS,
+                        bois_traite=boulons_bois_traite,
                     )
 
                     def element_boulonne(piece, theta: float, a: float) -> art_12_4_4_2.ElementEnBois:
@@ -1558,12 +1569,7 @@ if "boulons" in ONGLETS:
                                 "," + note.split(" : ")[0].split(",")[1] if "," in note.split(" : ")[0] else "")
                             for note in boulons_verifies.valeurs_par_defaut) + ".")
                     if boulons_bois_traite:
-                        avertissement = (
-                            "Bois traité : 12.2.1.7.3 ne donne pas de K_T pour les assemblages. Si le traitement est "
-                            "ignifuge ou réduit la résistance, la résistance doit venir d'essais documentés (4.3.2) : "
-                            "les résistances affichées ne s'appliquent pas.")
-                        st.warning(avec_les_symboles(avertissement), icon=":material/warning:")
-                        boulons_verifies.ajouter_note(avertissement)
+                        st.warning(avec_les_symboles(art_12_4_4_2.NOTE_DU_BOIS_TRAITE), icon=":material/warning:")
                     if BOULONS_AVEC_ACIER:
                         st.warning(art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE, icon=":material/warning:")
                     if BOULONS_PERPENDICULAIRES:

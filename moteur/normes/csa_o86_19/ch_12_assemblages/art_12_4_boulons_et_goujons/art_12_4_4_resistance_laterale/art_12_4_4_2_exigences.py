@@ -846,6 +846,18 @@ NOTE_DU_BOIS_NON_TRAITE = (
     "Bois non traité : pour un élément traité par ignifugation ou avec un produit qui réduit la "
     "résistance, la norme demande des essais documentés (12.2.1.7.3, p. 174)."
 )
+# Bois traité : avertissement sans refus (décision de Gabriel, 17 déc. 2026, PR #190)
+NOTE_DU_BOIS_TRAITE = (
+    "Bois traité : 12.2.1.7.3 (p. 174) ne donne pas de K_T pour les assemblages. Si le traitement est ignifuge ou "
+    "réduit la résistance, la résistance doit venir d'essais documentés (4.3.2) : les résistances affichées ne "
+    "s'appliquent pas."
+)
+
+
+def _donnee_de_K_T(bois_traite: bool) -> Donnee:
+    """K_T = 1.00 (12.2.1.7.3), avec l'état réel du bois dans la note de calcul."""
+    return Donnee("K_T", f"Coefficient de traitement (bois {'traité, non incisé' if bois_traite else 'non traité'})",
+                  1.0, source="12.2.1.7.3")
 
 
 # VÉRIFICATIONS
@@ -886,6 +898,7 @@ def verifier_bois_sur_plaques_d_acier(
     source_G: str = "Tableau A.11",
     source_K_D: str = "Tableau 5.1",
     source_resistances: str = "Tableaux 6.4 à 6.7",
+    bois_traite: bool = False,
 ) -> Resultat:
     """
     12.4.4.2 Résistance latérale d'un élément en bois de sciage fixé par des boulons ou des goujons à une
@@ -959,6 +972,8 @@ def verifier_bois_sur_plaques_d_acier(
             seulement (6.5.8). Default to 1.
         N_f (float | None, optional): Charge pondérée sur l'assemblage, kN. Default to None.
         source_G, source_K_D, source_resistances (str, optional): Sources pour la note de calcul.
+        bois_traite (bool, optional): Bois traité, non incisé : change la note et la description de K_T, pas le
+            calcul (12.2.1.7.3). Default to False.
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -1050,7 +1065,7 @@ def verifier_bois_sur_plaques_d_acier(
            Donnee("K_H", "Coefficient de système (traction nette)", K_H, source="Tableau 6.12"),
            Donnee("K_{Zt}", "Coefficient de dimensions (traction nette)", K_Zt, source="Tableau 6.13")]
           if en_traction else []),
-        Donnee("K_T", "Coefficient de traitement (bois non traité)", 1.0, source="12.2.1.7.3"),
+        _donnee_de_K_T(bois_traite),
     ):
         r.ajouter_donnee(donnee)
 
@@ -1106,7 +1121,7 @@ def verifier_bois_sur_plaques_d_acier(
         "p. 195). Leurs trous ont au plus 2 mm de plus que l'attache (12.2.2.2.2, p. 176)."
     )
     _notes_de_l_element(r, element, groupe)
-    r.ajouter_note(NOTE_DU_BOIS_NON_TRAITE)
+    r.ajouter_note(NOTE_DU_BOIS_TRAITE if bois_traite else NOTE_DU_BOIS_NON_TRAITE)
     return r
 
 
@@ -1173,6 +1188,7 @@ def verifier_bois_sur_bois(
     K_D: float = 1,
     N_f: float | None = None,
     source_K_D: str = "Tableau 5.1",
+    bois_traite: bool = False,
 ) -> Resultat:
     """
     12.4.4.2 Résistance latérale d'un assemblage boulonné ou goujonné entre éléments en bois de sciage :
@@ -1227,6 +1243,8 @@ def verifier_bois_sur_bois(
         K_D (float, optional): Durée d'application de la charge (5.3.2). Default to 1.
         N_f (float | None, optional): Charge pondérée totale sur l'assemblage, kN. Default to None.
         source_K_D (str, optional): Source de K_D pour la note de calcul.
+        bois_traite (bool, optional): Bois traité, non incisé : change la note et la description de K_T, pas le
+            calcul (12.2.1.7.3). Default to False.
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN. Dans les symboles, 1 désigne l'élément
@@ -1294,7 +1312,7 @@ def verifier_bois_sur_bois(
         Donnee("", "Diamètre du trou dans le bois", dimension_sans_arrondi_au_mm(diametre_du_trou),
                source="12.2.2.2.1"),
         Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
-        Donnee("K_T", "Coefficient de traitement (bois non traité)", 1.0, source="12.2.1.7.3"),
+        _donnee_de_K_T(bois_traite),
     ):
         r.ajouter_donnee(donnee)
     for numero, element in elements.items():
@@ -1401,7 +1419,7 @@ def verifier_bois_sur_bois(
         )
     for numero, element in elements.items():
         _notes_de_l_element(r, element, groupes[numero], precisions[numero])
-    r.ajouter_note(NOTE_DU_BOIS_NON_TRAITE)
+    r.ajouter_note(NOTE_DU_BOIS_TRAITE if bois_traite else NOTE_DU_BOIS_NON_TRAITE)
     return r
 
 
