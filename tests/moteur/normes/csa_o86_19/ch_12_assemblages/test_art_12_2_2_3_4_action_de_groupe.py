@@ -92,6 +92,12 @@ def test_plaques_en_acier_limite_de_12_sans_ligne_dans_une_des_plages():
     assert J_G_plaques_en_acier(12, 24000, 2000) == 0.42
 
 
+def test_nombre_entier_ecrit_avec_un_point_decimal():
+    # 3.0 est un nombre entier d'attaches : même valeur que 3 (tableau 12.2, « < 8000 », rapport 1,0 : 0,97)
+    assert J_G_plaques_en_bois(3.0, 5320, 5320) == 0.97
+    assert J_G_plaques_en_acier(3.0, 30000, 3000) == 0.96  # tableau 12.3, 2 à 12, 26 001 à 42 000
+
+
 @pytest.mark.parametrize("n", [1, 2])
 def test_une_ou_deux_attaches(n):
     assert J_G_plaques_en_bois(n, 5320, 50000) == 1

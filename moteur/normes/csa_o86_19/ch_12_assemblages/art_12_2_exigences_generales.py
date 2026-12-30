@@ -221,7 +221,7 @@ def _J_G_selon_l_aire(lignes: list[tuple[float, float, tuple[float, ...]]], aire
         # « > 42 000 » : 42 000 mm² exactement reste dans la ligne précédente
         if aire > minimum if math.isinf(maximum) else aire >= minimum:
             trouvee = valeurs
-    return None if trouvee is None else trouvee[attaches_dans_la_file - 2]
+    return None if trouvee is None else trouvee[int(attaches_dans_la_file) - 2]
 
 
 def _verifier_les_donnees_de_J_G(attaches_dans_la_file: int, A_m: float, A_s: float) -> None:

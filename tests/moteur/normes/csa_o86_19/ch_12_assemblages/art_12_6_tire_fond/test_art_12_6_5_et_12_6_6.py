@@ -99,6 +99,7 @@ def test_arrachement():
     assert arrachement.y_w(12.7, 0.42, arrachement.J_x(True)) == pytest.approx(0.9 * y_w)
     # K_D = 1,15 : 100 × 1,15 = 115 N/mm ; 0,6 × 115 × 80 mm × 4 = 22 080 N ; × 0,75 en bout = 16 560 N
     Y_w = arrachement.Y_w(100, K_D=1.15)
+    assert arrachement.Y_w(100, 1.15, 0.27, 0.9) == pytest.approx(27.945)  # 100 x 1.15 x 0.27 x 0.9, N/mm
     assert arrachement.P_rw(Y_w, 80, 4) == pytest.approx(22080)
     assert arrachement.P_rw(Y_w, 80, 4, arrachement.J_E(arrachement.BOIS_DE_BOUT)) == pytest.approx(16560)
 
