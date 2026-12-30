@@ -145,9 +145,56 @@ _PIEDS = r"(?:'|pi|pieds?|ft|feet|foot)"
 _JETON_NOMBRE = (
     r"(?<![/\d.])\d+\s+\d+/\d+(?![\d/.])"  # 2 1/4
     r"|(?<![/\d.])\d+/\d+(?![\d/.])"  # 3/4
-    r"|\d{1,3}(?:\s\d{3})+(?:\.\d+)?(?:e[+-]?\d+)?(?![\d/])"  # 40 000 ou 1 000.5
+    r"|\d{1,3}(?:\s\d{3})+(?:\.\d+)?(?:e[+-]?\d+)?(?!\d)"  # 40 000 ou 1 000.5
     r"|(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?"  # 3.5, .5, notation scientifique 1e3, 1.5e-3
 )
+
+# « 40 000/2 » a la même forme que « 2 1/4 » : un entier, une espace et une fraction. Trois chiffres après
+# l'espace sont des milliers (40 000 divisé par 2), sinon la valeur serait 40 + 000/2 = 40.
+_MILLIERS_DEVANT_UNE_DIVISION = _re.compile(r"(\d+)\s+(\d{3})/(\d+)")
+
+
+def _lire_nombre(texte: str, position: int) -> tuple[float, int] | None:
+    """
+    Nombre écrit à cette position (voir _JETON_NOMBRE). Sert aux champs et à la calculatrice d'unités.
+
+    Args:
+        texte (str): Texte normalisé (normaliser_saisie()).
+        position (int): Position où le nombre doit commencer.
+
+    Returns:
+        tuple[float, int] | None: Valeur (sans unité) et position de la fin du nombre. None : pas de nombre ici.
+
+    Raises:
+        ValueError: Division par zéro, nombre trop grand, ou écriture ambiguë : « 2 500/800 » peut être
+            2500/800 = 3.125 ou 2 + 500/800 = 2.625.
+    """
+    m = _re.compile(_JETON_NOMBRE).match(texte, position)
+    if not m:
+        return None
+    nombre, fin = m.group(0), m.end()
+    milliers = _MILLIERS_DEVANT_UNE_DIVISION.fullmatch(nombre)
+    if milliers:
+        entier, groupe, diviseur = milliers.groups()
+        # Une fraction plus petite que 1 (500/800) ou plus de 3 chiffres devant l'espace (« 1234 500/2 ») :
+        # l'intention n'est pas claire, donc refus au lieu de deviner. Un groupe qui commence par 0
+        # (« 40 000/2 », « 1 050/200 ») ne peut être que des milliers.
+        fraction_possible = int(groupe) < int(diviseur) and not groupe.startswith("0")
+        if fraction_possible or len(entier) > 3:
+            raise ValueError(
+                f"écriture ambiguë ({nombre}) : mettre des parenthèses, "
+                f"ex. ({entier} {groupe})/{diviseur} ou {entier} + {groupe}/{diviseur}")
+        # Seuls les milliers sont lus ici ; la division est faite ensuite par le lecteur
+        nombre, fin = f"{entier}{groupe}", position + milliers.end(2)
+    if "/" in nombre:
+        morceaux = nombre.split()
+        if any(morceau.endswith("/0") for morceau in morceaux):
+            raise ValueError("division par zéro")
+        return float(sum(_Fraction(morceau) for morceau in morceaux)), fin
+    valeur = float(nombre.replace(" ", ""))
+    if not _math.isfinite(valeur):
+        raise ValueError("nombre trop grand")  # ex. 1e400
+    return valeur, fin
 
 
 class _Quantite:
@@ -160,7 +207,9 @@ class _Quantite:
     __slots__ = ("valeur", "dimension", "facteur_de_saisie")
 
     def __init__(self, valeur: float, dimension: int, facteur_de_saisie: float = 1.0):
-        self.valeur, self.dimension, self.facteur_de_saisie = valeur, dimension, facteur_de_saisie
+        self.valeur, self.dimension = valeur, dimension
+        # Un nombre pur, même obtenu par un rapport (« 6 po / 2 pi »), n'a pas d'unité à transmettre
+        self.facteur_de_saisie = facteur_de_saisie if dimension else 1.0
 
 
 class _Lecteur:
@@ -200,19 +249,10 @@ class _Lecteur:
 
     def _nombre(self):
         self._espaces()
-        m = _re.compile(_JETON_NOMBRE).match(self.s, self.i)
-        if not m:
+        lu = _lire_nombre(self.s, self.i)
+        if lu is None:
             return None
-        self.i = m.end()
-        texte = m.group(0)
-        if "/" in texte:
-            morceaux = texte.split()
-            if any(m.endswith("/0") for m in morceaux):
-                raise ValueError("division par zéro")
-            return float(sum(_Fraction(m) for m in morceaux))
-        valeur = float(texte.replace(" ", ""))
-        if not _math.isfinite(valeur):
-            raise ValueError("nombre trop grand")  # ex. 1e400
+        valeur, self.i = lu
         return valeur
 
     # -- grammaire --
@@ -244,7 +284,9 @@ class _Lecteur:
                 total += signe * t.valeur * voisin.facteur_de_saisie
             else:
                 total += signe * t.valeur
-        return _Quantite(total, dimensions.pop() if dimensions else 0)
+        # La somme garde l'unité de son dernier terme : « (2 po + 3 po) + 4 » = 9 po, comme sans parenthèses
+        derniere_unite = next((t.facteur_de_saisie for t in reversed(termes) if t.dimension), 1.0)
+        return _Quantite(total, dimensions.pop() if dimensions else 0, derniere_unite)
 
     def _produit(self) -> "_Quantite":
         gauche = self._puissance()
@@ -267,7 +309,9 @@ class _Lecteur:
             if operateur in ("/", "÷"):
                 if droite.valeur == 0:
                     raise ValueError("division par zéro")
-                gauche = _Quantite(gauche.valeur / droite.valeur, gauche.dimension - droite.dimension)
+                # L'unité est gardée : « 10 po / 2 + 3 » = 8 po
+                gauche = _Quantite(gauche.valeur / droite.valeur, gauche.dimension - droite.dimension,
+                                   gauche.facteur_de_saisie / droite.facteur_de_saisie)
             elif gauche.dimension and droite.dimension:
                 # « 2 po * 3 po » = 6 po (demande de l'utilisateur) : la même unité des deux côtés n'est
                 # comptée qu'une fois. Deux unités différentes (« 2 po * 3 mm » : 6 po ou 6 mm ?) : refus.
@@ -292,13 +336,14 @@ class _Lecteur:
                 raise ValueError("exposant invalide (nombre entier seulement)")
             try:
                 valeur = base.valeur ** exposant.valeur
+                facteur = base.facteur_de_saisie ** exposant.valeur
             except OverflowError:
                 raise ValueError("nombre trop grand") from None
             except ZeroDivisionError:
                 raise ValueError("division par zéro") from None
             if not _math.isfinite(valeur):
                 raise ValueError("nombre trop grand")
-            base = _Quantite(valeur, base.dimension * int(exposant.valeur))
+            base = _Quantite(valeur, base.dimension * int(exposant.valeur), facteur)
         return base
 
     def _unaire(self) -> "_Quantite":
@@ -367,7 +412,8 @@ def lire_grandeur(texte: str, nom_grandeur: str, imperial_par_defaut: bool = Fal
       N·mm, lb·po, lb·pi, kip·pi, kip·po ; « · », « * », « . », « - » ou rien entre les deux).
     - Notation scientifique : « 1e3 mm », « 1.5E-3 m », « 2,5e4 N » (demande de l'utilisateur).
     - Décimales avec un point ou une virgule (« 3.5 » = « 3,5 ») ; la virgule est toujours décimale, même
-      suivie de 3 chiffres (« 1,500 » = 1.5, décision de l'utilisateur). Milliers : une espace (« 40 000 »).
+      suivie de 3 chiffres (« 1,500 » = 1.5, décision de l'utilisateur). Milliers : une espace (« 40 000 »),
+      aussi devant une division (« 40 000/2 » = 20 000) ; « 2 500/800 », ambigu, est refusé.
     - Opérations : + - * / (aussi x, × et ÷), ^ (puissance entière), % (pourcentage), parenthèses ( ) et [ ].
       « x » est une multiplication (demande de l'utilisateur) : « 2 x 3 po » = « 2x3 po » = 6 po.
       « de » (ou « of ») après un pourcentage veut dire « fois » : « 50% de 4 » = 2.

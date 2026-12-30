@@ -443,3 +443,61 @@ def test_x_multiplication(texte, nom, attendu):
 ])
 def test_dimension_sans_arrondi_au_mm(valeur, attendu):
     assert unites.dimension_sans_arrondi_au_mm(valeur) == attendu
+
+
+# --- Unité gardée après un calcul et espace de milliers devant une division (revue, issue #180, bloc 7) ---
+
+@pytest.mark.parametrize(
+    ("texte", "nom", "attendu"),
+    [
+        # Un nombre sans unité prend l'unité du terme voisin, même si ce terme est lui-même un calcul
+        ("10 po / 2 + 3", "dimension", 203.2),  # 5 po + 3 po = 8 po x 25.4 mm/po
+        ("3 + 10 po / 2", "dimension", 203.2),  # 3 po + 5 po = 8 po
+        ("(2 po + 3 po) + 4", "dimension", 228.6),  # 9 po
+        ("4 + (2 po + 3 po)", "dimension", 228.6),  # 9 po
+        ("(3 po)^1 + 2", "dimension", 127.0),  # 5 po
+        ("(3 pi + 2 po) + 4", "dimension", 1066.8),  # 36 po + 2 po + 4 po = 42 po, comme sans parenthèses
+        ("(5 lb + 2 lb) + 3", "force", 10 * LB / 1000),  # 10 lb, pas 7 lb + 3 kN
+        ("10 kip / 2 + 3", "force", 8 * LB),  # 8 kip = 8000 lb x 4.448 N/lb = 35.59 kN
+        # La même unité des deux côtés n'est comptée qu'une fois, même après un calcul
+        ("(2 po + 1 po) * 3 po", "dimension", 228.6),  # 9 po
+        ("10 po/2 * 3 po", "dimension", 381.0),  # 15 po
+        ("5 po / (6 po / 2 pi) + 4", "dimension", 609.6),  # 5 po / (6/24) + 4 po = 24 po
+    ],
+)
+def test_unite_gardee_apres_un_calcul(texte, nom, attendu):
+    assert lire_grandeur(texte, nom) == pytest.approx(attendu)
+    # Une unité est écrite : l'unité par défaut ne change rien
+    assert lire_grandeur(texte, nom, True) == pytest.approx(attendu)
+
+
+@pytest.mark.parametrize(
+    ("texte", "attendu"),
+    [
+        ("40 000/2 N", 20.0),  # 40 000 N / 2 = 20 000 N, pas 40 N + 0/2
+        ("2 500/2 N", 1.25),  # 2500 N / 2 = 1250 N, pas 2 + 250 = 252 N
+        ("40 000 / 2 N", 20.0),
+        ("1 050/200 kN", 5.25),  # 1050 kN / 200 : un groupe qui commence par 0 est toujours des milliers
+        ("1 200 000/2 N", 600.0),
+        ("40 000/2 000 kN", 20.0),
+        ("2 500/2.5 N", 1.0),  # 2500 N / 2.5 = 1000 N
+        ("3 x 2 400/2 N", 3.6),  # 3 x 2400 N / 2 = 3600 N
+        ("(2 500)/800 kN", 3.125),
+        ("2 + 500/800 kN", 2.625),
+    ],
+)
+def test_milliers_devant_une_division(texte, attendu):
+    assert lire_grandeur(texte, "force") == pytest.approx(attendu)
+
+
+@pytest.mark.parametrize("texte", ["2 500/800 kN", "1 101/128 kN", "1234 500/2 kN"])
+def test_milliers_ou_fraction_ambigu(texte):
+    """« 2 500/800 » : 2500/800 = 3.125 ou 2 + 500/800 = 2.625 ? Refusé, jamais deviné."""
+    with pytest.raises(ValueError, match="ambiguë"):
+        lire_grandeur(texte, "force")
+
+
+@pytest.mark.parametrize("texte, attendu", [("2 1/4 po", 57.15), ("5 15/16 po", 150.8125), ("1 63/64 po", 50.403125)])
+def test_nombre_fractionnaire_inchange(texte, attendu):
+    # 2.25 po ; 5.9375 po ; 1.984375 po, x 25.4 mm/po
+    assert lire_grandeur(texte, "dimension") == pytest.approx(attendu)

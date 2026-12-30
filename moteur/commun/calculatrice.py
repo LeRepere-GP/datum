@@ -19,13 +19,13 @@ normes. Facteurs exacts (définitions internationales) : 1 po = 25.4 mm ; 1 pi =
 import math
 import re
 from dataclasses import dataclass
-from fractions import Fraction
 
 from moteur.commun.nombres import cs
-from moteur.commun.unites import _JETON_NOMBRE, _LB_EN_N, _PI_EN_MM, _PO_EN_MM, normaliser_saisie
+from moteur.commun.unites import _LB_EN_N, _PI_EN_MM, _PO_EN_MM, _lire_nombre, normaliser_saisie
 
 # Dimension : (exposant de la longueur, exposant de la force). Ex. (-2, 1) : force / longueur², une pression.
 Dimension = tuple[int, int]
+_SANS_DIMENSION: Dimension = (0, 0)  # nombre pur
 
 # Unités simples : motif -> (nombre de mm^a·N^b dans 1 unité, dimension). Les motifs sont en minuscules
 # (le texte est mis en minuscules) ; le plus long est essayé en premier.
@@ -98,10 +98,9 @@ class _Quantite:
     __slots__ = ("valeur", "dimension", "facteur_de_saisie")
 
     def __init__(self, valeur: float, dimension: Dimension, facteur_de_saisie: float = 1.0):
-        self.valeur, self.dimension, self.facteur_de_saisie = valeur, dimension, facteur_de_saisie
-
-
-_SANS_DIMENSION: Dimension = (0, 0)
+        self.valeur, self.dimension = valeur, dimension
+        # Un nombre pur, même obtenu par un rapport (« 6 po / 2 pi »), n'a pas d'unité à transmettre
+        self.facteur_de_saisie = facteur_de_saisie if dimension != _SANS_DIMENSION else 1.0
 
 
 def _somme_des_dimensions(a: Dimension, b: Dimension, signe: int = 1) -> Dimension:
@@ -185,21 +184,12 @@ class _Lecteur:
 
     def _nombre(self):
         self._espaces()
-        m = re.compile(_JETON_NOMBRE).match(self.s, self.i)
-        if not m:
+        lu = _lire_nombre(self.s, self.i)
+        if lu is None:
             return None
         if self.unites_seulement:
             self._erreur()
-        self.i = m.end()
-        texte = m.group(0)
-        if "/" in texte:
-            morceaux = texte.split()
-            if any(x.endswith("/0") for x in morceaux):
-                raise ValueError("division par zéro")
-            return float(sum(Fraction(x) for x in morceaux))
-        valeur = float(texte.replace(" ", ""))
-        if not math.isfinite(valeur):
-            raise ValueError("nombre trop grand")
+        valeur, self.i = lu
         return valeur
 
     # -- grammaire --
@@ -231,7 +221,10 @@ class _Lecteur:
                 total += signe * t.valeur * voisin.facteur_de_saisie
             else:
                 total += signe * t.valeur
-        return _Quantite(total, dimensions.pop() if dimensions else _SANS_DIMENSION)
+        # La somme garde l'unité de son dernier terme : « (2 po + 3 po) + 4 » = 9 po, comme sans parenthèses
+        derniere_unite = next(
+            (t.facteur_de_saisie for t in reversed(termes) if t.dimension != _SANS_DIMENSION), 1.0)
+        return _Quantite(total, dimensions.pop() if dimensions else _SANS_DIMENSION, derniere_unite)
 
     def _sur(self) -> _Quantite:
         """
