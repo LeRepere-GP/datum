@@ -821,6 +821,19 @@ def _est_une_vis(resultat: Resultat) -> bool:
     return resultat.article.startswith("12.11")
 
 
+def _disposition_proposee(resultat: Resultat, direction: str) -> tuple[int | None, int | None, int]:
+    """
+    Rangées, attaches par rangée et attaches décalées de la disposition dans la trace (12.9.2.1 pour les clous,
+    12.11.2.2 pour les vis, avec leurs propres mots). None pour les deux premières si la trace n'en a pas.
+    """
+    rangees, par_rangee, decales = (
+        ("Rangées de vis proposées", "Vis par rangée proposées", "Vis décalées") if _est_une_vis(resultat)
+        else ("Rangées de clous proposées", "Clous par rangée proposés", "Clous décalés")
+    )
+    return (_sans_symbole(resultat, f"{rangees}, {direction}"), _sans_symbole(resultat, par_rangee),
+            int(_etape_sans_symbole(resultat, decales) or 0))
+
+
 def _vis_dessinee(x: float, y_tete: float, y_filet: float, y_pointe: float) -> str:
     """
     Vis à bois verticale à tête fraisée (figures approuvées par Gabriel, 30 déc. 2026) : tête au ras de la face
@@ -945,9 +958,8 @@ def _clous_a_angle(resultat: Resultat, trois: bool, accent: str) -> str:
     angle = math.radians(max(angle_reel, 25))
     sin, cos = math.sin(angle), math.cos(angle)
     # Disposition proposée ; aucune (face trop étroite) : aucun clou dessiné
-    rangees = int(_sans_symbole(resultat, "Rangées de clous proposées, parallèles au fil de l'élément incliné") or 0)
-    par_rangee = int(_sans_symbole(resultat, "Clous par rangée proposés") or 0)
-    clous_decales = int(_etape_sans_symbole(resultat, "Clous décalés") or 0)
+    rangees, par_rangee, clous_decales = _disposition_proposee(resultat, "parallèles au fil de l'élément incliné")
+    rangees, par_rangee = rangees or 0, par_rangee or 0
     n_F = int(_donnee(resultat, "n_F") or 0)
     # Beaucoup de clous : au plus 8 lignes dessinées dans chaque direction (figure lisible, pas à l'échelle)
     if max(rangees, par_rangee) > 8:
@@ -1061,7 +1073,8 @@ def _clous_a_angle(resultat: Resultat, trois: bool, accent: str) -> str:
     coupe = "".join(f"<rect x='-60' y='{y:.1f}' width='120' height='{h}' {trait}/>" for y, h in zip(ys, epaisseurs))
     en_biais = _pose_en_biais(resultat)
     x_pointe = round((y_pointe - y0) * math.tan(INCLINAISON_EN_BIAIS), 1) if en_biais else 0
-    coupe += _clou_en_elevation(0, round(y0, 1), round(y_pointe, 1), en_biais, accent)
+    coupe += _clou_en_elevation(0, round(y0, 1), round(y_pointe, 1), en_biais, accent,
+                                vis=_est_une_vis(resultat))
     haut_t_1, bas_t_1 = (ys[2], y_pointe) if _t_1_est_la_penetration(resultat, trois) else (ys[0], ys[1])
     bas_t_2 = ys[2] if trois else y_pointe
     coupe += (
@@ -1112,8 +1125,7 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     (approuvé par Gabriel, 25 déc. 2026).
 
     Un clou décalé entre les files est un rond vide (figure 12.16). Pièces à un angle : _clous_a_angle().
-    Vis à bois (12.11.3) : même figure avec des vis (approuvée par Gabriel, 30 déc. 2026) ; sans disposition dans
-    la trace, la vue en plan montre 2 rangées de 2 vis.
+    Vis à bois (12.11.3) : même figure avec des vis (approuvée par Gabriel, 30 déc. 2026).
     Clouage en fil de bout : l'élévation seulement (aucune disposition dans la norme). En biais, le clou est
     incliné de 30° par rapport à la verticale (issue #217) ; bout d'une pièce sur l'autre : _clous_au_bout().
 
@@ -1130,11 +1142,10 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
         str: SVG de la figure.
     """
     trois = int(_sans_symbole(resultat, "Nombre d'éléments") or 2) == 3
-    disposition = _sans_symbole(resultat, "Clous par rangée proposés") is not None
-    rangees = int(_sans_symbole(resultat, "Rangées de clous proposées, parallèles au fil") or 2)
-    par_rangee = int(_sans_symbole(resultat, "Clous par rangée proposés") or 2)
+    rangees, par_rangee, clous_decales = _disposition_proposee(resultat, "parallèles au fil")
+    disposition = par_rangee is not None
+    rangees, par_rangee = rangees or 2, par_rangee or 2
     n_F = int(_donnee(resultat, "n_F") or rangees * par_rangee)
-    clous_decales = int(_etape_sans_symbole(resultat, "Clous décalés") or 0)
     # Un très grand nombre de clous (ex. N_f entrée en N au lieu de kN) dépasserait la limite de la note
     # PDF : au plus 31 clous par rangée et 11 rangées sont dessinés. Au-delà, les cercles se touchent de
     # toute façon (180 / 30 = 6 = 2 rayons). Les valeurs de la trace ne changent pas.

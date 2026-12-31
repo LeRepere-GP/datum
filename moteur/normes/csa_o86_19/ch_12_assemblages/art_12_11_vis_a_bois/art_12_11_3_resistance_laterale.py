@@ -7,7 +7,7 @@ CSA O86:19 - 12.11.3 Résistance latérale (p. 263 à 265).
     12.11.3.3 Déformation des assemblages : renvoie à A.12.9.3.3 (annexe A), sans formule ici
 
 Fonctions simples, puis la vérification avec trace d'un assemblage à deux ou à trois éléments
-(verifier_resistance_laterale()). La disposition proposée des vis viendra ensuite.
+(verifier_resistance_laterale()) et la disposition proposée des vis sur la face (12.11.2.2, qui renvoie à 12.9.2.1).
 
 Ce qui est pareil aux clous : les formules de 12.11.3.2 (modes a) à g), f_1, f_2 et f_3 du bois, des
 panneaux structuraux et de l'acier, J_x, K_sp, phi_acier et phi_bois) ont été comparées une à une à celles
@@ -31,6 +31,7 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats
     verifier_etat_limite_ultime,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_1_generalites import (
+    SOURCE_N_F_CENTREE,
     d_F as d_F_du_calibre,
     f_y as f_y_de_la_vis,
     nombre_de_vis_requis,
@@ -40,6 +41,7 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_2
     espacements_minimaux_sur_la_face,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12_9_3_resistance_laterale import (  # noqa: E501
+    DEBUT_NOTE_NON_CENTREE,
     DESCRIPTIONS_DES_ESPACEMENTS,
     NOTE_PLAQUE_NON_VERIFIEE,
     POSE_AU_BOUT,
@@ -54,26 +56,31 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     etape_d_un_espacement,
     etapes_de_l_enfoncement,
     etapes_de_la_configuration,
+    etapes_de_la_disposition,
     etapes_des_modes_de_rupture,
     f_1_acier,
     f_1_bois,
     f_1_panneau_structural,
     f_3,
+    les_clous_entrent as les_vis_entrent,
     modes_de_rupture as _modes_de_rupture_12_9_3_2,
     note_de_la_pose_en_biais,
     phi_acier,
+    verifier_l_angle_entre_les_pieces,
 )
 
 EDITION = "csa_o86_19"
 PHI = 0.8  # 12.11.3.1 (p. 263)
 
 # Articles et mots des vis à bois dans la trace et les messages des étapes communes avec les clous
-VIS_A_BOIS = SorteDAttache("12.11.2.4", "12.11.3.2", "12.11.3.1", "la vis", "de la vis", "une vis plus longue")
+VIS_A_BOIS = SorteDAttache("12.11.2.4", "12.11.3.2", "12.11.3.1", "la vis", "de la vis", "une vis plus longue",
+                           "12.11.2.2", "vis", "vis", "e")
 
 __all__ = [
     "PHI", "VIS_A_BOIS", "J_A", "J_E", "J_x", "K_sp", "N_r", "N_u", "Plaque", "f_1_acier",
-    "f_1_bois", "f_1_panneau_structural", "f_3", "modes_de_rupture", "n_u", "nombre_requis", "phi_acier",
-    "premiere_vis_acceptee", "verifier_resistance_laterale",
+    "f_1_bois", "f_1_panneau_structural", "f_3", "les_vis_entrent", "modes_de_rupture", "n_u", "nombre_requis",
+    "phi_acier", "premiere_vis_acceptee", "proposer_une_vis", "verifier_avec_le_nombre_propose",
+    "verifier_resistance_laterale",
 ]
 
 
@@ -206,6 +213,10 @@ def verifier_resistance_laterale(
     source_K_D: str = "Tableau 5.1",
     biais_au_bout: bool = False,
     source_n_F: str = "",
+    largeur_de_la_face: float | None = None,
+    longueur_de_chevauchement: float | None = None,
+    angle_entre_les_pieces: float = 0,
+    largeur_de_l_element_continu: float | None = None,
 ) -> Resultat:
     """
     12.11.3 Résistance latérale pondérée d'un assemblage réalisé au moyen de vis à bois (p. 263 à 265), avec
@@ -219,8 +230,9 @@ def verifier_resistance_laterale(
     2. 12.11.3.2 : t_1, t_2, f_1, f_2, f_3, les modes de rupture à considérer et n_u, la valeur moindre. f_y
        vient du tableau 12.27.
     3. 12.11.3.1 : N_u = n_u (K_D K_SF K_T) et N_r = phi N_u n_F n_s J_A J_E, phi = 0,8.
-    4. 12.11.2.2 (tableau 12.25) : espacements minimaux S_P, S_Q, a et e, affichés pour la pose. La
-       disposition des n_F vis dans les éléments n'est pas vérifiée (note de la trace).
+    4. 12.11.2.2 (tableau 12.25) : espacements minimaux S_P, S_Q, a et e, affichés pour la pose. Si la
+       largeur de la face est donnée : disposition proposée des n_F vis et vérification qu'elles entrent, comme pour
+       les clous (figure 12.16 ; même calcul, avec d_F de la vis). Sinon, une note dit qu'elle n'est pas vérifiée.
     5. Vérification : N_f <= N_r. 12.11.3.1 ne donne pas de symbole à la charge : N_f est celui de 12.4.4.2,
        comme pour les clous (décision de Gabriel, 17 déc. 2026).
 
@@ -266,20 +278,31 @@ def verifier_resistance_laterale(
         biais_au_bout (bool, optional): Avec vissage_en_biais : bout d'une pièce (élément côté tête) sur l'autre
             (issue #221) : t_1 = a x tan 30° et t_2 = longueur x cos 30° - a. Default to False.
         source_n_F (str, optional): Source de n_F pour la note (nombre proposé). Default to "" (entré).
+        largeur_de_la_face (float | None, optional): Largeur de la face, perpendiculaire au fil (la plus petite des
+            éléments), mm. Default to None (aucune disposition proposée).
+        longueur_de_chevauchement (float | None, optional): Longueur où les éléments se chevauchent, mm. Default to
+            None (seule la longueur minimale est proposée).
+        angle_entre_les_pieces (float, optional): Angle entre les fils des deux pièces, degrés, de 0 à 90 (figure
+            12.16). Change seulement la disposition, jamais N_r (12.11.3.2 : f_1, f_2 et f_3 n'en dépendent pas).
+            Plus de 0° : largeur_de_la_face est celle de l'élément incliné. Default to 0 (pièces alignées).
+        largeur_de_l_element_continu (float | None, optional): Avec un angle seulement : largeur de l'élément qui
+            passe tout droit, mm. Default to None (même largeur que l'élément incliné).
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
 
     Raises:
         ValueError: Si le calibre est absent du tableau 12.27, si le nombre d'éléments n'est pas 2 ou 3, si une
-            valeur est nulle, négative ou manquante, si une exigence de la figure 12.17 n'est pas respectée ou
-            si une plaque est donnée avec trois éléments.
+            valeur est nulle, négative ou manquante, si une exigence de la figure 12.17 n'est pas respectée, si
+            une plaque est donnée avec trois éléments ou avec un angle, si l'angle n'est pas entre 0 et 90° ou si
+            une longueur de chevauchement est donnée avec un angle.
     """
     if nombre_d_elements not in (2, 3):
         raise ValueError(
             f"12.11.3.2 : la norme donne la résistance des assemblages à deux ou à trois éléments seulement "
             f"(nombre d'éléments reçu : {nombre_d_elements})."
         )
+    verifier_l_angle_entre_les_pieces(VIS_A_BOIS, angle_entre_les_pieces, longueur_de_chevauchement, plaque)
     if biais_au_bout and not vissage_en_biais:
         raise ValueError("12.11.3.1 : le bout d'une pièce sur l'autre est une pose en biais (vissage en biais).")
     trois_elements = nombre_d_elements == 3
@@ -383,10 +406,19 @@ def verifier_resistance_laterale(
     for symbole in DESCRIPTIONS_DES_ESPACEMENTS:
         if not (biais_au_bout and symbole == "a"):  # a : déjà dans la trace
             etape_d_un_espacement(r, "12.11.2.2", symbole, d_F, espacements)
+    etapes_de_la_disposition(
+        r, VIS_A_BOIS, n_F, d_F, categorie_d_essences, largeur_de_la_face, longueur_de_chevauchement,
+        angle_entre_les_pieces, largeur_de_l_element_continu, vis_posees_dans_le_bois_de_bout, biais_au_bout,
+    )
 
     # --- Notes de la norme, sans valeur calculée
     if plaque is not None:
         r.ajouter_note(NOTE_PLAQUE_NON_VERIFIEE)
+        if largeur_de_la_face is not None:
+            r.ajouter_note(
+                "12.11.2.2 : le tableau 12.25 vise le bois. Les espacements sont ceux de l'élément en bois, selon son "
+                "fil. La disposition proposée garde aussi a et e jusqu'aux bords de la plaque."
+            )
     if vissage_en_biais:
         r.ajouter_note(note_de_la_pose_en_biais(VIS_A_BOIS, biais_au_bout))
     r.ajouter_note(
@@ -401,7 +433,8 @@ def verifier_resistance_laterale(
             "sont exigés (diamètre au tableau 12.28)."
         )
     r.ajouter_note(
-        "12.11.2.2 : la disposition des vis dans les éléments n'est pas vérifiée. Les espacements du tableau 12.25 "
+        "12.11.2.2 : " + ("la disposition des vis dans les éléments n'est pas vérifiée. "
+                          if largeur_de_la_face is None else "") + "Les espacements du tableau 12.25 "
         "valent pour une teneur en humidité de 10 % ou plus lors du vissage. Sous 10 %, l'espacement devrait être "
         "augmenté et les trous pré-percés (note de 12.9.2.1)."
     )
@@ -455,3 +488,71 @@ def premiere_vis_acceptee(vis: list[tuple[int, float]], **entrees) -> tuple[int,
             continue  # vis refusée (12.11.2.4 ou autre) : la suivante
         return calibre, longueur
     return None
+
+
+def verifier_avec_le_nombre_propose(n_F: int, source_n_F: str, **entrees) -> Resultat:
+    """
+    verifier_resistance_laterale() avec un nombre de vis proposé par Datum. Si ce nombre entre dans l'assemblage
+    sans pouvoir être centré sur l'axe des éléments (règle de Gabriel, 24 déc. 2026), une vis de plus est proposée.
+
+    Args:
+        n_F (int): Nombre de vis proposé (ex. nombre_requis()).
+        source_n_F (str): Source de n_F pour la note de calcul.
+        **entrees: Les autres arguments de verifier_resistance_laterale().
+
+    Returns:
+        Resultat: Trace du calcul avec n_F ou n_F + 1 vis.
+    """
+    resultat = verifier_resistance_laterale(n_F=n_F, source_n_F=source_n_F, **entrees)
+    if any(note.startswith(DEBUT_NOTE_NON_CENTREE) for note in resultat.notes):
+        return verifier_resistance_laterale(n_F=n_F + 1, source_n_F=SOURCE_N_F_CENTREE, **entrees)
+    return resultat
+
+
+def proposer_une_vis(vis: list[tuple[int, float]], N_f: float, **entrees) -> tuple[tuple[int, float], str] | None:
+    """
+    Vis proposée pour une charge pondérée N_f, comme pour les clous (proposer_un_assemblage() de 12.9.3) :
+
+    1. la première vis de la liste acceptée par 12.11.2.4 (premiere_vis_acceptee()), si le nombre requis pour N_f
+       entre dans l'assemblage (12.11.2.2, tableau 12.25) ;
+    2. sinon, les calibres plus gros, du plus petit au plus gros, puis les autres, du plus gros au plus petit
+       (une petite vis résiste moins, mais ses espacements sont plus petits), jusqu'à la première dont les vis
+       requises entrent ;
+    3. si aucune ne convient, la vis de l'étape 1 : sa trace dit que les vis n'entrent pas.
+
+    Args:
+        vis (list[tuple[int, float]]): Vis à essayer, dans l'ordre voulu : (calibre, longueur en mm).
+        N_f (float): Charge pondérée sur l'assemblage, kN (> 0).
+        **entrees: Les autres arguments de verifier_resistance_laterale(), sauf n_F, N_f, calibre et
+            longueur_de_la_vis.
+
+    Returns:
+        tuple[tuple[int, float], str] | None: (calibre, longueur en mm) et la raison d'une autre vis que la
+            première (« » sinon), ou None si 12.11.2.4 refuse toutes les vis.
+    """
+    preferee = premiere_vis_acceptee(vis, **entrees)
+    if preferee is None:
+        return None
+
+    def essayer(calibre: int, longueur: float) -> tuple[int, bool]:
+        """Nombre de vis requis et True si elles entrent dans l'assemblage (ValueError : vis refusée)."""
+        choix = dict(calibre=calibre, longueur_de_la_vis=longueur, **entrees)
+        n_F = nombre_requis(N_f, **choix)
+        return n_F, les_vis_entrent(verifier_avec_le_nombre_propose(n_F, "", **choix))
+
+    n_F_prefere, entrent = essayer(*preferee)
+    if entrent:
+        return preferee, ""
+    # sorted() garde l'ordre de la liste pour les longueurs d'un même calibre
+    plus_grosses = sorted((v for v in vis if v[0] > preferee[0]), key=lambda v: v[0])
+    les_autres = sorted((v for v in vis if v[0] <= preferee[0] and v != preferee), key=lambda v: -v[0])
+    for autre in plus_grosses + les_autres:
+        try:
+            if essayer(*autre)[1]:
+                return autre, (
+                    f"Autre vis proposée : les {n_F_prefere} vis requises de calibre {preferee[0]} n'entrent pas dans "
+                    "l'assemblage en respectant le tableau 12.25 (12.11.2.2)."
+                )
+        except ValueError:
+            continue  # vis refusée (12.11.2.4) : la suivante
+    return preferee, ""
