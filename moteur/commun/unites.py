@@ -197,6 +197,39 @@ def _lire_nombre(texte: str, position: int) -> tuple[float, int] | None:
     return valeur, fin
 
 
+def _additionner(termes: list[tuple[float, int, bool]]) -> float:
+    """
+    Somme des termes, de gauche à droite. Sert aux champs et à la calculatrice d'unités.
+
+    Un pourcentage ajouté à une valeur (ou soustrait) s'applique à cette valeur, comme dans une
+    calculatrice courante (décision de Gabriel, 31 déc. 2026, issue #180) : « 10 kN + 10% » = 11 kN et non
+    10 kN + 0.10 kN. La valeur est la somme de tout ce qui précède : « 10 kN + 5 kN + 10% » = 16.5 kN.
+    Des pourcentages seuls s'additionnent : « 100% + 15% » = 115% = 1.15.
+
+    Args:
+        termes (list[tuple[float, int, bool]]): Pour chaque terme : valeur (toutes dans la même unité ;
+            0.10 pour 10%), signe (1 ou -1) et si c'est un pourcentage.
+
+    Returns:
+        float: Somme, dans l'unité des termes.
+
+    Raises:
+        ValueError: Si un pourcentage est devant la valeur (« 10% + 10 kN ») : 0.10 prendrait l'unité
+            voisine et la somme serait 10.1 kN, sans message.
+    """
+    total, seulement_des_pourcentages = 0.0, True
+    for position, (valeur, signe, est_un_pourcentage) in enumerate(termes):
+        if est_un_pourcentage and not seulement_des_pourcentages:
+            total += signe * valeur * total
+            continue
+        if not est_un_pourcentage:
+            if position and seulement_des_pourcentages:
+                raise ValueError("pourcentage devant une valeur : écrire la valeur en premier (ex. 10 kN + 10%)")
+            seulement_des_pourcentages = False
+        total += signe * valeur
+    return total
+
+
 class _Quantite:
     """
     Valeur métrique (mm, kN, kN·m) avec son exposant de dimension (0 : nombre pur ; 1 : la grandeur) et le
@@ -204,10 +237,14 @@ class _Quantite:
     (« 2 + 3 po » = 5 po).
     """
 
-    __slots__ = ("valeur", "dimension", "facteur_de_saisie")
+    __slots__ = ("valeur", "dimension", "facteur_de_saisie", "est_un_pourcentage")
 
-    def __init__(self, valeur: float, dimension: int, facteur_de_saisie: float = 1.0):
+    def __init__(self, valeur: float, dimension: int, facteur_de_saisie: float = 1.0,
+                 est_un_pourcentage: bool = False):
         self.valeur, self.dimension = valeur, dimension
+        # Vrai pour « 10% » écrit seul, qui s'applique à la valeur qui le précède dans une somme (voir
+        # _additionner). Le résultat d'un produit (« 50% de 4 ») est un nombre ordinaire.
+        self.est_un_pourcentage = est_un_pourcentage
         # Un nombre pur, même obtenu par un rapport (« 6 po / 2 pi »), n'a pas d'unité à transmettre
         self.facteur_de_saisie = facteur_de_saisie if dimension else 1.0
 
@@ -276,17 +313,20 @@ class _Lecteur:
         dimensions = {t.dimension for t in termes if t.dimension != 0}
         if len(dimensions) > 1:
             raise ValueError("addition d'unités incompatibles")
-        total = 0.0
-        for k, (t, signe) in enumerate(zip(termes, signes)):
-            if t.dimension == 0 and dimensions:
+        valeurs = []
+        for k, t in enumerate(termes):
+            if t.dimension == 0 and dimensions and not t.est_un_pourcentage:
                 voisin = next((u for u in termes[k + 1:] if u.dimension), None) or next(
                     u for u in reversed(termes[:k]) if u.dimension)
-                total += signe * t.valeur * voisin.facteur_de_saisie
+                valeurs.append(t.valeur * voisin.facteur_de_saisie)
             else:
-                total += signe * t.valeur
+                valeurs.append(t.valeur)
+        total = _additionner([(valeur, signe, t.est_un_pourcentage)
+                              for valeur, signe, t in zip(valeurs, signes, termes)])
         # La somme garde l'unité de son dernier terme : « (2 po + 3 po) + 4 » = 9 po, comme sans parenthèses
         derniere_unite = next((t.facteur_de_saisie for t in reversed(termes) if t.dimension), 1.0)
-        return _Quantite(total, dimensions.pop() if dimensions else 0, derniere_unite)
+        return _Quantite(total, dimensions.pop() if dimensions else 0, derniere_unite,
+                         est_un_pourcentage=all(t.est_un_pourcentage for t in termes))
 
     def _produit(self) -> "_Quantite":
         gauche = self._puissance()
@@ -351,7 +391,7 @@ class _Lecteur:
             signe = -1 if self.s[self.i] == "-" else 1
             self.i += 1
             q = self._unaire()
-            return _Quantite(signe * q.valeur, q.dimension, q.facteur_de_saisie)
+            return _Quantite(signe * q.valeur, q.dimension, q.facteur_de_saisie, q.est_un_pourcentage)
         return self._atome()
 
     def _atome(self) -> "_Quantite":
@@ -371,7 +411,8 @@ class _Lecteur:
         self.apres_un_pourcentage = False
         if self._voir() == "%":
             self.i += 1
-            q = _Quantite(q.valeur / 100, q.dimension, q.facteur_de_saisie)
+            q = _Quantite(q.valeur / 100, q.dimension, q.facteur_de_saisie,
+                          est_un_pourcentage=q.dimension == 0)
             self.apres_un_pourcentage = True
         # Unité collée au nombre ou à la parenthèse : « 3 po », « (2 + 3) po »
         unite = self._unite() if q.dimension == 0 else None
@@ -417,6 +458,7 @@ def lire_grandeur(texte: str, nom_grandeur: str, imperial_par_defaut: bool = Fal
     - Opérations : + - * / (aussi x, × et ÷), ^ (puissance entière), % (pourcentage), parenthèses ( ) et [ ].
       « x » est une multiplication (demande de l'utilisateur) : « 2 x 3 po » = « 2x3 po » = 6 po.
       « de » (ou « of ») après un pourcentage veut dire « fois » : « 50% de 4 » = 2.
+      Un pourcentage ajouté ou soustrait s'applique à la valeur qui précède : « 10 kN + 10% » = 11 kN.
       « - » est toujours une soustraction (décision de l'utilisateur) : « 8-6 » = 2.
     - Pieds, pouces et fractions : « 8' 6" », « 8 pi 6 po », « 8 pi 6 » (pouces après les pieds),
       « 3 pi 2 1/4 po », « 1/2 po », « 2 1/4" ».

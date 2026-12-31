@@ -62,6 +62,7 @@ _EXEMPLES = {
 }
 _CALCULATRICE = (
     "Calculs permis : + - * x / ^ %, parenthèses (ex. (2 + 3)/2 po, 8 pi + 36 po - 50 mm, 50% de 4 po). "
+    "Un pourcentage ajouté s'applique à la valeur qui précède : 10 kN + 10% = 11 kN. "
     "« - » est toujours une soustraction : écrire 8' 6\" ou 2 1/4 po, sans tiret. Décimales avec un point "
     "ou une virgule (3.5 ou 3,5) ; milliers avec une espace (40 000) ; notation scientifique (1e3)."
 )

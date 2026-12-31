@@ -275,3 +275,27 @@ def test_unite_gardee_et_milliers(texte, unite, attendu):
 def test_milliers_ou_fraction_ambigu():
     with pytest.raises(ValueError, match="ambiguë"):
         calculer("2 500/800 kN")
+
+
+@pytest.mark.parametrize(
+    ("texte", "unite", "attendu"),
+    [
+        # Pourcentage ajouté à une valeur, comme dans les champs (décision de Gabriel, 31 déc. 2026)
+        ("10 kN + 10%", "kN", 11.0),
+        ("10 kN - 10%", "kN", 9.0),
+        ("10 kN + 5 kN + 10%", "kN", 16.5),
+        ("100 psf + 15% en psf", "psf", 115.0),
+        ("3 pi * 4 pi + 50%", "pi²", 18.0),  # 12 pi² x 1.50
+        ("400 lb sur 2 po² + 10%", "psi", 220.0),  # 200 psi x 1.10
+        ("10 kN + 50% de 4 kN", "kN", 12.0),
+    ],
+)
+def test_pourcentage_ajoute_a_une_valeur(texte, unite, attendu):
+    assert calculer(texte).dans(unite) == pytest.approx(attendu)
+
+
+def test_pourcentages_sans_unite():
+    assert calculer("100 + 10%").valeur == pytest.approx(110.0)
+    assert calculer("100% + 15%").valeur == pytest.approx(1.15)
+    with pytest.raises(ValueError, match="pourcentage devant une valeur"):
+        calculer("10% + 10 kN")

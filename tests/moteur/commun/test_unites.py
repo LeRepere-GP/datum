@@ -501,3 +501,40 @@ def test_milliers_ou_fraction_ambigu(texte):
 def test_nombre_fractionnaire_inchange(texte, attendu):
     # 2.25 po ; 5.9375 po ; 1.984375 po, x 25.4 mm/po
     assert lire_grandeur(texte, "dimension") == pytest.approx(attendu)
+
+
+# --- Pourcentage ajouté à une valeur (décision de Gabriel, 31 déc. 2026, issue #180) ---
+
+@pytest.mark.parametrize(
+    ("texte", "nom", "attendu"),
+    [
+        ("10 kN + 10%", "force", 11.0),  # 10 kN x 1.10, pas 10 kN + 0.10 kN
+        ("10 kN - 10 %", "force", 9.0),
+        ("10 + 10% kN", "force", 11.0),  # unité à la toute fin : (10 + 1) kN
+        ("10 + 10%", "force", 11.0),  # unité par défaut : kN
+        ("10 kN + 5 kN + 10%", "force", 16.5),  # 15 kN x 1.10 : le pourcentage prend tout ce qui précède
+        ("10 kN + 10% + 5 kN", "force", 16.0),  # 11 kN + 5 kN
+        ("10 kN + 10% + 10%", "force", 12.1),  # 11 kN x 1.10
+        ("10 kN + 5 + 10%", "force", 16.5),  # 5 prend l'unité voisine (kN)
+        ("10 kN + (5% + 5%)", "force", 11.0),  # des pourcentages seuls s'additionnent : 10%
+        ("10 kN + (10%)", "force", 11.0),
+        ("10 kN + -10%", "force", 9.0),
+        ("10 kN + 0%", "force", 10.0),
+        ("10 kN - 100%", "force", 0.0),
+        ("2 + 10% + 3 po", "dimension", 132.08),  # 2 po x 1.10 + 3 po = 5.2 po
+        ("(8 pi + 25%) / 2", "longueur", 1524.0),  # 10 pi / 2 = 5 pi
+        # Un pourcentage multiplié reste un nombre ordinaire
+        ("10 kN + 50% de 4 kN", "force", 12.0),
+        ("10 kN * (1 + 10%)", "force", 11.0),
+        ("10 kN * (100% + 15%)", "force", 11.5),
+    ],
+)
+def test_pourcentage_ajoute_a_une_valeur(texte, nom, attendu):
+    assert lire_grandeur(texte, nom) == pytest.approx(attendu)
+
+
+@pytest.mark.parametrize("texte", ["10% + 10 kN", "10% - 10 kN", "10% + 10", "5% + 5% + 10 kN"])
+def test_pourcentage_devant_une_valeur_refuse(texte):
+    """« 10% + 10 kN » donnait 10.1 kN sans message : refusé, avec la façon de l'écrire."""
+    with pytest.raises(ValueError, match="pourcentage devant une valeur"):
+        lire_grandeur(texte, "force")

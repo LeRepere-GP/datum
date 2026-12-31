@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 
 from moteur.commun.nombres import cs
-from moteur.commun.unites import _LB_EN_N, _PI_EN_MM, _PO_EN_MM, _lire_nombre, normaliser_saisie
+from moteur.commun.unites import _LB_EN_N, _PI_EN_MM, _PO_EN_MM, _additionner, _lire_nombre, normaliser_saisie
 
 # Dimension : (exposant de la longueur, exposant de la force). Ex. (-2, 1) : force / longueur², une pression.
 Dimension = tuple[int, int]
@@ -95,10 +95,14 @@ class _Quantite:
     pour « po »), qu'un nombre sans unité voisin d'une somme reprend (« 2 + 3 po » = 5 po).
     """
 
-    __slots__ = ("valeur", "dimension", "facteur_de_saisie")
+    __slots__ = ("valeur", "dimension", "facteur_de_saisie", "est_un_pourcentage")
 
-    def __init__(self, valeur: float, dimension: Dimension, facteur_de_saisie: float = 1.0):
+    def __init__(self, valeur: float, dimension: Dimension, facteur_de_saisie: float = 1.0,
+                 est_un_pourcentage: bool = False):
         self.valeur, self.dimension = valeur, dimension
+        # Vrai pour « 10% » écrit seul, qui s'applique à la valeur qui le précède dans une somme (voir
+        # _additionner). Le résultat d'un produit (« 50% de 4 ») est un nombre ordinaire.
+        self.est_un_pourcentage = est_un_pourcentage
         # Un nombre pur, même obtenu par un rapport (« 6 po / 2 pi »), n'a pas d'unité à transmettre
         self.facteur_de_saisie = facteur_de_saisie if dimension != _SANS_DIMENSION else 1.0
 
@@ -213,18 +217,21 @@ class _Lecteur:
         dimensions = {t.dimension for t in termes if t.dimension != _SANS_DIMENSION}
         if len(dimensions) > 1:
             raise ValueError("addition d'unités incompatibles")
-        total = 0.0
-        for k, (t, signe) in enumerate(zip(termes, signes)):
-            if t.dimension == _SANS_DIMENSION and dimensions:
+        valeurs = []
+        for k, t in enumerate(termes):
+            if t.dimension == _SANS_DIMENSION and dimensions and not t.est_un_pourcentage:
                 voisin = next((u for u in termes[k + 1:] if u.dimension != _SANS_DIMENSION), None) or next(
                     u for u in reversed(termes[:k]) if u.dimension != _SANS_DIMENSION)
-                total += signe * t.valeur * voisin.facteur_de_saisie
+                valeurs.append(t.valeur * voisin.facteur_de_saisie)
             else:
-                total += signe * t.valeur
+                valeurs.append(t.valeur)
+        total = _additionner([(valeur, signe, t.est_un_pourcentage)
+                              for valeur, signe, t in zip(valeurs, signes, termes)])
         # La somme garde l'unité de son dernier terme : « (2 po + 3 po) + 4 » = 9 po, comme sans parenthèses
         derniere_unite = next(
             (t.facteur_de_saisie for t in reversed(termes) if t.dimension != _SANS_DIMENSION), 1.0)
-        return _Quantite(total, dimensions.pop() if dimensions else _SANS_DIMENSION, derniere_unite)
+        return _Quantite(total, dimensions.pop() if dimensions else _SANS_DIMENSION, derniere_unite,
+                         est_un_pourcentage=all(t.est_un_pourcentage for t in termes))
 
     def _sur(self) -> _Quantite:
         """
@@ -304,7 +311,7 @@ class _Lecteur:
             signe = -1 if self.s[self.i] == "-" else 1
             self.i += 1
             q = self._unaire()
-            return _Quantite(signe * q.valeur, q.dimension, q.facteur_de_saisie)
+            return _Quantite(signe * q.valeur, q.dimension, q.facteur_de_saisie, q.est_un_pourcentage)
         return self._atome()
 
     def _racine(self) -> _Quantite | None:
@@ -373,7 +380,8 @@ class _Lecteur:
         self.apres_un_pourcentage = False
         if self._voir() == "%":
             self.i += 1
-            q = _Quantite(q.valeur / 100, q.dimension, q.facteur_de_saisie)
+            q = _Quantite(q.valeur / 100, q.dimension, q.facteur_de_saisie,
+                          est_un_pourcentage=q.dimension == _SANS_DIMENSION)
             self.apres_un_pourcentage = True
         # Unité collée au nombre ou à la parenthèse : « 3 po », « (2 + 3) po »
         unite = self._unite() if q.dimension == _SANS_DIMENSION else None
@@ -482,7 +490,8 @@ def calculer(texte: str) -> Calcul:
     - Analyse dimensionnelle : « 3 pi * 4 pi » = 12 pi² ; « 5 kN * 2 m » = 10 kN·m ;
       « 3 po + 2 kN » est refusé.
     - Opérations : + - * / (aussi x, × et ÷), · (produit d'unités, aussi « - » ou « . » collés entre deux
-      unités : « kN-m »), ^ (puissance entière), % (pourcentage ; « 50% de 4 kN »), parenthèses ( ) et [ ].
+      unités : « kN-m »), ^ (puissance entière), % (pourcentage ; « 50% de 4 kN » = 2 kN ;
+      « 10 kN + 10% » = 11 kN), parenthèses ( ) et [ ].
     - Racine carrée (datum-retours #29) : « racine(...) », « sqrt(...) », « √(...) » ou, pour une seule
       valeur avec son unité, « racine de 8 » et « √8 ». Les exposants des unités sont divisés par 2
       (« racine de 144 po² » = 12 po) ; une unité à exposant impair (ex. kN, m³) ou un nombre négatif
