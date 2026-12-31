@@ -76,6 +76,11 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - **KT (tableau 6.11)** (issue #45) : bois traité et incisé de plus de 89 mm d'épaisseur (absent du
   tableau) : KT = 1,00. « Bois incisé » coché sans « Bois traité » : le bois est considéré comme traité
   (décision de Gabriel, 27 déc. 2026, issue #210).
+- **Pièce par défaut de la page Bois de sciage** (issue #209, décisions de Gabriel, 29 déc. 2026) : **2-2x6** ; en
+  compression parallèle, L, L_(b) et L_(d) vides = 8 pi (2438 mm), sans appui latéral.
+- **Pièce entrée à plat** (largeur d'un pli plus grande que la hauteur, ex. 12x6, 6x2 ; PR #208, décision de
+  Gabriel, 29 déc. 2026) : calculée directement dans cette orientation, sans rien à cocher. « Flexion à plat »
+  n'est pas offerte et la correction du tableau 6.6 (note *) est appliquée d'office aux poutres et longerons.
 - **Mode « dimensions brutes »** : convention de l'utilisateur (hors tableau A.3), à conserver telle quelle.
 - **Traction du MSR de plus de 184 mm (tableau 6.8)** (issue #31) : pour les classes sans valeur dans la
   colonne « > 184 mm », utiliser le f_t de la colonne « 64 à 184 mm ». Note * du tableau 6.8 (p. 58) : les

@@ -173,6 +173,17 @@ def _connecte(compte, mot):
     return at
 
 
+def _connecte_2x6(compte, mot):
+    """
+    Page Bois de sciage avec un 2x6 seul (38 mm x 140 mm) : la pièce des calculs à la main de plusieurs fichiers
+    de tests. La pièce par défaut de la page est un 2-2x6 (décision de Gabriel, 29 déc. 2026, issue #209).
+    """
+    at = _connecte(compte, mot)
+    at.text_input(key="piece").set_value("2x6").run()
+    assert not at.exception
+    return at
+
+
 PAGE_ASSEMBLAGES = "pages/3_Assemblages.py"
 
 
@@ -337,7 +348,7 @@ def test_en_tete_de_la_note():
         assert not any(e.startswith("Apparence") for e in etiquettes)
         assert not at.get("color_picker") and not at.get("file_uploader")
         titre = [t for t in at.text_input if t.label == "Titre"][0]
-        assert titre.value == "2x6"  # 2 po x 6 po nominal, 1 pli (valeurs par défaut)
+        assert titre.value == "2-2x6"  # pièce par défaut : 2 plis de 2 po x 6 po nominal (issue #209)
         ingenieur = [s for s in at.selectbox if s.label == "Ingénieur"][0]
         assert ingenieur.options[:2] == ["Gabriel Poulin", "Olivier Lantier"]
         ingenieur.set_value("Simon Boucher").run()
