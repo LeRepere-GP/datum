@@ -37,8 +37,8 @@ PAGES = [
     st.Page("pages/1_Bois de sciage.py", title="Bois de sciage", icon=":material/park:"),
 ]
 # Assemblages (chapitre 12, datum-retours #30) : seulement si le compte a accès à au moins une attache (les
-# clous ou les vis à bois)
-if acces.permis("clous") or acces.permis("vis"):
+# clous, les vis à bois ou les boulons)
+if any(acces.permis(attache) for attache in ("clous", "vis", "boulons")):
     PAGES.append(st.Page("pages/3_Assemblages.py", title="Assemblages", icon=":material/construction:"))
 # Calculatrice d'unités (issue #100) : seulement si le compte connecté y a accès. Avant la connexion,
 # aucun compte n'est connecté : la page n'est pas au menu.

@@ -8,10 +8,12 @@ CSA O86:19 - 12.4.4.2 Exigences pour la résistance latérale des boulons et des
 
 Dans l'ordre : fonctions simples ; étapes de la trace communes aux deux vérifications ; vérification d'un
 élément en bois fixé à une ou deux plaques d'acier (verifier_bois_sur_plaques_d_acier()) ; vérification d'un
-assemblage bois sur bois à deux ou trois éléments (verifier_bois_sur_bois()).
+assemblage bois sur bois à deux ou trois éléments (verifier_bois_sur_bois()) ; choix proposés à l'utilisateur
+(classes de bois, élément en bois de sciage au complet et disposition des boulons).
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from moteur.commun.nombres import cs
@@ -24,6 +26,14 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats
 )
 from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_3_conditions_et_coefficients_influant_sur_la_resistance import (  # noqa: E501
     verifier_section_nette,
+)
+from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux import (
+    tableau_A_11_valeurs_de_densite as tableau_A_11,
+)
+from moteur.normes.csa_o86_19.ch_6_bois_de_sciage import (
+    art_6_2_materiaux as art_6_2,
+    art_6_3_resistances_prevues_et_modules_d_elasticite as art_6_3,
+    art_6_4_coefficients_de_correction as art_6_4,
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances.art_6_5_8_resistance_a_la_traction_parallele_au_fil import (  # noqa: E501
     F_t,
@@ -170,7 +180,7 @@ _SYMBOLES = {
     "f_v": ("f_v", "f_{v#}"), "f_t": ("f_t", "f_{t#}"), "F_t": ("F_t", "F_{t(#)}"),
     "a_cri": ("a_{cri}", "a_{cr#}"), "K_ls": ("K_{ls}", "K_{ls(#)}"), "K_SF": ("K_{SF}", "K_{SF(#)}"),
     "K_Sv": ("K_{Sv}", "K_{Sv(#)}"), "K_St": ("K_{St}", "K_{St(#)}"), "K_H": ("K_H", "K_{H(#)}"),
-    "K_Zt": ("K_{Zt}", "K_{Zt(#)}"), "PR_ij": ("PR_{ij}", "PR_{#j}"), "PR_r": ("PR_{rT}", "PR_{r#}"),
+    "K_Zt": ("K_{Zt}", "K_{Zt(#)}"), "K_T": ("K_T", "K_{T(#)}"), "PR_ij": ("PR_{ij}", "PR_{#j}"), "PR_r": ("PR_{rT}", "PR_{r#}"),
     "PR_1": ("PR_1", "PR_{#1}"), "PR_nR": ("PR_{nR}", "PR_{#nR}"), "A_PG": ("A_{PG}", "A_{PG#}"),
     "PG_r": ("PG_{rT}", "PG_{r#}"), "TN_r": ("TN_{rT}", "TN_{r#}"), "d_e": ("d_e", "d_{e(#)}"),
     "QS": ("QS_i", "QS_#"), "P_r": ("P_r", "P_{r(#)}"), "Q_r": ("Q_r", "Q_{r(#)}"),
@@ -209,6 +219,8 @@ class ElementEnBois:
         K_Sv, K_St (float, optional): Conditions d'utilisation (tableau 6.10). Default to 1.
         K_H, K_Zt (float, optional): Coefficients de système et de dimensions, pour la traction nette
             seulement (6.5.8). Default to 1.
+        K_T (float, optional): Coefficient de traitement du bois incisé (tableau 6.11), sur f_v et f_t dans les
+            ruptures fragiles seulement (décision de Gabriel, 31 déc. 2026, issue #61). Default to 1.
         source_G, source_resistances (str, optional): Sources pour la note de calcul.
     """
 
@@ -226,6 +238,7 @@ class ElementEnBois:
     K_St: float = 1
     K_H: float = 1
     K_Zt: float = 1
+    K_T: float = 1
     source_G: str = "Tableau A.11"
     source_resistances: str = "Tableaux 6.4 à 6.7"
 
@@ -362,7 +375,7 @@ def _verifier_element(element: ElementEnBois, precision: str = "") -> None:
     _verifier_positives((
         ("t", element.t), ("d", element.d), ("G", element.G),
         ("la distance d'extrémité", element.distance_d_extremite), ("K_Sv", element.K_Sv),
-        ("K_St", element.K_St), ("K_H", element.K_H), ("K_Zt", element.K_Zt),
+        ("K_St", element.K_St), ("K_H", element.K_H), ("K_Zt", element.K_Zt), ("K_T", element.K_T),
     ), precision)
     if element.categorie not in CATEGORIES and (element.categorie or element.composante_parallele):
         raise ValueError(
@@ -598,11 +611,11 @@ def _etapes_des_ruptures_paralleles(
     # Toutes les files ont le même nombre d'attaches et le même espacement : PR_ij est la même
     PR_ij = r.ajouter_etape(Etape(
         "12.4.4.4", f"Résistance au cisaillement d'une file{precision}", s["PR_ij"],
-        rf"{s['PR_ij']} = 1.2 \, {s['f_v']} \, (K_D \, {s['K_Sv']} \, K_T) \, {s['K_ls']} \, {s['t']} \, n_c \, "
+        rf"{s['PR_ij']} = 1.2 \, {s['f_v']} \, (K_D \, {s['K_Sv']} \, {s['K_T']}) \, {s['K_ls']} \, {s['t']} \, n_c \, "
         rf"{s['a_cri']}",
         rf"1.2 \times {cs(f_v_de_12_4_4_4)} \times ({cs(K_D)} \times "
-        rf"{cs(element.K_Sv)} \times 1.00) \times {cs(K_ls)} \times {cs(t)} \times {n_c} \times {cs(a_cri)}",
-        art_12_4_4_4.PR_ij(f_v_de_12_4_4_4, K_ls, t, n_c, a_cri, K_D, element.K_Sv), "N",
+        rf"{cs(element.K_Sv)} \times {cs(element.K_T)}) \times {cs(K_ls)} \times {cs(t)} \times {n_c} \times {cs(a_cri)}",
+        art_12_4_4_4.PR_ij(f_v_de_12_4_4_4, K_ls, t, n_c, a_cri, K_D, element.K_Sv, element.K_T), "N",
     ))
     PR_r = r.ajouter_etape(Etape(
         "12.4.4.4", f"Résistance pondérée au cisaillement de file{precision}", s["PR_r"],
@@ -637,18 +650,18 @@ def _etapes_des_ruptures_paralleles(
             PG_r = r.ajouter_etape(Etape(
                 "12.4.4.5", f"Résistance pondérée au déchirement de groupe{precision}", s["PG_r"],
                 rf"{s['PG_r']} = \phi_w \left[ \frac{{{s['PR_1']} + {s['PR_nR']}}}{{2}} + {s['f_t']} \, (K_D \, "
-                rf"{s['K_St']} \, K_T) \, {s['A_PG']} \right]",
+                rf"{s['K_St']} \, {s['K_T']}) \, {s['A_PG']} \right]",
                 rf"0.7 \left[ \frac{{{cs(PR_ij)} + {cs(PR_ij)}}}{{2}} + "
                 rf"{cs(f_t_de_12_4_4_5)} \times ({cs(K_D)} \times "
-                rf"{cs(element.K_St)} \times 1.00) \times {cs(A_PG)} \right]",
-                art_12_4_4_5.PG_ri(PR_ij, PR_ij, f_t_de_12_4_4_5, A_PG, K_D, element.K_St), "N",
+                rf"{cs(element.K_St)} \times {cs(element.K_T)}) \times {cs(A_PG)} \right]",
+                art_12_4_4_5.PG_ri(PR_ij, PR_ij, f_t_de_12_4_4_5, A_PG, K_D, element.K_St, element.K_T), "N",
             ))
         # Traction nette : T_r de 6.5.8, avec f_t du tableau sans facteur (12.4.4.6.1)
         f_t_corrige = r.ajouter_etape(Etape(
             "6.5.8", f"Résistance corrigée en traction parallèle au fil{precision}", s["F_t"],
-            rf"{s['F_t']} = {s['f_t']} \, (K_D \, {s['K_H']} \, {s['K_St']} \, K_T)",
-            rf"{cs(f_t)} \times ({cs(K_D)} \times {cs(element.K_H)} \times {cs(element.K_St)} \times 1.00)",
-            F_t(f_t, K_D, element.K_H, element.K_St), "MPa", "contrainte",
+            rf"{s['F_t']} = {s['f_t']} \, (K_D \, {s['K_H']} \, {s['K_St']} \, {s['K_T']})",
+            rf"{cs(f_t)} \times ({cs(K_D)} \times {cs(element.K_H)} \times {cs(element.K_St)} \times {cs(element.K_T)})",
+            F_t(f_t, K_D, element.K_H, element.K_St, element.K_T), "MPa", "contrainte",
         ))
         TN_r = r.ajouter_etape(Etape(
             "12.4.4.6.1", f"Résistance pondérée à la traction nette (T_r de 6.5.8){precision}", s["TN_r"],
@@ -777,6 +790,11 @@ def _etape_de_la_charge_maximale(
     ))
 
 
+# Étape finale de 12.4.4.2 : la charge permise par les quatre exigences a) à d). Sans symbole dans la norme, elle
+# est trouvée par sa description (page Assemblages et Résumé).
+DESCRIPTION_DE_N_F_MAXIMALE = "Charge pondérée N_f maximale, selon toutes les exigences a) à d)"
+
+
 def _conclure(
     r: Resultat, exigences: list[tuple[str, float, str, float]], N_f: float | None,
     formule: str, valeurs: list[float],
@@ -794,7 +812,7 @@ def _conclure(
     """
     symbole_charge, part_de_N_f, symbole_resistance, resistance = min(exigences, key=_charge_maximale)
     r.ajouter_etape(Etape(
-        "12.4.4.2", "Charge pondérée N_f maximale, selon toutes les exigences a) à d)", "",
+        "12.4.4.2", DESCRIPTION_DE_N_F_MAXIMALE, "",
         rf"\min({formule})", rf"\min({' ; '.join(cs(valeur) for valeur in valeurs)})",
         resistance / part_de_N_f, "N",
     ))
@@ -831,6 +849,41 @@ NOTE_DU_BOIS_NON_TRAITE = (
     "Bois non traité : pour un élément traité par ignifugation ou avec un produit qui réduit la "
     "résistance, la norme demande des essais documentés (12.2.1.7.3, p. 174)."
 )
+# Bois traité : avertissement sans refus (décision de Gabriel, 17 déc. 2026, PR #190)
+NOTE_DU_BOIS_TRAITE = (
+    "Bois traité : 12.2.1.7.3 (p. 174) ne donne pas de K_T pour les assemblages. Si le traitement est ignifuge ou "
+    "réduit la résistance, la résistance doit venir d'essais documentés (4.3.2) : les résistances affichées ne "
+    "s'appliquent pas."
+)
+
+
+def _donnee_de_K_T(bois_traite: bool) -> Donnee:
+    """K_T de l'assemblage = 1.00 (12.2.1.7.3), avec l'état réel du bois dans la note de calcul."""
+    return Donnee("K_T", f"Coefficient de traitement de l'assemblage (bois {'' if bois_traite else 'non '}traité)",
+                  1.0, source="12.2.1.7.3")
+
+
+def _donnees_du_K_T_du_bois(
+    element: ElementEnBois, bois_traite: bool, numero: int | None = None, precision: str = "",
+) -> list[Donnee]:
+    """K_T de f_v et de f_t (tableau 6.11), affiché si le bois est traité et si une rupture fragile l'utilise."""
+    if element.K_T != 1 and not bois_traite:
+        raise ValueError(f"6.4.3.1 : K_T{precision} différent de 1.00 seulement pour du bois traité (tableau 6.11).")
+    if not (bois_traite and element.composante_parallele):
+        return []
+    return [Donnee(_symboles(numero)["K_T"], f"Coefficient de traitement du bois, sur f_v et f_t{precision}",
+                   element.K_T, source="Tableau 6.11")]
+
+
+def _note_du_traitement(r: Resultat, bois_traite: bool, *elements: ElementEnBois) -> None:
+    """Note sur le traitement du bois et, s'il est incisé, sur l'usage du K_T du tableau 6.11."""
+    r.ajouter_note(NOTE_DU_BOIS_TRAITE if bois_traite else NOTE_DU_BOIS_NON_TRAITE)
+    if any(element.K_T != 1 and element.composante_parallele for element in elements):
+        r.ajouter_note(
+            "Bois incisé : K_T du tableau 6.11 appliqué à f_v et à f_t (12.4.4.4 à 12.4.4.6). Interprétation : ces "
+            "articles demandent K_T sans nommer de tableau et 12.2.1.7.3 n'en donne pas de valeur. K_T = 1.00 dans "
+            "la rupture ductile et le fendage, qui ne dépendent pas des résistances du chapitre 6."
+        )
 
 
 # VÉRIFICATIONS
@@ -871,6 +924,8 @@ def verifier_bois_sur_plaques_d_acier(
     source_G: str = "Tableau A.11",
     source_K_D: str = "Tableau 5.1",
     source_resistances: str = "Tableaux 6.4 à 6.7",
+    bois_traite: bool = False,
+    K_T: float = 1,
 ) -> Resultat:
     """
     12.4.4.2 Résistance latérale d'un élément en bois de sciage fixé par des boulons ou des goujons à une
@@ -902,7 +957,7 @@ def verifier_bois_sur_plaques_d_acier(
       du bois MSR et MEL et 12.4.4.4 (p. 204) nomme ce tableau.
     - K_Zt = 1,00 (6.4.5.3) et, en traction, hauteur d'au moins 64 mm pour le MSR (tableau 6.8).
 
-    Non couvert : bois lamellé-collé ou lamellé-croisé, éléments composés, bois traité (K_T = 1,00) et files
+    Non couvert : bois lamellé-collé ou lamellé-croisé, éléments composés, bois ignifugé et files
     décalées. La plaque d'acier elle-même n'est pas vérifiée (12.4.2.2, CSA S16 ou S136).
 
     Args:
@@ -944,6 +999,9 @@ def verifier_bois_sur_plaques_d_acier(
             seulement (6.5.8). Default to 1.
         N_f (float | None, optional): Charge pondérée sur l'assemblage, kN. Default to None.
         source_G, source_K_D, source_resistances (str, optional): Sources pour la note de calcul.
+        bois_traite (bool, optional): Bois traité : change la note et les données, pas le calcul (12.2.1.7.3).
+            Default to False.
+        K_T (float, optional): K_T du bois incisé (tableau 6.11), voir ElementEnBois. Default to 1.
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -966,7 +1024,7 @@ def verifier_bois_sur_plaques_d_acier(
     )
     element = ElementEnBois(
         t=t, d=d, G=G, theta=theta, distance_d_extremite=distance_d_extremite, e_P=e_P, f_v=f_v, f_t=f_t,
-        categorie=categorie, en_traction=element_en_traction, K_Sv=K_Sv, K_St=K_St, K_H=K_H, K_Zt=K_Zt,
+        categorie=categorie, en_traction=element_en_traction, K_Sv=K_Sv, K_St=K_St, K_H=K_H, K_Zt=K_Zt, K_T=K_T,
         source_G=source_G, source_resistances=source_resistances,
     )
     _verifier_element(element)
@@ -1035,7 +1093,8 @@ def verifier_bois_sur_plaques_d_acier(
            Donnee("K_H", "Coefficient de système (traction nette)", K_H, source="Tableau 6.12"),
            Donnee("K_{Zt}", "Coefficient de dimensions (traction nette)", K_Zt, source="Tableau 6.13")]
           if en_traction else []),
-        Donnee("K_T", "Coefficient de traitement (bois non traité)", 1.0, source="12.2.1.7.3"),
+        _donnee_de_K_T(bois_traite),
+        *_donnees_du_K_T_du_bois(element, bois_traite),
     ):
         r.ajouter_donnee(donnee)
 
@@ -1091,7 +1150,7 @@ def verifier_bois_sur_plaques_d_acier(
         "p. 195). Leurs trous ont au plus 2 mm de plus que l'attache (12.2.2.2.2, p. 176)."
     )
     _notes_de_l_element(r, element, groupe)
-    r.ajouter_note(NOTE_DU_BOIS_NON_TRAITE)
+    _note_du_traitement(r, bois_traite, element)
     return r
 
 
@@ -1158,6 +1217,7 @@ def verifier_bois_sur_bois(
     K_D: float = 1,
     N_f: float | None = None,
     source_K_D: str = "Tableau 5.1",
+    bois_traite: bool = False,
 ) -> Resultat:
     """
     12.4.4.2 Résistance latérale d'un assemblage boulonné ou goujonné entre éléments en bois de sciage :
@@ -1189,7 +1249,7 @@ def verifier_bois_sur_bois(
 
     Non couvert : éléments latéraux différents (12.4.2.1, note : ils « devraient tous avoir la même
     épaisseur »), quatre éléments et plus, plaque de bois distincte pour chaque file, bois lamellé-collé ou
-    lamellé-croisé, bois traité (K_T = 1,00) et files décalées.
+    lamellé-croisé, bois ignifugé et files décalées.
 
     Args:
         nombre_d_elements (int): 2 ou 3 (deux éléments latéraux identiques et l'élément principal au centre).
@@ -1212,6 +1272,8 @@ def verifier_bois_sur_bois(
         K_D (float, optional): Durée d'application de la charge (5.3.2). Default to 1.
         N_f (float | None, optional): Charge pondérée totale sur l'assemblage, kN. Default to None.
         source_K_D (str, optional): Source de K_D pour la note de calcul.
+        bois_traite (bool, optional): Bois traité : change la note et les données, pas le calcul (12.2.1.7.3) ;
+            le K_T du bois incisé est dans chaque ElementEnBois. Default to False.
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN. Dans les symboles, 1 désigne l'élément
@@ -1279,7 +1341,7 @@ def verifier_bois_sur_bois(
         Donnee("", "Diamètre du trou dans le bois", dimension_sans_arrondi_au_mm(diametre_du_trou),
                source="12.2.2.2.1"),
         Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
-        Donnee("K_T", "Coefficient de traitement (bois non traité)", 1.0, source="12.2.1.7.3"),
+        _donnee_de_K_T(bois_traite),
     ):
         r.ajouter_donnee(donnee)
     for numero, element in elements.items():
@@ -1323,6 +1385,7 @@ def verifier_bois_sur_bois(
                       source="Tableau 6.12"),
                Donnee(s["K_Zt"], f"Coefficient de dimensions (traction nette){precision}", element.K_Zt,
                       source="Tableau 6.13")] if element.tendu else []),
+            *_donnees_du_K_T_du_bois(element, bois_traite, numero, precision),
         ):
             r.ajouter_donnee(donnee)
 
@@ -1386,5 +1449,145 @@ def verifier_bois_sur_bois(
         )
     for numero, element in elements.items():
         _notes_de_l_element(r, element, groupes[numero], precisions[numero])
-    r.ajouter_note(NOTE_DU_BOIS_NON_TRAITE)
+    _note_du_traitement(r, bois_traite, element_lateral, element_principal)
     return r
+
+
+# CHOIX PROPOSÉS À L'UTILISATEUR (application proactive, CLAUDE.md, section « Rapidité »)
+
+@dataclass(frozen=True)
+class ClasseDeBois:
+    """
+    Une classe de bois de sciage offerte pour un élément.
+
+    Args:
+        categorie (str): Code de la catégorie (CATEGORIES), qui dit le tableau des résistances (6.4 à 6.9).
+        groupe (str): Groupe du tableau (art_6_3.classes()) : le groupe d'essences pour le bois classé
+            visuellement ; "courant", "normal" ou "rare" pour le MSR et le MEL.
+        classe (str): Code de la classe, ex. "n1-n2".
+    """
+
+    categorie: str
+    groupe: str
+    classe: str
+
+
+def classes_de_bois(t: float, d: float, essence: str) -> list[ClasseDeBois]:
+    """
+    6.2 et 6.3 Classes offertes pour une pièce de bois de sciage, selon ses dimensions (tableau 6.3).
+
+    Dans l'ordre : tableau 6.4, 6.6 ou 6.7 ; charpente légère (tableau 6.5) si la pièce l'admet ; MSR et MEL si
+    la pièce a 38 mm de largeur (tableaux 6.8 et 6.9 ; issue #214).
+
+    Args:
+        t, d (float): Épaisseur et hauteur de l'élément, mm.
+        essence (str): Groupe d'essences ("df", "hf", "spf" ou "ns").
+
+    Returns:
+        list[ClasseDeBois]: Les classes offertes.
+
+    Raises:
+        ValueError: Si les dimensions sont hors des tableaux (moins de 38 mm ou plus de 412 mm).
+    """
+    categorie = art_6_2.categorie_de_bois(t, d)
+    offertes = [(categorie, essence)]
+    if art_6_2.admet_charpente_legere(t, d):
+        offertes.append(("Light", essence))
+    if art_6_3.largeur_des_tableaux_6_8_et_6_9(t, d):
+        offertes += [("MSR", "courant"), ("MSR", "normal"), ("MSR", "rare"), ("MEL", "normal")]
+    return [ClasseDeBois(c, groupe, classe) for c, groupe in offertes for classe in art_6_3.classes(c, groupe)]
+
+
+def element_en_bois_de_sciage(
+    t: float, d: float, essence: str, classe: ClasseDeBois, theta: float, distance_d_extremite: float,
+    en_traction: bool = True, milieu_humide: bool = False, traite: bool = False, incise: bool = False,
+) -> ElementEnBois:
+    """
+    Élément en bois de sciage au complet, à partir de sa pièce et de sa classe : G (tableau A.11), f_v et f_t
+    (tableaux 6.4 à 6.9), K_Sv et K_St (tableau 6.10) et K_Zt (tableau 6.13).
+
+    K_H = 1.00 : aucun système (6.4.4) n'est supposé pour l'assemblage (conservateur). Bois incisé : K_T du
+    tableau 6.11 sur f_v et f_t (décision de Gabriel, 31 déc. 2026).
+
+    Args:
+        t, d (float): Épaisseur (parallèle aux boulons) et hauteur de l'élément, mm.
+        essence (str): Groupe d'essences ("df", "hf", "spf" ou "ns").
+        classe (ClasseDeBois): Classe du bois (voir classes_de_bois()).
+        theta (float): Angle entre la charge et le fil de l'élément, degrés.
+        distance_d_extremite (float): a_L (élément en traction) ou a, mm.
+        en_traction (bool, optional): La composante parallèle met l'élément en traction. Default to True.
+        milieu_humide (bool, optional): Utilisation en milieu humide (tableaux 6.10 et 6.11). Default to False.
+        traite, incise (bool, optional): Bois traité, bois incisé (tableau 6.11). Default to False.
+
+    Returns:
+        ElementEnBois: L'élément, groupe de boulons centré dans sa hauteur.
+    """
+    categorie = classe.categorie
+    resistances = art_6_3.resistances_prevues(categorie, classe.groupe, classe.classe, groupe_d_essences=essence)
+    mecanique = categorie in ("MSR", "MEL")
+    return ElementEnBois(
+        t=t, d=d, theta=theta, distance_d_extremite=distance_d_extremite, en_traction=en_traction,
+        G=tableau_A_11.G_du_bois_classe_mecaniquement(essence, resistances.E) if mecanique else tableau_A_11.G(essence),
+        f_v=resistances.f_v, f_t=resistances.f_t, categorie=categorie,
+        K_Sv=art_6_4.K_S(art_6_4.CISAILLEMENT_LONGITUDINAL, milieu_humide, min(t, d)),
+        K_St=art_6_4.K_S(art_6_4.TRACTION_PARALLELE, milieu_humide, min(t, d)),
+        K_Zt=art_6_4.K_Z(art_6_4.TRACTION_PARALLELE, t, d, categorie),
+        K_T=art_6_4.K_T(art_6_4.CISAILLEMENT_LONGITUDINAL, traite, incise, min(t, d), milieu_humide),
+        source_resistances=art_6_3.tableau_des_resistances(categorie),
+    )
+
+
+# Boulons essayés par disposition_proposee() : au plus 4 files de 8 boulons
+NOMBRE_MAXIMAL_DE_FILES_PROPOSEES = 4
+NOMBRE_MAXIMAL_DE_BOULONS_PAR_FILE_PROPOSES = 8
+# Sans charge N_f : 2 files de 2 boulons, sinon la disposition permise la plus proche
+_BOULONS_PAR_FILE_COURANTS = _FILES_COURANTES = 2
+
+
+def disposition_proposee(
+    verifier: Callable[[int, int], Resultat], N_f: float | None,
+    nombre_d_attaches_par_file: int | None = None, nombre_de_files: int | None = None,
+) -> tuple[int, int, Resultat] | None:
+    """
+    Disposition des boulons proposée : le plus petit nombre de boulons qui suffit pour N_f ; à nombre égal, la
+    disposition la plus résistante. Chaque essai est la vérification complète (12.4.3 et 12.4.4) : ajouter un
+    boulon n'augmente pas toujours la résistance (ruptures fragiles).
+
+    Args:
+        verifier (Callable): Vérification de l'assemblage, qui reçoit (attaches par file, files) ; elle lève
+            ValueError si la disposition n'est pas permise.
+        N_f (float | None): Charge pondérée, kN. None ou 0 : disposition courante, sans calcul du nombre.
+        nombre_d_attaches_par_file, nombre_de_files (int | None, optional): Nombres choisis par l'utilisateur,
+            respectés. Default to None : proposés.
+
+    Returns:
+        tuple[int, int, Resultat] | None: Attaches par file, files et trace. Si aucune disposition essayée ne
+            suffit, la plus résistante (vérification non conforme). None si aucune n'est permise.
+    """
+    par_file = ([nombre_d_attaches_par_file] if nombre_d_attaches_par_file
+                else range(1, NOMBRE_MAXIMAL_DE_BOULONS_PAR_FILE_PROPOSES + 1))
+    files = [nombre_de_files] if nombre_de_files else range(1, NOMBRE_MAXIMAL_DE_FILES_PROPOSEES + 1)
+    choix = [(n_c, n_R) for n_R in files for n_c in par_file]
+    if not N_f:
+        # La plus proche de 2 files de 2 boulons d'abord ; à distance égale, le moins de boulons
+        choix.sort(key=lambda c: (abs(c[0] - _BOULONS_PAR_FILE_COURANTS) + abs(c[1] - _FILES_COURANTES),
+                                  c[0] * c[1]))
+        for n_c, n_R in choix:
+            try:
+                return n_c, n_R, verifier(n_c, n_R)
+            except ValueError:
+                continue
+        return None
+    meilleure = None
+    choix.sort(key=lambda c: c[0] * c[1])
+    for n_c, n_R in choix:
+        if (meilleure is not None and meilleure[2].verification.respecte
+                and n_c * n_R > meilleure[0] * meilleure[1]):
+            break  # un nombre de boulons plus petit suffit déjà
+        try:
+            trace = verifier(n_c, n_R)
+        except ValueError:
+            continue
+        if meilleure is None or trace.verification.ratio < meilleure[2].verification.ratio:
+            meilleure = (n_c, n_R, trace)
+    return meilleure

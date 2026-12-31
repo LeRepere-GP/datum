@@ -16,14 +16,18 @@ import interface_unites as iu
 from interface_commune import (
     afficher_resistance_et_verification,
     afficher_titre_de_l_onglet,
+    afficher_verification,
+    avec_les_symboles,
     champ_garde,
     choisir_les_charges_de_K_D,
     valeur_de_l_etape,
 )
 from moteur.commun.figures import figure, largeur_de_la_vue, modes_de_rupture_des_clous
 from moteur.commun.nombres import cs
+from moteur.commun.piece import lire_piece
 from moteur.commun.resume import VerificationPrevue
 from moteur.normes.csa_o86_19.annexe_A_renseignements_supplementaires_et_autres_methodes.tableaux import (  # noqa: E501
+    tableau_A_3_dimensions_minimales_apres_rabotage_du_bois_d_oeuvre as tableau_A_3,
     tableau_A_11_valeurs_de_densite as tableau_A_11,
     tableau_A_21_et_A_22_dimensions_des_clous_et_des_pointes as tableau_A_21_A_22,
 )
@@ -31,6 +35,12 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale import (
     art_5_3_conditions_et_coefficients_influant_sur_la_resistance as art_5_3,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages import art_12_2_exigences_generales as art_12_2
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons import (
+    art_12_4_3_disposition_des_boulons_et_des_goujons as art_12_4_3,
+)
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_4_resistance_laterale import (
+    art_12_4_4_2_exigences as art_12_4_4_2,
+)
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes import (
     art_12_9_2_configuration_des_assemblages as art_12_9_2,
     art_12_9_3_resistance_laterale as art_12_9_3,
@@ -312,7 +322,7 @@ def etapes_des_modes(resultat) -> list:
 # ---- en-tête ----
 config.configurer_page("Assemblages")
 # Attaches offertes au compte connecté (acces.py, ACCES_GROUPE_LANTIER.md)
-ONGLETS_POSSIBLES = {"clous": "Clous", "vis": "Vis"}
+ONGLETS_POSSIBLES = {"clous": "Clous", "vis": "Vis", "boulons": "Boulons"}
 OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
 if not OFFERTS:
     # Le menu ne montre la page qu'aux comptes qui y ont accès ; cette garde couvre un accès direct.
@@ -1210,6 +1220,381 @@ if "vis" in ONGLETS:
                                 afficher_une_etape(etape)
 
 
+# Boulons (12.4, issue #61) : même principe proactif. Dès l'ouverture, un 4x6 S-P-F entre deux plaques d'acier de
+# 6 mm est calculé avec 4 boulons de 1/2 po. Toutes les exigences de 12.4.4.2 sont vérifiées (rupture ductile et
+# ruptures fragiles) : la valeur affichée est la charge N_f maximale permise par la plus sévère.
+NOM_BOULONS = "Boulons : résistance latérale (12.4.4)"
+# Texte affiché -> (plaques d'acier, 0 pour du bois ; nombre d'éléments)
+ASSEMBLAGES_BOULONNES = {
+    "Bois entre deux plaques d'acier": (2, 3),
+    "Bois et une plaque d'acier": (1, 2),
+    "Trois éléments en bois": (0, 3),
+    "Deux éléments en bois": (0, 2),
+}
+POSITIONS_DES_ELEMENTS = ("Parallèles", "Perpendiculaires")
+SENS_DE_LA_CHARGE = ("Traction", "Compression")
+_NOMS_DES_DIAMETRES = {0.5: "1/2 po", 0.625: "5/8 po", 0.75: "3/4 po", 0.875: "7/8 po", 1.0: "1 po"}
+DIAMETRES_DES_BOULONS = {
+    f"{_NOMS_DES_DIAMETRES[po]} ({po * 25.4:.1f} mm)": po * 25.4 for po in art_12_4_3.DIAMETRES_COURANTS_PO
+}
+ACIERS_DES_PLAQUES = {
+    nom: valeurs for nom, valeurs in MATERIAUX_COTE_TETE.items() if valeurs[0] in art_12_9_3.F_U_DE_LA_NOTE
+}
+GROUPES_D_ESSENCES = {bois: essence for bois, (essence, E) in ESSENCES.items() if E == 0}
+
+
+CLASSES_REMPLACEES = []  # classes prises par Datum, à confirmer (« † » au Résumé et dans la note)
+
+
+def nom_de_la_classe(classe: art_12_4_4_2.ClasseDeBois) -> str:
+    """Ex. « n1-n2 », « const (charpente légère) » ou « MSR 1650-1.5 »."""
+    if classe.categorie in ("MSR", "MEL"):
+        return f"{classe.categorie} {classe.classe}"
+    return classe.classe + (" (charpente légère)" if classe.categorie == "Light" else "")
+
+
+def choisir_la_piece(nom: str, cle: str, colonne, par_defaut: str):
+    """
+    Pièce, essence et classe d'un élément en bois boulonné.
+
+    Args:
+        nom (str): Ex. « Élément latéral ».
+        cle (str): Début de la clé des champs, ex. « boulons_lateral ».
+        colonne: Colonne de la page où placer les champs.
+        par_defaut (str): Pièce proposée, ex. « 2x6 ».
+
+    Returns:
+        tuple | None: (dimensions de la pièce, groupe d'essences, classe) ; None si la pièce est refusée (message
+            affiché).
+    """
+    texte = champ_garde(
+        colonne.text_input, nom, f"{cle}_piece", par_defaut, icon=":material/straighten:",
+        help="Épaisseur (dans le sens du boulon) x hauteur. Ex. : 2x6 ; 4x6 vert ; 89 x 140 mm. Même écriture que "
+        "la page Bois de sciage.",
+    )
+    essence = GROUPES_D_ESSENCES[champ_garde(
+        colonne.selectbox, "Essence", f"{cle}_bois", BOIS_PAR_DEFAUT, options=list(GROUPES_D_ESSENCES),
+    )]
+    try:
+        piece = tableau_A_3.dimensions_de_la_piece(lire_piece(texte))
+        if piece.nombre_de_plis != 1:
+            raise ValueError("éléments composés non offerts pour les boulons : entrer un seul pli")
+        offertes = art_12_4_4_2.classes_de_bois(piece.b, piece.d, essence)
+    except ValueError as error:
+        colonne.error(f"« {texte} » : {str(error).rstrip('.')}.", icon=":material/error:")
+        return None
+    colonne.caption(f"$t$ = {iu.texte(piece.b, 'dimension')}, $d$ = {iu.texte(piece.d, 'dimension')}")
+    par_nom = {nom_de_la_classe(classe): classe for classe in offertes}
+    # La classe choisie reste la même quand la pièce ou l'essence change, si elle est encore offerte : une classe plus
+    # résistante prise en silence serait non conservatrice. Sinon, la 2e de la liste (ex. n° 1/n° 2), comme dans la
+    # page Bois de sciage : la classe voulue est retenue, un message reste affiché (et va dans la note) jusqu'à ce
+    # que l'utilisateur choisisse, et elle revient dès que la pièce l'offre de nouveau.
+    cle_de_la_classe, cle_voulue = f"{cle}_classe", f"_{cle}_classe_voulue"
+    choisie = st.session_state.get(cle_voulue) or st.session_state.get(
+        cle_de_la_classe, st.session_state.get(f"_boulons_garde_{cle_de_la_classe}"))
+    classe_par_defaut = list(par_nom)[1]
+    if choisie in par_nom:
+        st.session_state[cle_de_la_classe], st.session_state[cle_voulue] = choisie, None
+    elif choisie is not None:
+        if st.session_state.get(cle_de_la_classe) not in par_nom:
+            st.session_state[cle_de_la_classe] = classe_par_defaut
+        st.session_state[cle_voulue] = choisie
+    classe = champ_garde(
+        colonne.selectbox, "Classe", cle_de_la_classe, classe_par_defaut, options=list(par_nom),
+        help="Résistances f_v et f_t des tableaux 6.4 à 6.9 (ruptures fragiles).",
+        on_change=lambda: st.session_state.update({cle_voulue: None}),  # choix de l'utilisateur : plus de message
+    )
+    if st.session_state.get(cle_voulue):
+        colonne.warning(f"Classe « {choisie} » non offerte pour cette pièce : calcul fait avec « {classe} ». "
+                        "Choisissez la classe.", icon=":material/warning:")
+        CLASSES_REMPLACEES.append(f"{nom} : classe « {classe} », car « {choisie} » n'est pas offerte pour cette pièce.")
+    return piece, essence, par_nom[classe]
+
+
+def afficher_voir_plus_des_boulons(resultat) -> None:
+    """
+    « Voir plus » de l'onglet Boulons : N_r (rupture ductile), chaque résistance aux ruptures fragiles, puis la charge
+    N_f maximale. Le détail complet est dans la note PDF.
+    """
+    n_u = resultat.etape("n_u")
+    mode = next(e for e in etapes_des_modes(resultat) if e.valeur == n_u.valeur)
+    st.markdown(f"{n_u.article} Mode {mode.article.split()[-1]} : $n_u = {mode.formule} = {cs(n_u.valeur)}$ N")
+    debuts = ("Résistance latérale ductile pondérée", "Résistance pondérée", "Charge pondérée N_f maximale")
+    for etape in resultat.etapes:
+        if etape.symbole == "n_u" or not etape.description.startswith(debuts):
+            continue
+        fin = f"{cs(etape.valeur)}$ N $= {valeur_de_l_etape(etape)}$"
+        # Charge maximale : la valeur seule (sa formule nomme les éléments, trop longue pour un cellulaire)
+        formule = "" if etape.description.startswith("Charge") else f"{etape.formule} = "
+        st.markdown(f"{etape.article} {avec_les_symboles(etape.description)} : ${formule}{fin}")
+
+
+if "boulons" in ONGLETS:
+    with ONGLETS["boulons"]:
+        afficher_titre_de_l_onglet("Boulons : résistance latérale (12.4.4)", "12.4.4")
+        acces.avertir_si_en_test("boulons")
+        with st.container(horizontal_alignment="center"):
+            with st.container(width=550):
+                # --- 1. Le nombre de boulons : champs créés plus bas (la proposition dépend de l'assemblage)
+                PLACE_DU_NOMBRE_DE_BOULONS = st.empty()
+                COL_DIAMETRE, COL_SENS = st.columns(2)
+                d_F_des_boulons = DIAMETRES_DES_BOULONS[COL_DIAMETRE.selectbox(
+                    "Diamètre du boulon, $d_F$", options=list(DIAMETRES_DES_BOULONS), key="boulons_diametre",
+                    help="Boulons ASTM A307 ou SAE J429, nuance 2 : f_y = 310 MPa (12.4.4.3.3.3). Trous de 2 mm de "
+                    "plus que le boulon, le maximum de 12.2.2.2.1 (prudent).",
+                )]
+                BOULONS_EN_TRACTION = (COL_SENS.segmented_control(
+                    "Charge", options=SENS_DE_LA_CHARGE, default="Traction", key="boulons_sens", width="stretch",
+                    help="Traction : la charge tire l'élément, parallèlement à son fil, vers son extrémité assemblée "
+                    "(cisaillement de file, déchirement de groupe et traction nette). Compression : le "
+                    "déchirement et la traction nette sont sans objet (12.4.4.5).",
+                ) or "Traction") == "Traction"
+
+                # --- 2. L'assemblage
+                PLAQUES_DES_BOULONS, ELEMENTS_DES_BOULONS = ASSEMBLAGES_BOULONNES[st.selectbox(
+                    "Assemblage", options=list(ASSEMBLAGES_BOULONNES), key="boulons_assemblage",
+                    help="12.4.4.3.2 : deux ou trois éléments. À trois éléments, les deux éléments latéraux sont "
+                    "identiques.",
+                )]
+                BOULONS_AVEC_ACIER = PLAQUES_DES_BOULONS > 0
+                BOULONS_PERPENDICULAIRES = not BOULONS_AVEC_ACIER and champ_garde(
+                    st.radio, "Position des éléments", "boulons_position", "Parallèles",
+                    options=POSITIONS_DES_ELEMENTS, horizontal=True,
+                    help="Perpendiculaires : l'élément latéral est chargé parallèlement à son fil et pousse "
+                    "perpendiculairement au fil de l'élément principal (fendage, 12.4.4.7).",
+                ) == "Perpendiculaires"
+                COL_1, COL_2 = st.columns(2)
+                plaque_des_boulons = epaisseur_de_la_plaque = piece_laterale = None
+                if BOULONS_AVEC_ACIER:
+                    acier_des_boulons = champ_garde(
+                        COL_1.selectbox, "Acier" if PLAQUES_DES_BOULONS == 1 else "Acier des deux plaques",
+                        "boulons_acier", next(iter(ACIERS_DES_PLAQUES)), options=list(ACIERS_DES_PLAQUES),
+                    )
+                    materiau_de_la_plaque, epaisseur_courante, fin_de_cle = ACIERS_DES_PLAQUES[acier_des_boulons]
+                    epaisseur_de_la_plaque = dimension_ou_defaut(
+                        "Épaisseur d'une plaque", f"boulons_t_plaque{fin_de_cle}", COL_1, epaisseur_courante,
+                        "Épaisseur de la plaque d'acier.",
+                    )
+                    plaque_des_boulons = choisir_l_acier(materiau_de_la_plaque, fin_de_cle, COL_1, "boulons")
+                    piece_principale = choisir_la_piece("Élément en bois", "boulons_entre_acier", COL_2, "4x6")
+                else:
+                    piece_laterale = choisir_la_piece(
+                        "Élément latéral" if ELEMENTS_DES_BOULONS == 2 else "Éléments latéraux (chacun)",
+                        "boulons_lateral", COL_1, "2x6",
+                    )
+                    piece_principale = choisir_la_piece("Élément principal", "boulons_principal", COL_2, "2x6")
+
+                # --- 3. Disposition : minimums de 12.4.3 par défaut
+                minimums = art_12_4_3.espacements_minimaux_charge_parallele(d_F_des_boulons)
+                extremite = "a_L" if BOULONS_EN_TRACTION else "a"
+                valeurs_par_defaut_des_boulons = []
+
+                def espacement(nom: str, cle: str, colonne, par_defaut: float, aide: str) -> float | None:
+                    """Champ d'un espacement : son minimum s'il est vide, avec une note « par défaut »."""
+                    valeur, defaut = iu.champ_avec_defaut(
+                        f"{nom} ({{unite}})", "dimension", cle, par_defaut, colonne, min_value=0.0, help=aide)
+                    if defaut:
+                        valeurs_par_defaut_des_boulons.append(f"{nom.replace('$', '')} : minimum de 12.4.3.")
+                    return valeur or None
+
+                with st.expander("Espacements et distances d'extrémité", icon=":material/grid_on:"):
+                    st.caption("Vides : les minimums de 12.4.3. Un $S_P$ et une distance d'extrémité plus grands "
+                               "augmentent la résistance aux ruptures fragiles. Groupe centré dans la hauteur de "
+                               "l'élément. Une file est une rangée de boulons parallèle au fil"
+                               + ("." if BOULONS_AVEC_ACIER else " de l'élément latéral."))
+                    COL_SP, COL_SQ = st.columns(2)
+                    S_P_des_boulons = espacement("$S_P$", "boulons_S_P", COL_SP, minimums["S_P"],
+                                                 "Espacement parallèle au fil, entre les boulons d'une file.")
+                    S_Q_des_boulons = espacement("$S_Q$", "boulons_S_Q", COL_SQ, minimums["S_Q"],
+                                                 "Espacement perpendiculaire au fil, entre les files.")
+                    COL_A1, COL_A2 = st.columns(2)
+                    a_lateral = None
+                    if not BOULONS_AVEC_ACIER:
+                        a_lateral = espacement(
+                            f"${extremite}$, élément latéral", f"boulons_{extremite}_lateral", COL_A1,
+                            minimums[extremite], "Du bout de l'élément au premier boulon.")
+                    # Élément principal perpendiculaire : pas d'extrémité chargée (tableau 12.16)
+                    extremite_principale = "a" if BOULONS_PERPENDICULAIRES else extremite
+                    a_principal = espacement(
+                        f"${extremite_principale}$" + ("" if BOULONS_AVEC_ACIER else ", élément principal"),
+                        f"boulons_{extremite_principale}_principal", COL_A1 if BOULONS_AVEC_ACIER else COL_A2,
+                        minimums[extremite_principale], "Du bout de l'élément au boulon le plus près.")
+
+                # --- 4. Conditions moins courantes
+                with st.expander("Durée de la charge et conditions", icon=":material/tune:"):
+                    duree_des_boulons = DUREES[st.radio(
+                        "Durée d'application de la charge", options=DUREES, index=1, key="boulons_duree_de_la_charge")]
+                    charges_des_boulons, SOURCE_KD_DES_BOULONS = (
+                        choisir_les_charges_de_K_D("boulons_") if duree_des_boulons == "continue"
+                        else (None, "Tableau 5.1")
+                    )
+                    K_D_DES_BOULONS = art_5_3.K_D_selon_les_charges(duree_des_boulons, **(charges_des_boulons or {}))
+                    boulons_milieu_humide = st.checkbox(
+                        "Utilisation en milieu humide", key="boulons_milieu_humide",
+                        help="Tableaux 12.1 (K_SF) et 6.10 (K_Sv et K_St).",
+                    )
+                    boulons_vert = st.checkbox(
+                        "Bois vert à la fabrication de l'assemblage (> 19 %)", key="boulons_vert",
+                        help="Tableau 12.1 (K_SF). Pris d'office si une pièce est entrée « vert ».",
+                    )
+                    boulons_bois_traite = st.checkbox(
+                        "Bois traité", key="boulons_bois_traite",
+                        help="12.2.1.7.3 : aucune valeur de K_T pour les assemblages.",
+                    )
+                    boulons_bois_incise = st.checkbox(
+                        "Bois incisé", key="boulons_bois_incise",
+                        help="Tableau 6.11 : K_T de f_v et de f_t (ruptures fragiles), 0.75 en milieu sec et 0.85 en milieu "
+                        "humide, pour une épaisseur d'au plus 89 mm. Sans « Bois traité », le bois est considéré "
+                        "comme traité.",
+                    )
+                    boulons_bois_traite = boulons_bois_traite or boulons_bois_incise
+
+            # --- 5. La charge
+            COL_N_F_BOULONS, COL_N_R_BOULONS = st.columns(2, width=550)
+            N_f_boulons = iu.champ(
+                "$N_f$ ({unite})", "force", key="boulons_nf", conteneur=COL_N_F_BOULONS, min_value=0.0,
+                placeholder="Charge latérale pondérée", icon=":material/input:",
+                help="Charge latérale pondérée totale sur l'assemblage (12.4.4.2).",
+            )
+
+            # --- 6. Le calcul
+            pieces_des_boulons = [piece_principale] if BOULONS_AVEC_ACIER else [piece_laterale, piece_principale]
+            boulons_verifies = None
+            n_c_entre = st.session_state.get("boulons_par_file")
+            n_R_entre = st.session_state.get("boulons_files")
+            with st.container(width=550):
+                if None in pieces_des_boulons or None in (S_P_des_boulons, S_Q_des_boulons, a_principal) or (
+                        BOULONS_AVEC_ACIER and epaisseur_de_la_plaque is None) or (
+                        not BOULONS_AVEC_ACIER and a_lateral is None):
+                    st.info("Corrigez l'entrée refusée pour calculer l'assemblage.", icon=":material/info:")
+                elif BOULONS_AVEC_ACIER and plaque_des_boulons is None:
+                    st.info("Entrez $f_u$ de l'acier pour calculer l'assemblage.", icon=":material/info:")
+                else:
+                    conditions_des_boulons = dict(
+                        bois_vert_a_la_fabrication=boulons_vert or any(p.vert for p, _, _ in pieces_des_boulons),
+                        milieu_humide=boulons_milieu_humide, K_D=K_D_DES_BOULONS, source_K_D=SOURCE_KD_DES_BOULONS,
+                        bois_traite=boulons_bois_traite,
+                    )
+
+                    def element_boulonne(piece, theta: float, a: float) -> art_12_4_4_2.ElementEnBois:
+                        """Élément en bois au complet, selon la pièce choisie."""
+                        dimensions, essence, classe = piece
+                        return art_12_4_4_2.element_en_bois_de_sciage(
+                            dimensions.b, dimensions.d, essence, classe, theta, a, BOULONS_EN_TRACTION,
+                            boulons_milieu_humide, boulons_bois_traite, boulons_bois_incise)
+
+                    # Élément latéral chargé à 0° ; élément principal à 0° (parallèle) ou à 90° (perpendiculaire)
+                    principal = element_boulonne(piece_principale, 90 if BOULONS_PERPENDICULAIRES else 0, a_principal)
+                    if BOULONS_AVEC_ACIER:
+                        def verifier_les_boulons(n_c: int, n_R: int):
+                            """12.4.4 : bois et plaque(s) d'acier, pour une disposition."""
+                            return art_12_4_4_2.verifier_bois_sur_plaques_d_acier(
+                                PLAQUES_DES_BOULONS, epaisseur_de_la_plaque, plaque_des_boulons.f_u, principal.t,
+                                principal.d, principal.G, d_F_des_boulons, 0, n_c, n_R, a_principal,
+                                S_P_des_boulons, S_Q_des_boulons, f_v=principal.f_v, f_t=principal.f_t,
+                                categorie=principal.categorie, element_en_traction=BOULONS_EN_TRACTION,
+                                acier=plaque_des_boulons.materiau, K_Sv=principal.K_Sv, K_St=principal.K_St,
+                                K_Zt=principal.K_Zt, K_T=principal.K_T, N_f=N_f_boulons or None,
+                                source_resistances=principal.source_resistances, **conditions_des_boulons)
+                    else:
+                        lateral = element_boulonne(piece_laterale, 0, a_lateral)
+
+                        def verifier_les_boulons(n_c: int, n_R: int):
+                            """12.4.4 : bois sur bois, pour une disposition."""
+                            return art_12_4_4_2.verifier_bois_sur_bois(
+                                ELEMENTS_DES_BOULONS, lateral, principal, d_F_des_boulons, n_c, n_R,
+                                S_P_des_boulons, S_Q_des_boulons, BOULONS_PERPENDICULAIRES,
+                                N_f=N_f_boulons or None, **conditions_des_boulons)
+
+                    proposition = art_12_4_4_2.disposition_proposee(
+                        verifier_les_boulons, N_f_boulons, n_c_entre, n_R_entre)
+                    if proposition is None:
+                        # Aucune disposition permise : la raison est celle du plus petit groupe
+                        try:
+                            verifier_les_boulons(n_c_entre or 1, n_R_entre or 1)
+                        except ValueError as error:
+                            st.error(str(error), icon=":material/error:")
+                    else:
+                        n_c_des_boulons, n_R_des_boulons, boulons_verifies = proposition
+                        for note in CLASSES_REMPLACEES:
+                            boulons_verifies.ajouter_valeur_par_defaut(note)
+                        for note in valeurs_par_defaut_des_boulons:
+                            # S_P et S_Q sont sans objet avec un seul boulon par file ou une seule file
+                            if not (note.startswith("S_P") and n_c_des_boulons == 1
+                                    or note.startswith("S_Q") and n_R_des_boulons == 1):
+                                boulons_verifies.ajouter_valeur_par_defaut(note)
+                        if N_f_boulons and None in (n_c_entre, n_R_entre):
+                            boulons_verifies.ajouter_note(
+                                "Nombre de boulons proposé par Datum : le plus petit qui suffit pour N_f avec ces "
+                                "espacements." if boulons_verifies.verification.respecte else
+                                "Aucune disposition essayée par Datum ne suffit pour N_f : la plus résistante est "
+                                "donnée.")
+                        NOTE[NOM_BOULONS] = boulons_verifies
+
+            with PLACE_DU_NOMBRE_DE_BOULONS.container():
+                COL_PAR_FILE, COL_FILES = st.columns(2)
+                COL_PAR_FILE.number_input(
+                    "Boulons par file", min_value=1, step=1, value=None, key="boulons_par_file",
+                    placeholder="Proposé" if boulons_verifies is None else f"Proposé : {n_c_des_boulons}",
+                    icon=":material/tag:",
+                    help="Une file est parallèle au fil" + ("." if BOULONS_AVEC_ACIER else " de l'élément latéral.")
+                    + " Vide : Datum propose le plus petit nombre qui suffit pour N_f.",
+                )
+                COL_FILES.number_input(
+                    "Nombre de files", min_value=1, step=1, value=None, key="boulons_files",
+                    placeholder="Proposé" if boulons_verifies is None else f"Proposé : {n_R_des_boulons}",
+                    icon=":material/tag:",
+                )
+
+            # --- 7. Le résultat
+            if boulons_verifies is not None:
+                N_f_MAXIMALE = next(e for e in boulons_verifies.etapes
+                                    if e.description == art_12_4_4_2.DESCRIPTION_DE_N_F_MAXIMALE)
+                with COL_N_R_BOULONS:
+                    st.write(f"$N_f$ maximale : ${valeur_de_l_etape(N_f_MAXIMALE)}$")
+                    afficher_verification(boulons_verifies)
+                with st.container(width=550):
+                    n_F_des_boulons = n_c_des_boulons * n_R_des_boulons
+                    texte_de_la_disposition = (
+                        f"{n_F_des_boulons} boulon{'s' if n_F_des_boulons > 1 else ''} : {n_R_des_boulons} "
+                        f"file{'s' if n_R_des_boulons > 1 else ''} de {n_c_des_boulons}")
+                    if boulons_verifies.verification and not boulons_verifies.verification.respecte and None in (
+                            n_c_entre, n_R_entre):
+                        st.error(f"Aucune disposition essayée ne suffit pour $N_f$. La plus résistante est calculée "
+                                 f"({texte_de_la_disposition}). Essayez un plus grand $S_P$ ou une plus grande pièce.",
+                                 icon=":material/error:")
+                    else:
+                        st.markdown(f"**{texte_de_la_disposition}**")
+                    # Les deux familles de rupture : N_r (ductile) et la charge permise par les ruptures fragiles
+                    N_r_des_boulons = boulons_verifies.etape("N_r")
+                    ductile = N_r_des_boulons.valeur <= N_f_MAXIMALE.valeur * (1 + 1e-9)
+                    st.caption(
+                        ("Rupture ductile (12.4.4.3) qui gouverne." if ductile else
+                         "Rupture fragile du bois (12.4.4.4 à 12.4.4.7) qui gouverne : plus d'espacement ou une plus "
+                         f"grande pièce aide. Rupture ductile : $N_r = {valeur_de_l_etape(N_r_des_boulons)}$.")
+                        + f" $K_D = {cs(K_D_DES_BOULONS)}$."
+                    )
+                    espacements_par_defaut = [
+                        note for note in boulons_verifies.valeurs_par_defaut if note not in CLASSES_REMPLACEES]
+                    if espacements_par_defaut:
+                        st.caption("Espacements par défaut (minimums de 12.4.3) : " + ", ".join(
+                            f"${note.split(' : ')[0].split(',')[0]}$" + (
+                                "," + note.split(" : ")[0].split(",")[1] if "," in note.split(" : ")[0] else "")
+                            for note in espacements_par_defaut) + ".")
+                    if boulons_bois_traite:
+                        st.warning(avec_les_symboles(art_12_4_4_2.NOTE_DU_BOIS_TRAITE), icon=":material/warning:")
+                    if BOULONS_AVEC_ACIER:
+                        st.warning(art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE, icon=":material/warning:")
+                    if BOULONS_PERPENDICULAIRES:
+                        st.warning("Cisaillement de l'élément principal non vérifié près de l'assemblage : à calculer avec "
+                                   "la hauteur $d_e$ de la figure 12.1 (12.2.1.6).", icon=":material/warning:")
+                apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
+                svg_des_boulons = figure(boulons_verifies, apparence.principale, apparence.accent, avec_section=False)
+                st.image(svg_des_boulons, width=round(440 / 360 * largeur_de_la_vue(svg_des_boulons)))
+                with st.expander("Voir plus :", width=650):
+                    afficher_voir_plus_des_boulons(boulons_verifies)
+
+
 # --- résumé et note de calcul PDF ---
 # Vérifications de la page, dans l'ordre des onglets : (nom dans NOTE, onglet, vérification prévue)
 VERIFICATIONS_DE_LA_PAGE = [
@@ -1219,11 +1604,16 @@ VERIFICATIONS_DE_LA_PAGE = [
      VerificationPrevue("Résistance latérale des clous et des pointes", "12.9.3", "N_f", "N_r", "kN", "force")),
     (NOM_VIS, "vis",
      VerificationPrevue("Résistance latérale des vis à bois", "12.11.3", "N_f", "N_r", "kN", "force")),
+    # Boulons (12.4.4) : la résistance est la charge N_f maximale selon les exigences a) à d), jamais N_r seule
+    # (non conservateur si une rupture fragile gouverne). Sans symbole dans la norme : trouvée par sa description.
+    (NOM_BOULONS, "boulons",
+     VerificationPrevue("Résistance latérale des boulons", "12.4.4", "N_f", "", "kN", "force",
+                        description_resistance=art_12_4_4_2.DESCRIPTION_DE_N_F_MAXIMALE)),
 ]
 if "vis" in ONGLETS and ARRACHEMENT_DEMANDE:
     # Arrachement : ligne ajoutée seulement s'il est demandé. La résistance affichée est la moindre des deux
     # (12.11.4.1), avec son symbole P_rw ou P_pt.
-    VERIFICATIONS_DE_LA_PAGE.append((NOM_VIS_ARRACHEMENT, "vis", VerificationPrevue(
+    VERIFICATIONS_DE_LA_PAGE.insert(2, (NOM_VIS_ARRACHEMENT, "vis", VerificationPrevue(
         "Résistance à l'arrachement des vis à bois", "12.11.4", "P_{fw}",
         art_12_11_4.symbole_de_la_resistance(NOTE[NOM_VIS_ARRACHEMENT]) if NOM_VIS_ARRACHEMENT in NOTE else "P_{rw}",
         "kN", "force",

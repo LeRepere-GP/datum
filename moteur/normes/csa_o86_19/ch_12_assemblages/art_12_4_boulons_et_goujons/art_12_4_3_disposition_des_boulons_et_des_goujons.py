@@ -147,3 +147,7 @@ def une_seule_plaque_d_acier_permise(distance_entre_les_files_exterieures: float
     if distance_entre_les_files_exterieures < 0:
         raise ValueError("12.4.3.4 : la distance entre les files extérieures ne peut pas être négative.")
     return distance_entre_les_files_exterieures <= ESPACEMENT_MAXIMAL_DES_FILES_EXTERIEURES
+
+
+# Diamètres courants des boulons (po), ceux des tableaux de résistance du manuel CWC 2021 (vol. 1, p. 462)
+DIAMETRES_COURANTS_PO = (0.5, 0.625, 0.75, 0.875, 1.0)

@@ -58,6 +58,7 @@ FONCTIONS: dict[str, Fonction] = {
     "feu": Fonction("Résistance au feu (annexe B)"),
     "clous": Fonction("Clous et pointes : résistance latérale (12.9.3)"),
     "vis": Fonction("Vis à bois : résistance latérale (12.11.3) et arrachement (12.11.4)"),
+    "boulons": Fonction("Boulons : résistance latérale (12.4.4)"),
     "note_pdf": Fonction("Note de calcul PDF"),
     # Outil indépendant des calculs de la norme (issue #100) : page « Calculatrice d'unités »
     "calculatrice_unites": Fonction("Calculatrice d'unités"),

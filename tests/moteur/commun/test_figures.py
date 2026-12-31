@@ -553,3 +553,55 @@ def test_figure_au_feu_de_chaque_verification():
         r = Resultat("CSA O86:19", "B.6.3", "", donnees=[Donnee("", description_b, 2), Donnee("", description_d, 1)])
         assert figure(r) == section_au_feu(2, 1)
     assert figure_avant_le_calcul("B.6.3") is None  # faces inconnues
+
+
+# --- Boulons (12.4.4) : figures approuvées par Gabriel (30 déc. 2026)
+
+def _boulons(plaques=0, elements=3, n_c=2, n_R=2, traction=True, perpendiculaires=False) -> str:
+    """Figure d'un assemblage boulonné : 4x8 entre des plaques d'acier (plaques = 1 ou 2) ou 2x8 en bois."""
+    from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_4_resistance_laterale import (
+        art_12_4_4_2_exigences as art,
+    )
+
+    def element(theta, t=38):
+        classe = next(c for c in art.classes_de_bois(t, 235, "spf") if c.classe == "n1-n2")
+        return art.element_en_bois_de_sciage(t, 235, "spf", classe, theta, 63.5, traction)
+
+    if plaques:
+        e = element(0, 89)
+        return figure(art.verifier_bois_sur_plaques_d_acier(
+            plaques, 6, 400, e.t, e.d, e.G, 12.7, 0, n_c, n_R, 63.5, 50.8, 38.1, f_v=e.f_v, f_t=e.f_t,
+            categorie=e.categorie, element_en_traction=traction))
+    return figure(art.verifier_bois_sur_bois(
+        elements, element(0), element(90 if perpendiculaires else 0), 12.7, n_c, n_R, 50.8, 38.1, perpendiculaires))
+
+
+@pytest.mark.parametrize("options, t_1, S_Q", [
+    (dict(plaques=2), 2, 1), (dict(plaques=1), 1, 1), (dict(elements=3), 2, 1), (dict(elements=2), 1, 1),
+    (dict(plaques=2, n_R=1), 2, 0), (dict(perpendiculaires=True), 2, 2),
+    (dict(perpendiculaires=True, elements=2, n_c=1, n_R=1), 1, 0),
+])
+def test_boulons_epaisseurs_et_files(options, t_1, S_Q):
+    texte = _texte(_boulons(**options))
+    # Une cote t_1 par élément latéral ; éléments perpendiculaires : S_Q vu dans chacun des deux éléments
+    assert (texte.count("t1"), texte.count("t2"), texte.count("SQ")) == (t_1, 1, S_Q)
+
+
+@pytest.mark.parametrize("options", [dict(plaques=2), dict(elements=3), dict(perpendiculaires=True)])
+def test_boulons_en_compression(options):
+    """En compression : distance d'extrémité a au lieu de a_L (figure 12.5) et charges inversées."""
+    assert "aL" in _texte(_boulons(**options))
+    svg = _boulons(traction=False, **options)
+    assert "aL" not in _texte(svg) and svg != _boulons(**options)
+
+
+def test_boulons_au_plus_trois_files_de_trois():
+    # Boulon vu de face : un cercle chacun
+    assert _boulons(plaques=2, n_c=5, n_R=3).count("<circle") == 9
+
+
+def test_boulons_plaques_hachurees_et_traits_noirs():
+    svg = _boulons(plaques=2)
+    assert "#233614" not in svg and "#9E5A00" in svg
+    assert svg.count("stroke-width='0.8'/>") == 2  # hachures : une par plaque
+    assert "stroke-width='0.8'/>" not in _boulons(elements=3)
