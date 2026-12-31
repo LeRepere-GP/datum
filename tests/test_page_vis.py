@@ -151,6 +151,28 @@ def test_disposition_nombre_centre_puis_autre_vis():
     assert "9 vis n'entrent pas dans le chevauchement : 8 vis au plus" in _erreurs(at)
 
 
+def test_autre_vis_proposee_selon_l_arrachement():
+    """
+    2 kN et 9 kN en arrachement, élément principal de 140 mm, chevauchement de 200 mm. Calibre 10 : P_pt = 988 N par
+    vis, donc 10 vis, mais 8 au plus entrent. Calibre 8 (S_Q = 33.28 mm, a = 49.92 mm, S_P = 66.56 mm) : 4 rangées
+    de 2 et 3 décalées, donc 11 vis au plus : 10 entrent.
+    """
+    at = _page(vis_t_principal="140 mm", vis_chevauchement="200 mm", vis_arrachement=True, vis_pfw="9 kN")
+    for N_f in ("", "2 kN"):  # l'arrachement seul, puis les deux charges
+        at = _page(at, vis_nf=N_f)
+        calibre = next(s for s in at.selectbox if s.key == "vis_calibre").options[0]
+        assert calibre != "Proposé : 10" and "Disposition proposée" in _succes(at)
+        assert "n'entrent pas" not in _erreurs(at) and "Conforme" in _lignes(at, "12.11.4")[0]
+        assert any("les 10 vis requises de calibre 10" in c.value for c in _onglet(at).caption)
+
+
+def test_filet_entre_compte_dans_la_vis_proposee():
+    # Filet de 20 mm entré : P_rw = 0.6 x 46.14 N/mm x 20 mm = 554 N par vis de calibre 10 ; 4 kN : 8 vis (4000 / 554
+    # = 7.2), pas 5 comme avec le filet courant (P_pt = 988 N)
+    at = _page(vis_arrachement=True, vis_longueur_filetee="20 mm", vis_pfw="4 kN")
+    assert _nombre(at) == "Proposé : 8"
+
+
 def test_disposition_a_angle_et_retour():
     at = _page(vis_angle=90)
     assert "2 rangées de 2 vis. L'élément incliné dépasse l'autre d'au moins 26.4 mm" in _succes(at)

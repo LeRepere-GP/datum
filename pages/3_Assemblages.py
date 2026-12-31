@@ -1055,6 +1055,30 @@ if "vis" in ONGLETS:
             VIS_BIAIS_REFUSE = vis_biais and (VIS_TROIS or VIS_AVEC_PLAQUE)
             CALCUL_DES_VIS_POSSIBLE = not (VIS_ENTREE_INVALIDE or VIS_F_U_MANQUANTE or VIS_BIAIS_REFUSE)
 
+            acier_cote_tete = MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS] == art_12_11_4.ACIER
+
+            def entrees_de_l_arrachement_de(calibre, longueur, longueur_filetee, d_w) -> dict:
+                """Arguments de 12.11.4 pour une vis (charge d'arrachement : même assemblage que N_f)."""
+                return dict(
+                    calibre=calibre, longueur_de_la_vis=longueur, longueur_filetee=longueur_filetee,
+                    t_1=epaisseurs_des_vis[0], epaisseur_de_l_element_cote_pointe=epaisseurs_des_vis[1],
+                    G=G_principal_des_vis,
+                    G_de_l_element_cote_tete=None if VIS_AVEC_PLAQUE else G_lateral_des_vis,
+                    materiau_cote_tete=MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS],
+                    d_w=d_w, f_u=plaque_des_vis.f_u if acier_cote_tete else None, K_D=K_D_DES_VIS,
+                    K_SF=art_12_2.K_SF(art_12_2.CHARGES_D_ARRACHEMENT, **conditions_des_vis),
+                    vis_posees_dans_le_fil_de_bout=vis_fil_de_bout, source_K_D=SOURCE_KD_DES_VIS,
+                )
+
+            def nombre_pour_l_arrachement(calibre, longueur) -> int:
+                """Vis requises pour P_fw, avec la partie filetée et la tête entrées, sinon courantes."""
+                filet = iu.valeur_deja_entree("vis_longueur_filetee", "dimension")
+                tete = iu.valeur_deja_entree("vis_d_w", "dimension") if acier_cote_tete else None
+                return art_12_11_4.nombre_requis(P_fw_vis, **entrees_de_l_arrachement_de(
+                    calibre, longueur, filet or art_12_11_1.longueur_filetee_courante(longueur),
+                    (tete or art_12_11_1.D_W_COURANTS[calibre]) if acier_cote_tete else None,
+                ))
+
             # --- 6. La vis, à sa place en haut : calibre et longueur proposés, choisis ou entrés
             with PLACE_DE_LA_VIS:
                 COL_CALIBRE, COL_LONGUEUR = st.columns(2)
@@ -1080,10 +1104,12 @@ if "vis" in ONGLETS:
                     vis_a_essayer = [(c, l) for c in calibres for l in longueurs]
                     if VIS_CHOISIE_AU_COMPLET:
                         vis = vis_a_essayer[0]
-                    elif N_f_vis and st.session_state.get("vis_n_F_entre") is None:
+                    elif (N_f_vis or P_fw_vis) and st.session_state.get("vis_n_F_entre") is None:
                         # Nombre de vis proposé aussi : une autre vis est proposée si elles n'entrent pas (12.11.2.2)
                         vis, RAISON_AUTRE_VIS = (
-                            art_12_11_3.proposer_une_vis(vis_a_essayer, N_f_vis, **entrees_des_vis) or (None, ""))
+                            art_12_11_3.proposer_une_vis(
+                                vis_a_essayer, N_f_vis, nombre_pour_l_arrachement if P_fw_vis else None,
+                                **entrees_des_vis) or (None, ""))
                     else:
                         vis = art_12_11_3.premiere_vis_acceptee(vis_a_essayer, **entrees_des_vis)
                 nom_de_la_longueur = {valeur: nom for nom, valeur in LONGUEURS_DES_VIS.items()}
@@ -1111,22 +1137,12 @@ if "vis" in ONGLETS:
                         art_12_11_1.longueur_filetee_courante(vis[1]),
                         "Longueur filetée, à partir de la pointe. Environ les 2/3 de la vis (manuel CWC 2021, p. 399).",
                     )
-                    acier_cote_tete = MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS] == art_12_11_4.ACIER
                     d_w = dimension_ou_defaut(
                         "$d_w$", "vis_d_w", COL_TETE, art_12_11_1.D_W_COURANTS[vis[0]],
                         "Diamètre de la tête de la vis (12.11.4.3 a)). Valeur courante du manuel CWC 2021, p. 401.",
                     ) if acier_cote_tete else None
                 if longueur_filetee and (d_w or not acier_cote_tete):
-                    entrees_de_l_arrachement = dict(
-                        calibre=vis[0], longueur_de_la_vis=vis[1], longueur_filetee=longueur_filetee,
-                        t_1=epaisseurs_des_vis[0], epaisseur_de_l_element_cote_pointe=epaisseurs_des_vis[1],
-                        G=G_principal_des_vis,
-                        G_de_l_element_cote_tete=None if VIS_AVEC_PLAQUE else G_lateral_des_vis,
-                        materiau_cote_tete=MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS],
-                        d_w=d_w, f_u=plaque_des_vis.f_u if acier_cote_tete else None, K_D=K_D_DES_VIS,
-                        K_SF=art_12_2.K_SF(art_12_2.CHARGES_D_ARRACHEMENT, **conditions_des_vis),
-                        vis_posees_dans_le_fil_de_bout=vis_fil_de_bout, source_K_D=SOURCE_KD_DES_VIS,
-                    )
+                    entrees_de_l_arrachement = entrees_de_l_arrachement_de(*vis, longueur_filetee, d_w)
 
             # --- 8. Le résultat
             vis_verifiees = arrachement_verifie = None

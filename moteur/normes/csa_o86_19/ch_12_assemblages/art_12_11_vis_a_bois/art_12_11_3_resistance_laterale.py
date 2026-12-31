@@ -22,6 +22,8 @@ Ce qui diffère des clous :
 Symboles : n_s = nombre de plans de cisaillement par attache (s minuscule en 12.11.3.1 ; n_S en 12.9.3.1).
 """
 
+from collections.abc import Callable
+
 from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
@@ -509,12 +511,15 @@ def verifier_avec_le_nombre_propose(n_F: int, source_n_F: str, **entrees) -> Res
     return resultat
 
 
-def proposer_une_vis(vis: list[tuple[int, float]], N_f: float, **entrees) -> tuple[tuple[int, float], str] | None:
+def proposer_une_vis(
+    vis: list[tuple[int, float]], N_f: float | None, nombre_pour_l_arrachement: Callable[[int, float], int] | None = None,
+    **entrees,
+) -> tuple[tuple[int, float], str] | None:
     """
-    Vis proposée pour une charge pondérée N_f, comme pour les clous (proposer_un_assemblage() de 12.9.3) :
+    Vis proposée pour une charge latérale pondérée N_f, une charge d'arrachement ou les deux, comme pour les clous (proposer_un_assemblage() de 12.9.3) :
 
-    1. la première vis de la liste acceptée par 12.11.2.4 (premiere_vis_acceptee()), si le nombre requis pour N_f
-       entre dans l'assemblage (12.11.2.2, tableau 12.25) ;
+    1. la première vis de la liste acceptée par 12.11.2.4 (premiere_vis_acceptee()), si le nombre requis pour les
+       charges entre dans l'assemblage (12.11.2.2, tableau 12.25) ;
     2. sinon, les calibres plus gros, du plus petit au plus gros, puis les autres, du plus gros au plus petit
        (une petite vis résiste moins, mais ses espacements sont plus petits), jusqu'à la première dont les vis
        requises entrent ;
@@ -522,7 +527,11 @@ def proposer_une_vis(vis: list[tuple[int, float]], N_f: float, **entrees) -> tup
 
     Args:
         vis (list[tuple[int, float]]): Vis à essayer, dans l'ordre voulu : (calibre, longueur en mm).
-        N_f (float): Charge pondérée sur l'assemblage, kN (> 0).
+        N_f (float | None): Charge latérale pondérée sur l'assemblage, kN (> 0), ou None.
+        nombre_pour_l_arrachement (Callable[[int, float], int] | None, optional): Nombre de vis requis pour la charge
+            d'arrachement (nombre_requis() de 12.11.4), selon le calibre et la longueur. S'il refuse la première vis
+            (ValueError), l'arrachement ne compte pas dans le choix : à l'interface de dire qu'il est refusé.
+            Default to None (aucune charge d'arrachement).
         **entrees: Les autres arguments de verifier_resistance_laterale(), sauf n_F, N_f, calibre et
             longueur_de_la_vis.
 
@@ -537,9 +546,15 @@ def proposer_une_vis(vis: list[tuple[int, float]], N_f: float, **entrees) -> tup
     def essayer(calibre: int, longueur: float) -> tuple[int, bool]:
         """Nombre de vis requis et True si elles entrent dans l'assemblage (ValueError : vis refusée)."""
         choix = dict(calibre=calibre, longueur_de_la_vis=longueur, **entrees)
-        n_F = nombre_requis(N_f, **choix)
+        n_F = max(nombre_requis(N_f, **choix) if N_f else 1,
+                  nombre_pour_l_arrachement(calibre, longueur) if nombre_pour_l_arrachement else 1)
         return n_F, les_vis_entrent(verifier_avec_le_nombre_propose(n_F, "", **choix))
 
+    if nombre_pour_l_arrachement is not None:
+        try:
+            nombre_pour_l_arrachement(*preferee)
+        except ValueError:
+            nombre_pour_l_arrachement = None  # essayer() le lit au moment de l'appel
     n_F_prefere, entrent = essayer(*preferee)
     if entrent:
         return preferee, ""
