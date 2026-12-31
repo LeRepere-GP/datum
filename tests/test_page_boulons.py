@@ -112,7 +112,7 @@ def test_espacement_sous_le_minimum_refuse():
 @pytest.mark.parametrize("cle, valeur", [
     ("boulons_entre_acier_piece", "abc"), ("boulons_entre_acier_piece", "2-2x6"),
     ("boulons_entre_acier_piece", "1x4 brut"), ("boulons_S_P", "abc"), ("boulons_a_L_principal", "0"),
-    ("boulons_t_plaque_acier_doux", "abc"), ("boulons_bois_incise", True),
+    ("boulons_t_plaque_acier_doux", "abc"),
 ])
 def test_entree_refusee_aucun_calcul(cle, valeur):
     at = _page(**{cle: valeur})
@@ -174,3 +174,14 @@ def test_classe_choisie_gardee_quand_la_piece_change():
 
 def test_voir_plus_montre_la_rupture_ductile():
     assert any("N_r = \\phi_y" in m.value for m in _onglet(_page()).markdown)
+
+
+def test_bois_incise_K_T_du_tableau_6_11():
+    """f_v et f_t réduits de K_T (décision de Gabriel, 31 déc. 2026) : 19.4 kN x 0.75 = 14.6 kN à l'état sec."""
+    at = _page(boulons_bois_incise=True)
+    assert _maximale(at) == pytest.approx(8.29 * 89 / 38 * 0.75, rel=0.006)
+    assert any("Bois traité" in w.value for w in _onglet(at).warning)  # incisé : considéré comme traité (issue #210)
+    # Plus de 89 mm d'épaisseur (6x6) : K_T = 1.00 (issue #45)
+    at = _page(at, boulons_entre_acier_piece="6x6")
+    incise = _maximale(at)
+    assert _maximale(_page(at, boulons_bois_incise=False)) == incise

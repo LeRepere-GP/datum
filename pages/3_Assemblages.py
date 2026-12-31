@@ -1433,8 +1433,11 @@ if "boulons" in ONGLETS:
                     )
                     boulons_bois_incise = st.checkbox(
                         "Bois incisé", key="boulons_bois_incise",
-                        help="Le tableau 6.11 réduit les résistances du bois incisé : calcul non offert.",
+                        help="Tableau 6.11 : K_T de f_v et de f_t (ruptures fragiles), 0.75 en milieu sec et 0.85 en milieu "
+                        "humide, pour une épaisseur d'au plus 89 mm. Sans « Bois traité », le bois est considéré "
+                        "comme traité.",
                     )
+                    boulons_bois_traite = boulons_bois_traite or boulons_bois_incise
 
             # --- 5. La charge
             COL_N_F_BOULONS, COL_N_R_BOULONS = st.columns(2, width=550)
@@ -1450,11 +1453,7 @@ if "boulons" in ONGLETS:
             n_c_entre = st.session_state.get("boulons_par_file")
             n_R_entre = st.session_state.get("boulons_files")
             with st.container(width=550):
-                if boulons_bois_incise:
-                    st.error("Bois incisé : calcul non offert pour les boulons. Le tableau 6.11 réduit les résistances du "
-                             "bois incisé (K_T = 0.75 à l'état sec) et cette réduction n'est pas encore appliquée aux "
-                             "ruptures fragiles.", icon=":material/error:")
-                elif None in pieces_des_boulons or None in (S_P_des_boulons, S_Q_des_boulons, a_principal) or (
+                if None in pieces_des_boulons or None in (S_P_des_boulons, S_Q_des_boulons, a_principal) or (
                         BOULONS_AVEC_ACIER and epaisseur_de_la_plaque is None) or (
                         not BOULONS_AVEC_ACIER and a_lateral is None):
                     st.info("Corrigez l'entrée refusée pour calculer l'assemblage.", icon=":material/info:")
@@ -1472,7 +1471,7 @@ if "boulons" in ONGLETS:
                         dimensions, essence, classe = piece
                         return art_12_4_4_2.element_en_bois_de_sciage(
                             dimensions.b, dimensions.d, essence, classe, theta, a, BOULONS_EN_TRACTION,
-                            boulons_milieu_humide)
+                            boulons_milieu_humide, boulons_bois_traite, boulons_bois_incise)
 
                     # Élément latéral chargé à 0° ; élément principal à 0° (parallèle) ou à 90° (perpendiculaire)
                     principal = element_boulonne(piece_principale, 90 if BOULONS_PERPENDICULAIRES else 0, a_principal)
@@ -1485,7 +1484,7 @@ if "boulons" in ONGLETS:
                                 S_P_des_boulons, S_Q_des_boulons, f_v=principal.f_v, f_t=principal.f_t,
                                 categorie=principal.categorie, element_en_traction=BOULONS_EN_TRACTION,
                                 acier=plaque_des_boulons.materiau, K_Sv=principal.K_Sv, K_St=principal.K_St,
-                                K_Zt=principal.K_Zt, N_f=N_f_boulons or None,
+                                K_Zt=principal.K_Zt, K_T=principal.K_T, N_f=N_f_boulons or None,
                                 source_resistances=principal.source_resistances, **conditions_des_boulons)
                     else:
                         lateral = element_boulonne(piece_laterale, 0, a_lateral)

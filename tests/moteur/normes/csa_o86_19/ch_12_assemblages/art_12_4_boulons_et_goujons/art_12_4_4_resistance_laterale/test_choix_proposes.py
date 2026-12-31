@@ -77,3 +77,27 @@ def test_disposition_nombres_entres_respectes_et_aucune_permise():
 ])
 def test_disposition_sans_charge(permises, attendue):
     assert art.disposition_proposee(_verifier(dict.fromkeys(permises, 1)), None)[:2] == attendue
+
+
+@pytest.mark.parametrize("humide, t, K_T", [(False, 38, 0.75), (True, 89, 0.85), (False, 140, 1.0)])
+def test_K_T_du_bois_incise_sur_les_ruptures_fragiles(humide, t, K_T):
+    """Tableau 6.11 : PR, PG et TN multipliées par K_T dans chaque élément ; N_r inchangée."""
+    def trace(incise):
+        classe = art.classes_de_bois(t, 184, "spf")[1]
+        e = art.element_en_bois_de_sciage(t, 184, "spf", classe, 0, 63.5, True, humide, incise, incise)
+        return e, art.verifier_bois_sur_bois(3, e, e, 12.7, 2, 2, 50.8, 38.1, milieu_humide=humide, bois_traite=incise)
+
+    element, incise = trace(True)
+    _, ordinaire = trace(False)
+    assert element.K_T == K_T
+    for symbole in ("PR_{r1}", "PG_{r1}", "TN_{r1}", "PR_{r2}", "PG_{r2}", "TN_{r2}"):
+        assert incise.etape(symbole).valeur == pytest.approx(K_T * ordinaire.etape(symbole).valeur)
+    assert incise.etape("N_r").valeur == ordinaire.etape("N_r").valeur
+    assert any("Bois incisé" in n for n in incise.notes) == (K_T != 1)
+
+
+def test_K_T_reduit_sans_bois_traite_refuse():
+    e = art.element_en_bois_de_sciage(38, 184, "spf", art.classes_de_bois(38, 184, "spf")[1], 0, 63.5,
+                                      traite=True, incise=True)
+    with pytest.raises(ValueError, match="6.4.3.1"):
+        art.verifier_bois_sur_bois(3, e, e, 12.7, 2, 2, 50.8, 38.1)
