@@ -613,7 +613,10 @@ def test_boulons_a_un_angle(options, S_P, S_Q):
 
 
 def test_boulons_plaques_a_90_degres():
-    assert "θ" in _texte(_boulons(plaques=1, angle=90)) and "aL" not in _texte(_boulons(plaques=1, angle=90))
+    traction, compression = (_texte(_boulons(plaques=1, angle=90, traction=sens)) for sens in (True, False))
+    assert "θ" in traction and "aL" not in traction + compression
+    # Rive chargée en haut si la plaque tire vers le haut, en bas si elle pousse vers le bas
+    assert traction.index("eQ") < traction.index("eP") and compression.index("eP") < compression.index("eQ")
 
 
 def test_boulons_au_plus_trois_files_de_trois():

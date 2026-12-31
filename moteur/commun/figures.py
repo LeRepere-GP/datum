@@ -1550,6 +1550,8 @@ def boulons(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: st
     if plaques:
         theta = _donnee(resultat, r"\theta")
         if theta:
+            # Sens entré : à 90°, il n'y a pas d'extrémité chargée pour le déduire, mais la rive chargée en dépend
+            traction = _sans_symbole(resultat, "Sens de la charge") == "Traction"
             return _boulons_a_angle(resultat, theta, True, trois, traction, accent)
     else:
         theta_1, theta_2 = _donnee(resultat, r"\theta_{(1)}"), _donnee(resultat, r"\theta_{(2)}")
@@ -1713,7 +1715,7 @@ def _boulons_a_angle(
     alpha = math.radians(max(theta, 25))
     sin, cos = math.sin(alpha), math.cos(alpha)
     rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
-    extremite = "a_L" if traction else "a"
+    extremite = "a_L" if traction and theta < 90 else "a"  # 90° : pas d'extrémité chargée (tableau 12.16)
 
     def lignes(nombre: int) -> list[float]:
         return [40 * (i - (nombre - 1) / 2) for i in range(nombre)]

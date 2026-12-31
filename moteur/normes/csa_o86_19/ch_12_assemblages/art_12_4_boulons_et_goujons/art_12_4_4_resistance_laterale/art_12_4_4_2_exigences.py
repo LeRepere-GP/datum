@@ -1106,6 +1106,7 @@ def verifier_bois_sur_plaques_d_acier(
         Donnee("d", "Hauteur de l'élément en bois", d, "mm", "dimension"),
         Donnee("G", "Densité relative moyenne", G, source=source_G),
         Donnee(r"\theta", "Angle entre la charge et le fil, degrés", theta),
+        Donnee("", "Sens de la charge", "Traction" if element_en_traction else "Compression"),
         Donnee("", "Nombre d'attaches par file (files parallèles au fil)", nombre_d_attaches_par_file),
         Donnee("", "Nombre de files", nombre_de_files),
         *([Donnee("S_P", "Espacement parallèle au fil", S_P, "mm", "dimension")] if S_P else []),

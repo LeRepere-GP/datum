@@ -13,6 +13,7 @@ import acces
 import config
 import interface_note
 import interface_unites as iu
+import memoire_des_entrees
 from interface_commune import (
     afficher_resistance_et_verification,
     afficher_titre_de_l_onglet,
@@ -1358,6 +1359,7 @@ if "boulons" in ONGLETS:
                 BOULONS_AVEC_ACIER = PLAQUES_DES_BOULONS > 0
                 # Angle entre la charge et le fil de l'élément principal. La charge suit l'élément incliné (élément latéral
                 # ou plaque d'acier) : c'est aussi l'angle entre les deux pièces. Le groupe suit les deux directions.
+                memoire_des_entrees.convertir_les_anciennes_entrees(st.session_state)  # séance ouverte pendant une mise à jour
                 ANGLE_DES_BOULONS = st.number_input(
                     "Angle entre les pièces, $\\theta$ (°)", min_value=0, max_value=90, value=0, step=15, key="boulons_angle",
                     help="Entre la charge et le fil de l'élément principal (ou du bois, avec des plaques d'acier). La "
