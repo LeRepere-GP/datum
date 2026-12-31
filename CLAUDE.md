@@ -248,6 +248,10 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   vient toujours du tableau 6.4 ; f_cp vient des tableaux 6.8 et 6.9 pour l'É-P-S et pour le pruche-sapin de
   E >= 10 300 MPa, sinon du tableau 6.4. G du tableau A.11 : classe E pour l'É-P-S, valeur du bois classé
   visuellement pour les autres essences (note *).
+- **Tire-fond (12.6, 12.2.2.3.4, A.12.6.5.4)** (issue #61, décisions de Gabriel, 29 et 30 déc. 2026) :
+  « t » du tableau 12.19 = t_1 pour l'élément latéral et t_2 (pénétration) pour l'élément principal, chacun
+  pour lui-même. Tableau 12.3 : un rapport A_m/A_s à la limite de deux plages prend la **première** plage, comme le
+  manuel CWC 2021. J_Y = 1,0 avec une plaque de jonction en bois (la norme donne seulement 1,5 pour l'acier).
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 
