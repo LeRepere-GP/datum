@@ -484,10 +484,30 @@ def test_unite_gardee_apres_un_calcul(texte, nom, attendu):
         ("3 x 2 400/2 N", 3.6),  # 3 x 2400 N / 2 = 3600 N
         ("(2 500)/800 kN", 3.125),
         ("2 + 500/800 kN", 2.625),
+        # L'unité s'applique au quotient, comme sans espace de milliers (« 2500/2 N »)
+        ("5 kN + 2 500/2 N", 6.25),  # 5 kN + 1250 N
+        ("10 N * 2 500/2 N", 12.5),  # 10 x 1250 N : même unité comptée une fois
+        # Puissance : elle ne porte que sur le diviseur
+        ("2 500/2^2 N", 0.625),  # 2500 N / 4
+        ("2500/2^2 N", 0.625),
+        ("3/2^2 kN", 0.75),
+        ("(3/2)^2 kN", 2.25),
+        ("40 000/2e3 kN", 20.0),
     ],
 )
 def test_milliers_devant_une_division(texte, attendu):
     assert lire_grandeur(texte, "force") == pytest.approx(attendu)
+
+
+def test_milliers_apres_des_pieds():
+    # 8 pi x 304.8 mm/pi + 1250 mm = 3688.4 mm
+    assert lire_grandeur("8 pi 2 500/2 mm", "dimension") == pytest.approx(3688.4)
+
+
+@pytest.mark.parametrize("texte", ["40 000/0 N", "3/00 N", "2 1/0 N"])
+def test_division_par_zero_dans_un_nombre(texte):
+    with pytest.raises(ValueError, match="division par zéro"):
+        lire_grandeur(texte, "force")
 
 
 @pytest.mark.parametrize("texte", ["2 500/800 kN", "1 101/128 kN", "1234 500/2 kN"])

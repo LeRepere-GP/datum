@@ -141,10 +141,11 @@ _NOMS = {"dimension": "une dimension", "longueur": "une longueur", "force": "une
 _PIEDS = r"(?:'|pi|pieds?|ft|feet|foot)"
 
 # Nombres : espaces de milliers (« 40 000 »), nombre fractionnaire (« 2 1/4 »), fraction (« 3/4 »).
-# Une fraction collée (« 3/4 ») est un seul nombre, sauf entre deux « / » (« 12/6/2 » = (12/6)/2).
+# Une fraction collée (« 3/4 ») est un seul nombre, sauf entre deux « / » (« 12/6/2 » = (12/6)/2) ou devant
+# une puissance, qui ne porte que sur le diviseur (« 3/2^2 » = 3/4, pas (3/2)^2).
 _JETON_NOMBRE = (
-    r"(?<![/\d.])\d+\s+\d+/\d+(?![\d/.])"  # 2 1/4
-    r"|(?<![/\d.])\d+/\d+(?![\d/.])"  # 3/4
+    r"(?<![/\d.])\d+\s+\d+/\d+(?![\d/.])(?!\s*\^)"  # 2 1/4
+    r"|(?<![/\d.])\d+/\d+(?![\d/.])(?!\s*\^)"  # 3/4
     r"|\d{1,3}(?:\s\d{3})+(?:\.\d+)?(?:e[+-]?\d+)?(?!\d)"  # 40 000 ou 1 000.5
     r"|(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?"  # 3.5, .5, notation scientifique 1e3, 1.5e-3
 )
@@ -152,6 +153,8 @@ _JETON_NOMBRE = (
 # « 40 000/2 » a la même forme que « 2 1/4 » : un entier, une espace et une fraction. Trois chiffres après
 # l'espace sont des milliers (40 000 divisé par 2), sinon la valeur serait 40 + 000/2 = 40.
 _MILLIERS_DEVANT_UNE_DIVISION = _re.compile(r"(\d+)\s+(\d{3})/(\d+)")
+# Le diviseur continue après ses premiers chiffres : milliers (« /2 000 ») ou notation scientifique (« /2e3 »)
+_SUITE_DU_DIVISEUR = _re.compile(r"\s\d{3}(?!\d)|e[+-]?\d")
 
 
 def _lire_nombre(texte: str, position: int) -> tuple[float, int] | None:
@@ -184,11 +187,15 @@ def _lire_nombre(texte: str, position: int) -> tuple[float, int] | None:
             raise ValueError(
                 f"écriture ambiguë ({nombre}) : mettre des parenthèses, "
                 f"ex. ({entier} {groupe})/{diviseur} ou {entier} + {groupe}/{diviseur}")
-        # Seuls les milliers sont lus ici ; la division est faite ensuite par le lecteur
-        nombre, fin = f"{entier}{groupe}", position + milliers.end(2)
+        if _SUITE_DU_DIVISEUR.match(texte, fin):
+            # Seuls les milliers sont lus ici ; la division est faite ensuite par le lecteur
+            nombre, fin = f"{entier}{groupe}", position + milliers.end(2)
+        else:
+            # Un seul nombre, comme « 2500/2 » : l'unité qui suit s'applique au quotient (« 5 kN + 2 500/2 N »)
+            nombre = f"{entier}{groupe}/{diviseur}"
     if "/" in nombre:
         morceaux = nombre.split()
-        if any(morceau.endswith("/0") for morceau in morceaux):
+        if any("/" in morceau and int(morceau.split("/")[1]) == 0 for morceau in morceaux):
             raise ValueError("division par zéro")
         return float(sum(_Fraction(morceau) for morceau in morceaux)), fin
     valeur = float(nombre.replace(" ", ""))

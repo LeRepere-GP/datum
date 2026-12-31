@@ -266,6 +266,7 @@ def test_racine_carree_refus(texte, message):
         ("40 000/2 N", "N", 20000.0),
         ("2 500/2 N", "N", 1250.0),
         ("40 000/2 000 kN", "kN", 20.0),
+        ("2 500/2 N * 3 m", "kN·m", 3.75),  # 1250 N x 3 m = 3750 N·m
     ],
 )
 def test_unite_gardee_et_milliers(texte, unite, attendu):
