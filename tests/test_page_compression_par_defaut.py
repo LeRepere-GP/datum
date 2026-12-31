@@ -1,23 +1,25 @@
 """
 Page Bois de sciage : valeurs par défaut de la compression (issue #209). Un résultat est affiché dès
-l'ouverture avec L = 8 pi, des appuis latéraux aux 2 pi selon b, aucun appui selon d et L_b = 89 mm ; les
-hypothèses sont écrites dans l'onglet et dans les notes de la trace (reprises dans la note de calcul PDF).
+l'ouverture avec un 2-2x6, L = L_(b) = L_(d) = 8 pi (aucun appui latéral ; décisions de Gabriel, 29 déc. 2026)
+et L_b = 89 mm ; les hypothèses sont écrites dans l'onglet et dans les notes de la trace (reprises dans la note
+de calcul PDF).
 
-Calcul à la main, 2x6 S-P-F n° 1/n° 2 sec (tableau 6.4 : f_c = 11.5 MPa, E_05 = 6500 MPa), b = 38 mm,
-d = 140 mm, L = 2438.4 mm, L_(b) = 609.6 mm, L_(d) = 2438.4 mm, tous les autres K = 1 (6.5.5.2) :
-- selon b : C_C = 609.6 mm / 38 mm = 16.042 ; K_Zc = 6.3 (38 x 2438.4)^-0.13 = 1.424 -> 1.3 (plafond) ;
-  K_C = 1 / (1 + 11.5 x 1.3 x 16.042³ / (35 x 6500)) = 0.7866
-  P_r(b) = 0.8 x 11.5 MPa x 5320 mm² x 1.3 x 0.7866 = 50 050 N ;
-- selon d : C_C = 2438.4 mm / 140 mm = 17.417 ; K_Zc = 6.3 (140 x 2438.4)^-0.13 = 1.2023 ;
+Calcul à la main, 2-2x6 S-P-F n° 1/n° 2 sec (tableau 6.4 : f_c = 11.5 MPa, E_05 = 6500 MPa), b = 76 mm,
+d = 140 mm, plis cloués (60 %, 6.5.5.4.2), L = L_(b) = L_(d) = 2438.4 mm, tous les autres K = 1 :
+- selon b, élément composé : C_C = 2438.4 mm / 76 mm = 32.084 ; K_Zc = 6.3 (76 x 2438.4)^-0.13 = 1.3017 -> 1.3
+  (plafond) ; K_C = 1 / (1 + 11.5 x 1.3 x 32.084³ / (35 x 6500)) = 0.3154 ;
+  P_r(b) = 0.60 x 0.8 x 11.5 MPa x 10 640 mm² x 1.3 x 0.3154 = 24 080 N -> gouverne : 24.1 kN
+  (un pli seul : C_C = 2438.4 mm / 38 mm = 64.2 > 50, donc seul l'élément composé est possible, issue #32) ;
+- selon d, chaque pli : C_C = 2438.4 mm / 140 mm = 17.417 ; K_Zc = 6.3 (140 x 2438.4)^-0.13 = 1.2023 ;
   K_C = 1 / (1 + 11.5 x 1.2023 x 17.417³ / (35 x 6500)) = 0.7569
-  P_r(d) = 0.8 x 11.5 MPa x 5320 mm² x 1.2023 x 0.7569 = 44 540 N -> gouverne : 44.5 kN.
+  P_r(d) = 2 x 0.8 x 11.5 MPa x 5320 mm² x 1.2023 x 0.7569 = 89 080 N.
 """
 
 from unittest import mock
 
 import interface_note
 from moteur.commun.note_de_calcul import donnees_de_la_note, produire_pdf
-from tests.test_acces import _connecte
+from tests.test_acces import _connecte, _connecte_2x6
 from tests.test_page_compression_cales import _cales
 from tests.test_page_compression_composee import _p_r
 from tests.test_page_resume import _ligne, _lignes
@@ -45,29 +47,40 @@ def _hypotheses(at) -> str:
 def test_resultat_des_l_ouverture():
     at = _connecte("admin", "mot-admin")
     assert not at.exception
-    assert _p_r(at) == ["$P_r = 44.5 kN$"]
+    assert at.text_input(key="piece").value == "2-2x6"
+    assert _p_r(at) == ["$P_r = 24.1 kN$"]
     texte = _hypotheses(at)
     assert "Longueur de l'élément par défaut (non entrée) : 2\u00a0438.4 mm (8 pi 0 po)" in texte
-    assert "flambage selon la largeur b empêché aux 609.6 mm" in texte
+    assert "Aucun appui latéral supposé pour le flambage selon la largeur b" in texte
     assert "Aucun appui latéral supposé pour le flambage selon la hauteur d" in texte
+
+
+def test_2x6_seul_refuse_tant_que_L_b_est_vide():
+    # C_C = 2438.4 mm / 38 mm = 64.2 > 50 (6.5.5.2.2) : refus, accepté par Gabriel (issue #209)
+    at = _entrer(_connecte("admin", "mot-admin"), piece="2x6")
+    assert _p_r(at) == []
+    assert any("6.5.5.2.2" in e.value for e in at.error)
+    # Appuis latéraux aux 2 pi : P_r(b) = 50.0 kN ; P_r(d) = 89 080 N / 2 = 44.5 kN gouverne
+    assert _p_r(_entrer(at, cpa_L_selon_b="609.6 mm")) == ["$P_r = 44.5 kN$"]
 
 
 def test_tout_est_entre_aucun_avertissement():
     # Mêmes longueurs, entrées par l'utilisateur : même résistance, aucune hypothèse à confirmer
     at = _entrer(
-        _connecte("admin", "mot-admin"), cpa_L="2438.4 mm", cpa_L_selon_b="609.6 mm", cpa_L_selon_d="2438.4 mm"
+        _connecte("admin", "mot-admin"), cpa_L="2438.4 mm", cpa_L_selon_b="2438.4 mm", cpa_L_selon_d="2438.4 mm"
     )
-    assert _p_r(at) == ["$P_r = 44.5 kN$"]
+    assert _p_r(at) == ["$P_r = 24.1 kN$"]
     assert _hypotheses(at) == ""
 
 
 def test_L_entree_les_entraxes_suivent():
-    # L = 400 mm < 2 pi : L_(b) = L_(d) = 400 mm (jamais un entraxe plus grand que l'élément)
-    # selon b : C_C = 10.526, K_Zc = 1.3, K_C = 1 / (1 + 14.95 x 1166.3 / 227 500) = 0.9288
-    #   P_r(b) = 48 944 N x 1.3 x 0.9288 = 59 100 N -> gouverne : 59.1 kN
-    # selon d : C_C = 2.857, K_Zc = 1.3 (plafond), K_C = 0.9985 ; P_r(d) = 63 530 N
+    # L = 400 mm : L_(b) = L_(d) = 400 mm (jamais un entraxe plus grand que l'élément)
+    # selon b, un pli : C_C = 10.526, K_Zc = 1.3, K_C = 1 / (1 + 14.95 x 1166.3 / 227 500) = 0.9288
+    #   2 plis : P_r(b) = 2 x 48 944 N x 1.3 x 0.9288 = 118 200 N -> gouverne : 118 kN (plus que l'élément composé :
+    #   0.60 x 97 888 N x 1.3 x 0.9905 = 75 600 N ; la valeur la plus permissive est prise, 6.5.5.4.1)
+    # selon d : C_C = 2.857, K_Zc = 1.3 (plafond), K_C = 0.9985 ; P_r(d) = 2 x 63 530 N = 127 060 N
     at = _entrer(_connecte("admin", "mot-admin"), cpa_L="400 mm")
-    assert _p_r(at) == ["$P_r = 59.1 kN$"]
+    assert _p_r(at) == ["$P_r = 118 kN$"]
     texte = _hypotheses(at)
     assert "Longueur de l'élément par défaut" not in texte
     assert texte.count("400 mm") == 2
@@ -96,7 +109,7 @@ def test_entraxe_plus_grand_que_L_refuse():
 def test_entraxe_egal_a_L_a_l_arrondi_pres_accepte():
     # 8 pi = 2438.4 mm et L = 2438 mm : même longueur à l'arrondi des unités, calcul fait
     at = _entrer(_connecte("admin", "mot-admin"), cpa_L="2438 mm", cpa_L_selon_d="8 pi")
-    assert _p_r(at) == ["$P_r = 44.5 kN$"]
+    assert _p_r(at) == ["$P_r = 24.1 kN$"]
 
 
 def test_cales_de_l_annexe_entraxe_plus_grand_que_L_refuse():
@@ -119,17 +132,17 @@ def test_hypotheses_dans_la_note_de_calcul():
     # Traces données à la note PDF, avec les charges P_f = 5 kN, R_f = 10 kN et M_f = 1 kN·m. 6.5.9 utilise
     # P_r et P_E de l'onglet Compression parallèle : elle reprend les mêmes hypothèses.
     with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
-        _entrer(_connecte("admin", "mot-admin"), cpa_pf="5 kN", cp_rf="10 kN", flex_mf="1 kN·m")
+        _entrer(_connecte_2x6("admin", "mot-admin"), cpa_L_selon_b="600 mm", cpa_pf="5 kN", cp_rf="10 kN", flex_mf="1 kN·m")
     notes = {r[1].article: " ".join(r[1].notes) for r in produire.call_args.args[0]}
     for article in ("6.5.5", "6.5.9"):
-        assert notes[article].count("Appuis latéraux supposés (non entrés)") == 1, article
+        assert notes[article].count("Aucun appui latéral supposé pour le flambage selon la hauteur d") == 1, article
         assert notes[article].count("Longueur de l'élément par défaut") == 1, article
     assert notes["6.5.6.2"].count("Longueur d'appui par défaut (non entrée) : 89 mm") == 1
 
 
 def test_resume_et_avertissement_signalent_les_valeurs_par_defaut():
     # « Conforme » sur des valeurs non entrées : marqué « † » dans le Résumé, avec une ligne d'explication
-    at = _entrer(_connecte("admin", "mot-admin"), cpa_pf="5 kN", cp_rf="10 kN", flex_mf="1 kN·m")
+    at = _entrer(_connecte_2x6("admin", "mot-admin"), cpa_L_selon_b="600 mm", cpa_pf="5 kN", cp_rf="10 kN", flex_mf="1 kN·m")
     for article in ("6.5.5", "6.5.6.2", "6.5.9"):
         assert _ligne(at, article)[4].strip("*").endswith(" †"), article
     assert not _ligne(at, "6.5.3")[4].strip("*").endswith("†")
@@ -154,10 +167,10 @@ def test_hypotheses_sous_le_resume_de_la_note_sans_page():
         return b"%PDF"
 
     with mock.patch.object(interface_note, "produire_pdf", side_effect=produire):
-        _entrer(_connecte("admin", "mot-admin"), flex_mf="1 kN·m", cis_vf="1 kN")
+        _entrer(_connecte_2x6("admin", "mot-admin"), cpa_L_selon_b="600 mm", flex_mf="1 kN·m", cis_vf="1 kN")
     lignes = {l["article"]: l for l in donnees["resume"]}
     assert lignes["6.5.5"]["indice"] is None and lignes["6.5.6.2"]["indice"] is None
-    assert any("Appuis latéraux supposés" in n for n in lignes["6.5.5"]["valeurs_par_defaut"])
+    assert any("Aucun appui latéral supposé" in n for n in lignes["6.5.5"]["valeurs_par_defaut"])
     assert lignes["6.5.6.2"]["valeurs_par_defaut"] == [
         "Longueur d'appui par défaut (non entrée) : 89 mm (3 1/2 po). À confirmer."
     ]
@@ -168,7 +181,7 @@ def test_hypotheses_sous_le_resume_de_la_note_sans_page():
 def test_hypotheses_absentes_de_la_note_si_tout_est_entre():
     with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
         _entrer(
-            _connecte("admin", "mot-admin"), cpa_pf="5 kN", cp_rf="10 kN", flex_mf="1 kN·m", cpa_L="2400 mm",
+            _connecte_2x6("admin", "mot-admin"), cpa_pf="5 kN", cp_rf="10 kN", flex_mf="1 kN·m", cpa_L="2400 mm",
             cpa_L_selon_b="600 mm", cpa_L_selon_d="2400 mm", cp_support_length="89 mm",
         )
     notes = " ".join(n for r in produire.call_args.args[0] for n in r[1].notes)

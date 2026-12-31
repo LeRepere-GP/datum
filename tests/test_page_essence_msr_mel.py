@@ -13,12 +13,12 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from tests.test_acces import _connecte
+from tests.test_acces import _connecte_2x6
 
 
 def _page(classement="MSR", essence=None, avant=None):
     """Page avec le bois classé mécaniquement ; « avant » : essence choisie avant le classement."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     if avant:
         at.segmented_control(key="materiau_groupe_d_essences").set_value(avant).run()
     at.segmented_control(key="materiau_msr_mel").set_value(classement).run()
