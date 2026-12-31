@@ -167,9 +167,22 @@ def test_classe_choisie_gardee_quand_la_piece_change():
     for piece in ("2x6", "4x4", "4x6"):
         at = _page(at, boulons_entre_acier_piece=piece)
         assert classe(at) == "n3-stud"
-    # Non offerte pour un 6x6 (tableau 6.7) : autre classe, avec un message
+    # Non offerte pour un 6x6 (tableau 6.7) : n1 prise, avec un message qui reste et une marque « † » au Résumé
+    def remplacee(at):
+        return any("non offerte" in w.value for w in _onglet(at).warning)
+
+    at = _page(at, boulons_entre_acier_piece="6x6", boulons_S_P="4 po", boulons_a_L_principal="4 po", boulons_S_Q="2 po")
+    at = _page(at, boulons_nf="5 kN")
+    assert classe(at) == "n1" and remplacee(at) and "†" in _lignes(at, "12.4.4")[0]
+    # La classe voulue revient avec la pièce
+    at = _page(at, boulons_entre_acier_piece="4x6")
+    assert classe(at) == "n3-stud" and not remplacee(at) and "†" not in _lignes(at, "12.4.4")[0]
+    # Classe choisie à la main : plus de message et c'est elle qui est gardée
     at = _page(at, boulons_entre_acier_piece="6x6")
-    assert classe(at) != "n3-stud" and any("non offerte" in w.value for w in _onglet(at).warning)
+    at = _page(at, boulons_entre_acier_classe="n2")
+    assert classe(at) == "n2" and not remplacee(at)
+    at = _page(at, boulons_entre_acier_piece="8x8")
+    assert classe(at) == "n2" and not remplacee(at)
 
 
 def test_voir_plus_montre_la_rupture_ductile():

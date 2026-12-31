@@ -1243,6 +1243,9 @@ ACIERS_DES_PLAQUES = {
 GROUPES_D_ESSENCES = {bois: essence for bois, (essence, E) in ESSENCES.items() if E == 0}
 
 
+CLASSES_REMPLACEES = []  # classes prises par Datum, à confirmer (« † » au Résumé et dans la note)
+
+
 def nom_de_la_classe(classe: art_12_4_4_2.ClasseDeBois) -> str:
     """Ex. « n1-n2 », « const (charpente légère) » ou « MSR 1650-1.5 »."""
     if classe.categorie in ("MSR", "MEL"):
@@ -1282,22 +1285,29 @@ def choisir_la_piece(nom: str, cle: str, colonne, par_defaut: str):
         return None
     colonne.caption(f"$t$ = {iu.texte(piece.b, 'dimension')}, $d$ = {iu.texte(piece.d, 'dimension')}")
     par_nom = {nom_de_la_classe(classe): classe for classe in offertes}
-    # La classe choisie reste la même quand la pièce ou l'essence change, si elle est encore offerte : revenir en
-    # silence à une classe plus résistante serait non conservateur. Sinon, la 2e de la liste (ex. n° 1/n° 2), comme
-    # dans la page Bois de sciage, avec un message.
-    cle_de_la_classe = f"{cle}_classe"
-    copie = f"_boulons_garde_{cle_de_la_classe}"
-    choisie = st.session_state.get(cle_de_la_classe, st.session_state.get(copie))
+    # La classe choisie reste la même quand la pièce ou l'essence change, si elle est encore offerte : une classe plus
+    # résistante prise en silence serait non conservatrice. Sinon, la 2e de la liste (ex. n° 1/n° 2), comme dans la
+    # page Bois de sciage : la classe voulue est retenue, un message reste affiché (et va dans la note) jusqu'à ce
+    # que l'utilisateur choisisse, et elle revient dès que la pièce l'offre de nouveau.
+    cle_de_la_classe, cle_voulue = f"{cle}_classe", f"_{cle}_classe_voulue"
+    choisie = st.session_state.get(cle_voulue) or st.session_state.get(
+        cle_de_la_classe, st.session_state.get(f"_boulons_garde_{cle_de_la_classe}"))
     classe_par_defaut = list(par_nom)[1]
-    if choisie not in par_nom:
-        st.session_state[cle_de_la_classe] = classe_par_defaut
-        if choisie is not None:
-            colonne.warning(f"Classe « {choisie} » non offerte pour cette pièce : « {classe_par_defaut} » est prise.",
-                            icon=":material/warning:")
+    if choisie in par_nom:
+        st.session_state[cle_de_la_classe], st.session_state[cle_voulue] = choisie, None
+    elif choisie is not None:
+        if st.session_state.get(cle_de_la_classe) not in par_nom:
+            st.session_state[cle_de_la_classe] = classe_par_defaut
+        st.session_state[cle_voulue] = choisie
     classe = champ_garde(
         colonne.selectbox, "Classe", cle_de_la_classe, classe_par_defaut, options=list(par_nom),
         help="Résistances f_v et f_t des tableaux 6.4 à 6.9 (ruptures fragiles).",
+        on_change=lambda: st.session_state.update({cle_voulue: None}),  # choix de l'utilisateur : plus de message
     )
+    if st.session_state.get(cle_voulue):
+        colonne.warning(f"Classe « {choisie} » non offerte pour cette pièce : calcul fait avec « {classe} ». "
+                        "Choisissez la classe.", icon=":material/warning:")
+        CLASSES_REMPLACEES.append(f"{nom} : classe « {classe} », car « {choisie} » n'est pas offerte pour cette pièce.")
     return piece, essence, par_nom[classe]
 
 
@@ -1506,6 +1516,8 @@ if "boulons" in ONGLETS:
                             st.error(str(error), icon=":material/error:")
                     else:
                         n_c_des_boulons, n_R_des_boulons, boulons_verifies = proposition
+                        for note in CLASSES_REMPLACEES:
+                            boulons_verifies.ajouter_valeur_par_defaut(note)
                         for note in valeurs_par_defaut_des_boulons:
                             # S_P et S_Q sont sans objet avec un seul boulon par file ou une seule file
                             if not (note.startswith("S_P") and n_c_des_boulons == 1
@@ -1562,11 +1574,13 @@ if "boulons" in ONGLETS:
                          f"grande pièce aide. Rupture ductile : $N_r = {valeur_de_l_etape(N_r_des_boulons)}$.")
                         + f" $K_D = {cs(K_D_DES_BOULONS)}$."
                     )
-                    if boulons_verifies.valeurs_par_defaut:
+                    espacements_par_defaut = [
+                        note for note in boulons_verifies.valeurs_par_defaut if note not in CLASSES_REMPLACEES]
+                    if espacements_par_defaut:
                         st.caption("Espacements par défaut (minimums de 12.4.3) : " + ", ".join(
                             f"${note.split(' : ')[0].split(',')[0]}$" + (
                                 "," + note.split(" : ")[0].split(",")[1] if "," in note.split(" : ")[0] else "")
-                            for note in boulons_verifies.valeurs_par_defaut) + ".")
+                            for note in espacements_par_defaut) + ".")
                     if boulons_bois_traite:
                         st.warning(avec_les_symboles(art_12_4_4_2.NOTE_DU_BOIS_TRAITE), icon=":material/warning:")
                     if BOULONS_AVEC_ACIER:
