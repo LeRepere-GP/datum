@@ -18,10 +18,12 @@ def _categorie(at):
     return at.text[0].value
 
 
-def test_2x6_sec_par_defaut():
+def test_2_2x6_sec_par_defaut():
+    # Pièce par défaut de toute la page : 2-2x6 (décision de Gabriel, 29 déc. 2026, issue #209) ;
+    # b = 2 x 38 mm = 76 mm = 2.992 po -> 3 po
     at = _connecte("admin", "mot-admin")
     assert not at.exception
-    assert _dimensions(at) == ["38 mm (1 1/2 po)", "140 mm (5 1/2 po)"]
+    assert _dimensions(at) == ["2*38 = 76 mm (3 po)", "140 mm (5 1/2 po)"]
     assert _categorie(at) == "Montants, solives et madriers"  # tableau 6.4
     # 38 x 140 mm : 140 mm > 89 mm, pas de choix « Charpente légère » (tableau 6.3)
     assert "Charpente légère (Const., Std.)" not in [t.label for t in at.toggle]
@@ -40,7 +42,7 @@ def _compris(at):
 
 
 def test_2x6_compris_sous_la_boite():
-    at = _connecte("admin", "mot-admin")
+    at = _piece(_connecte("admin", "mot-admin"), "2x6")
     # 2x6 sec nominal (tableau A.3) : 38 x 140 mm ; 38 mm / 25.4 mm/po = 1.496 po -> 1 1/2 po
     assert _compris(at) == (
         "Compris : 2x6, sec, dimensions nominales (tableau A.3) : "

@@ -164,7 +164,7 @@ def test_aucune_face_exposee():
 def test_piece_trop_mince_puis_piece_proposee():
     """2x6 : 38 mm < 180 mm ; le bouton propose un 8x8 (184 mm >= 180 mm et 125 mm), puis M_r s'affiche."""
     at = _page("2x6")
-    assert not at.error  # la pièce par défaut de la page n'est pas une erreur
+    assert not _onglet(at).error  # une information, pas une erreur
     assert "180 mm" in _erreurs(at) and "125 mm" in _erreurs(at)
     assert all("Non calculé" in ligne for ligne in _lignes_du_resume(at))
     bouton = next(b for b in at.button if b.key == "bouton_feu_piece_proposee")

@@ -1,6 +1,6 @@
 """Page Bois de sciage : K_D calculé à partir des charges (5.3.2.2, issue #58)."""
 
-from tests.test_acces import _connecte
+from tests.test_acces import _connecte_2x6
 
 
 def _qr(at):
@@ -13,7 +13,7 @@ def _qr(at):
 
 
 def _preparer(p_l, neige, surcharge):
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     [r for r in at.radio if r.label.startswith("Durée")][0].set_value("Continue (permanente)").run()
     [c for c in at.checkbox if c.key == "kd_charges"][0].check().run()
     for cle, valeur in (("kd_p_l", p_l), ("kd_s", neige), ("kd_l", surcharge)):
@@ -48,7 +48,7 @@ def test_charge_continue_qui_ne_domine_pas():
 
 def test_sans_charges_tableau_5_1():
     # Durée continue sans charges : K_D = 0.65 (tableau 5.1)
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     [r for r in at.radio if r.label.startswith("Durée")][0].set_value("Continue (permanente)").run()
     [c for c in at.checkbox if c.key == "kd_charges"][0].check().run()
     for cle, valeur in (("cp_support_length", 89.0), ("cp_rf", 5.0)):
@@ -72,7 +72,7 @@ def test_figure_de_la_compression_perpendiculaire():
     Issue #62 et retour #14 : la figure de 6.5.6.2 s'affiche dès l'ouverture de l'onglet, avant
     d'entrer L_b, puis reste affichée (la même figure, tirée du calcul).
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     assert any("Lb" in t and "Rf" in t for t in _figures_svg(at._tree))
     avant = _images(at._tree)
     [n for n in at.text_input if n.key == "cp_support_length"][0].set_value("89.0 mm").run()  # mm
@@ -82,7 +82,7 @@ def test_figure_de_la_compression_perpendiculaire():
 
 def test_figure_d_un_element_compose():
     """Issue #62 : avec 3 plis, la page passe le nombre de plis à la trace (figure)."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     [t for t in at.text_input if t.key == "piece"][0].set_value("3 2x6").run()  # 3 plis de 2x6 (datum-retours #20)
     [n for n in at.text_input if n.key == "cp_support_length"][0].set_value("89.0 mm").run()  # mm
     assert not at.exception
@@ -94,7 +94,7 @@ def test_figure_de_la_compression_pres_d_un_appui():
     Issue #62 et retour #14 : la figure de 6.5.6.3 s'affiche avant d'entrer les longueurs d'appui,
     puis reste affichée une fois les deux longueurs entrées.
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     assert any("Lb1" in t and "Lb2" in t for t in _figures_svg(at._tree))
     [n for n in at.text_input if n.key == "cp_support_length"][0].set_value("89.0 mm").run()  # mm
     avant = _images(at._tree)
@@ -122,7 +122,7 @@ def _figures_svg(noeud) -> list[str]:
 
 def test_figures_de_la_flexion_et_du_cisaillement():
     """Issue #62 : les onglets Flexion et Cisaillement affichent leur figure (symboles seulement)."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     assert not at.exception
     textes = _figures_svg(at._tree)
     assert any("Mf" in t for t in textes)  # 6.5.3
@@ -135,7 +135,7 @@ def test_figures_avant_les_valeurs():
     flexion, cisaillement, entaille (d_n, e), compression parallèle, compression perpendiculaire et
     compression près d'un appui. L'ancienne image de l'entaille (PNG) n'est plus affichée.
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     assert not at.exception
     textes = _figures_svg(at._tree)
     assert any("Mf" in t for t in textes)  # 6.5.3
@@ -149,7 +149,7 @@ def test_figures_avant_les_valeurs():
 
 def test_aide_de_la_profondeur_de_l_entaille():
     """Retour #18 : l'aide de d_n est en LaTeX valide (pas d'espace après « $ »), avec un point."""
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     aide = [n for n in at.text_input if n.label.startswith("Profondeur de l'entaille")][0].help
     # 2x6 : d = 140 mm ; 0.25 x 140 mm = 35 mm (1.378 po, affiché 1 3/8 po au 1/16 po près)
     assert aide.startswith("Ne doit pas dépasser $0.25 \\cdot d$ = 35 mm (1 3/8 po) (6.5.4.4.2)")
@@ -160,7 +160,7 @@ def test_largeur_d_appui_preremplie():
     Retour #15 : la largeur d'appui b est préremplie avec la largeur de l'élément et suit un
     changement du nombre de plis.
     """
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     champ = lambda: [n for n in at.text_input if n.key == "cp_bearing_width"][0]  # noqa: E731
     assert champ().value == "38 mm"  # 2x6 : b = 38 mm (1.50 po)
     [t for t in at.text_input if t.key == "piece"][0].set_value("2 2x6").run()  # 2 plis de 2x6 (datum-retours #20)
@@ -203,7 +203,7 @@ def test_compression_parallele_entraxes_et_k_e():
     La page demande L pour chaque axe (6.5.5.1) ; la figure de 6.5.5 s'affiche. Par défaut, K_e = 1.00
     (tableau A.4 : translation fixe et rotation libre aux deux extrémités ; issue #90).
     """
-    at = _compression_parallele(_connecte("admin", "mot-admin"))
+    at = _compression_parallele(_connecte_2x6("admin", "mot-admin"))
     assert not at.exception
     assert any("Ke(b)" in t and "L(d)" in t for t in _figures_svg(at._tree))
     # C_C(b) = 1.00 x 1500 mm / 38 mm = 39.47 -> 39.5 ; C_C(d) = 1.00 x 3000 mm / 140 mm = 21.43 -> 21.4
@@ -219,7 +219,7 @@ def test_k_e_choisi_avec_les_icones_du_tableau_a_4():
     Selon b : 2e ligne (translation fixe aux deux extrémités et rotation fixe à une extrémité, 0.80) ;
     selon d : 7e ligne (translation et rotation libres à l'autre extrémité, 2.00).
     """
-    at = _compression_parallele(_connecte("admin", "mot-admin"))
+    at = _compression_parallele(_connecte_2x6("admin", "mot-admin"))
     _bouton(at, "bouton_cpa_degre_selon_b_1").click().run()
     _bouton(at, "bouton_cpa_degre_selon_d_6").click().run()
     assert not at.exception
@@ -235,7 +235,7 @@ def test_k_e_choisi_avec_les_icones_du_tableau_a_4():
 
 def test_k_e_autre_entre_par_l_utilisateur():
     """Issue #90 : « Autre » permet d'entrer K_e, sans avertissement (choix de l'ingénieur)."""
-    at = _compression_parallele(_connecte("admin", "mot-admin"))
+    at = _compression_parallele(_connecte_2x6("admin", "mot-admin"))
     _bouton(at, "bouton_cpa_degre_selon_b_autre").click().run()
     champ = [n for n in at.number_input if n.key == "cpa_K_e_selon_b"][0]
     assert champ.value == 1.00
@@ -252,7 +252,7 @@ def test_icones_du_tableau_a_4_dans_l_onglet():
     import config
     from moteur.commun.figures import icones_des_degres_de_retenue
 
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     apparence = config.apparence_du_compte("admin")
     attendues = icones_des_degres_de_retenue(apparence.principale, apparence.accent)
     icones = _icones_svg(at._tree)
@@ -289,7 +289,7 @@ def test_icones_en_haut_des_onglets():
     import config
     from moteur.commun.figures import icone, icones_des_degres_de_retenue
 
-    at = _connecte("admin", "mot-admin")
+    at = _connecte_2x6("admin", "mot-admin")
     assert not at.exception
     apparence = config.apparence_du_compte("admin")
     a_4 = icones_des_degres_de_retenue(apparence.principale, apparence.accent)
