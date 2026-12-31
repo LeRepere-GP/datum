@@ -110,7 +110,7 @@ def test_manuel_cwc_type_3(tete, colonne, case):
         2, element(t_1, d_1, 90, distance_d_extremite=300, e_P=1.5 * D_F),
         element(t_2, d_2, 0, distance_d_extremite=max(S_R * PO, A_L_MINIMALE)), D_F,
         nombre_d_attaches_par_file=rangees, nombre_de_files=attaches_par_rangee, S_P=S_C_MM[S_C], S_Q=S_R * PO,
-        elements_perpendiculaires=True, N_f=1,
+        angle_entre_les_elements=90, N_f=1,
     )
     comparer(r, case)
 
@@ -123,7 +123,7 @@ def test_manuel_cwc_type_5(tete, colonne, case):
         3, element(t_1, d_1, 0, distance_d_extremite=a_L * PO),
         element(t_2, d_2_mince if t_2 < 100 else d_2_epais, 90, distance_d_extremite=300, e_P=a_L * PO), D_F,
         nombre_d_attaches_par_file=attaches_par_rangee, nombre_de_files=rangees, S_P=S_R and S_R * PO,
-        S_Q=S_C_MM[S_C], elements_perpendiculaires=True, N_f=1,
+        S_Q=S_C_MM[S_C], angle_entre_les_elements=90, N_f=1,
     )
     comparer(r, case)
 
@@ -233,7 +233,7 @@ def test_exemple_de_controle_de_l_issue_61():
 def test_groupe_vu_dans_un_element_perpendiculaire():
     # Latéral parallèle à la charge : 2 files de 3 boulons (S_P = 55 mm, S_Q = 70 mm). Dans le principal,
     # perpendiculaire, le même groupe a 3 files de 2 boulons, espacées de 55 mm, avec S_P = 70 mm.
-    r = calculer(principal=dict(theta=90, d=235), elements_perpendiculaires=True, nombre_d_attaches_par_file=3,
+    r = calculer(principal=dict(theta=90, d=235), angle_entre_les_elements=90, nombre_d_attaches_par_file=3,
                  S_P=55)
     donnees = {donnee.description: donnee.valeur for donnee in r.donnees}
     assert donnees["Nombre de files (élément latéral)"] == 2
@@ -248,7 +248,7 @@ def test_groupe_vu_dans_un_element_perpendiculaire():
 def test_fendage_du_principal_perpendiculaire():
     # 3 files espacées de 55 mm dans 235 mm, centrées : e_P = (235 - 110) / 2 = 62.5 mm ; d_e = 172.5 mm
     r = calculer(principal=dict(theta=90, d=235, f_v=None, f_t=None, categorie=""),
-                 elements_perpendiculaires=True, nombre_d_attaches_par_file=3, S_P=55, N_f=10)
+                 angle_entre_les_elements=90, nombre_d_attaches_par_file=3, S_P=55, N_f=10)
     QS_2 = 14 * 89 * math.sqrt(172.5 / (1 - 172.5 / 235))
     assert r.etape("d_{e(2)}").valeur == pytest.approx(172.5)
     assert r.etape("Q_{r(2)}").valeur == pytest.approx(0.7 * QS_2)
@@ -259,10 +259,10 @@ def test_fendage_du_principal_perpendiculaire():
 def test_fendage_des_deux_lateraux_est_une_somme():
     # Latéraux perpendiculaires à la charge : Q_r(1) = 2 x 0.7 x QS_1, e_P = 57 mm et d_e = 184 - 57 = 127 mm
     # (2 files dans chaque élément)
-    r = calculer(lateral=dict(theta=90), elements_perpendiculaires=True)
+    r = calculer(lateral=dict(theta=90), angle_entre_les_elements=90)
     QS_1 = 14 * 38 * math.sqrt(127 / (1 - 127 / 184))
     assert r.etape("Q_{r(1)}").valeur == pytest.approx(2 * 0.7 * QS_1)
-    assert calculer(lateral=dict(theta=90), elements_perpendiculaires=True, nombre_d_elements=2).etape(
+    assert calculer(lateral=dict(theta=90), angle_entre_les_elements=90, nombre_d_elements=2).etape(
         "Q_{r(1)}").valeur == pytest.approx(0.7 * QS_1)
 
 
@@ -309,7 +309,7 @@ def test_elements_perpendiculaires_en_bois_vert(par_file, files, S_Q, details):
     Mêmes critères que pour des éléments parallèles (tableau 12.1, p. 175 ; figure du détail B, manuel CWC 2021,
     vol. 2, p. 1151) : le détail dépend des files vues dans chaque élément.
     """
-    commun = dict(principal=dict(theta=90, d=292), elements_perpendiculaires=True, nombre_d_attaches_par_file=par_file,
+    commun = dict(principal=dict(theta=90, d=292), angle_entre_les_elements=90, nombre_d_attaches_par_file=par_file,
                   nombre_de_files=files, S_Q=S_Q)
     vert, sec = (calculer(**commun, bois_vert_a_la_fabrication=v) for v in (True, False))
     assert [x.valeur for x in vert.donnees if x.description.startswith("Détail d'assemblage")] == details
@@ -369,7 +369,7 @@ def test_une_attache_seule_a_un_angle_quelconque():
     with pytest.raises(ValueError, match="être de 0°"):
         calculer(principal=dict(theta=37))
     with pytest.raises(ValueError, match="être de 60°"):
-        calculer(lateral=dict(theta=30), principal=dict(theta=30), elements_perpendiculaires=True)
+        calculer(lateral=dict(theta=30), principal=dict(theta=30), angle_entre_les_elements=90)
 
 
 @pytest.mark.parametrize(
@@ -382,7 +382,7 @@ def test_une_attache_seule_a_un_angle_quelconque():
         (dict(S_Q=38.0), "12.4.3.1"),  # 3 d_F = 38.1 mm
         (dict(principal=dict(e_P=34.9)), r"12.4.3.1.*élément principal"),  # S_Q / 2 = 35 mm
         # Principal perpendiculaire de 140 mm : e_Q = (140 - 60) / 2 = 40 mm < 4 d_F
-        (dict(principal=dict(theta=90, d=140), elements_perpendiculaires=True), r"12.4.3.2.*élément principal"),
+        (dict(principal=dict(theta=90, d=140), angle_entre_les_elements=90), r"12.4.3.2.*élément principal"),
         (dict(lateral=dict(d=114, distance_d_extremite=80), S_Q=40), "5.3.8.2"),  # 84.6 / 114 = 74.2%
         (dict(lateral=dict(theta=91)), r"theta \(élément latéral\)"),
         (dict(principal=dict(f_v=None)), r"f_v \(élément principal\)"),
@@ -418,3 +418,63 @@ def test_notes():
 
 def test_inscrit_au_registre():
     assert calcul("csa_o86_19", "12.4.4-bois-sur-bois").fonction is verifier
+
+
+# --- Groupe qui suit l'angle de deux éléments (approuvé par Gabriel, 31 déc. 2026)
+
+def a_60_degres(**changements):
+    return calculer(principal=dict(theta=60), angle_entre_les_elements=60, **changements)
+
+
+def test_groupe_a_60_degres():
+    r = a_60_degres()
+    donnees = {d.symbole: d.valeur for d in r.donnees if d.symbole}
+    # sin 60° = 0.866025 : S_P(2) = 70 / sin = 80.83 mm ; S_Q(2) = 60 x sin = 51.96 mm ; e = (184 - 51.96) / 2
+    assert donnees["S_{P(2)}"] == pytest.approx(80.829, abs=0.001)
+    assert donnees["S_{Q(2)}"] == pytest.approx(51.962, abs=0.001)
+    assert donnees["e_{Q(2)}"] == donnees["e_{P(2)}"] == pytest.approx(66.019, abs=0.001)
+    # Élément latéral chargé dans son fil : mêmes ruptures fragiles que si les éléments étaient parallèles
+    assert r.etape("P_{r(1)}").valeur == pytest.approx(calculer().etape("P_{r(1)}").valeur)
+    # Élément principal : a_cr2 = min(80 ; 80.83) = 80 mm ; PR_2j = 1.2 x 1.5 x 1.0 x 89 x 2 x 80 = 25 632 N
+    assert r.etape("PR_{2j}").valeur == pytest.approx(25632)
+    # A_PG2 = (51.962 - 14.7) x 89 = 3316.3 mm² ; PG_r2 = 0.7 x (25 632 + 5.5 x 3316.3) = 30 710 N, la moindre
+    assert r.etape("P_{r(2)}").valeur == pytest.approx(30710, abs=2)
+    # d_e = 117.98 mm ; QS = 14 x 89 x racine(117.98 / (1 - 0.6412)) = 22 594 N ; Q_r = 0.7 x QS = 15 816 N
+    assert r.etape("Q_{r(2)}").valeur == pytest.approx(15816, abs=3)
+    # 12.4.4.2 d) : 30 710 x 15 816 / (30 710 x 0.75 + 15 816 x 0.25) = 17 998 N
+    assert par_element(r)[1].valeur == pytest.approx(17998, abs=4)
+    assert any("selon l'angle des pièces" in note for note in r.notes)
+
+
+def test_charge_dans_chaque_element():
+    """Gabriel, 31 déc. 2026 : composante parallèle au fil dans les deux éléments, perpendiculaire dans un seul."""
+    r = a_60_degres(N_f=10)
+    assert r.etape("P_{r(1)}") and "Q_{r(1)}" not in symboles(r)  # latéral : N_f au complet dans son fil
+    assert r.etape("P_{r(2)}") and r.etape("Q_{r(2)}")
+
+
+def test_groupe_a_90_degres_par_la_meme_formule():
+    # sin 90° = 1 : S_P et S_Q échangés, aucun décalage
+    r = calculer(principal=dict(theta=90), angle_entre_les_elements=90)
+    donnees = {d.symbole: d.valeur for d in r.donnees if d.symbole}
+    assert (donnees["S_{P(2)}"], donnees["S_{Q(2)}"]) == pytest.approx((70, 60))
+    assert not any(e.article == "12.2.2.3.3" for e in r.etapes)
+
+
+def test_files_decalees_trop_rapprochees():
+    # Une attache par file : décalage = S_Q / tan(angle). À 14°, 70 / 0.2493 = 280.8 mm > 4 x 70 mm : refusé
+    commun = dict(nombre_d_attaches_par_file=1, S_P=None)
+    with pytest.raises(ValueError, match=r"12.2.2.3.3.*élément latéral"):
+        calculer(principal=dict(theta=14), angle_entre_les_elements=14, **commun)
+    r = calculer(principal=dict(theta=15), angle_entre_les_elements=15, **commun)  # 261.2 mm / 4 = 65.3 mm
+    assert next(e for e in r.etapes if e.article == "12.2.2.3.3").valeur == pytest.approx(65.31, abs=0.01)
+
+
+def test_angles_qui_ne_concordent_pas():
+    # Éléments à 60°, charge à 20° du latéral : 40° (entre les deux fils) ou 80° (du même côté) du principal
+    for theta in (40, 80):
+        calculer(lateral=dict(theta=20, d=235), principal=dict(theta=theta), angle_entre_les_elements=60)
+    with pytest.raises(ValueError, match="40° ou de 80°"):
+        calculer(lateral=dict(theta=20), principal=dict(theta=60), angle_entre_les_elements=60)
+    with pytest.raises(ValueError, match="0° à 90°"):
+        calculer(angle_entre_les_elements=91)

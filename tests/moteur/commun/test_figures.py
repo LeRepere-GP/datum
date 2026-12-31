@@ -557,7 +557,7 @@ def test_figure_au_feu_de_chaque_verification():
 
 # --- Boulons (12.4.4) : figures approuvées par Gabriel (30 déc. 2026)
 
-def _boulons(plaques=0, elements=3, n_c=2, n_R=2, traction=True, perpendiculaires=False) -> str:
+def _boulons(plaques=0, elements=3, n_c=2, n_R=2, traction=True, perpendiculaires=False, angle=0) -> str:
     """Figure d'un assemblage boulonné : 4x8 entre des plaques d'acier (plaques = 1 ou 2) ou 2x8 en bois."""
     from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_4_resistance_laterale import (
         art_12_4_4_2_exigences as art,
@@ -568,12 +568,13 @@ def _boulons(plaques=0, elements=3, n_c=2, n_R=2, traction=True, perpendiculaire
         return art.element_en_bois_de_sciage(t, 235, "spf", classe, theta, 63.5, traction)
 
     if plaques:
-        e = element(0, 89)
+        e = element(angle, 89)
         return figure(art.verifier_bois_sur_plaques_d_acier(
-            plaques, 6, 400, e.t, e.d, e.G, 12.7, 0, n_c, n_R, 63.5, 50.8, 38.1, f_v=e.f_v, f_t=e.f_t,
+            plaques, 6, 400, e.t, e.d, e.G, 12.7, angle, n_c, n_R, 63.5, 50.8, 38.1, f_v=e.f_v, f_t=e.f_t,
             categorie=e.categorie, element_en_traction=traction))
     return figure(art.verifier_bois_sur_bois(
-        elements, element(0), element(90 if perpendiculaires else 0), 12.7, n_c, n_R, 50.8, 38.1, perpendiculaires))
+        elements, element(0), element(90 if perpendiculaires else angle), 12.7, n_c, n_R, 50.8, 44 if angle else 38.1,
+        90 if perpendiculaires else angle))
 
 
 @pytest.mark.parametrize("options, t_1, S_Q", [
@@ -593,6 +594,26 @@ def test_boulons_en_compression(options):
     assert "aL" in _texte(_boulons(**options))
     svg = _boulons(traction=False, **options)
     assert "aL" not in _texte(svg) and svg != _boulons(**options)
+
+
+@pytest.mark.parametrize("options, S_P, S_Q", [
+    (dict(plaques=2), 1, 1),  # une plaque n'a pas de fil : cotes du bois seulement
+    (dict(elements=3), 2, 2),  # S_P et S_Q vus dans chacun des deux éléments
+    (dict(elements=2, n_c=1, n_R=1), 0, 0),  # un seul boulon
+])
+def test_boulons_a_un_angle(options, S_P, S_Q):
+    """Figures approuvées par Gabriel (31 déc. 2026) : le groupe suit l'angle des deux pièces."""
+    svg = _boulons(angle=60, **options)
+    texte = _texte(svg)
+    assert (texte.count("SP"), texte.count("SQ"), texte.count("aL"), texte.count("θ")) == (S_P, S_Q, 1, 1)
+    assert "eQ" in texte and "#233614" not in svg
+    assert svg.count("<circle") == options.get("n_c", 2) * options.get("n_R", 2)
+    comprime = _boulons(angle=60, traction=False, **options)
+    assert "aL" not in _texte(comprime) and comprime != svg
+
+
+def test_boulons_plaques_a_90_degres():
+    assert "θ" in _texte(_boulons(plaques=1, angle=90)) and "aL" not in _texte(_boulons(plaques=1, angle=90))
 
 
 def test_boulons_au_plus_trois_files_de_trois():

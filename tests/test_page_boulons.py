@@ -83,7 +83,7 @@ def test_aucune_disposition_ne_suffit():
 def test_elements_perpendiculaires():
     # Élément principal de 140 mm, 2 boulons à S_Q = 50.8 mm : e_Q = (140 - 50.8) / 2 = 44.6 mm < 4 d_F = 50.8 mm.
     # Une seule rangée est donc proposée : e_Q = 70 mm.
-    at = _page(boulons_assemblage="Trois éléments en bois", boulons_position="Perpendiculaires")
+    at = _page(boulons_assemblage="Trois éléments en bois", boulons_angle=90)
     assert _proposes(at) == ("Proposé : 1", "Proposé : 2")
     # Fendage : d_e = 70 mm, QS = 14 x 38 x racine(70 / (1 - 0.5)) = 6295 N ; Q_r = 0.7 x 6295 N = 4406 N
     assert _maximale(at) == pytest.approx(4.406, abs=0.006)
@@ -198,3 +198,28 @@ def test_bois_incise_K_T_du_tableau_6_11():
     at = _page(at, boulons_entre_acier_piece="6x6")
     incise = _maximale(at)
     assert _maximale(_page(at, boulons_bois_incise=False)) == incise
+
+
+def test_charge_oblique_plaques_d_acier():
+    # 4x6 à 45° : Q_r gouverne avec P_r (12.4.4.2 d)). 2 files à 38.1 mm : e_Q = (140 - 38.1) / 2 = 50.95 mm >= 4 d_F
+    at = _page(boulons_angle=45)
+    assert _proposes(at) == ("Proposé : 2", "Proposé : 2")
+    # P_r = 19.42 kN (comme à 0°). d_e = 89.05 mm ; QS = 14 x 89 x racine(89.05 / (1 - 0.63607)) = 19 491 N ;
+    # Q_r = 13.64 kN ; d) : 19.42 x 13.64 / ((19.42 + 13.64) / 2) = 16.03 kN
+    assert _maximale(at) == pytest.approx(16.03, abs=0.05)  # affiché avec 3 chiffres
+    assert any("Cisaillement" in w.value for w in _onglet(at).warning)
+    # 90° : fendage seulement
+    assert _maximale(_page(at, boulons_angle=90)) == pytest.approx(13.64, abs=0.05)
+
+
+def test_pieces_de_bois_a_un_angle():
+    at = _page(boulons_assemblage="Trois éléments en bois", boulons_lateral_piece="2x8", boulons_principal_piece="4x8",
+               boulons_angle=60, boulons_par_file=2, boulons_files=2)
+    assert not at.exception and not _onglet(at).error
+    en_traction = _maximale(at)
+    # Élément latéral en compression : l'élément principal reste considéré en traction (choix prudent), noté
+    at = _page(at, boulons_sens="Compression")
+    assert not at.exception and not _onglet(at).error
+    assert _maximale(at) == pytest.approx(en_traction, rel=0.01)
+    assert any(n.key == "boulons_a_L_principal" for n in at.text_input)
+    assert any(n.key == "boulons_a_lateral" for n in at.text_input)

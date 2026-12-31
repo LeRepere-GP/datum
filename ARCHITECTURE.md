@@ -648,8 +648,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
 - 12.4 Boulons et goujons (avec 12.2.2) ;
   fonctions simples terminées : 12.4.3 disposition et 12.4.4 exigences, rupture ductile et ruptures fragiles ;
   vérifications avec trace : élément en bois fixé à une ou deux plaques d'acier et bois sur bois à deux ou trois
-  éléments ; figures et onglet Boulons de la page Assemblages, disposition proposée selon N_f ; à venir : charge
-  oblique et goujons dans l'onglet ;
+  éléments ; figures et onglet Boulons de la page Assemblages, disposition proposée selon N_f, charge à
+  un angle ; à venir : goujons dans l'onglet ;
 - 12.6 Tire-fond ;
   fonctions simples terminées : 12.6.2 à 12.6.6, J_G (12.2.2.3.4, tableaux 12.2 et 12.3) et déformation
   (A.12.6.5.4) ; à venir : vérification avec trace, figure et onglet ;

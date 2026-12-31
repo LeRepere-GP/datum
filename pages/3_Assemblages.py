@@ -1231,7 +1231,6 @@ ASSEMBLAGES_BOULONNES = {
     "Trois éléments en bois": (0, 3),
     "Deux éléments en bois": (0, 2),
 }
-POSITIONS_DES_ELEMENTS = ("Parallèles", "Perpendiculaires")
 SENS_DE_LA_CHARGE = ("Traction", "Compression")
 _NOMS_DES_DIAMETRES = {0.5: "1/2 po", 0.625: "5/8 po", 0.75: "3/4 po", 0.875: "7/8 po", 1.0: "1 po"}
 DIAMETRES_DES_BOULONS = {
@@ -1357,12 +1356,14 @@ if "boulons" in ONGLETS:
                     "identiques.",
                 )]
                 BOULONS_AVEC_ACIER = PLAQUES_DES_BOULONS > 0
-                BOULONS_PERPENDICULAIRES = not BOULONS_AVEC_ACIER and champ_garde(
-                    st.radio, "Position des éléments", "boulons_position", "Parallèles",
-                    options=POSITIONS_DES_ELEMENTS, horizontal=True,
-                    help="Perpendiculaires : l'élément latéral est chargé parallèlement à son fil et pousse "
-                    "perpendiculairement au fil de l'élément principal (fendage, 12.4.4.7).",
-                ) == "Perpendiculaires"
+                # Angle entre la charge et le fil de l'élément principal. La charge suit l'élément incliné (élément latéral
+                # ou plaque d'acier) : c'est aussi l'angle entre les deux pièces. Le groupe suit les deux directions.
+                ANGLE_DES_BOULONS = st.number_input(
+                    "Angle entre les pièces, $\\theta$ (°)", min_value=0, max_value=90, value=0, step=15, key="boulons_angle",
+                    help="Entre la charge et le fil de l'élément principal (ou du bois, avec des plaques d'acier). La "
+                    "charge est dans l'axe de l'élément latéral ou de la plaque. 0° : pièces parallèles. Au-dessus de 0°, "
+                    "le fendage de l'élément principal est vérifié (12.4.4.7).",
+                )
                 COL_1, COL_2 = st.columns(2)
                 plaque_des_boulons = epaisseur_de_la_plaque = piece_laterale = None
                 if BOULONS_AVEC_ACIER:
@@ -1386,6 +1387,9 @@ if "boulons" in ONGLETS:
 
                 # --- 3. Disposition : minimums de 12.4.3 par défaut
                 minimums = art_12_4_3.espacements_minimaux_charge_parallele(d_F_des_boulons)
+                if not BOULONS_AVEC_ACIER:
+                    # À un angle, S_P et S_Q de l'élément latéral donnent aussi ceux de l'élément principal
+                    minimums |= art_12_4_3.espacements_minimaux_a_un_angle(d_F_des_boulons, ANGLE_DES_BOULONS)
                 extremite = "a_L" if BOULONS_EN_TRACTION else "a"
                 valeurs_par_defaut_des_boulons = []
 
@@ -1412,13 +1416,16 @@ if "boulons" in ONGLETS:
                     if not BOULONS_AVEC_ACIER:
                         a_lateral = espacement(
                             f"${extremite}$, élément latéral", f"boulons_{extremite}_lateral", COL_A1,
-                            minimums[extremite], "Du bout de l'élément au premier boulon.")
-                    # Élément principal perpendiculaire : pas d'extrémité chargée (tableau 12.16)
-                    extremite_principale = "a" if BOULONS_PERPENDICULAIRES else extremite
+                            minimums[extremite], "Du bout de l'élément au boulon le plus près, parallèlement au fil.")
+                    # Élément principal chargé à 90° : pas d'extrémité chargée (tableau 12.16). Sous une charge oblique,
+                    # un élément principal en bois est considéré en traction, même si l'élément latéral est comprimé :
+                    # choix prudent, car la page ne sait pas de quel côté il est retenu.
+                    PRINCIPAL_EN_TRACTION = BOULONS_EN_TRACTION or (not BOULONS_AVEC_ACIER and 0 < ANGLE_DES_BOULONS < 90)
+                    extremite_principale = "a_L" if PRINCIPAL_EN_TRACTION and ANGLE_DES_BOULONS < 90 else "a"
                     a_principal = espacement(
                         f"${extremite_principale}$" + ("" if BOULONS_AVEC_ACIER else ", élément principal"),
                         f"boulons_{extremite_principale}_principal", COL_A1 if BOULONS_AVEC_ACIER else COL_A2,
-                        minimums[extremite_principale], "Du bout de l'élément au boulon le plus près.")
+                        minimums[extremite_principale], "Du bout de l'élément au boulon le plus près, parallèlement au fil.")
 
                 # --- 4. Conditions moins courantes
                 with st.expander("Durée de la charge et conditions", icon=":material/tune:"):
@@ -1476,34 +1483,35 @@ if "boulons" in ONGLETS:
                         bois_traite=boulons_bois_traite,
                     )
 
-                    def element_boulonne(piece, theta: float, a: float) -> art_12_4_4_2.ElementEnBois:
+                    def element_boulonne(piece, theta: float, a: float, tendu: bool) -> art_12_4_4_2.ElementEnBois:
                         """Élément en bois au complet, selon la pièce choisie."""
                         dimensions, essence, classe = piece
                         return art_12_4_4_2.element_en_bois_de_sciage(
-                            dimensions.b, dimensions.d, essence, classe, theta, a, BOULONS_EN_TRACTION,
+                            dimensions.b, dimensions.d, essence, classe, theta, a, tendu,
                             boulons_milieu_humide, boulons_bois_traite, boulons_bois_incise)
 
-                    # Élément latéral chargé à 0° ; élément principal à 0° (parallèle) ou à 90° (perpendiculaire)
-                    principal = element_boulonne(piece_principale, 90 if BOULONS_PERPENDICULAIRES else 0, a_principal)
+                    # Élément latéral chargé dans son fil (0°) ; élément principal chargé à l'angle entre les pièces
+                    principal = element_boulonne(
+                        piece_principale, ANGLE_DES_BOULONS, a_principal, PRINCIPAL_EN_TRACTION)
                     if BOULONS_AVEC_ACIER:
                         def verifier_les_boulons(n_c: int, n_R: int):
                             """12.4.4 : bois et plaque(s) d'acier, pour une disposition."""
                             return art_12_4_4_2.verifier_bois_sur_plaques_d_acier(
                                 PLAQUES_DES_BOULONS, epaisseur_de_la_plaque, plaque_des_boulons.f_u, principal.t,
-                                principal.d, principal.G, d_F_des_boulons, 0, n_c, n_R, a_principal,
+                                principal.d, principal.G, d_F_des_boulons, ANGLE_DES_BOULONS, n_c, n_R, a_principal,
                                 S_P_des_boulons, S_Q_des_boulons, f_v=principal.f_v, f_t=principal.f_t,
                                 categorie=principal.categorie, element_en_traction=BOULONS_EN_TRACTION,
                                 acier=plaque_des_boulons.materiau, K_Sv=principal.K_Sv, K_St=principal.K_St,
                                 K_Zt=principal.K_Zt, K_T=principal.K_T, N_f=N_f_boulons or None,
                                 source_resistances=principal.source_resistances, **conditions_des_boulons)
                     else:
-                        lateral = element_boulonne(piece_laterale, 0, a_lateral)
+                        lateral = element_boulonne(piece_laterale, 0, a_lateral, BOULONS_EN_TRACTION)
 
                         def verifier_les_boulons(n_c: int, n_R: int):
                             """12.4.4 : bois sur bois, pour une disposition."""
                             return art_12_4_4_2.verifier_bois_sur_bois(
                                 ELEMENTS_DES_BOULONS, lateral, principal, d_F_des_boulons, n_c, n_R,
-                                S_P_des_boulons, S_Q_des_boulons, BOULONS_PERPENDICULAIRES,
+                                S_P_des_boulons, S_Q_des_boulons, ANGLE_DES_BOULONS,
                                 N_f=N_f_boulons or None, **conditions_des_boulons)
 
                     proposition = art_12_4_4_2.disposition_proposee(
@@ -1516,6 +1524,10 @@ if "boulons" in ONGLETS:
                             st.error(str(error), icon=":material/error:")
                     else:
                         n_c_des_boulons, n_R_des_boulons, boulons_verifies = proposition
+                        if PRINCIPAL_EN_TRACTION and not BOULONS_EN_TRACTION and ANGLE_DES_BOULONS < 90:
+                            boulons_verifies.ajouter_note(
+                                "Élément latéral en compression et élément principal considéré en traction (déchirement de "
+                                "groupe et traction nette vérifiés), choix prudent sous une charge oblique.")
                         for note in CLASSES_REMPLACEES:
                             boulons_verifies.ajouter_valeur_par_defaut(note)
                         for note in valeurs_par_defaut_des_boulons:
@@ -1585,9 +1597,10 @@ if "boulons" in ONGLETS:
                         st.warning(avec_les_symboles(art_12_4_4_2.NOTE_DU_BOIS_TRAITE), icon=":material/warning:")
                     if BOULONS_AVEC_ACIER:
                         st.warning(art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE, icon=":material/warning:")
-                    if BOULONS_PERPENDICULAIRES:
-                        st.warning("Cisaillement de l'élément principal non vérifié près de l'assemblage : à calculer avec "
-                                   "la hauteur $d_e$ de la figure 12.1 (12.2.1.6).", icon=":material/warning:")
+                    if ANGLE_DES_BOULONS:
+                        st.warning("Cisaillement de l'élément " + ("" if BOULONS_AVEC_ACIER else "principal ")
+                                   + "non vérifié près de l'assemblage : à calculer avec la hauteur $d_e$ de la figure "
+                                   "12.1 (12.2.1.6).", icon=":material/warning:")
                 apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
                 svg_des_boulons = figure(boulons_verifies, apparence.principale, apparence.accent, avec_section=False)
                 st.image(svg_des_boulons, width=round(440 / 360 * largeur_de_la_vue(svg_des_boulons)))
