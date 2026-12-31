@@ -59,6 +59,17 @@ def test_entrees_simples():
     assert memoire.entrees_simples(gardees) == {"piece": "2-2x10", "kd_s": 2.5}
 
 
+@pytest.mark.parametrize("entrees, angle", [
+    ({"boulons_position": "Perpendiculaires", "boulons_assemblage": "Trois éléments en bois"}, 90),
+    ({"boulons_position": "Perpendiculaires", "boulons_assemblage": "Trois éléments en bois", "boulons_angle": 30}, 30),
+    ({"boulons_position": "Perpendiculaires", "boulons_assemblage": "Bois et une plaque d'acier"}, None),
+    ({"boulons_position": "Parallèles"}, None),
+])
+def test_position_des_boulons_convertie_en_angle(entrees, angle):
+    """0.40.0 : « Perpendiculaires » devient 90°, sinon le calcul reviendrait à 0° sans le fendage."""
+    assert memoire.entrees_simples(entrees).get("boulons_angle") == angle
+
+
 @pytest.mark.parametrize("gardees", [None, [], "texte", 3])
 def test_entrees_simples_contenu_illisible(gardees):
     assert memoire.entrees_simples(gardees) == {}

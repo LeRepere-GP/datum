@@ -1531,6 +1531,7 @@ def boulons(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: st
     - Plaques d'acier (hachurées) ou éléments en bois parallèles : élévation, avec les épaisseurs t_1 et t_2,
       puis vue en plan, avec la disposition (S_P, S_Q, e_P et a_L, figure 12.5).
     - Éléments en bois perpendiculaires : élévation, avec la disposition vue dans chaque élément, puis coupe.
+    - Charge oblique, ou perpendiculaire avec des plaques d'acier : _boulons_a_angle() (approuvée le 31 déc. 2026).
 
     Élément latéral d'un seul côté pour un assemblage à deux éléments. En compression, les charges sont inversées et
     la distance d'extrémité est a. Au plus 3 files de 3 boulons sont dessinées.
@@ -1546,8 +1547,20 @@ def boulons(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: st
     plaques = _sans_symbole(resultat, "Nombre de plaques d'acier")
     trois = plaques == 2 if plaques else str(_sans_symbole(resultat, "Nombre d'éléments")).startswith("3")
     traction = any(d.description.startswith("Distance de l'extrémité chargée") for d in resultat.donnees)
-    if not plaques and _donnee(resultat, r"\theta_{(1)}") != _donnee(resultat, r"\theta_{(2)}"):
-        return _boulons_perpendiculaires(resultat, trois, traction, accent)
+    if plaques:
+        theta = _donnee(resultat, r"\theta")
+        if theta:
+            # Sens entré : à 90°, il n'y a pas d'extrémité chargée pour le déduire, mais la rive chargée en dépend
+            traction = _sans_symbole(resultat, "Sens de la charge") == "Traction"
+            return _boulons_a_angle(resultat, theta, True, trois, traction, accent)
+    else:
+        theta_1, theta_2 = _donnee(resultat, r"\theta_{(1)}"), _donnee(resultat, r"\theta_{(2)}")
+        if theta_1 == 0 and 0 < theta_2 < 90:
+            # Sens de la charge : celui de l'élément latéral, chargé dans son fil
+            traction = any(d.description == "Distance de l'extrémité chargée (élément latéral)" for d in resultat.donnees)
+            return _boulons_a_angle(resultat, theta_2, False, trois, traction, accent)
+        if theta_1 != theta_2:
+            return _boulons_perpendiculaires(resultat, trois, traction, accent)
     return _boulons_paralleles(resultat, bool(plaques), trois, traction, accent)
 
 
@@ -1681,6 +1694,164 @@ def _boulons_perpendiculaires(resultat: Resultat, trois: bool, traction: bool, a
     dessin.append(_etiquette(377 if trois else 366, y_bas + 41, "N_f", "middle" if trois else "start"))
     return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-55 -4 {x_fin + 85} {y_bas + 62}' fill='none'>"
             + "".join(dessin) + "</svg>")
+
+
+def _boulons_a_angle(
+    resultat: Resultat, theta: float, acier: bool, trois: bool, traction: bool, accent: str
+) -> str:
+    """
+    Charge à un angle theta du fil de l'élément principal (horizontal), comme les clous (_clous_a_angle()) : élévation,
+    puis coupe avec les épaisseurs. Figures approuvées par Gabriel (31 déc. 2026).
+
+    Les boulons sont aux croisements de deux familles de lignes : parallèles au fil de l'élément principal et
+    parallèles à l'élément incliné (élément latéral en bois ou plaque d'acier). Le groupe est centré sur le croisement
+    des deux axes. Une plaque d'acier n'a pas de fil : seules les cotes du bois sont données et l'élément en bois se
+    termine à droite de l'assemblage, à la distance a_L (ou a) du boulon le plus près. Un angle de moins de 25° est
+    dessiné à 25°.
+    """
+    n_c, n_R = _groupe_de_boulons(resultat)
+    # Lignes parallèles à l'élément incliné, puis à l'élément principal. Plaques : n_c et n_R sont ceux du bois.
+    n_1, n_2 = (n_c, n_R) if acier else (n_R, n_c)
+    alpha = math.radians(max(theta, 25))
+    sin, cos = math.sin(alpha), math.cos(alpha)
+    rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+    extremite = "a_L" if traction and theta < 90 else "a"  # 90° : pas d'extrémité chargée (tableau 12.16)
+
+    def lignes(nombre: int) -> list[float]:
+        return [40 * (i - (nombre - 1) / 2) for i in range(nombre)]
+
+    lignes_1, lignes_2 = lignes(n_1), lignes(n_2)
+    demi_1, demi_2 = max(30, lignes_1[-1] + 22), max(34, lignes_2[-1] + 26)  # demi-hauteurs des deux éléments
+
+    # Repère : origine au centre du groupe, y vers le bas. Un point de l'élément incliné est donné par u (le long de
+    # l'élément, vers le haut à droite) et v (en travers).
+    def point(u: float, v: float) -> tuple[float, float]:
+        return u * cos + v * sin, -u * sin + v * cos
+
+    def u_a(y: float, v: float) -> float:
+        """Position u, sur la ligne v, du point qui est à la hauteur y."""
+        return (v * cos - y) / sin
+
+    def trace(*points: tuple[float, float]) -> str:
+        return " L".join(f"{x:.1f} {y:.1f}" for x, y in points)
+
+    grille = {(i, j): point(u_a(y, v), v) for i, v in enumerate(lignes_1) for j, y in enumerate(lignes_2)}
+    # Arc de l'angle : assez grand pour que « θ » soit à côté de l'élément incliné
+    rayon = max(104, demi_1 + 64, (demi_1 + 16) / math.sin(0.64 * alpha) - 13)
+    haut = max(u_a(-demi_2, demi_1) + 60, rayon + 12)
+    y_bout = demi_2 + 34  # bout de l'élément latéral en bois, coupé parallèle à l'élément principal
+    if acier:
+        bas = u_a(demi_2, -demi_1) - 6
+        coins = [point(haut, -demi_1), point(bas, -demi_1), point(bas, demi_1), point(haut, demi_1)]
+    else:
+        coins = [point(haut, -demi_1), point(u_a(y_bout, -demi_1), -demi_1), point(u_a(y_bout, demi_1), demi_1),
+                 point(haut, demi_1)]
+    x_gauche = min(x for x, _ in coins) - 40
+    x_boulon = grille[n_1 - 1, 0][0]  # boulon le plus à droite
+    x_droite = max(rayon + 38, x_boulon + 80, point(u_a(-demi_2, demi_1), demi_1)[0] + 30)
+
+    # --- Élément incliné, puis élément principal : rives pleines à côté, cachées dessous
+    dessin = [f"<path d='M{trace(*coins)}{' Z' if acier else ''}' {_TRAIT}/>"]
+    if not acier:
+        coupure = [(haut, -demi_1 - 5), (haut, -7), (haut + 6, -3.5), (haut - 6, 3.5), (haut, 7), (haut, demi_1 + 5)]
+        dessin.append(f"<path d='M{trace(*(point(u, v) for u, v in coupure))}' stroke='{NOIR}' stroke-width='1.2'/>")
+    for y in (-demi_2, demi_2):
+        x1, x2 = point(u_a(y, -demi_1), -demi_1)[0], point(u_a(y, demi_1), demi_1)[0]
+        dessin.append(f"<path d='M{x_gauche:.1f} {y:g} H{x1:.1f} M{x2:.1f} {y:g} H{x_droite:.1f}' {_TRAIT}/>"
+                      f"<path d='M{x1:.1f} {y:g} H{x2:.1f}' {_TRAIT_CACHE}/>")
+    dessin.append(_bout_casse(round(x_gauche, 1), -demi_2, demi_2))
+    dessin.append(f"<path d='M{x_droite:.1f} {-demi_2:g} V{demi_2:g}' {_TRAIT}/>" if acier
+                  else _bout_casse(round(x_droite, 1), -demi_2, demi_2))
+    dessin += [_boulon_vu_de_face(round(x, 1), round(y, 1)) for x, y in grille.values()]
+
+    # --- Charge N_f dans l'axe de l'élément incliné : vers le haut en traction, vers le bas en compression
+    depart, bout = (haut + 52, haut + 84) if traction else (haut + 84, haut + 52)
+    recul = bout + (-7 if traction else 7)
+    pointe = trace(point(recul, -5), point(bout, 0), point(recul, 5))
+    dessin.append(f"<path d='M{trace(point(depart, 0), point(bout, 0))} M{pointe}' stroke='{accent}' stroke-width='2' "
+                  f"stroke-linecap='round' stroke-linejoin='round'/>")
+    x_N_f, y_N_f = point(haut + 74, -20)
+    dessin.append(_etiquette(round(x_N_f), round(y_N_f + 4), "N_f", "end"))
+
+    # --- Élément latéral en bois : e_P, S_Q et e_P en travers de son fil, puis S_P et a_L le long de son fil
+    if not acier:
+        def cote(debut: tuple[float, float], fin: tuple[float, float], nom: str, dx: float, dy: float) -> str:
+            (xa, ya), (xb, yb) = debut, fin
+            return (_cote_oblique(xa, ya, xb, yb, accent)
+                    + _etiquette(round((xa + xb) / 2 + dx), round((ya + yb) / 2 + dy + 6), nom))
+
+        limites = [-demi_1, *lignes_1, demi_1]
+        for v1, v2, nom in zip(limites, limites[1:], ["e_P", *["S_Q"] * (n_1 - 1), "e_P"]):
+            dessin.append(cote(point(haut + 14, v1), point(haut + 14, v2), nom, 13 * cos + 5, -13 * sin))
+        dessin += [f"<path d='M{trace(grille[i, 0], point(haut + 14, v))}' {rappel}/>" for i, v in enumerate(lignes_1)]
+        v = lignes_1[-1]
+        reperes = [u_a(y, v) for y in (*lignes_2, y_bout)]
+        dessin += [f"<path d='M{trace(point(u, v), point(u, demi_1 + 20))}' {rappel}/>" for u in reperes]
+        for u1, u2, nom in zip(reperes, reperes[1:], [*["S_P"] * (n_2 - 1), extremite]):
+            dessin.append(cote(point(u1, demi_1 + 16), point(u2, demi_1 + 16), nom, 16 * sin, 14 * cos))
+
+    # --- Élément principal, en travers de son fil : la rive chargée e_Q est du côté où pousse la charge
+    x_cote = round(x_gauche - 20, 1)
+    limites = [-demi_2, *lignes_2, demi_2]
+    symboles = ["e_Q" if traction else "e_P", *["S_Q"] * (n_2 - 1), "e_P" if traction else "e_Q"]
+    for y1, y2, nom in zip(limites, limites[1:], symboles):
+        dessin += [_cote_verticale(x_cote, y1, y2, accent), _etiquette(x_cote - 8, (y1 + y2) / 2 + 6, nom, "end")]
+    dessin.append(f"<path d='M{x_gauche - 4:.1f} {-demi_2:g} H{x_cote - 4} M{x_gauche - 4:.1f} {demi_2:g} H{x_cote - 4} "
+                  + " ".join(f"M{grille[0, j][0] - 9:.1f} {y:g} H{x_cote - 4}" for j, y in enumerate(lignes_2))
+                  + f"' {rappel}/>")
+    # Le long de son fil : S_P et, avec des plaques, la distance du boulon le plus près au bout
+    derniere = n_2 - 1
+    y_cote = max(y for _, y in coins) + 24 if acier else y_bout + 30
+    cotes = [(grille[i, derniere][0], grille[i + 1, derniere][0], "S_P") for i in range(n_1 - 1)]
+    reperes = [(grille[i, derniere][0], lignes_2[-1] + 9) for i in range(n_1)] if n_1 > 1 else []
+    if acier:
+        # Si un S_P est sous le boulon le plus à droite, a_L est une ligne plus bas
+        y_extremite = y_cote if not cotes or x_boulon > cotes[-1][1] + 12 else y_cote + 34
+        dessin.append(f"<path d='M{x_boulon:.1f} {lignes_2[0] + 9:g} V{y_extremite + 4:.1f} M{x_droite:.1f} "
+                      f"{demi_2 + 3:g} V{y_extremite + 4:.1f}' {rappel}/>")
+        dessin += [_cote_horizontale(round(x_boulon, 1), round(x_droite, 1), round(y_extremite, 1), accent),
+                   _etiquette(round((x_boulon + x_droite) / 2), round(y_extremite + 20), extremite)]
+    else:
+        y_extremite = y_cote
+    if reperes:
+        dessin.append("<path d='" + " ".join(f"M{x:.1f} {y:g} V{y_cote + 4:.1f}" for x, y in reperes) + f"' {rappel}/>")
+    for x1, x2, nom in cotes:
+        dessin += [_cote_horizontale(round(x1, 1), round(x2, 1), round(y_cote, 1), accent),
+                   _etiquette(round((x1 + x2) / 2), round(y_cote + 20), nom)]
+
+    # --- Angle entre la charge et le fil de l'élément principal ; « θ » plus bas s'il tombait sur la rive du haut
+    angle_du_theta = 0.36 * alpha
+    if abs((rayon + 13) * math.sin(angle_du_theta) - demi_2) < 16:
+        angle_du_theta = math.asin((demi_2 - 16) / (rayon + 13))
+    dessin.append(
+        f"<path d='M0 0 H{rayon + 14:.1f} M{trace((0, 0), point(haut, 0))}' {rappel}/>"
+        f"<path d='M{rayon:.1f} 0 A{rayon:.1f} {rayon:.1f} 0 0 0 {trace(point(rayon, 0))}' stroke='{accent}' "
+        f"stroke-width='1.2'/>"
+        + _etiquette(round((rayon + 13) * math.cos(angle_du_theta)), round(-(rayon + 13) * math.sin(angle_du_theta) + 6), "θ")
+    )
+
+    # --- Coupe : épaisseurs, boulons à l'horizontale
+    x0 = round(max(x_droite, point(haut + 84, demi_1)[0]) + 70)
+    t_1 = 9 if acier else 20
+    x1, x2 = x0 + t_1, x0 + t_1 + 34
+    dessin.append(f"<rect x='{x1}' y='{-demi_2:g}' width='34' height='{2 * demi_2:g}' {_TRAIT}/>")
+    for x in ([x0, x2] if trois else [x0]):
+        dessin.append(_hachures(x, -demi_2 - 14, t_1, 2 * demi_2 + 28, NOIR) if acier else
+                      f"<rect x='{x}' y='{-demi_2 - 14:g}' width='{t_1}' height='{2 * demi_2 + 28:g}' {_TRAIT}/>")
+    x_fin = x2 + (t_1 if trois else 0)
+    centre, demi = (x0 + x_fin) / 2, (x_fin - x0) / 2
+    dessin += [f"<g transform='rotate(-90 {centre:g} {y:g})'>{_boulon_en_coupe(centre, y - demi, y + demi)}</g>"
+               for y in lignes_2]
+    y_t = -demi_2 - 30
+    dessin.append("<path d='" + " ".join(f"M{x} {y_t + 14:g} V{y_t - 4:g}" for x in (x0, x1, x2)) + f"' {rappel}/>")
+    dessin += [_cote_horizontale(x0, x1, y_t, accent), _cote_horizontale(x1, x2, y_t, accent),
+               _etiquette((x0 + x1) / 2 - (4 if acier else 0), y_t - 8, "t_1"), _etiquette((x1 + x2) / 2, y_t - 8, "t_2")]
+
+    # Cadre : tous les points, avec la place des étiquettes
+    y_haut = min(point(haut + 84, 0)[1] - 8, y_N_f - 16, point(haut + 30, -demi_1)[1] - 14, y_t - 28)
+    x_debut = x_cote - 42
+    return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{x_debut:.0f} {y_haut:.0f} {x_fin + 24 - x_debut:.0f} "
+            f"{y_extremite + 32 - y_haut:.0f}' fill='none'>" + "".join(dessin) + "</svg>")
 
 
 # --- Résistance au feu (annexe B) : figure approuvée par Gabriel (27 déc. 2026), traits et cotes noirs

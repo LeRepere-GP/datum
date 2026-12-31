@@ -423,6 +423,23 @@ def _meme_genre(gardee, actuelle) -> bool:
     return type(gardee) is type(actuelle)
 
 
+def convertir_les_anciennes_entrees(entrees) -> None:
+    """
+    Champs remplacés par une nouvelle version : l'ancienne entrée est convertie, sinon le nouveau champ prendrait sa
+    valeur par défaut sans avertir.
+
+    - « Position des éléments » des boulons (0.37.0 à 0.39.0) : « Perpendiculaires » devient un angle de 90°
+      (0.40.0). À 0°, le fendage (12.4.4.7) ne serait plus vérifié (non conservateur). Le champ existait seulement
+      pour des éléments en bois.
+
+    Args:
+        entrees: Clé -> valeur, modifié sur place (dict ou st.session_state).
+    """
+    if (entrees.get("boulons_position") == "Perpendiculaires" and "boulons_angle" not in entrees
+            and "acier" not in str(entrees.get("boulons_assemblage"))):
+        entrees["boulons_angle"] = 90
+
+
 def entrees_simples(gardees) -> dict:
     """
     Entrées lues dans le navigateur qui peuvent être remises : clé gardée et valeur simple.
@@ -436,11 +453,13 @@ def entrees_simples(gardees) -> dict:
     """
     if not isinstance(gardees, dict):
         return {}
-    return {
+    entrees = {
         cle: valeur
         for cle, valeur in gardees.items()
         if est_une_cle_gardee(cle) and est_une_valeur_simple(valeur)
     }
+    convertir_les_anciennes_entrees(entrees)
+    return entrees
 
 
 def separer(en_attente: dict, etat) -> tuple[dict, dict]:

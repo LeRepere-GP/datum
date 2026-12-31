@@ -48,8 +48,11 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_2_exigences_generales imp
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_3_disposition_des_boulons_et_des_goujons import (  # noqa: E501
     ESPACEMENT_MAXIMAL_DES_FILES_EXTERIEURES,
+    decalage_des_files_voisines,
+    espacements_dans_l_autre_piece,
     espacements_minimaux_charge_parallele,
     espacements_minimaux_charge_perpendiculaire,
+    files_voisines_distinctes,
     une_seule_plaque_d_acier_permise,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_4_resistance_laterale import (
@@ -285,7 +288,7 @@ class ElementEnBois:
 class _Disposition:
     """
     Groupe d'attaches vu dans **un** élément : les files sont les rangées parallèles au fil de cet élément
-    (figure 12.5). Le même groupe n'a donc pas la même disposition dans deux éléments perpendiculaires.
+    (figure 12.5). Le même groupe n'a donc pas la même disposition dans deux éléments à un angle.
 
     Args:
         n_c (int): Nombre d'attaches par file.
@@ -447,6 +450,42 @@ def _etapes_de_la_disposition(
             formule.replace(s["S_Q"], cs(S_Q) if S_Q else "").replace(r"\, d_F", rf"\times {cs(d_F)}"),
             minimum, "mm", "dimension",
         ))
+
+
+def _etapes_des_files_decalees(
+    r: Resultat, groupe: _Disposition, angle: float, numero: int | None = None, precision: str = "",
+) -> None:
+    """
+    12.2.2.3.3 (p. 176) Files voisines décalées d'un groupe qui suit l'angle de deux pièces (disposition approuvée par
+    Gabriel, 31 déc. 2026). Des files trop rapprochées par rapport à leur décalage compteraient comme une seule file :
+    le calcul est alors refusé, car les résistances supposent des files distinctes.
+
+    angle : angle entre les deux familles de lignes d'attaches, degrés. À 0° (groupe aligné) et à 90°, les files ne
+    sont pas décalées.
+    """
+    if groupe.n_R == 1 or not 0 < angle < 90:
+        return
+    s = _symboles(numero)
+    decalage = decalage_des_files_voisines(groupe.S_P, groupe.S_Q, groupe.n_c, angle)
+    if not files_voisines_distinctes(groupe.S_Q, decalage):
+        raise ValueError(
+            f"12.2.2.3.3 : files voisines décalées trop rapprochées{precision}. L'espacement entre les files "
+            f"({groupe.S_Q:.1f} mm) doit être d'au moins le quart du décalage de leurs attaches le long du fil "
+            f"({decalage:.1f} mm / 4 = {decalage / 4:.1f} mm), sinon elles comptent comme une seule file."
+        )
+    r.ajouter_etape(Etape(
+        "12.2.2.3.3", f"Minimum pour l'espacement entre files décalées, respecté{precision}", "",
+        rf"\frac{{1}}{{4}} \times \text{{décalage le long du fil}} \leq {s['S_Q']}", rf"\frac{{{cs(decalage)}}}{{4}}",
+        decalage / 4, "mm", "dimension",
+    ))
+    _ajouter_note(
+        r,
+        "Groupe d'attaches disposé selon l'angle des pièces : files parallèles au fil de chaque pièce en bois, "
+        "décalées l'une par rapport à l'autre. Interprétation : la norme ne décrit pas ce groupe en détail ; chaque "
+        "pièce est vérifiée avec ses propres files, S_P et S_Q. La distance d'extrémité est celle de l'attache la "
+        "plus près du bout et toutes les files comptent dans la même section nette, choix prudent (12.2.2.5.2, "
+        "p. 177)."
+    )
 
 
 def _etapes_de_la_section_nette(
@@ -957,7 +996,11 @@ def verifier_bois_sur_plaques_d_acier(
       du bois MSR et MEL et 12.4.4.4 (p. 204) nomme ce tableau.
     - K_Zt = 1,00 (6.4.5.3) et, en traction, hauteur d'au moins 64 mm pour le MSR (tableau 6.8).
 
-    Non couvert : bois lamellé-collé ou lamellé-croisé, éléments composés, bois ignifugé et files
+    **Charge oblique** : le groupe suit l'angle de la plaque et du bois (approuvé par Gabriel, 31 déc. 2026). Ses
+    files sont parallèles au fil et ses rangées, à la charge ; S_P et S_Q sont ceux du bois et les files voisines
+    sont décalées de S_Q / tan(theta) (12.2.2.3.3).
+
+    Non couvert : bois lamellé-collé ou lamellé-croisé, éléments composés, bois ignifugé et autres files
     décalées. La plaque d'acier elle-même n'est pas vérifiée (12.4.2.2, CSA S16 ou S136).
 
     Args:
@@ -1063,6 +1106,7 @@ def verifier_bois_sur_plaques_d_acier(
         Donnee("d", "Hauteur de l'élément en bois", d, "mm", "dimension"),
         Donnee("G", "Densité relative moyenne", G, source=source_G),
         Donnee(r"\theta", "Angle entre la charge et le fil, degrés", theta),
+        Donnee("", "Sens de la charge", "Traction" if element_en_traction else "Compression"),
         Donnee("", "Nombre d'attaches par file (files parallèles au fil)", nombre_d_attaches_par_file),
         Donnee("", "Nombre de files", nombre_de_files),
         *([Donnee("S_P", "Espacement parallèle au fil", S_P, "mm", "dimension")] if S_P else []),
@@ -1100,6 +1144,7 @@ def verifier_bois_sur_plaques_d_acier(
 
     # --- 1. 12.4.3 : disposition
     _etapes_de_la_disposition(r, element, groupe, d_F)
+    _etapes_des_files_decalees(r, groupe, theta)
     if not plaque_distincte_par_file and not une_seule_plaque_d_acier_permise(
         round(distance_entre_les_files_exterieures, 9)
     ):
@@ -1208,7 +1253,7 @@ def verifier_bois_sur_bois(
     nombre_de_files: int,
     S_P: float | None = None,
     S_Q: float | None = None,
-    elements_perpendiculaires: bool = False,
+    angle_entre_les_elements: float = 0,
     goujons: bool = False,
     diametre_du_trou: float | None = None,
     f_y: float = art_12_4_4_3.F_Y_ASTM_A307_ET_SAE_J429_NUANCE_2,
@@ -1242,14 +1287,17 @@ def verifier_bois_sur_bois(
 
     **Un même groupe d'attaches, deux dispositions.** Une file est une rangée parallèle au fil **de
     l'élément** (figure 12.5). Le groupe est donné comme il est vu dans l'élément latéral. Dans un élément
-    principal parallèle, il est pareil ; dans un élément principal perpendiculaire, les files deviennent les
-    rangées et S_P et S_Q sont inversés. Un groupe de plusieurs attaches entre deux éléments à un autre angle
-    n'est pas offert : ses rangées ne sont parallèles au fil que d'un seul élément. Une attache **seule** est
-    permise à n'importe quel angle.
+    principal parallèle, il est pareil. À un angle, les attaches sont aux croisements de deux familles de lignes,
+    parallèles au fil de chaque élément (approuvé par Gabriel, 31 déc. 2026) : les files deviennent les rangées,
+    S_P(2) = S_Q(1) / sin(angle) et S_Q(2) = S_P(1) x sin(angle). À 90°, S_P et S_Q sont donc inversés.
+
+    **Charge dans chaque élément** (Gabriel, 31 déc. 2026, conforme à 12.4.4.2) : la composante parallèle au fil
+    s'applique aux deux éléments, chacun selon **son propre fil** ; la composante perpendiculaire, seulement à
+    l'élément qui la subit. Un élément latéral chargé dans son fil porte donc N_f au complet parallèlement au fil.
 
     Non couvert : éléments latéraux différents (12.4.2.1, note : ils « devraient tous avoir la même
     épaisseur »), quatre éléments et plus, plaque de bois distincte pour chaque file, bois lamellé-collé ou
-    lamellé-croisé, bois ignifugé et files décalées.
+    lamellé-croisé, bois ignifugé et autres files décalées.
 
     Args:
         nombre_d_elements (int): 2 ou 3 (deux éléments latéraux identiques et l'élément principal au centre).
@@ -1260,9 +1308,8 @@ def verifier_bois_sur_bois(
         nombre_de_files (int): Files parallèles au fil de l'élément **latéral**.
         S_P, S_Q (float | None, optional): Espacements parallèle et perpendiculaire au fil de l'élément
             **latéral**, mm. S_P est exigé à partir de 2 attaches par file ; S_Q, à partir de 2 files.
-        elements_perpendiculaires (bool, optional): Le fil de l'élément principal est perpendiculaire à celui
-            de l'élément latéral. Les deux angles theta doivent alors totaliser 90° ; sinon (éléments
-            parallèles), ils doivent être égaux. Sans objet pour une attache seule. Default to False.
+        angle_entre_les_elements (float, optional): Angle entre les fils des deux éléments, degrés (0 à 90). Les
+            deux angles theta doivent concorder avec lui. Sans objet pour une attache seule. Default to 0.
         goujons (bool, optional): Goujons au lieu de boulons. Default to False.
         diametre_du_trou (float | None, optional): Diamètre du trou dans le bois, mm. Default to None : le
             plus grand permis par 12.2.2.2.1, choix prudent (boulon : d_F + 2 mm ; goujon : d_F).
@@ -1298,23 +1345,29 @@ def verifier_bois_sur_bois(
     for numero, element in elements.items():
         _verifier_element(element, precisions[numero])
     if n_F > 1:
-        # Le groupe est aligné sur le fil des deux éléments : leurs angles ne sont pas indépendants
-        angle_attendu = 90 - element_lateral.theta if elements_perpendiculaires else element_lateral.theta
-        if abs(element_principal.theta - angle_attendu) > 1e-6:
+        # Le groupe suit le fil des deux éléments : leurs angles ne sont pas indépendants. La charge peut être entre
+        # les deux fils (différence des angles) ou d'un même côté (somme, ramenée entre 0° et 90°).
+        angle, theta_1 = angle_entre_les_elements, element_lateral.theta
+        if not 0 <= angle <= 90:
+            raise ValueError(f"12.4.3 : l'angle entre les éléments doit être de 0° à 90° (valeur reçue : {angle:g}°).")
+        angles_attendus = sorted({round(abs(angle - theta_1), 6), round(min(angle + theta_1, 180 - angle - theta_1), 6)})
+        if all(abs(element_principal.theta - attendu) > 1e-5 for attendu in angles_attendus):
             raise ValueError(
-                f"12.4.3 : éléments {'perpendiculaires' if elements_perpendiculaires else 'parallèles'} et charge "
-                f"à {element_lateral.theta:g}° du fil de l'élément latéral : theta de l'élément principal doit "
-                f"être de {angle_attendu:g}° (valeur reçue : {element_principal.theta:g}°). Un groupe de plusieurs "
-                "attaches entre deux éléments à un autre angle n'est pas calculé."
+                f"12.4.3 : éléments à {angle:g}° l'un de l'autre et charge à {theta_1:g}° du fil de l'élément "
+                "latéral : theta de l'élément principal doit être de "
+                + " ou de ".join(f"{attendu:g}°" for attendu in angles_attendus)
+                + f" (valeur reçue : {element_principal.theta:g}°)."
             )
     diametre_du_trou = _diametre_du_trou(d_F, goujons, diametre_du_trou)
 
-    # Le même groupe vu dans chaque élément : files et rangées échangées si les fils sont perpendiculaires
+    # Le même groupe vu dans chaque élément : à un angle, les files de l'un sont les rangées de l'autre
+    a_un_angle = n_F > 1 and angle_entre_les_elements > 0
+    groupe_dans_le_principal = (n_c, n_R, S_P, S_Q)
+    if a_un_angle:
+        groupe_dans_le_principal = (n_R, n_c, *espacements_dans_l_autre_piece(S_P, S_Q, angle_entre_les_elements))
     groupes = {
         1: _disposition_dans_l_element(element_lateral, n_c, n_R, S_P, S_Q),
-        2: _disposition_dans_l_element(
-            element_principal, *((n_R, n_c, S_Q, S_P) if elements_perpendiculaires else (n_c, n_R, S_P, S_Q))
-        ),
+        2: _disposition_dans_l_element(element_principal, *groupe_dans_le_principal),
     }
 
     # K_SF de chaque élément, à 0° et à 90° (tableau 12.1), selon le détail vu dans cet élément
@@ -1335,8 +1388,8 @@ def verifier_bois_sur_bois(
         Donnee("f_y", "Limite d'élasticité de l'attache en flexion", f_y, "MPa", "contrainte", "12.4.4.3.3.3"),
         Donnee("", "Nombre d'éléments", "2 (cisaillement simple)" if nombre_d_elements == 2
                else "3 (cisaillement double, deux éléments latéraux identiques)"),
-        *([Donnee("", "Position des éléments", "Perpendiculaires" if elements_perpendiculaires
-                  else "Parallèles")] if n_F > 1 else []),
+        *([Donnee("", "Position des éléments", {0: "Parallèles", 90: "Perpendiculaires"}.get(
+            angle_entre_les_elements, f"À un angle de {angle_entre_les_elements:g}°"))] if n_F > 1 else []),
         Donnee("n_F", "Nombre d'attaches", n_F),
         Donnee("", "Diamètre du trou dans le bois", dimension_sans_arrondi_au_mm(diametre_du_trou),
                source="12.2.2.2.1"),
@@ -1395,6 +1448,8 @@ def verifier_bois_sur_bois(
     for numero, element in elements.items():
         precision, groupe = precisions[numero], groupes[numero]
         _etapes_de_la_disposition(r, element, groupe, d_F, numero, precision)
+        if a_un_angle:
+            _etapes_des_files_decalees(r, groupe, angle_entre_les_elements, numero, precision)
         A_n[numero] = _etapes_de_la_section_nette(r, element, groupe, diametre_du_trou, numero, precision)
         f[numero] = _etapes_de_l_enfoncement(r, element, d_F, K_D, *K_SF[numero], numero, precision)
 

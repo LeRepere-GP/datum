@@ -76,3 +76,36 @@ def test_diametre_refuse(d_F):
 def test_S_Q_refuse():
     with pytest.raises(ValueError, match="S_Q"):
         art.espacements_minimaux_charge_parallele(20, 0)
+
+
+# --- Groupe qui suit l'angle de deux pièces (approuvé par Gabriel, 31 déc. 2026)
+
+def test_espacements_dans_l_autre_piece():
+    # 30° (sin = 0.5) : S_P = 70 / 0.5 = 140 mm et S_Q = 60 x 0.5 = 30 mm. 90° : échangés
+    assert art.espacements_dans_l_autre_piece(60, 70, 30) == pytest.approx((140, 30))
+    assert art.espacements_dans_l_autre_piece(60, 70, 90) == pytest.approx((70, 60))
+    assert art.espacements_dans_l_autre_piece(None, 70, 90) == (70, None)  # une seule attache par file
+    assert art.espacements_dans_l_autre_piece(60, None, 90) == (None, 60)  # une seule file
+    for angle in (0, 91):
+        with pytest.raises(ValueError, match="12.4.3"):
+            art.espacements_dans_l_autre_piece(60, 70, angle)
+
+
+@pytest.mark.parametrize(("angle", "S_P", "S_Q"), [
+    (0, 40, 30),  # tableau 12.15 seul : 4 d_F et 3 d_F
+    (30, 60, 30),  # S_P = 3 d_F / 0.5 = 60 mm ; S_Q = 4 d_F x 0.5 = 20 mm < 3 d_F
+    (60, 40, 34.641),  # S_P = 30 / 0.866 = 34.6 mm < 4 d_F ; S_Q = 40 x 0.866 = 34.641 mm
+    (90, 40, 30),  # autre pièce : tableau 12.16 seul, S_P = 3 d_F
+])
+def test_espacements_minimaux_a_un_angle(angle, S_P, S_Q):
+    assert art.espacements_minimaux_a_un_angle(10, angle) == pytest.approx({"S_P": S_P, "S_Q": S_Q}, abs=0.001)
+
+
+def test_files_voisines_decalees_12_2_2_3_3():
+    # 45° : avance de S_Q = 50 mm par file. S_P = 60 mm : l'attache suivante de la file voisine est à 10 mm
+    assert art.decalage_des_files_voisines(60, 50, 2, 45) == pytest.approx(10)
+    assert art.decalage_des_files_voisines(None, 50, 1, 45) == pytest.approx(50)
+    assert art.decalage_des_files_voisines(60, 50, 2, 90) == pytest.approx(0)
+    # « inférieur au quart » : exactement le quart est permis
+    assert art.files_voisines_distinctes(50, 200)
+    assert not art.files_voisines_distinctes(49.9, 200)
