@@ -108,6 +108,14 @@ def test_action_de_groupe():
     assert _valeur(_verifier(theta=90, nombre_d_attaches_par_file=4), "J_G") == 1.0
 
 
+def test_plaque_plus_etroite_que_le_groupe():
+    # Files à 40 mm : au moins 40 + 12.7 = 52.7 mm, même quand A_s ne sert pas au calcul (2 par file)
+    _verifier(largeur_de_la_plaque=52.7)
+    for largeur in (52.6, 0, -50):
+        with pytest.raises(ValueError, match="assez large"):
+            _verifier(largeur_de_la_plaque=largeur)
+
+
 def test_trois_files_avec_une_composante_perpendiculaire_refusees():
     for theta in (1, 90):
         with pytest.raises(ValueError, match="2 files au plus"):

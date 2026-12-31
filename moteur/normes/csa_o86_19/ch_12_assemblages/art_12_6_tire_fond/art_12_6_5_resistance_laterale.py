@@ -601,6 +601,12 @@ def verifier_plaque_d_acier_sur_bois(
     # Groupe centré dans la hauteur (règle de Gabriel, 24 déc. 2026) : les deux distances de rive sont égales
     entre_les_files_exterieures = (files - 1) * (S_Q or 0)
     distance_de_rive = (hauteur_de_l_element_principal - entre_les_files_exterieures) / 2
+    # Plaque plus étroite que le groupe : impossible, et une A_s trop petite pourrait donner un J_G trop grand (tableau 12.3)
+    if largeur_de_la_plaque is not None and largeur_de_la_plaque < entre_les_files_exterieures + d_F - 1e-9:
+        raise ValueError(
+            f"12.6.5 : la plaque d'acier doit être assez large pour toutes les files, soit au moins "
+            f"{entre_les_files_exterieures + d_F:.1f} mm (largeur : {largeur_de_la_plaque:.1f} mm)."
+        )
 
     r = Resultat(NORME, "12.6.5", "Résistance latérale des tire-fond")
     for donnee in (
@@ -706,7 +712,6 @@ def verifier_plaque_d_acier_sur_bois(
     valeur_P_r = valeur_Q_r = None
     if parallele:
         if par_file > 2:
-            _verifier_positif(largeur_de_la_plaque=largeur_de_la_plaque)
             A_s = r.ajouter_etape(Etape(
                 "12.2.2.3.4", "Aire de la section transversale brute de la plaque d'acier", "A_s",
                 r"A_s = \text{épaisseur} \times \text{largeur}",
