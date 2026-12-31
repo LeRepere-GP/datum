@@ -168,3 +168,56 @@ CREATE TABLE "clous_selon_astm_f1667" (
     "reference"    TEXT NOT NULL,
     PRIMARY KEY("type", "longueur_po")
 );
+
+-- Tableau 12.2 (p. 178) : coefficient d'action de groupe, J_G, plaques de jonction en bois. Mêmes lignes et mêmes
+-- colonnes que la norme (« Nombre d'attaches dans la file », 2 à 12) ; le rapport des aires, écrit une fois pour
+-- plusieurs lignes, est répété. art_12_2_exigences_generales.py lit les plages d'aires.
+CREATE TABLE "tableau_12_2_coefficient_d_action_de_groupe_bois" (
+    "rapport_des_aires"    REAL NOT NULL CHECK("rapport_des_aires" IN (0.5, 1.0)),
+    "le_moindre_de_A_m_ou_A_s_mm2"    TEXT NOT NULL CHECK("le_moindre_de_A_m_ou_A_s_mm2" IN
+        ('< 8000', '8001 à 12 000', '12 001 à 18 000', '18 001 à 26 000', '26 001 à 42 000', '> 42 000')),
+    "J_G_2_attaches"    REAL NOT NULL CHECK("J_G_2_attaches" > 0 AND "J_G_2_attaches" <= 1),
+    "J_G_3_attaches"    REAL NOT NULL CHECK("J_G_3_attaches" > 0 AND "J_G_3_attaches" <= 1),
+    "J_G_4_attaches"    REAL NOT NULL CHECK("J_G_4_attaches" > 0 AND "J_G_4_attaches" <= 1),
+    "J_G_5_attaches"    REAL NOT NULL CHECK("J_G_5_attaches" > 0 AND "J_G_5_attaches" <= 1),
+    "J_G_6_attaches"    REAL NOT NULL CHECK("J_G_6_attaches" > 0 AND "J_G_6_attaches" <= 1),
+    "J_G_7_attaches"    REAL NOT NULL CHECK("J_G_7_attaches" > 0 AND "J_G_7_attaches" <= 1),
+    "J_G_8_attaches"    REAL NOT NULL CHECK("J_G_8_attaches" > 0 AND "J_G_8_attaches" <= 1),
+    "J_G_9_attaches"    REAL NOT NULL CHECK("J_G_9_attaches" > 0 AND "J_G_9_attaches" <= 1),
+    "J_G_10_attaches"    REAL NOT NULL CHECK("J_G_10_attaches" > 0 AND "J_G_10_attaches" <= 1),
+    "J_G_11_attaches"    REAL NOT NULL CHECK("J_G_11_attaches" > 0 AND "J_G_11_attaches" <= 1),
+    "J_G_12_attaches"    REAL NOT NULL CHECK("J_G_12_attaches" > 0 AND "J_G_12_attaches" <= 1),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("rapport_des_aires", "le_moindre_de_A_m_ou_A_s_mm2")
+);
+
+-- Tableau 12.3 (p. 179 et 180) : coefficient d'action de groupe, J_G, plaques de jonction en acier. Même remarque.
+CREATE TABLE "tableau_12_3_coefficient_d_action_de_groupe_acier" (
+    "rapport_des_aires"    TEXT NOT NULL CHECK("rapport_des_aires" IN
+        ('2 à 12', '12 à 18', '18 à 24', '24 à 30', '30 à 35', '35 à 42')),
+    "A_m_mm2"    TEXT NOT NULL CHECK("A_m_mm2" IN
+        ('16 000 à 26 000', '26 001 à 42 000', '42 001 à 76 000', '76 001 à 130 000', '> 130 000')),
+    "J_G_2_attaches"    REAL NOT NULL CHECK("J_G_2_attaches" > 0 AND "J_G_2_attaches" <= 1),
+    "J_G_3_attaches"    REAL NOT NULL CHECK("J_G_3_attaches" > 0 AND "J_G_3_attaches" <= 1),
+    "J_G_4_attaches"    REAL NOT NULL CHECK("J_G_4_attaches" > 0 AND "J_G_4_attaches" <= 1),
+    "J_G_5_attaches"    REAL NOT NULL CHECK("J_G_5_attaches" > 0 AND "J_G_5_attaches" <= 1),
+    "J_G_6_attaches"    REAL NOT NULL CHECK("J_G_6_attaches" > 0 AND "J_G_6_attaches" <= 1),
+    "J_G_7_attaches"    REAL NOT NULL CHECK("J_G_7_attaches" > 0 AND "J_G_7_attaches" <= 1),
+    "J_G_8_attaches"    REAL NOT NULL CHECK("J_G_8_attaches" > 0 AND "J_G_8_attaches" <= 1),
+    "J_G_9_attaches"    REAL NOT NULL CHECK("J_G_9_attaches" > 0 AND "J_G_9_attaches" <= 1),
+    "J_G_10_attaches"    REAL NOT NULL CHECK("J_G_10_attaches" > 0 AND "J_G_10_attaches" <= 1),
+    "J_G_11_attaches"    REAL NOT NULL CHECK("J_G_11_attaches" > 0 AND "J_G_11_attaches" <= 1),
+    "J_G_12_attaches"    REAL NOT NULL CHECK("J_G_12_attaches" > 0 AND "J_G_12_attaches" <= 1),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("rapport_des_aires", "A_m_mm2")
+);
+
+-- Tableau A.12 (p. 331) : coefficient J_Q relatif à la charge perpendiculaire au fil exercée sur les tire-fond.
+-- Le diamètre est du texte, tel qu'écrit dans la norme (ex. « 3/16 ») ; CHECK refuse une date écrite par Excel.
+CREATE TABLE "tableau_A_12_coefficient_J_Q_des_tire_fond" (
+    "diametre_nominal_du_tire_fond_po"    TEXT NOT NULL CHECK("diametre_nominal_du_tire_fond_po" IN
+        ('3/16', '1/4', '5/16', '3/8', '7/16', '1/2', '5/8', '3/4', '7/8', '1')),
+    "J_Q"    REAL NOT NULL CHECK("J_Q" > 0 AND "J_Q" <= 1),
+    "reference"    TEXT NOT NULL,
+    PRIMARY KEY("diametre_nominal_du_tire_fond_po")
+);
