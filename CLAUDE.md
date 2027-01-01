@@ -91,7 +91,7 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - **Mode « dimensions brutes »** : convention de l'utilisateur (hors tableau A.3), à conserver telle quelle.
 - **Résistance au feu = une case à cocher** (décisions de Gabriel, 1er janv. 2027) : dans chaque calcul que l'annexe B permet
   (`interface_feu.py`), jamais une page ni un calcul à part ; donne la durée en heures (B.1.3 et B.7). La charge est
-  **D + L spécifiées**, entrées à part et non pondérées (B.1.4) : ne jamais se rabattre sur la charge pondérée. Calcul
+  **D + L spécifiées**, entrées à part et non pondérées (B.1.4) ; un même champ sert pour **L ou S** (neige), l'une ou l'autre : ne jamais se rabattre sur la charge pondérée. Calcul
   impossible dans le contexte : la case n'est pas proposée ; donnée manquante : la page dit laquelle. À reprendre pour le
   bois lamellé-collé et le bois lamellé-croisé.
 - **Traction du MSR de plus de 184 mm (tableau 6.8)** (issue #31) : pour les classes sans valeur dans la

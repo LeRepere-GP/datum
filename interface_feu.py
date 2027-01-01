@@ -3,7 +3,11 @@ Résistance au feu, en une case à cocher dans un calcul (CSA O86:19, annexe B i
 
 Décision de Gabriel (1er janv. 2027) : pas de page ni d'onglet à part. La case « Résistance au feu » est dans chaque calcul
 que l'annexe B permet ; cochée, elle donne un degré de résistance au feu en heures selon la pièce déjà entrée et les
-charges spécifiées D et L (non pondérées, B.1.4), entrées à part. Datum ne se rabat jamais sur la charge pondérée. Si le calcul est impossible dans le contexte, la case n'est pas proposée ; s'il manque une donnée, la page le dit.
+charges spécifiées D et L ou S (non pondérées, B.1.4), entrées à part. Datum ne se rabat jamais sur la charge pondérée.
+Si le calcul est impossible dans le contexte, la case n'est pas proposée ; s'il manque une donnée, la page le dit.
+
+L ou S : B.1.4 (p. 344) écrit « D + L » sans nommer la neige. Décision de Gabriel (1er janv. 2027) : dans ce contexte, S et L
+sont la même chose, l'une ou l'autre. Un seul champ sert donc pour la surcharge L ou la neige S (ex. un toit).
 
 Conçu pour servir à d'autres produits (bois lamellé-collé, bois lamellé-croisé) : ce module ne connaît que la section, la
 charge et une fonction du moteur ; chaque page lui donne les siennes. Rien n'est calculé tant que la case n'est pas cochée.
@@ -31,6 +35,11 @@ from moteur.normes.csa_o86_19.annexe_B_resistance_au_feu_des_elements_en_bois_de
 )
 
 CLE_ACTIF = "feu_actif"
+# Charges spécifiées demandées : clé du champ -> (symbole dans la page, nom). « L » reçoit la surcharge L ou la neige S.
+CHARGES_AU_FEU = {
+    "D": ("$D$", "charge permanente spécifiée D"),
+    "L": ("$L$ ou $S$", "surcharge L ou neige S spécifiée"),
+}
 # Faces exposées proposées : texte du bouton -> (faces latérales, faces parmi le dessus et le dessous)
 POUTRE, AXIAL = "poutre", "axial"
 AUTRE = "Autre"
@@ -55,7 +64,7 @@ class CalculAuFeu:
         nom (str): Nom de la vérification, dans la note (ex. « Résistance au feu, flexion (B.6.3) »).
         precision (str): Ce qui la distingue des autres vérifications de B.6.3 (ex. « flexion »).
         element (str): POUTRE ou AXIAL : faces proposées ; les calculs du même élément partagent les mêmes faces.
-        effort (str): Effort causé par D et par L (ex. « Moment »), pour le libellé de leurs champs.
+        effort (str): Effort causé par D et par L ou S (ex. « Moment »), pour le libellé de leurs champs.
         symbole_resistance (str): Symbole de la résistance (ex. « M_r »).
         nom_grandeur (str): « moment » ou « force ».
     """
@@ -192,8 +201,8 @@ def resistance_au_feu(
     Case « Résistance au feu » d'un calcul et, si elle est cochée, son degré de résistance au feu.
 
     Une seule case pour tous les calculs de la page : cochée en flexion, elle l'est aussi en cisaillement. Les calculs
-    cachés n'affichent que D et L (rien de visible), pour que leurs valeurs et leurs refus soient toujours connus ; ceux qui
-    ont D et L sont calculés, pour la liste de la fin et la note.
+    cachés n'affichent que D et L ou S (rien de visible), pour que leurs valeurs et leurs refus soient toujours connus ; ceux qui
+    ont les deux charges sont calculés, pour la liste de la fin et la note.
 
     Args:
         feu (Feu): Résultats de la page, à compléter.
@@ -201,8 +210,8 @@ def resistance_au_feu(
         b, d (float): Largeur d'un pli et hauteur de la pièce, mm.
         nombre_de_plis (int): Nombre de plis.
         verifier (Callable): Vérification du moteur (B.6.3) : reçoit la durée (min), les faces latérales exposées, les faces
-            exposées parmi le dessus et le dessous, la charge D + L (kN ou kN·m) et True si les appuis latéraux intermédiaires résistent au
-            feu aussi longtemps que la pièce.
+            exposées parmi le dessus et le dessous, la charge D + L ou D + S (kN ou kN·m) et True si les appuis latéraux
+            intermédiaires résistent au feu aussi longtemps que la pièce.
         empechement (str, optional): Pourquoi le calcul n'est pas offert au feu dans ce contexte (ex. entaille) : la case
             n'est pas proposée et cette raison est écrite. Default to "".
         manque (str, optional): Autre donnée à corriger avant le calcul (ex. longueur refusée). Default to "".
@@ -229,22 +238,20 @@ def resistance_au_feu(
     if not actif:
         return
     feu.demandees.append(c)
-    # D et L : deux champs distincts, pour servir tels quels quand Datum pondérera lui-même les charges (Gabriel)
-    cles_des_charges = {symbole: f"feu_{symbole}_{calcul}" for symbole in ("D", "L")}
+    # D et L ou S : deux champs distincts, pour servir tels quels quand Datum pondérera lui-même les charges (Gabriel)
     charges = {}
-    for colonne, (symbole, cle), nom in zip(
-        st.columns(2, width=550), cles_des_charges.items(), ("charge permanente", "surcharge")
-    ):
-        charges[symbole] = iu.champ(
-            f"{c.effort} dû à ${symbole}$ ({{unite}})".replace("Compression dû", "Compression due").replace(
+    for colonne, (charge, (symbole, nom)) in zip(st.columns(2, width=550), CHARGES_AU_FEU.items()):
+        cle = f"feu_{charge}_{calcul}"
+        charges[charge] = iu.champ(
+            f"{c.effort} dû à {symbole} ({{unite}})".replace("Compression dû", "Compression due").replace(
                 "Traction dû", "Traction due"
             ),
             c.nom_grandeur, key=cle, conteneur=colonne, min_value=0.0, placeholder="Non pondéré",
-            help=f"{c.effort} causé par la {nom} spécifiée, **non pondérée** : l'annexe B compare la résistance aux "
-            "charges spécifiées dues à la gravité, D + L (B.1.4 et B.7). Entrez 0 s'il n'y en a pas.",
+            help=f"{c.effort} causé par la {nom}, **non pondérée** : l'annexe B compare la résistance aux "
+            "charges spécifiées dues à la gravité, D + L (B.1.4 et B.7). L peut être la neige S. Entrez 0 s'il n'y en a pas.",
         )
-        if iu.saisie_refusee(cle, charges[symbole]):
-            manque = f"corrigez la charge ${symbole}$."
+        if iu.saisie_refusee(cle, charges[charge]):
+            manque = f"corrigez la charge {symbole}."
 
     if affiche and not acces.en_test(calcul):  # sinon, le calcul affiche déjà le même avertissement
         acces.avertir_si_en_test("feu")
@@ -262,7 +269,7 @@ def resistance_au_feu(
         )
     if not manque and faces == (0, 0):
         manque = "choisissez au moins une face exposée."
-    absentes = [f"${symbole}$" for symbole, charge in charges.items() if charge is None]
+    absentes = [CHARGES_AU_FEU[charge][0] for charge, valeur in charges.items() if valeur is None]
     if not manque and absentes:
         manque = f"entrez {' et '.join(absentes)} (non pondérées) pour obtenir la durée."
     if not manque and not sum(charges.values()):
@@ -290,9 +297,9 @@ def resistance_au_feu(
         return
     trace = feu.traces[c.nom] = degre.trace
     unite = "kN·m" if c.nom_grandeur == "moment" else "kN"
-    for symbole, nom in (("L", "surcharge"), ("D", "charge permanente")):  # insérées en tête, donc D avant L
+    for charge in ("L", "D"):  # insérées en tête, donc D en premier
         trace.donnees.insert(0, Donnee(
-            "", f"{c.effort}, {nom} spécifiée {symbole} (B.1.4)", charges[symbole], unite, c.nom_grandeur
+            "", f"{c.effort}, {CHARGES_AU_FEU[charge][1]} (B.1.4)", charges[charge], unite, c.nom_grandeur
         ))
     if faces_par_defaut:
         trace.ajouter_valeur_par_defaut(

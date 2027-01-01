@@ -89,15 +89,16 @@ def test_case_pas_cochee_rien_n_est_calcule():
 
 
 def test_dit_ce_qui_manque_sans_prendre_la_charge_ponderee():
-    """Décision de Gabriel : D et L non pondérées ; M_f entré ne sert jamais au feu."""
+    """Décisions de Gabriel : D et L ou S (un seul champ) non pondérées ; M_f entré ne sert jamais au feu."""
     at = _page(flex_mf="2 kN·m")
-    assert "entrez $D$ et $L$" in _messages(at) and _duree(at) is None
+    assert _champ(at, "feu_L_flexion").label == "Moment dû à $L$ ou $S$ (kN·m)"
+    assert "entrez $D$ et $L$ ou $S$ (non" in _messages(at) and _duree(at) is None
     _champ(at, "feu_D_flexion").set_value("2 kN·m").run()
-    assert "entrez $L$ (non" in _messages(at) and _duree(at) is None
+    assert "entrez $L$ ou $S$ (non" in _messages(at) and _duree(at) is None
     _champ(at, "feu_L_flexion").set_value("0").run()  # aucune surcharge : 0 est une réponse
     assert _duree(at) is not None
     _champ(at, "feu_L_flexion").set_value("abc").run()
-    assert "corrigez la charge $L$" in _messages(at) and _duree(at) is None
+    assert "corrigez la charge $L$ ou $S$." in _messages(at) and _duree(at) is None
 
 
 def test_limite_de_70_mm():
@@ -210,7 +211,7 @@ def test_resume_et_note_pdf():
     trace = resultats[-1][1]
     assert trace.titre.endswith("(1 h)")
     assert [(d.description, d.valeur) for d in trace.donnees[:2]] == [
-        ("Moment, charge permanente spécifiée D (B.1.4)", 2.4), ("Moment, surcharge spécifiée L (B.1.4)", 2.0),
+        ("Moment, charge permanente spécifiée D (B.1.4)", 2.4), ("Moment, surcharge L ou neige S spécifiée (B.1.4)", 2.0),
     ]
     # La figure de la note vient de la trace : section exposée sur 3 faces
     assert figure(trace) == section_au_feu(2, 1)
