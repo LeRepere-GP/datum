@@ -8,10 +8,11 @@ CSA O86:19 - 12.6.5 Résistance latérale des tire-fond (p. 213 à 215).
     12.6.5.3   Rive d'un panneau en bois lamellé-croisé : mêmes fractions
     12.6.5.4   Déformation des assemblages : renvoie à A.12.6.5.4 (annexe A, art_A_12_6_5_4_...py)
 
-Fonctions simples, puis la vérification avec trace d'une plaque d'acier fixée à un élément en bois
-(verifier_plaque_d_acier_sur_bois(), à la fin). P_r() et Q_r() reçoivent J_G en chiffre (12.2.2.3.4, tableaux 12.2
-et 12.3, art_12_2_exigences_generales.py), sans valeur par défaut, pour qu'il ne soit pas oublié. Les exigences de
-12.6.2 à 12.6.4 (espacements, pénétration, épaisseur) sont dans leurs propres fichiers, appelés par la vérification.
+Fonctions simples, puis les vérifications avec trace, à la fin : plaque d'acier fixée à un élément en bois
+(verifier_plaque_d_acier_sur_bois()) et deux éléments en bois (verifier_bois_sur_bois()). P_r() et Q_r() reçoivent
+J_G en chiffre (12.2.2.3.4, tableaux 12.2 et 12.3, art_12_2_exigences_generales.py), sans valeur par défaut, pour
+qu'il ne soit pas oublié. Les exigences de 12.6.2 à 12.6.4 (espacements, pénétration, épaisseur) sont dans leurs
+propres fichiers, appelés par les vérifications.
 
 Ce qui est pareil à d'autres articles (formules comparées une à une) est importé, pas recopié :
     - les valeurs a) à f) de 12.6.5.1.2 (p. 214) sont les modes a), b), d), e), f) et g) de 12.9.3.2 (p. 257 et
@@ -24,6 +25,7 @@ K_D, K_SF et K_T multiplient p_u et q_u, pas la résistance à l'enfoncement com
 """
 
 import math
+from dataclasses import dataclass
 
 from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
@@ -38,14 +40,17 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_3_conditions_et_coe
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_2_exigences_generales import (
     DETAIL_A,
+    DETAIL_B,
     DETAIL_C,
     J_G_plaques_en_acier,
+    J_G_plaques_en_bois,
     K_SF_boulons_goujons_et_tire_fond,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_3_disposition_des_boulons_et_des_goujons import (  # noqa: E501
     ESPACEMENT_MAXIMAL_DES_FILES_EXTERIEURES,  # 125 mm : même limite en 12.6.2.4 (p. 211)
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_4_resistance_laterale.art_12_4_4_2_exigences import (  # noqa: E501
+    ESPACEMENT_MAXIMAL_DE_DEUX_FILES_DETAIL_B,  # 127 mm, tableau 12.1 : même légende pour les boulons et les tire-fond
     _FORMULES_DES_MODES as _FORMULES_DE_12_4_4_3_2,
     _substitution_du_mode as _substitution_de_12_4_4_3_2,
 )
@@ -78,10 +83,11 @@ PHI_BOIS = 0.6  # 12.6.5.1.2 (p. 215) : phi_bois d'un assemblage à tire-fond
 F_Y_SAE_J429_NUANCE_1 = 310.0  # MPa, 12.6.5.1.2 (p. 215)
 
 __all__ = [
-    "ACIER_DOUX_CSA_S16", "ACIER_FORME_A_FROID_CSA_S136", "F_Y_SAE_J429_NUANCE_1", "J_PL", "J_x", "K_sp", "N_r",
-    "PHI", "PHI_BOIS", "P_r", "P_u", "Q_r", "Q_u", "f_1_acier", "f_i_parallele", "f_i_perpendiculaire",
+    "ACIER_DOUX_CSA_S16", "ACIER_FORME_A_FROID_CSA_S136", "ElementEnBois", "F_Y_SAE_J429_NUANCE_1", "J_PL", "J_x",
+    "K_sp", "N_r", "PHI", "PHI_BOIS", "P_r", "P_u", "Q_r", "Q_u", "f_1_acier", "f_i_parallele",
+    "f_i_perpendiculaire",
     "modes_de_rupture", "phi_acier", "resistance_laterale_maximale_en_bout_ou_en_rive",
-    "resistance_laterale_unitaire", "verifier_plaque_d_acier_sur_bois",
+    "resistance_laterale_unitaire", "verifier_bois_sur_bois", "verifier_plaque_d_acier_sur_bois",
 ]
 
 
@@ -357,7 +363,7 @@ def resistance_laterale_maximale_en_bout_ou_en_rive(Q_r: float, plaques_de_jonct
     return Q_r / 2 if plaques_de_jonction_en_acier else Q_r * 2 / 3
 
 
-# --- Vérification : plaque d'acier fixée à un élément en bois de sciage
+# --- Étapes communes aux vérifications avec trace
 
 # Lettre de 12.6.5.1.2 (p. 214) -> lettre de la même formule en 12.4.4.3.2 (p. 202), dont le mode c) ne vaut qu'à trois
 # éléments. Les formules de la trace (LaTeX) viennent de là, sans être recopiées.
@@ -381,14 +387,19 @@ def _verifier_un_minimum(r: Resultat, article: str, description: str, valeur: fl
 
 
 def _etapes_de_la_disposition(
-    r: Resultat, d_F: float, t_2: float, parallele: bool, perpendiculaire: bool, en_traction: bool,
+    r: Resultat, d_F: float, t: float, parallele: bool, perpendiculaire: bool, en_traction: bool,
     S_P: float | None, S_Q: float | None, distance_d_extremite: float, distance_de_rive: float,
+    symbole_t: str = "t_2", element: str = "", S_P_de_l_element_attache: float | None = None,
 ) -> None:
     """
     12.6.2.1 et 12.6.2.2 (p. 210 et 211) Espacements et distances minimums dans l'élément en bois.
 
     Une charge oblique a les deux composantes : les minimums des deux tableaux s'appliquent, comme pour les
     boulons (même texte qu'en 12.4.3.1 et 12.4.3.2, issue #61, 25 déc. 2026). S_P ou S_Q à None : sans objet.
+
+    t (mm) est t_1 pour l'élément latéral et t_2 pour l'élément principal (Gabriel, 29 déc. 2026) ; symbole_t l'écrit
+    dans la trace. element complète les descriptions quand les deux éléments sont en bois (ex. « , élément latéral »).
+    S_P_de_l_element_attache (mm) : None si l'autre élément est une plaque d'acier.
     """
     d = cs(d_F)
     exigences = []  # (article, description, distance réelle, minimum, formule, formule avec les valeurs)
@@ -408,14 +419,15 @@ def _etapes_de_la_disposition(
              rf"\max(1.5 \times {d} ; {cs(S_Q)} / 2)" if S_Q else rf"1.5 \times {d}"),
         ]
     if perpendiculaire:
-        # t = t_2 pour l'élément principal (Gabriel, 29 déc. 2026) ; plaque d'acier : pas de « S_P de l'élément attaché »
-        minimums = art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t_2)
+        minimums = art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t, S_P_de_l_element_attache)
         exigences += [
             ("12.6.2.2", "l'espacement parallèle au fil (S_P)", S_P, minimums["S_P"],
-             r"\min\left( 2.5 \, d_F + \frac{2.5}{4} (t_2 - 2 \, d_F) ; 5 \, d_F \right)",
-             rf"\min\left( 2.5 \times {d} + \frac{{2.5}}{{4}} ({cs(t_2)} - 2 \times {d}) ; 5 \times {d} \right)"),
-            ("12.6.2.2", "l'espacement perpendiculaire au fil (S_Q)", S_Q, minimums["S_Q"], r"3 \, d_F",
-             rf"3 \times {d}"),
+             rf"\min\left( 2.5 \, d_F + \frac{{2.5}}{{4}} ({symbole_t} - 2 \, d_F) ; 5 \, d_F \right)",
+             rf"\min\left( 2.5 \times {d} + \frac{{2.5}}{{4}} ({cs(t)} - 2 \times {d}) ; 5 \times {d} \right)"),
+            ("12.6.2.2", "l'espacement perpendiculaire au fil (S_Q)", S_Q, minimums["S_Q"],
+             r"\max(3 \, d_F ; S_P \text{ de l'élément attaché})" if S_P_de_l_element_attache else r"3 \, d_F",
+             rf"\max(3 \times {d} ; {cs(S_P_de_l_element_attache)})" if S_P_de_l_element_attache
+             else rf"3 \times {d}"),
             ("12.6.2.2", "la distance de l'extrémité non chargée (a)", distance_d_extremite, minimums["a"],
              r"\max(4 \, d_F ; 50)", rf"\max(4 \times {d} ; 50)"),
             ("12.6.2.2", "la distance de la rive non chargée (e_P)", distance_de_rive, minimums["e_P"],
@@ -425,23 +437,35 @@ def _etapes_de_la_disposition(
         ]
     for article, description, valeur, minimum, formule, substitution in exigences:
         if valeur is not None:
-            _verifier_un_minimum(r, article, description, valeur, minimum, formule, substitution)
+            _verifier_un_minimum(r, article, description + element, valeur, minimum, formule, substitution)
 
 
 def _etapes_d_une_direction(
-    r: Resultat, parallele: bool, d_F: float, t_1: float, t_2: float, f_1: float, G: float, f_y: float, K_D: float,
-    K_SF: float, n_F: int, J_G: float, J_PL: float,
+    r: Resultat, parallele: bool, d_F: float, t_1: float, t_2: float, f_1: float | None, G: float, f_y: float,
+    K_D: float, K_SF: float, n_F: int, J_G: float, J_PL: float, G_de_l_element_lateral: float | None = None,
 ) -> float:
-    """12.6.5.1.1 et 12.6.5.1.2 (p. 213 à 215) De f_2 à P_r (parallèle au fil) ou à Q_r (perpendiculaire), N."""
+    """
+    12.6.5.1.1 et 12.6.5.1.2 (p. 213 à 215) De f_1 et f_2 à P_r (parallèle au fil) ou à Q_r (perpendiculaire), N.
+
+    G est la densité de l'élément principal. Plaque d'acier : f_1 (MPa) est donnée, pareille dans les deux directions.
+    Élément latéral en bois : f_1 est None et se calcule ici avec G_de_l_element_lateral, selon la direction.
+    """
     direction = "parallèle au fil" if parallele else "perpendiculaire au fil"
     x, X = ("p", "P") if parallele else ("q", "Q")
-    f_2 = r.ajouter_etape(Etape(
-        "12.6.5.1.2", f"Résistance à l'enfoncement de l'élément principal, charge {direction}", "f_2",
-        r"f_2 = 50 \, G \, (1 - 0.01 \, d_F) \, J_X" if parallele else r"f_2 = 22 \, G \, (1 - 0.01 \, d_F)",
-        rf"{50 if parallele else 22} \times {cs(G)} \times (1 - 0.01 \times {cs(d_F)})"
-        + (r" \times 1.0" if parallele else ""),
-        f_i_parallele(G, d_F) if parallele else f_i_perpendiculaire(G, d_F), "MPa", "contrainte",
-    ))
+
+    def enfoncement(f: str, element: str, densite: float) -> float:
+        """Étape de f_1 ou de f_2 d'un élément en bois (p. 214), MPa."""
+        return r.ajouter_etape(Etape(
+            "12.6.5.1.2", f"Résistance à l'enfoncement de l'élément {element}, charge {direction}", f,
+            rf"{f} = 50 \, G \, (1 - 0.01 \, d_F) \, J_X" if parallele else rf"{f} = 22 \, G \, (1 - 0.01 \, d_F)",
+            rf"{50 if parallele else 22} \times {cs(densite)} \times (1 - 0.01 \times {cs(d_F)})"
+            + (r" \times 1.0" if parallele else ""),
+            f_i_parallele(densite, d_F) if parallele else f_i_perpendiculaire(densite, d_F), "MPa", "contrainte",
+        ))
+
+    if f_1 is None:
+        f_1 = enfoncement("f_1", "latéral", G_de_l_element_lateral)
+    f_2 = enfoncement("f_2", "principal", G)
     modes = modes_de_rupture(d_F, t_1, t_2, f_1, f_2, f_y)
     for lettre, valeur in modes.items():
         ailleurs = _LETTRE_EN_12_4_4_3_2[lettre]
@@ -467,6 +491,131 @@ def _etapes_d_une_direction(
         (P_r if parallele else Q_r)(d_un_tire_fond, n_F, J_G, J_PL), "N",
     ))
 
+
+def _verifier_le_groupe(theta: float, nombre_d_attaches_par_file: int, nombre_de_files: int, S_P: float | None,
+                        S_Q: float | None) -> tuple[int, int, float | None, float | None]:
+    """
+    Refuse un angle ou un groupe impossible ou hors de la portée. Files = rangées parallèles au fil.
+
+    Returns:
+        tuple: Tire-fond par file, files, S_P (None s'il y a un seul tire-fond par file) et S_Q (None pour une file).
+    """
+    if not 0 <= theta <= 90:
+        raise ValueError(f"12.6.5.1.1 : theta doit être entre 0° et 90° (valeur reçue : {theta:g}°).")
+    for nom, nombre in (("de tire-fond par file", nombre_d_attaches_par_file), ("de files", nombre_de_files)):
+        if nombre < 1 or nombre != int(nombre):
+            raise ValueError(f"12.6.5 : le nombre {nom} doit être un entier de 1 ou plus (valeur reçue : {nombre:g}).")
+    par_file, files = int(nombre_d_attaches_par_file), int(nombre_de_files)
+    # Un tire-fond par file n'a pas de S_P et une file unique n'a pas de S_Q : une valeur reçue est ignorée
+    if par_file == 1:
+        S_P = None
+    elif S_P is None:
+        raise ValueError("12.6.2 : entrer S_P (plus d'un tire-fond par file).")
+    if files == 1:
+        S_Q = None
+    elif S_Q is None:
+        raise ValueError("12.6.2 : entrer S_Q (plus d'une file).")
+    if theta > 0 and files > 2:
+        raise ValueError(
+            "12.2.2.3.4 : avec une charge perpendiculaire au fil, J_G est calculé pour 2 files au plus. La norme ne "
+            f"donne pas l'aire A_m à prendre dans cette direction ({files} files demandées)."
+        )
+    return par_file, files, S_P, S_Q
+
+
+def _etapes_de_la_penetration(
+    r: Resultat, d_F: float, longueur_du_tire_fond: float, longueur_de_la_pointe: float, epaisseur_traversee: float,
+    epaisseur_principale: float,
+) -> tuple[float, float]:
+    """12.6.3 et 12.6.5.1.1 (p. 212 à 214) Pénétration t_2 (mm), au moins 5 d_F, puis J_PL."""
+    t_2 = r.ajouter_etape(Etape(
+        "12.6.3.1", "Profondeur de pénétration dans l'élément principal, sans la pointe effilée", "t_2",
+        r"t_2 = \min(\text{longueur} - \text{pointe} - \text{épaisseur traversée} ; \text{épaisseur du bois})",
+        rf"\min({cs(longueur_du_tire_fond)} - {cs(longueur_de_la_pointe)} - {cs(epaisseur_traversee)} ; "
+        rf"{cs(epaisseur_principale)})",
+        art_12_6_3.t_2(longueur_du_tire_fond, longueur_de_la_pointe, epaisseur_traversee,
+                       epaisseur_principale), "mm", "dimension",
+    ))
+    _verifier_un_minimum(
+        r, "12.6.3.3", "la pénétration dans l'élément principal (t_2)", t_2,
+        art_12_6_3.profondeur_minimale_de_penetration(d_F), r"5 \, d_F", rf"5 \times {cs(d_F)}",
+    )
+    valeur_J_PL = r.ajouter_etape(Etape(
+        "12.6.5.1.1", "Coefficient de pénétration réduite", "J_{PL}",
+        r"J_{PL} = \min\left( 0.625 + 0.375 \, \frac{t_2 / d_F - 5}{8 - 5} ; 1.0 \right)",
+        rf"\min\left( 0.625 + 0.375 \times \frac{{{cs(t_2)} / {cs(d_F)} - 5}}{{3}} ; 1.0 \right)", J_PL(t_2, d_F),
+    ))
+    return t_2, valeur_J_PL
+
+
+def _etapes_de_la_section_nette(
+    r: Resultat, d_F: float, files: int, symbole: str, element: str, epaisseur: float, hauteur: float,
+    profondeur_du_trou: float, precision: str = "",
+) -> float:
+    """
+    12.6.1.4 et 5.3.8 (p. 210) Section nette d'un élément en bois, au moins 75 % de la section brute.
+
+    symbole et element : A_m et « principal » ou A_s et « latéral ». precision complète les descriptions quand les
+    deux éléments sont en bois. Retourne l'aire brute, mm².
+    """
+    aire = r.ajouter_etape(Etape(
+        "12.2.2.3.4", f"Aire de la section transversale brute de l'élément {element}", symbole,
+        rf"{symbole} = \text{{épaisseur}} \times \text{{hauteur}}",
+        rf"{cs(epaisseur)} \times {cs(hauteur)}",
+        epaisseur * hauteur, "mm²", "aire",
+    ))
+    A_n = aire - files * d_F * profondeur_du_trou
+    verifier_section_nette(A_n, aire)
+    r.ajouter_etape(Etape(
+        "5.3.8.1", "Aire de la section transversale nette" + precision, "A_n",
+        rf"A_n = {symbole} - \text{{nombre de files}} \times d_F \times \text{{profondeur du trou}}",
+        rf"{cs(aire)} - {files} \times {cs(d_F)} \times {cs(profondeur_du_trou)}", A_n, "mm²", "aire",
+    ))
+    r.ajouter_etape(Etape(
+        "5.3.8.2", f"Section nette par rapport à la section brute (au moins 0.75){precision}", "",
+        rf"\frac{{A_n}}{{{symbole}}} \geq 0.75",
+        rf"\frac{{{cs(A_n)}}}{{{cs(aire)}}}", A_n / aire,
+    ))
+    return aire
+
+
+def _resistance_a_l_angle(r: Resultat, valeur_P_r: float | None, valeur_Q_r: float | None,
+                          theta: float) -> tuple[str, float]:
+    """12.6.5.1.1 (p. 213) Symbole et valeur (N) de la résistance : P_r à 0°, Q_r à 90°, N_r entre les deux."""
+    if valeur_P_r is None:
+        symbole, resistance = "Q_r", valeur_Q_r
+    elif valeur_Q_r is None:
+        symbole, resistance = "P_r", valeur_P_r
+    else:
+        P, Q = cs(valeur_P_r), cs(valeur_Q_r)
+        symbole, resistance = "N_r", r.ajouter_etape(Etape(
+            "12.6.5.1.1", "Résistance latérale pondérée à l'angle de la charge", "N_r",
+            r"N_r = \frac{P_r \, Q_r}{P_r \sin^2 \theta + Q_r \cos^2 \theta}",
+            rf"\frac{{{P} \times {Q}}}{{{P} \sin^2 {theta:g}° + {Q} \cos^2 {theta:g}°}}",
+            N_r(valeur_P_r, valeur_Q_r, theta), "N",
+        ))
+    return symbole, resistance
+
+
+def _notes_communes(r: Resultat) -> None:
+    """Exigences de la norme sans valeur calculée, pareilles pour une plaque d'acier et pour un élément latéral en bois."""
+    r.ajouter_note(
+        "12.6.2.5 : trou de dégagement de diamètre d_F pour la partie non filetée ; avant-trou de la partie filetée de "
+        "0.65 à 0.85 d_F (feuillus denses), 0.60 à 0.75 d_F (sapin de Douglas-mélèze) ou 0.40 à 0.70 d_F (essences "
+        "moins denses). 12.6.1.2 : visser le tire-fond, ne jamais le planter ni trop le serrer."
+    )
+    r.ajouter_note(
+        "12.6.1.1 : tire-fond conformes à ASME B18.2.1, en acier conforme ou supérieur à ASTM A307 nuance A ou à "
+        "SAE J429 nuance 1. Posés dans la face de l'élément en bois, pas en bout (12.6.5.2)."
+    )
+    r.ajouter_note(
+        "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres produits "
+        "chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais documentés "
+        "(4.3.2) : ce calcul ne les couvre pas."
+    )
+
+
+# --- Vérification : plaque d'acier fixée à un élément en bois de sciage
 
 @enregistrer(EDITION, "12.6.5", "Résistance latérale des tire-fond (plaque d'acier sur bois)")
 def verifier_plaque_d_acier_sur_bois(
@@ -565,28 +714,9 @@ def verifier_plaque_d_acier_sur_bois(
     )
     if epaisseur_de_la_rondelle < 0:
         raise ValueError("12.2.2.4 : l'épaisseur de la rondelle ne peut pas être négative.")
-    if not 0 <= theta <= 90:
-        raise ValueError(f"12.6.5.1.1 : theta doit être entre 0° et 90° (valeur reçue : {theta:g}°).")
-    for nom, nombre in (("de tire-fond par file", nombre_d_attaches_par_file), ("de files", nombre_de_files)):
-        if nombre < 1 or nombre != int(nombre):
-            raise ValueError(f"12.6.5 : le nombre {nom} doit être un entier de 1 ou plus (valeur reçue : {nombre:g}).")
-    par_file, files = int(nombre_d_attaches_par_file), int(nombre_de_files)
-    # Un tire-fond par file n'a pas de S_P et une file unique n'a pas de S_Q : une valeur reçue est ignorée
-    if par_file == 1:
-        S_P = None
-    elif S_P is None:
-        raise ValueError("12.6.2 : entrer S_P (plus d'un tire-fond par file).")
-    if files == 1:
-        S_Q = None
-    elif S_Q is None:
-        raise ValueError("12.6.2 : entrer S_Q (plus d'une file).")
+    par_file, files, S_P, S_Q = _verifier_le_groupe(theta, nombre_d_attaches_par_file, nombre_de_files, S_P, S_Q)
     parallele, perpendiculaire = theta < 90, theta > 0
     en_traction = element_en_traction and parallele  # à 90°, aucune extrémité n'est chargée
-    if perpendiculaire and files > 2:
-        raise ValueError(
-            "12.2.2.3.4 : avec une charge perpendiculaire au fil, J_G est calculé pour 2 files au plus. La norme ne "
-            f"donne pas l'aire A_m à prendre dans cette direction ({files} files demandées)."
-        )
     if parallele and par_file > 2 and largeur_de_la_plaque is None:
         raise ValueError("12.2.2.3.4 : entrer la largeur de la plaque d'acier (A_s, plus de 2 tire-fond par file).")
     n_F = par_file * files
@@ -649,23 +779,8 @@ def verifier_plaque_d_acier_sur_bois(
     # --- 1. 12.6.3 : pénétration
     epaisseur_traversee = epaisseur_de_la_plaque + epaisseur_de_la_rondelle
     t_1 = epaisseur_de_la_plaque
-    t_2 = r.ajouter_etape(Etape(
-        "12.6.3.1", "Profondeur de pénétration dans l'élément principal, sans la pointe effilée", "t_2",
-        r"t_2 = \min(\text{longueur} - \text{pointe} - \text{épaisseur traversée} ; \text{épaisseur du bois})",
-        rf"\min({cs(longueur_du_tire_fond)} - {cs(longueur_de_la_pointe)} - {cs(epaisseur_traversee)} ; "
-        rf"{cs(epaisseur_de_l_element_principal)})",
-        art_12_6_3.t_2(longueur_du_tire_fond, longueur_de_la_pointe, epaisseur_traversee,
-                       epaisseur_de_l_element_principal), "mm", "dimension",
-    ))
-    _verifier_un_minimum(
-        r, "12.6.3.3", "la pénétration dans l'élément principal (t_2)", t_2,
-        art_12_6_3.profondeur_minimale_de_penetration(d_F), r"5 \, d_F", rf"5 \times {cs(d_F)}",
-    )
-    valeur_J_PL = r.ajouter_etape(Etape(
-        "12.6.5.1.1", "Coefficient de pénétration réduite", "J_{PL}",
-        r"J_{PL} = \min\left( 0.625 + 0.375 \, \frac{t_2 / d_F - 5}{8 - 5} ; 1.0 \right)",
-        rf"\min\left( 0.625 + 0.375 \times \frac{{{cs(t_2)} / {cs(d_F)} - 5}}{{3}} ; 1.0 \right)", J_PL(t_2, d_F),
-    ))
+    t_2, valeur_J_PL = _etapes_de_la_penetration(r, d_F, longueur_du_tire_fond, longueur_de_la_pointe,
+                                                 epaisseur_traversee, epaisseur_de_l_element_principal)
 
     # --- 2. 12.6.2 : disposition
     _etapes_de_la_disposition(r, d_F, t_2, parallele, perpendiculaire, en_traction, S_P, S_Q, distance_d_extremite,
@@ -678,24 +793,9 @@ def verifier_plaque_d_acier_sur_bois(
 
     # --- 3. 12.6.1.4 et 5.3.8 : section nette. La norme ne dit pas quel trou déduire : le diamètre d_F est pris sur toute
     # la longueur dans le bois, pointe comprise, donc un peu plus que l'avant-trou de la partie filetée (conservateur).
-    A_m = r.ajouter_etape(Etape(
-        "12.2.2.3.4", "Aire de la section transversale brute de l'élément principal", "A_m",
-        r"A_m = \text{épaisseur} \times \text{hauteur}",
-        rf"{cs(epaisseur_de_l_element_principal)} \times {cs(hauteur_de_l_element_principal)}",
-        epaisseur_de_l_element_principal * hauteur_de_l_element_principal, "mm²", "aire",
-    ))
     profondeur_du_trou = min(longueur_du_tire_fond - epaisseur_traversee, epaisseur_de_l_element_principal)
-    A_n = A_m - files * d_F * profondeur_du_trou
-    verifier_section_nette(A_n, A_m)
-    r.ajouter_etape(Etape(
-        "5.3.8.1", "Aire de la section transversale nette", "A_n",
-        r"A_n = A_m - \text{nombre de files} \times d_F \times \text{profondeur du trou}",
-        rf"{cs(A_m)} - {files} \times {cs(d_F)} \times {cs(profondeur_du_trou)}", A_n, "mm²", "aire",
-    ))
-    r.ajouter_etape(Etape(
-        "5.3.8.2", "Section nette par rapport à la section brute (au moins 0.75)", "", r"\frac{A_n}{A_m} \geq 0.75",
-        rf"\frac{{{cs(A_n)}}}{{{cs(A_m)}}}", A_n / A_m,
-    ))
+    A_m = _etapes_de_la_section_nette(r, d_F, files, "A_m", "principal", epaisseur_de_l_element_principal,
+                                      hauteur_de_l_element_principal, profondeur_du_trou)
 
     # --- 4. et 5. 12.6.5.1 : f_1 de la plaque, puis chaque direction avec son J_G
     k_sp, phi_a = K_sp(acier), phi_acier(acier)
@@ -736,18 +836,7 @@ def verifier_plaque_d_acier_sur_bois(
         ))
         valeur_Q_r = _etapes_d_une_direction(r, False, d_F, t_1, t_2, f_1, G, f_y, K_D, K_SF_perpendiculaire, n_F, 1.0,
                                              valeur_J_PL)
-    if valeur_P_r is None:
-        symbole, resistance = "Q_r", valeur_Q_r
-    elif valeur_Q_r is None:
-        symbole, resistance = "P_r", valeur_P_r
-    else:
-        P, Q = cs(valeur_P_r), cs(valeur_Q_r)
-        symbole, resistance = "N_r", r.ajouter_etape(Etape(
-            "12.6.5.1.1", "Résistance latérale pondérée à l'angle de la charge", "N_r",
-            r"N_r = \frac{P_r \, Q_r}{P_r \sin^2 \theta + Q_r \cos^2 \theta}",
-            rf"\frac{{{P} \times {Q}}}{{{P} \sin^2 {theta:g}° + {Q} \cos^2 {theta:g}°}}",
-            N_r(valeur_P_r, valeur_Q_r, theta), "N",
-        ))
+    symbole, resistance = _resistance_a_l_angle(r, valeur_P_r, valeur_Q_r, theta)
 
     # --- Notes de la norme, sans valeur calculée
     r.ajouter_note(NOTE_PLAQUE_D_ACIER_NON_VERIFIEE)
@@ -755,20 +844,240 @@ def verifier_plaque_d_acier_sur_bois(
         "Élément en bois : seule la limite de 75 % de la section nette est vérifiée (12.6.1.4). Sa résistance à la "
         "traction dans la section nette et au cisaillement près de l'assemblage (12.2.1.6) n'est pas vérifiée."
     )
-    r.ajouter_note(
-        "12.6.2.5 : trou de dégagement de diamètre d_F pour la partie non filetée ; avant-trou de la partie filetée de "
-        "0.65 à 0.85 d_F (feuillus denses), 0.60 à 0.75 d_F (sapin de Douglas-mélèze) ou 0.40 à 0.70 d_F (essences "
-        "moins denses). 12.6.1.2 : visser le tire-fond, ne jamais le planter ni trop le serrer."
+    _notes_communes(r)
+    if N_f is not None:
+        r.verification = verifier_etat_limite_ultime(N_f, resistance / 1000, "N_f", symbole, "kN", "force")
+    return r
+
+
+# --- Vérification : deux éléments en bois de sciage
+
+@dataclass(frozen=True)
+class ElementEnBois:
+    """
+    Un des deux éléments en bois de sciage d'un assemblage à tire-fond.
+
+    Args:
+        epaisseur (float): Dimension parallèle aux tire-fond, mm (t_1 pour l'élément latéral).
+        hauteur (float): Dimension perpendiculaire au fil et aux tire-fond, mm.
+        G (float): Densité relative moyenne (tableau A.11).
+        distance_d_extremite (float): Distance d'extrémité parallèle au fil, mm : a_L si la composante parallèle met
+            l'élément en traction, a sinon.
+        en_traction (bool, optional): La composante parallèle met l'élément en traction. Default to True.
+        source_G (str, optional): Source de G pour la note de calcul. Default to "Tableau A.11".
+    """
+
+    epaisseur: float
+    hauteur: float
+    G: float
+    distance_d_extremite: float
+    en_traction: bool = True
+    source_G: str = "Tableau A.11"
+
+
+@enregistrer(EDITION, "12.6.5", "Résistance latérale des tire-fond (bois sur bois)",
+             identifiant="12.6.5-bois-sur-bois")
+def verifier_bois_sur_bois(
+    d_F: float,
+    longueur_du_tire_fond: float,
+    longueur_de_la_pointe: float,
+    epaisseur_de_la_rondelle: float,
+    element_lateral: ElementEnBois,
+    element_principal: ElementEnBois,
+    theta: float,
+    nombre_d_attaches_par_file: int,
+    nombre_de_files: int,
+    S_P: float | None = None,
+    S_Q: float | None = None,
+    f_y: float = F_Y_SAE_J429_NUANCE_1,
+    bois_vert_a_la_fabrication: bool = False,
+    milieu_humide: bool = False,
+    K_D: float = 1,
+    N_f: float | None = None,
+    source_K_D: str = "Tableau 5.1",
+) -> Resultat:
+    """
+    12.6.5.1 Résistance latérale de deux éléments en bois de sciage **de même direction de fil**, assemblés face
+    contre face par des tire-fond (ex. lambourde fixée à une solive de rive), avec les exigences de 12.6.1.4 à 12.6.4.
+
+    Mêmes étapes que verifier_plaque_d_acier_sur_bois(), avec ces différences :
+
+    - **Élément latéral** : épaisseur t_1 d'au moins 2 d_F (12.6.4.1) ; f_1 par les formules du bois (12.6.5.1.2).
+    - **Disposition** (12.6.2.1 et 12.6.2.2) : vérifiée dans **chaque** élément. Tableau 12.19 : t = t_1 pour l'élément
+      latéral et t_2 pour l'élément principal (Gabriel, 29 déc. 2026) ; S_Q = max(3 d_F ; S_P de l'élément attaché),
+      où ce S_P est l'espacement **minimum** de l'autre élément, tiré du même tableau.
+    - **Section nette** (12.6.1.4 et 5.3.8) : vérifiée dans chaque élément.
+    - **J_G** (12.2.2.3.4) : tableau 12.2, plaques de jonction en bois. A_s = aire brute de l'élément latéral.
+    - **K_SF** (tableau 12.1, p. 175) : détail B pour une file ou pour deux files à 127 mm au maximum, sinon détail C.
+      La légende est la même que pour les boulons (Gabriel, 27 déc. 2026).
+    - **Rondelle** : exigée entre le bois et la tête (12.2.2.4.1, p. 177).
+
+    Les deux fils sont parallèles, donc theta et la direction des files sont les mêmes dans les deux éléments. Le groupe
+    est centré dans la hauteur de chaque élément (règle de Gabriel, 24 déc. 2026).
+
+    Non couvert : éléments à un angle l'un par rapport à l'autre, bois de bout (12.6.5.2), bois lamellé-croisé,
+    éléments composés, files décalées, élément latéral distinct pour chaque file, plus de 2 files avec une composante
+    perpendiculaire au fil (voir J_G dans verifier_plaque_d_acier_sur_bois()).
+
+    Args:
+        d_F (float): Diamètre nominal du tire-fond, mm.
+        longueur_du_tire_fond (float): Longueur sous la tête, pointe comprise, mm.
+        longueur_de_la_pointe (float): Longueur de la pointe effilée, mm (la norme n'en donne pas).
+        epaisseur_de_la_rondelle (float): Épaisseur de la rondelle sous la tête, mm (tableau 12.4, p. 181 et 182).
+        element_lateral (ElementEnBois): Élément du côté de la tête.
+        element_principal (ElementEnBois): Élément du côté de la pointe.
+        theta (float): Angle entre la charge et le fil, degrés (0 à 90).
+        nombre_d_attaches_par_file (int): Tire-fond dans une file parallèle au fil.
+        nombre_de_files (int): Files parallèles au fil.
+        S_P (float | None, optional): Espacement parallèle au fil, mm. Exigé à partir de 2 tire-fond par file.
+        S_Q (float | None, optional): Espacement perpendiculaire au fil, mm. Exigé à partir de 2 files.
+        f_y (float, optional): Limite d'élasticité de l'attache en flexion, MPa. Default to 310 MPa.
+        bois_vert_a_la_fabrication, milieu_humide (bool, optional): Colonne du tableau 12.1 (K_SF). Default to False.
+        K_D (float, optional): Coefficient de durée d'application de la charge (12.2.1.7.1). Default to 1.
+        N_f (float | None, optional): Charge pondérée sur l'assemblage, kN. Default to None (pas de vérification).
+        source_K_D (str, optional): Source pour la note de calcul.
+
+    Returns:
+        Resultat: Trace du calcul. Forces en N ; vérification en kN.
+
+    Raises:
+        ValueError: Si une entrée est manquante, nulle, négative ou hors de la portée, ou si une exigence de 12.6.1.4 à
+            12.6.4 n'est pas respectée.
+    """
+    # --- Entrées
+    elements = (("latéral", element_lateral), ("principal", element_principal))
+    _verifier_positif(d_F=d_F, f_y=f_y, K_D=K_D)
+    for nom, element in elements:
+        for description, valeur in (("l'épaisseur", element.epaisseur), ("la hauteur", element.hauteur),
+                                    ("la densité G", element.G),
+                                    ("la distance d'extrémité", element.distance_d_extremite)):
+            _verifier_positif(**{f"{description} de l'élément {nom}": valeur})
+    if not epaisseur_de_la_rondelle > 0:
+        raise ValueError(
+            "12.2.2.4.1 : entrer l'épaisseur de la rondelle (une rondelle est exigée entre le bois et la tête du "
+            "tire-fond)."
+        )
+    par_file, files, S_P, S_Q = _verifier_le_groupe(theta, nombre_d_attaches_par_file, nombre_de_files, S_P, S_Q)
+    parallele, perpendiculaire = theta < 90, theta > 0
+    n_F = par_file * files
+
+    # K_SF (tableau 12.1, légende, p. 175) : une ou deux files dans une plaque commune en bois = détail B, sinon C
+    detail = DETAIL_B if files == 1 or (
+        files == 2 and S_Q <= ESPACEMENT_MAXIMAL_DE_DEUX_FILES_DETAIL_B + 1e-9) else DETAIL_C
+    K_SF_parallele, K_SF_perpendiculaire = (
+        K_SF_boulons_goujons_et_tire_fond(detail, ligne, bois_vert_a_la_fabrication, milieu_humide)
+        for ligne in (0, 90)
     )
-    r.ajouter_note(
-        "12.6.1.1 : tire-fond conformes à ASME B18.2.1, en acier conforme ou supérieur à ASTM A307 nuance A ou à "
-        "SAE J429 nuance 1. Posés dans la face de l'élément en bois, pas en bout (12.6.5.2)."
+    entre_les_files_exterieures = (files - 1) * (S_Q or 0)
+
+    r = Resultat(NORME, "12.6.5", "Résistance latérale des tire-fond")
+    for donnee in (
+        Donnee("d_F", "Diamètre nominal du tire-fond", dimension_sans_arrondi_au_mm(d_F)),
+        Donnee("f_y", "Limite d'élasticité de l'attache en flexion", f_y, "MPa", "contrainte", "12.6.5.1.2"),
+        Donnee("", "Longueur du tire-fond, pointe comprise", longueur_du_tire_fond, "mm", "dimension"),
+        Donnee("", "Longueur de la pointe effilée", dimension_sans_arrondi_au_mm(longueur_de_la_pointe)),
+        Donnee("", "Épaisseur de la rondelle", dimension_sans_arrondi_au_mm(epaisseur_de_la_rondelle)),
+    ):
+        r.ajouter_donnee(donnee)
+    for nom, element in elements:
+        en_traction = element.en_traction and parallele  # à 90°, aucune extrémité n'est chargée
+        for donnee in (
+            Donnee("", f"Épaisseur de l'élément {nom} en bois", element.epaisseur, "mm", "dimension"),
+            Donnee("", f"Hauteur de l'élément {nom} en bois", element.hauteur, "mm", "dimension"),
+            Donnee("G", f"Densité relative moyenne de l'élément {nom}", element.G, source=element.source_G),
+            *([Donnee("", f"Sens de la charge, élément {nom}", "Traction" if element.en_traction else "Compression")]
+              if parallele else []),
+            Donnee("a_L" if en_traction else "a",
+                   f"Distance de l'extrémité {'' if en_traction else 'non '}chargée, élément {nom}",
+                   element.distance_d_extremite, "mm", "dimension"),
+            Donnee("", f"Distance de rive, de chaque côté, élément {nom} (groupe centré)",
+                   (element.hauteur - entre_les_files_exterieures) / 2, "mm", "dimension"),
+        ):
+            r.ajouter_donnee(donnee)
+    for donnee in (
+        Donnee(r"\theta", "Angle entre la charge et le fil, degrés", theta),
+        Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F),
+        Donnee("", "Nombre de tire-fond par file (files parallèles au fil)", par_file),
+        Donnee("", "Nombre de files", files),
+        *([Donnee("S_P", "Espacement parallèle au fil", S_P, "mm", "dimension")] if S_P else []),
+        *([Donnee("S_Q", "Espacement perpendiculaire au fil", S_Q, "mm", "dimension")] if S_Q else []),
+        Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
+        Donnee("", "Détail d'assemblage", detail, source="Tableau 12.1"),
+        *([Donnee("K_{SF}", "Coefficient de conditions d'utilisation, à 0°", K_SF_parallele, source="Tableau 12.1")]
+          if parallele else []),
+        *([Donnee("K_{SF}", "Coefficient de conditions d'utilisation, à 90°", K_SF_perpendiculaire,
+                  source="Tableau 12.1")] if perpendiculaire else []),
+        Donnee("K_T", "Coefficient de traitement", 1.0, source="12.2.1.7.3"),
+    ):
+        r.ajouter_donnee(donnee)
+
+    # --- 1. 12.6.3 et 12.6.4.1 : pénétration et épaisseur de l'élément latéral
+    epaisseur_traversee = element_lateral.epaisseur + epaisseur_de_la_rondelle
+    t_2, valeur_J_PL = _etapes_de_la_penetration(r, d_F, longueur_du_tire_fond, longueur_de_la_pointe,
+                                                 epaisseur_traversee, element_principal.epaisseur)
+    t_1 = r.ajouter_etape(Etape(
+        "12.6.5.1.2", "Épaisseur de l'élément latéral", "t_1", r"t_1 = \text{épaisseur}",
+        cs(element_lateral.epaisseur), element_lateral.epaisseur, "mm", "dimension",
+    ))
+    _verifier_un_minimum(
+        r, "12.6.4.1", "l'épaisseur de l'élément latéral (t_1)", t_1,
+        art_12_6_3.epaisseur_minimale_element_lateral_en_bois(d_F), r"2 \, d_F", rf"2 \times {cs(d_F)}",
     )
+
+    # --- 2. 12.6.2 : disposition dans chaque élément. S_P minimum de chacun au tableau 12.19 : celui de l'élément
+    # latéral sert au S_Q de l'élément principal et vice versa (« S_P de l'élément attaché »)
+    S_P_lateral, S_P_principal = (
+        art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t)["S_P"] for t in (t_1, t_2))
+    for (nom, element), t, symbole_t, S_P_attache in zip(
+            elements, (t_1, t_2), ("t_1", "t_2"), (S_P_principal, S_P_lateral), strict=True):
+        _etapes_de_la_disposition(
+            r, d_F, t, parallele, perpendiculaire, element.en_traction and parallele, S_P, S_Q,
+            element.distance_d_extremite, (element.hauteur - entre_les_files_exterieures) / 2, symbole_t,
+            f", élément {nom}", S_P_attache,
+        )
+
+    # --- 3. 12.6.1.4 et 5.3.8 : section nette. Trou de diamètre d_F dans tout l'élément latéral et sur toute la
+    # longueur dans l'élément principal, pointe comprise (conservateur, comme pour la plaque d'acier)
+    A_s = _etapes_de_la_section_nette(r, d_F, files, "A_s", "latéral", t_1, element_lateral.hauteur, t_1,
+                                      ", élément latéral")
+    A_m = _etapes_de_la_section_nette(
+        r, d_F, files, "A_m", "principal", element_principal.epaisseur, element_principal.hauteur,
+        min(longueur_du_tire_fond - epaisseur_traversee, element_principal.epaisseur), ", élément principal")
+
+    # --- 4. et 5. 12.6.5.1 : chaque direction avec son J_G
+    valeur_P_r = valeur_Q_r = None
+    if parallele:
+        J_G = J_G_plaques_en_bois(par_file, A_m, A_s)
+        r.ajouter_etape(Etape(
+            "12.2.2.3.4", "Coefficient d'action de groupe, charge parallèle au fil", "J_G",
+            r"J_G = \text{tableau 12.2}",
+            rf"\text{{{par_file} par file ; rapport des aires : }} {cs(min(A_m / A_s, A_s / A_m))}", J_G,
+        ))
+        valeur_P_r = _etapes_d_une_direction(
+            r, True, d_F, t_1, t_2, None, element_principal.G, f_y, K_D, K_SF_parallele, n_F, J_G, valeur_J_PL,
+            element_lateral.G)
+    if perpendiculaire:
+        # 1 ou 2 tire-fond dans la direction de la charge (_verifier_le_groupe()) : J_G = 1,00 dans tout le tableau 12.2
+        r.ajouter_etape(Etape(
+            "12.2.2.3.4", "Coefficient d'action de groupe, charge perpendiculaire au fil", "J_G",
+            r"J_G = \text{tableau 12.2}", rf"\text{{{files} dans la direction de la charge (2 au plus)}}", 1.0,
+        ))
+        valeur_Q_r = _etapes_d_une_direction(
+            r, False, d_F, t_1, t_2, None, element_principal.G, f_y, K_D, K_SF_perpendiculaire, n_F, 1.0, valeur_J_PL,
+            element_lateral.G)
+    symbole, resistance = _resistance_a_l_angle(r, valeur_P_r, valeur_Q_r, theta)
+
+    # --- Notes de la norme, sans valeur calculée
     r.ajouter_note(
-        "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres produits "
-        "chimiques qui réduisent la résistance doivent être calculés à partir de résultats d'essais documentés "
-        "(4.3.2) : ce calcul ne les couvre pas."
+        "Éléments en bois : seule la limite de 75 % de la section nette est vérifiée (12.6.1.4). Leur résistance à la "
+        "traction dans la section nette et au cisaillement près de l'assemblage (12.2.1.6) n'est pas vérifiée."
     )
+    r.ajouter_note("Les deux éléments ont la même direction de fil.")
+    r.ajouter_note(
+        "12.2.2.4.1 : une rondelle conforme au tableau 12.4 ou une pièce équivalente doit être insérée entre le bois "
+        "et la tête du tire-fond. Ses dimensions ne sont pas vérifiées."
+    )
+    _notes_communes(r)
     if N_f is not None:
         r.verification = verifier_etat_limite_ultime(N_f, resistance / 1000, "N_f", symbole, "kN", "force")
     return r
