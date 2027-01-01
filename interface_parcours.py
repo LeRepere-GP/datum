@@ -356,13 +356,12 @@ def lignes_du_resume(
     return [(calcul, ligne) for (_, calcul, _), ligne in zip(verifications, lignes)]
 
 
-def _resultat(ligne: LigneDuResume, imperial: bool = False, separateur: str = " · ") -> str:
+def _resultat(ligne: LigneDuResume, separateur: str = " · ") -> str:
     """
-    Une ligne de résultat : la résistance, puis le ratio et le statut.
+    Une ligne de résultat : la résistance, dans l'unité choisie (interface_unites.py), puis le ratio et le statut.
 
     Args:
         ligne (LigneDuResume): Ligne du résumé.
-        imperial (bool, optional): True : la résistance aussi en impérial. Default to False.
         separateur (str, optional): Entre la résistance, le ratio et le statut. Default to " · ".
     """
     textes = formater_ligne_du_resume(ligne)
@@ -370,7 +369,7 @@ def _resultat(ligne: LigneDuResume, imperial: bool = False, separateur: str = " 
     if ligne.resistance is not None and ligne.symbole_resistance:
         valeur = (
             iu.texte_significatif(ligne.resistance, ligne.grandeur)
-            if imperial and ligne.grandeur else textes["resistance"]
+            if ligne.grandeur else textes["resistance"]
         )
         morceaux.append(f"${ligne.symbole_resistance}$ = {valeur}")
     if textes["ratio"] != "—":
@@ -386,7 +385,8 @@ def charge_entree(lignes: list[tuple[str, LigneDuResume]]) -> str:
         if calcul == st.session_state[CLE_DU_CALCUL] and ligne.charge is not None:
             textes = formater_ligne_du_resume(ligne)
             nom = f"${ligne.symbole_charge}$" if ligne.symbole_charge else ligne.nom_charge
-            charges.append(f"{nom} = {textes['charge']}" if nom else textes["charge"])
+            valeur = iu.texte_significatif(ligne.charge, ligne.grandeur) if ligne.grandeur else textes["charge"]
+            charges.append(f"{nom} = {valeur}" if nom else valeur)
     return ", ".join(dict.fromkeys(charges)) or "aucune charge entrée"
 
 
@@ -406,7 +406,7 @@ def _ecrire_le_resultat(
     for ligne in faites:
         # Plusieurs vérifications dans un calcul (ex. cisaillement et entaille) : l'article ou la précision
         debut = " ".join(filter(None, [prefixe, f"({ligne.precision or ligne.article})" if len(faites) > 1 else ""]))
-        st.markdown(f"{debut} : " * bool(debut) + _resultat(ligne, imperial=True, separateur=separateur))
+        st.markdown(f"{debut} : " * bool(debut) + _resultat(ligne, separateur=separateur))
     if not faites:
         st.markdown(f"{prefixe} : " * bool(prefixe) + f"{'pas' if prefixe else 'Pas'} encore calculé, voir « {ETAPES[DONNEES]} ».")
     a_confirmer = [ETAPES[e].lower() for e in (PIECE, CONDITIONS, DONNEES) if e not in _faites()]
@@ -427,13 +427,14 @@ def barre_du_resultat(lignes: list[tuple[str, LigneDuResume]], noms: dict[str, s
         return
     with st.bottom, st.container(key="parcours_barre", gap="xxsmall"):
         _ecrire_le_resultat(lignes, prefixe=f"**{noms[calcul]}**")
+        iu.bouton_de_l_unite_des_charges()  # la barre latérale est cachée sur un cellulaire
 
 
 def panneau_du_resultat(
     dans, lignes: list[tuple[str, LigneDuResume]], noms: dict[str, str], figures: list[tuple[str, int]]
 ) -> None:
     """
-    Résultat du calcul choisi, dans la colonne de droite sur un ordinateur : résistance dans les deux unités,
+    Résultat du calcul choisi, dans la colonne de droite sur un ordinateur : résistance dans l'unité choisie,
     ratio, statut, étapes à confirmer et figures. Mêmes valeurs que barre_du_resultat().
 
     Args:

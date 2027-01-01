@@ -59,7 +59,7 @@ def test_parcours_complet():
     [t for t in at.toggle if t.key == "flex_plis_fixes"][0].set_value(True)
     [t for t in at.text_input if t.key == "flex_mf"][0].set_value("3.5 kN·m").run()
     assert any(
-        t.startswith("**Moment de flexion** : $M_r$ = 4.06 kN·m (") and "**86.20 %**" in t and "Conforme" in t
+        t.startswith("**Moment de flexion** : $M_r$ = 4.06 kN·m · ") and "**86.20 %**" in t and "Conforme" in t
         for t in _textes(at)
     )
     assert "Provisoire, à confirmer : données et charge." in [c.value for c in at.caption]

@@ -48,7 +48,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - S'en tenir **uniquement aux formules et aux calculs de la norme**.
 - **Unités** : **tous les calculs se font en métrique**, comme les normes (mm, N, MPa). L'impérial sert
   **uniquement à l'affichage des entrées et des résultats**, avec une bascule en tout temps pour toutes
-  les grandeurs (dimensions, forces, moments…). La note de calcul indique **les deux unités** pour les
+  les grandeurs (dimensions, forces, moments…). Dans l'application, charges, résistances et
+  contraintes : **l'unité choisie seulement**, sans conversion entre parenthèses (Gabriel, 1er janv. 2027). La note
+  de calcul PDF indique **les deux unités** pour les
   données et les résultats (ex. `b = 38 mm (1.50 po)`).
 - **Toujours écrire les unités avec les chiffres** : dans le code, les commentaires, les tests, les
   messages et la documentation (ex. `# 12 620 N / 4,448 N/lb = 2837 lb`).

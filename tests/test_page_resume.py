@@ -123,7 +123,7 @@ def test_ratio_exactement_1():
 def test_metrique_seulement_meme_en_imperial():
     """
     datum-retours #22 : charge et résistance en métrique seulement dans le résumé, même avec la bascule
-    des charges en impérial (les onglets gardent les deux unités, PR #99).
+    des charges en impérial (les onglets suivent l'unité choisie).
     R_f = 2248.1 lb x 4.4482216 N/lb = 10 000 N = 10.0 kN.
     """
     at = _connecte_2x6("admin", "mot-admin")

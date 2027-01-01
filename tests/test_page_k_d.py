@@ -4,10 +4,10 @@ from tests.test_acces import _choisir_le_calcul, _connecte_2x6
 
 
 def _qr(at):
-    """Q_r affichée, partie métrique seulement (les résultats sont dans les deux unités, PR #99)."""
+    """Q_r affichée, partie métrique seulement (charges en métrique par défaut)."""
     import re
     return [
-        re.sub(r"^\$Q_r = \\text\{(.*?) \(.*\)\}\$$", r"$Q_r = \1$", m.value)
+        re.sub(r"^\$Q_r = \\text\{(.*?)\}\$$", r"$Q_r = \1$", m.value)
         for m in at.markdown if m.value.startswith("$Q_r")
     ]
 

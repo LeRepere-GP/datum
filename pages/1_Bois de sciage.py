@@ -113,9 +113,9 @@ def K_S_K_T_K_H(
 config.configurer_page("Bois de sciage")
 EDITION = config.choisir_edition()  # une seule pour l'instant : CSA O86:19 (issue #72)
 # Unités (retour #10, PR #99) : saisie libre dans chaque champ (ex. 8 pi 38 mm, 5 kN, 1124 lb) ;
-# unité par défaut des nombres sans unité dans la barre latérale ; résultats dans les deux unités.
+# unité par défaut des nombres sans unité dans la barre latérale ; charges et résistances dans l'unité choisie, dimensions dans les deux.
 # Les calculs restent en métrique.
-iu.choisir_systemes()
+iu.choisir_systemes(bouton_sur_cellulaire=False)  # il est dans la barre du résultat (interface_parcours.py)
 st.header(
     "Bois de sciage",
     anchor=False,

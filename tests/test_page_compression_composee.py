@@ -28,7 +28,7 @@ def _p_r(at) -> list[str]:
     """P_r affichée, partie métrique seulement (ex. « $P_r = 109 kN$ »)."""
     import re
     return [
-        re.sub(r"^\$P_r = \\text\{(.*?) \(.*\)\}\$$", r"$P_r = \1$", m.value)
+        re.sub(r"^\$P_r = \\text\{(.*?)\}\$$", r"$P_r = \1$", m.value)
         for m in at.markdown if m.value.startswith("$P_r")
     ]
 
