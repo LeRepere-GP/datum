@@ -135,3 +135,14 @@ def test_reinitialiser_seulement_cette_page():
 def test_rappel_des_elements_attaches():
     """3e phrase de 5.4.2, non vérifiée : rappelée dans la page, même sans flèche entrée."""
     assert any("endommagement" in c for c in _textes(_page(), "caption"))
+
+
+def test_figure_et_icone():
+    """Même figure et même icône aux deux articles : traits noirs, ℓ et « flèche » écrits, accent du compte."""
+    from moteur.commun.figures import NOIR, figure_avant_le_calcul, icone_de_l_article
+
+    for article in ("5.4.2", "5.4.3"):
+        svg = figure_avant_le_calcul(article, accent="#123456")
+        assert "ℓ" in svg and "flèche" in svg
+        for dessin in (svg, icone_de_l_article(article, accent="#123456")):
+            assert NOIR in dessin and "#123456" in dessin and "#233614" not in dessin

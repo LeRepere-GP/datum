@@ -17,7 +17,8 @@ import acces
 import config
 import interface_note
 import interface_unites as iu
-from interface_commune import show_verification, valeur_de_l_etape
+from interface_commune import afficher_titre_de_l_onglet, show_verification, valeur_de_l_etape
+from moteur.commun.figures import figure_avant_le_calcul, largeur_de_la_vue
 from moteur.commun.resume import FLECHE_MANQUANTE, VerificationPrevue
 from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_4_exigences_relatives_a_la_tenue_en_service import (
     art_5_4_2_fleche_elastique as art_5_4_2,
@@ -59,7 +60,8 @@ st.divider()
 NOTE = {}  # traces du moteur, pour le Résumé et la note PDF
 SECTION_DE_LA_FLECHE = st.container()
 with SECTION_DE_LA_FLECHE, st.container(horizontal_alignment="center"):
-    st.subheader("Flèche (5.4.2 et 5.4.3)", anchor=False, width=650)
+    with st.container(width=650):
+        afficher_titre_de_l_onglet("Flèche (5.4.2 et 5.4.3)", "5.4.2")
     acces.avertir_si_en_test("fleche")
     st.caption(
         "Entrez la flèche de votre analyse : la norme ne donne pas de formule pour la calculer. Module "
@@ -131,6 +133,11 @@ with SECTION_DE_LA_FLECHE, st.container(horizontal_alignment="center"):
             for trace in NOTE.values():
                 # Écrite aussi dans la note PDF ; marque « † » dans le Résumé (issue #209)
                 trace.ajouter_valeur_par_defaut(HYPOTHESE)
+
+    # Une seule figure pour les deux vérifications (symboles seulement), à la même échelle que les autres pages
+    apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
+    svg_de_la_fleche = figure_avant_le_calcul("5.4.2", principale=apparence.principale, accent=apparence.accent)
+    st.image(svg_de_la_fleche, width=round(440 / 360 * largeur_de_la_vue(svg_de_la_fleche)))
 
 # --- résumé et note de calcul PDF ---
 # La flèche n'a pas de symbole dans la norme ; la limite est montrée par son calcul (« ℓ / 180 »)
