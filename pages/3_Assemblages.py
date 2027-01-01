@@ -136,11 +136,15 @@ def G_du_bois(bois: str) -> float:
     return tableau_A_11.G(essence, E)
 
 
-def afficher_la_disposition_des_clous(resultat) -> None:
+def afficher_la_disposition(resultat, attache: art_12_9_3.SorteDAttache) -> None:
     """
-    Disposition proposée des clous (12.9.2.1, tableau 12.25), tirée de la trace : une phrase claire au lieu
-    d'un tableau des espacements (demande de Gabriel, 17 déc. 2026). En erreur si les n_F clous n'entrent
-    pas dans la face ou dans la longueur de chevauchement entrée, avec le nombre maximal de clous.
+    Disposition proposée des clous ou des vis (12.9.2.1, 12.11.2.2 ; tableau 12.25), tirée de la trace : une phrase claire au lieu
+    d'un tableau des espacements (demande de Gabriel, 17 déc. 2026). En erreur si les n_F attaches n'entrent
+    pas dans la face ou dans la longueur de chevauchement entrée, avec leur nombre maximal.
+
+    Args:
+        resultat (Resultat): Trace de verifier_resistance_laterale().
+        attache (SorteDAttache): CLOU ou VIS_A_BOIS (mots de la trace et de la phrase).
     """
     def valeur(debut: str):
         return next((e.valeur for e in resultat.etapes if e.description.startswith(debut)), None)
@@ -148,34 +152,36 @@ def afficher_la_disposition_des_clous(resultat) -> None:
     def texte(symbole: str) -> str:
         return iu.texte(resultat.etape(symbole).valeur, "dimension")
 
-    for note in (art_12_9_3.NOTE_SANS_DISPOSITION, art_12_9_3.NOTE_SANS_DISPOSITION_AU_BOUT):
+    for au_bout in (False, True):
+        note = art_12_9_3.note_sans_disposition(attache, au_bout)
         if note in resultat.notes:
             # Fil de bout ou bout d'une pièce sur l'autre : pas de chevauchement, donc aucune disposition (12.9.2.1)
-            if note == art_12_9_3.NOTE_SANS_DISPOSITION_AU_BOUT:
+            if au_bout:
                 # a fixe t_1 et t_2 : N_r vaut seulement pour des clous placés à cette distance (issue #221)
-                st.info(f"Placer les clous à $a$ = {texte('a')} de l'extrémité de la pièce de bout. $N_r$ vaut pour "
+                st.info(f"Placer les {attache.pluriel} à $a$ = {texte('a')} de l'extrémité de la pièce de bout. $N_r$ vaut pour "
                         "cette distance : plus loin, $t_2$ diminue.", icon=":material/straighten:", width=550)
             st.caption(note, width=550)
             return
     def donnee(debut: str):
         return next((d.valeur for d in resultat.donnees if d.description.startswith(debut)), None)
 
-    rangees, par_rangee = donnee("Rangées de clous"), donnee("Clous par rangée")
+    rangees, par_rangee = donnee(attache.rangees_proposees), donnee(attache.par_rangee_proposes)
     n_F = int(next(d.valeur for d in resultat.donnees if d.symbole == "n_F"))
     angle = any(d.description == "Angle entre les pièces" for d in resultat.donnees)
     if angle:
-        afficher_la_disposition_a_angle(resultat, n_F)
+        afficher_la_disposition_a_angle(resultat, n_F, attache)
         return
     if rangees is None:
         # Face plus étroite que 2 e : aucune rangée possible
         st.error(f"Face trop étroite : il faut au moins 2 $e$ = {iu.texte_du_minimum(2 * resultat.etape('e').valeur)} "
-                 "pour une rangée de clous (tableau 12.25).", icon=":material/error:", width=550)
+                 f"pour une rangée de {attache.pluriel} (tableau 12.25).", icon=":material/error:", width=550)
         return
     longueur = iu.texte_du_minimum(valeur("Longueur de chevauchement minimale"))
     disposition = (
-        f"{int(rangees)} rangée{'s' if rangees > 1 else ''} de {int(par_rangee)} clou{'s' if par_rangee > 1 else ''}"
-        + texte_des_clous_restants(n_F, rangees * par_rangee, valeur("Clous décalés"),
-                                   donnee("Clous de chaque rangée"))
+        f"{int(rangees)} rangée{'s' if rangees > 1 else ''} de {int(par_rangee)} "
+        + mot(attache, par_rangee)
+        + texte_des_attaches_restantes(attache, n_F, rangees * par_rangee, valeur(attache.decales),
+                                       donnee(attache.de_chaque_rangee))
     )
     # Les valeurs du tableau 12.25 sont des minimums à respecter (« Espacement minimum ») : chacune est
     # écrite avec « ≥ » pour que ce soit clair à la pose, pas un seul mot à la fin (datum-retours #37)
@@ -187,18 +193,19 @@ def afficher_la_disposition_des_clous(resultat) -> None:
         f"Espacements minimaux (tableau 12.25) : $S_P$ ≥ {minimum('S_P')}, $S_Q$ ≥ {minimum('S_Q')}, "
         f"$a$ ≥ {minimum('a')}, $e$ ≥ {minimum('e')}."
     )
-    maximum = valeur("Nombre maximal de clous")
+    maximum = valeur(attache.nombre_maximal)
     if maximum is not None and n_F > maximum:
         st.error(
-            f"Les {n_F} clous n'entrent pas dans le chevauchement : "
-            f"{f'{int(maximum)} clous au plus' if maximum else 'aucun clou ne respecte a aux deux bouts'}. "
+            f"{n_F} {mot(attache, n_F)} n'entre{'nt' if n_F > 1 else ''} pas dans le chevauchement : "
+            + (f"{int(maximum)} {mot(attache, maximum)} au plus. " if maximum else
+               f"aucun{attache.accord} {attache.nom} ne respecte $a$ aux deux bouts. ") +
             f"Il faut un chevauchement d'au moins {longueur} ({disposition}).", icon=":material/error:", width=550,
         )
     elif not art_12_9_3.les_clous_entrent(resultat):
         # Le groupe de clous est toujours centré sur l'axe des éléments (règle de Gabriel, 24 déc. 2026)
         st.warning(
-            f"{n_F} clous ne peuvent pas être centrés sur l'axe des éléments dans ce chevauchement. Prendre "
-            f"{n_F + 1} clous, ou un chevauchement d'au moins {longueur} ({disposition}).",
+            f"{n_F} {attache.pluriel} ne peuvent pas être centré{attache.accord}s sur l'axe des éléments dans ce "
+            f"chevauchement. Prendre {n_F + 1} {attache.pluriel}, ou un chevauchement d'au moins {longueur} ({disposition}).",
             icon=":material/warning:", width=550,
         )
     else:
@@ -207,23 +214,28 @@ def afficher_la_disposition_des_clous(resultat) -> None:
     st.caption(espacements, width=550)
 
 
-def texte_des_clous_restants(n_F: int, places: int, clous_decales: int | None,
-                             de_chaque_rangee: str | None = None) -> str:
+def mot(attache: art_12_9_3.SorteDAttache, nombre: float) -> str:
+    """« clou » ou « clous » selon le nombre (« vis » dans les deux cas)."""
+    return attache.pluriel if nombre > 1 else attache.nom
+
+
+def texte_des_attaches_restantes(attache: art_12_9_3.SorteDAttache, n_F: int, places: int, decalees: int | None,
+                                 de_chaque_rangee: str | None = None) -> str:
     """
     Suite de « 3 rangées de 2 clous » : clous décalés entre les files, ou total si des places sont vides (avec
     les clous de chaque rangée s'ils sont donnés, ex. « 5 clous : 2, 1 et 2 »).
     """
-    if clous_decales:
-        return (f" et {int(clous_decales)} clou{'s' if clous_decales > 1 else ''} "
-                f"décalé{'s' if clous_decales > 1 else ''} entre les files")
+    if decalees:
+        return (f" et {int(decalees)} {mot(attache, decalees)} "
+                f"décalé{attache.accord}{'s' if decalees > 1 else ''} entre les files")
     if places == n_F:
         return ""
-    return f" ({n_F} clous : {de_chaque_rangee})" if de_chaque_rangee else f" ({n_F} clous)"
+    return f" ({n_F} {attache.pluriel} : {de_chaque_rangee})" if de_chaque_rangee else f" ({n_F} {attache.pluriel})"
 
 
-def afficher_la_disposition_a_angle(resultat, n_F: int) -> None:
+def afficher_la_disposition_a_angle(resultat, n_F: int, attache: art_12_9_3.SorteDAttache) -> None:
     """
-    Disposition proposée des clous de pièces à un angle (figure 12.16), tirée de la trace : même phrase que
+    Disposition proposée des attaches de pièces à un angle (figure 12.16), tirée de la trace : même phrase que
     pour des pièces alignées, avec le dépassement de l'élément incliné au lieu du chevauchement.
     """
     def etape(debut: str):
@@ -232,26 +244,26 @@ def afficher_la_disposition_a_angle(resultat, n_F: int) -> None:
     def donnee(debut: str):
         return next((d.valeur for d in resultat.donnees if d.description.startswith(debut)), None)
 
-    maximum = etape("Nombre maximal de clous") or 0
+    maximum = etape(attache.nombre_maximal) or 0
     if n_F > maximum:
         st.error(
-            f"Les {n_F} clous n'entrent pas à la rencontre des deux pièces : {int(maximum)} au plus "
+            f"{n_F} {mot(attache, n_F)} n'entre{'nt' if n_F > 1 else ''} pas à la rencontre des deux pièces : {int(maximum)} au plus "
             "(tableau 12.25)." if maximum else
             "Face trop étroite : il faut au moins 2 $e$ dans chaque pièce (tableau 12.25).",
             icon=":material/error:", width=550,
         )
     else:
-        rangees, par_rangee = donnee("Rangées de clous"), donnee("Clous par rangée")
+        rangees, par_rangee = donnee(attache.rangees_proposees), donnee(attache.par_rangee_proposes)
         depassement = etape("Dépassement minimal")
         if not art_12_9_3.les_clous_entrent(resultat):
             # Groupe centré sur l'axe des deux pièces : la disposition proposée a un clou de plus
-            st.warning(f"{n_F} clous ne peuvent pas être centrés sur l'axe des deux pièces. Prendre {n_F + 1} clous.",
-                       icon=":material/warning:", width=550)
+            st.warning(f"{n_F} {attache.pluriel} ne peuvent pas être centré{attache.accord}s sur l'axe des deux "
+                       f"pièces. Prendre {n_F + 1} {attache.pluriel}.", icon=":material/warning:", width=550)
             n_F += 1
         st.success(
             f"Disposition proposée : {rangees} rangée{'s' if rangees > 1 else ''} de {par_rangee} "
-            f"clou{'s' if par_rangee > 1 else ''}"
-            + texte_des_clous_restants(n_F, rangees * par_rangee, etape("Clous décalés"))
+            + mot(attache, par_rangee)
+            + texte_des_attaches_restantes(attache, n_F, rangees * par_rangee, etape(attache.decales))
             + (f". L'élément incliné dépasse l'autre d'au moins {iu.texte_du_minimum(depassement)}"
                if depassement else "") + ".",
             icon=":material/grid_on:", width=550,
@@ -360,6 +372,62 @@ LARGEUR_DE_LA_FACE_PAR_DEFAUT = 140.0  # mm
 # à l'assemblage, sinon le premier clou de la liste qui convient (12.9.2.2). Un clou choisi par
 # l'utilisateur reste choisi.
 CLOU_PROPOSE = "propose"
+
+
+def choisir_la_face(prefixe: str, attache: art_12_9_3.SorteDAttache, avec_plaque: bool) -> tuple:
+    """
+    Champs de la disposition sur la face (12.9.2.1, tableau 12.25), communs aux clous et aux vis : angle entre les
+    pièces, largeur de la face (vide : 140 mm, un 2x6), puis la longueur de chevauchement (vide : la longueur
+    minimale est proposée) ou, à un angle, la largeur de l'élément continu.
+
+    Args:
+        prefixe (str): Début de la clé des champs (« clous » ou « vis »).
+        attache (SorteDAttache): CLOU ou VIS_A_BOIS (mots des textes d'aide).
+        avec_plaque (bool): Plaque côté tête : elle n'a pas de fil, donc pas d'angle (la figure 12.16 montre deux
+            pièces de bois).
+
+    Returns:
+        tuple: (angle, largeur de la face, largeur de l'élément continu, longueur de chevauchement, True si tous les
+            champs sont lisibles). Degrés et mm.
+    """
+    angle = 0 if avec_plaque else champ_garde(
+        st.number_input, "Angle entre les pièces (°)", f"{prefixe}_angle", 0, min_value=0, max_value=90, step=15,
+        help="Angle entre les fils des deux pièces, de 0° (alignées) à 90°. Il change la disposition des "
+        f"{attache.pluriel} (figure 12.16), pas $N_r$.",
+    ) or 0
+    c1, c2 = st.columns(2)
+
+    def largeur(libelle: str, cle: str, conteneur, aide: str) -> float | None:
+        """Largeur entrée, 140 mm si le champ est vide ou None si le texte est illisible ou nul."""
+        valeur = iu.champ(
+            f"{libelle} ({{unite}})", "dimension", key=f"{prefixe}_{cle}", conteneur=conteneur, min_value=0.0,
+            placeholder=iu.texte(LARGEUR_DE_LA_FACE_PAR_DEFAUT, "dimension"), help=aide,
+        )
+        if not str(st.session_state.get(f"{prefixe}_{cle}", "")).strip():
+            return LARGEUR_DE_LA_FACE_PAR_DEFAUT
+        return valeur or None
+
+    largeur_de_la_face = largeur(
+        "Largeur, élément incliné" if angle else "Largeur de la face", "largeur_de_la_face", c1,
+        "Largeur de la face, perpendiculaire au fil (la plus petite des éléments). Vide : 140 mm (2x6 sec).",
+    )
+    if angle:
+        # À un angle, les largeurs des deux pièces limitent les attaches : pas de chevauchement
+        largeur_continue = largeur(
+            "Largeur, élément continu", "largeur_continue", c2,
+            "Largeur de la pièce qui passe tout droit, perpendiculaire à son fil. L'élément incliné est chargé dans "
+            "son fil. Vide : 140 mm (2x6 sec).",
+        )
+        return angle, largeur_de_la_face, largeur_continue, None, None not in (largeur_de_la_face, largeur_continue)
+    cle = f"{prefixe}_chevauchement"
+    longueur = iu.champ(
+        "Chevauchement ({unite})", "dimension", key=cle, conteneur=c2, min_value=0.0, placeholder="Proposé",
+        help="Longueur où les éléments se chevauchent, le long du fil. Vide : Datum propose la longueur minimale "
+        f"pour les n_F {attache.pluriel}.",
+    )
+    vide = not str(st.session_state.get(cle, "")).strip()
+    return angle, largeur_de_la_face, None, None if vide else longueur, (
+        largeur_de_la_face is not None and (vide or bool(longueur)))
 
 
 def _prendre_le_clou(choix: int | str) -> None:
@@ -519,52 +587,12 @@ if "clous" in ONGLETS:
                     st.session_state["clous_categorie_d_essences"] = colonne_proposee
                 st.session_state["clous_categorie_d_essences_defaut"] = colonne_proposee
 
-                # Face clouée et chevauchement : la disposition des clous est proposée selon la largeur de
-                # la face (vide : 140 mm, un 2x6) ; la longueur de chevauchement, si elle est entrée,
-                # vérifie que les n_F clous y entrent (12.9.2.1, tableau 12.25)
-                # Angle entre les pièces (datum-retours #35, figure 12.16) : change la disposition et la figure,
-                # jamais N_r
-                # Plaque : aucun fil, donc pas d'angle (la figure 12.16 montre deux pièces de bois)
-                angle = 0 if AVEC_PLAQUE else champ_garde(
-                    st.number_input, "Angle entre les pièces (°)", "clous_angle", 0, min_value=0, max_value=90, step=15,
-                    help="Angle entre les fils des deux pièces, de 0° (alignées) à 90°. Il change la "
-                    "disposition des clous (figure 12.16), pas $N_r$.",
+                # Angle, largeur de la face et chevauchement : disposition des clous (12.9.2.1)
+                angle, largeur_de_la_face, largeur_continue, longueur_de_chevauchement, face_valide = choisir_la_face(
+                    "clous", art_12_9_3.CLOU, AVEC_PLAQUE
                 )
-                c1, c2 = st.columns(2)
-                largeur_de_la_face = iu.champ(
-                    "Largeur, élément incliné ({unite})" if angle else "Largeur de la face ({unite})", "dimension", key="clous_largeur_de_la_face", conteneur=c1,
-                    min_value=0.0, placeholder=iu.texte(LARGEUR_DE_LA_FACE_PAR_DEFAUT, "dimension"),
-                    help="Largeur de la face clouée, perpendiculaire au fil (la plus petite des éléments). "
-                    "Vide : 140 mm (2x6 sec).",
-                )
-                if not str(st.session_state.get("clous_largeur_de_la_face", "")).strip():
-                    largeur_de_la_face = LARGEUR_DE_LA_FACE_PAR_DEFAUT
-                elif not largeur_de_la_face:
+                if not face_valide:
                     EPAISSEUR_INVALIDE = True  # texte illisible : aucun calcul (comme une épaisseur)
-                largeur_continue = longueur_de_chevauchement = None
-                if angle:
-                    # À un angle, les largeurs des deux pièces limitent les clous : pas de chevauchement
-                    largeur_continue = iu.champ(
-                        "Largeur, élément continu ({unite})", "dimension", key="clous_largeur_continue",
-                        conteneur=c2, min_value=0.0, placeholder=iu.texte(LARGEUR_DE_LA_FACE_PAR_DEFAUT, "dimension"),
-                        help="Largeur de la pièce qui passe tout droit, perpendiculaire à son fil. L'élément "
-                        "incliné est chargé dans son fil. Vide : 140 mm (2x6 sec).",
-                    )
-                    if not str(st.session_state.get("clous_largeur_continue", "")).strip():
-                        largeur_continue = LARGEUR_DE_LA_FACE_PAR_DEFAUT
-                    elif not largeur_continue:
-                        EPAISSEUR_INVALIDE = True
-                else:
-                    longueur_de_chevauchement = iu.champ(
-                        "Chevauchement ({unite})", "dimension", key="clous_chevauchement", conteneur=c2,
-                        min_value=0.0, placeholder="Proposé",
-                        help="Longueur où les éléments se chevauchent, le long du fil. Vide : Datum propose la "
-                        "longueur minimale pour les n_F clous.",
-                    )
-                    if not str(st.session_state.get("clous_chevauchement", "")).strip():
-                        longueur_de_chevauchement = None
-                    elif not longueur_de_chevauchement:
-                        EPAISSEUR_INVALIDE = True
 
                 # --- 4. Conditions moins courantes, repliées : K_D, K_SF, traitement, espacements et
                 # coefficients J
@@ -776,7 +804,7 @@ if "clous" in ONGLETS:
                             f"Mode de rupture qui gouverne : {ETAPE_DU_MODE.article.split()[-1]} (12.9.3.2). "
                             f"$K_D = {cs(K_D_DE_L_ASSEMBLAGE)}$, $K_{{SF}} = {cs(K_SF_clous)}$."
                         )
-                        afficher_la_disposition_des_clous(clous_verifies)
+                        afficher_la_disposition(clous_verifies, art_12_9_3.CLOU)
 
             # Champ du nombre de clous, à sa place réservée en haut. Vide : le nombre proposé est écrit en
             # gris (« Proposé » seulement si aucun calcul n'est possible).
@@ -933,6 +961,13 @@ if "vis" in ONGLETS:
                     st.session_state["vis_categorie_d_essences"] = colonne_des_vis
                 st.session_state["vis_categorie_d_essences_defaut"] = colonne_des_vis
 
+                # Angle, largeur de la face et chevauchement : disposition des vis (12.11.2.2)
+                angle_des_vis, largeur_des_vis, largeur_continue_des_vis, chevauchement_des_vis, face_valide = (
+                    choisir_la_face("vis", art_12_11_3.VIS_A_BOIS, VIS_AVEC_PLAQUE)
+                )
+                if not face_valide:
+                    VIS_ENTREE_INVALIDE = True  # texte illisible : aucun calcul
+
                 # --- 3. Conditions moins courantes, repliées
                 with st.expander("Durée de la charge et conditions", icon=":material/tune:"):
                     duree_des_vis = DUREES[st.radio(
@@ -1014,9 +1049,35 @@ if "vis" in ONGLETS:
                 K_SF=art_12_2.K_SF(art_12_2.CHARGES_LATERALES, **conditions_des_vis),
                 vis_posees_dans_le_bois_de_bout=vis_fil_de_bout, vissage_en_biais=vis_biais, biais_au_bout=VIS_AU_BOUT,
                 plaque=plaque_des_vis, source_K_D=SOURCE_KD_DES_VIS,
+                largeur_de_la_face=largeur_des_vis, longueur_de_chevauchement=chevauchement_des_vis,
+                angle_entre_les_pieces=angle_des_vis, largeur_de_l_element_continu=largeur_continue_des_vis,
             )
             VIS_BIAIS_REFUSE = vis_biais and (VIS_TROIS or VIS_AVEC_PLAQUE)
             CALCUL_DES_VIS_POSSIBLE = not (VIS_ENTREE_INVALIDE or VIS_F_U_MANQUANTE or VIS_BIAIS_REFUSE)
+
+            acier_cote_tete = MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS] == art_12_11_4.ACIER
+
+            def entrees_de_l_arrachement_de(calibre, longueur, longueur_filetee, d_w) -> dict:
+                """Arguments de 12.11.4 pour une vis (charge d'arrachement : même assemblage que N_f)."""
+                return dict(
+                    calibre=calibre, longueur_de_la_vis=longueur, longueur_filetee=longueur_filetee,
+                    t_1=epaisseurs_des_vis[0], epaisseur_de_l_element_cote_pointe=epaisseurs_des_vis[1],
+                    G=G_principal_des_vis,
+                    G_de_l_element_cote_tete=None if VIS_AVEC_PLAQUE else G_lateral_des_vis,
+                    materiau_cote_tete=MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS],
+                    d_w=d_w, f_u=plaque_des_vis.f_u if acier_cote_tete else None, K_D=K_D_DES_VIS,
+                    K_SF=art_12_2.K_SF(art_12_2.CHARGES_D_ARRACHEMENT, **conditions_des_vis),
+                    vis_posees_dans_le_fil_de_bout=vis_fil_de_bout, source_K_D=SOURCE_KD_DES_VIS,
+                )
+
+            def nombre_pour_l_arrachement(calibre, longueur) -> int:
+                """Vis requises pour P_fw, avec la partie filetée et la tête entrées, sinon courantes."""
+                filet = iu.valeur_deja_entree("vis_longueur_filetee", "dimension")
+                tete = iu.valeur_deja_entree("vis_d_w", "dimension") if acier_cote_tete else None
+                return art_12_11_4.nombre_requis(P_fw_vis, **entrees_de_l_arrachement_de(
+                    calibre, longueur, filet or art_12_11_1.longueur_filetee_courante(longueur),
+                    (tete or art_12_11_1.D_W_COURANTS[calibre]) if acier_cote_tete else None,
+                ))
 
             # --- 6. La vis, à sa place en haut : calibre et longueur proposés, choisis ou entrés
             with PLACE_DE_LA_VIS:
@@ -1038,12 +1099,19 @@ if "vis" in ONGLETS:
                 )
                 VIS_CHOISIE_AU_COMPLET = VIS_PROPOSEE not in (calibre_choisi, longueur_choisie)
                 LONGUEUR_MANQUANTE = longueurs == [None]
-                vis = None
+                vis, RAISON_AUTRE_VIS = None, ""
                 if CALCUL_DES_VIS_POSSIBLE and not LONGUEUR_MANQUANTE:
-                    vis = (
-                        (calibres[0], longueurs[0]) if VIS_CHOISIE_AU_COMPLET else art_12_11_3.premiere_vis_acceptee(
-                            [(c, l) for c in calibres for l in longueurs], **entrees_des_vis)
-                    )
+                    vis_a_essayer = [(c, l) for c in calibres for l in longueurs]
+                    if VIS_CHOISIE_AU_COMPLET:
+                        vis = vis_a_essayer[0]
+                    elif (N_f_vis or P_fw_vis) and st.session_state.get("vis_n_F_entre") is None:
+                        # Nombre de vis proposé aussi : une autre vis est proposée si elles n'entrent pas (12.11.2.2)
+                        vis, RAISON_AUTRE_VIS = (
+                            art_12_11_3.proposer_une_vis(
+                                vis_a_essayer, N_f_vis, nombre_pour_l_arrachement if P_fw_vis else None,
+                                **entrees_des_vis) or (None, ""))
+                    else:
+                        vis = art_12_11_3.premiere_vis_acceptee(vis_a_essayer, **entrees_des_vis)
                 nom_de_la_longueur = {valeur: nom for nom, valeur in LONGUEURS_DES_VIS.items()}
                 COL_CALIBRE.selectbox(
                     "Calibre de la vis", options=[VIS_PROPOSEE, *art_12_11_1.CALIBRES], key="vis_calibre",
@@ -1069,22 +1137,12 @@ if "vis" in ONGLETS:
                         art_12_11_1.longueur_filetee_courante(vis[1]),
                         "Longueur filetée, à partir de la pointe. Environ les 2/3 de la vis (manuel CWC 2021, p. 399).",
                     )
-                    acier_cote_tete = MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS] == art_12_11_4.ACIER
                     d_w = dimension_ou_defaut(
                         "$d_w$", "vis_d_w", COL_TETE, art_12_11_1.D_W_COURANTS[vis[0]],
                         "Diamètre de la tête de la vis (12.11.4.3 a)). Valeur courante du manuel CWC 2021, p. 401.",
                     ) if acier_cote_tete else None
                 if longueur_filetee and (d_w or not acier_cote_tete):
-                    entrees_de_l_arrachement = dict(
-                        calibre=vis[0], longueur_de_la_vis=vis[1], longueur_filetee=longueur_filetee,
-                        t_1=epaisseurs_des_vis[0], epaisseur_de_l_element_cote_pointe=epaisseurs_des_vis[1],
-                        G=G_principal_des_vis,
-                        G_de_l_element_cote_tete=None if VIS_AVEC_PLAQUE else G_lateral_des_vis,
-                        materiau_cote_tete=MATERIAUX_DE_L_ARRACHEMENT[MATERIAU_DE_LA_PLAQUE_DES_VIS],
-                        d_w=d_w, f_u=plaque_des_vis.f_u if acier_cote_tete else None, K_D=K_D_DES_VIS,
-                        K_SF=art_12_2.K_SF(art_12_2.CHARGES_D_ARRACHEMENT, **conditions_des_vis),
-                        vis_posees_dans_le_fil_de_bout=vis_fil_de_bout, source_K_D=SOURCE_KD_DES_VIS,
-                    )
+                    entrees_de_l_arrachement = entrees_de_l_arrachement_de(*vis, longueur_filetee, d_w)
 
             # --- 8. Le résultat
             vis_verifiees = arrachement_verifie = None
@@ -1119,9 +1177,16 @@ if "vis" in ONGLETS:
                                     pass  # arrachement refusé : message plus bas ; N_r reste calculée
                             n_F_des_vis = max(requis, default=NOMBRE_DE_VIS_PAR_DEFAUT)
                             source_n_F = art_12_11_1.SOURCE_N_F_PROPOSE if requis else ""
-                        vis_verifiees = art_12_11_3.verifier_resistance_laterale(
+                        # Nombre proposé : une vis de plus au besoin pour centrer le groupe ; nombre entré : respecté
+                        verifier = (art_12_11_3.verifier_avec_le_nombre_propose if source_n_F
+                                    else art_12_11_3.verifier_resistance_laterale)
+                        vis_verifiees = verifier(
                             n_F=n_F_des_vis, N_f=N_f_vis, source_n_F=source_n_F, **entrees_des_vis
                         )
+                        nombre_verifie = next(d for d in vis_verifiees.donnees if d.symbole == "n_F")
+                        n_F_des_vis, source_n_F = nombre_verifie.valeur, nombre_verifie.source
+                        if RAISON_AUTRE_VIS:
+                            vis_verifiees.ajouter_note(RAISON_AUTRE_VIS)
                         NOTE[NOM_VIS] = vis_verifiees
                     except ValueError as error:
                         st.error(str(error), icon=":material/error:")
@@ -1159,6 +1224,8 @@ if "vis" in ONGLETS:
                     if source_n_F:
                         st.markdown(f"**Proposé : {n_F_des_vis} vis**, calibre {vis[0]}, "
                                     f"{nom_de_la_longueur.get(vis[1]) or iu.texte(vis[1], 'dimension')}")
+                        if RAISON_AUTRE_VIS:
+                            st.caption(RAISON_AUTRE_VIS)
                     if vis_bois_traite:
                         st.warning(
                             "Bois traité : 12.2.1.7.3 ne donne pas de $K_T$ pour les assemblages. Si le traitement est "
@@ -1181,14 +1248,7 @@ if "vis" in ONGLETS:
                         f"Mode de rupture qui gouverne : {MODE_DES_VIS.article.split()[-1]} (12.11.3.2). "
                         f"$K_D = {cs(K_D_DES_VIS)}$, $K_{{SF}} = {cs(entrees_des_vis['K_SF'])}$."
                     )
-                    if VIS_AU_BOUT:
-                        st.info(f"Placer les vis à $a$ = {iu.texte(vis_verifiees.etape('a').valeur, 'dimension')} de "
-                                "l'extrémité de la pièce de bout. $N_r$ vaut pour cette distance : plus loin, $t_2$ "
-                                "diminue.", icon=":material/straighten:")
-                    st.caption("Espacements minimaux (tableau 12.25) : " + ", ".join(
-                        f"${s}$ ≥ {iu.texte_du_minimum(vis_verifiees.etape(s).valeur)}"
-                        for s in ("S_P", "S_Q", "a", "e")
-                    ) + ". La disposition des vis dans les éléments n'est pas vérifiée.")
+                    afficher_la_disposition(vis_verifiees, art_12_11_3.VIS_A_BOIS)
                     for note in vis_verifiees.notes:
                         if note.startswith("12.11.2.1"):  # avant-trous exigés (G >= 0.50) : à savoir pour la pose
                             st.info(note, icon=":material/info:")

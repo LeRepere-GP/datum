@@ -333,6 +333,29 @@ def champ(
     return valeur
 
 
+def valeur_deja_entree(key: str, nom_grandeur: str) -> float | None:
+    """
+    Valeur métrique du texte d'un champ de champ(), lue avant l'affichage du champ dans ce passage (ex. quand le
+    texte gris du champ dépend d'un choix qui dépend lui-même de cette valeur). Aucun message : champ() les affiche.
+
+    Args:
+        key (str): Clé du champ.
+        nom_grandeur (str): Grandeur du champ (voir champ()).
+
+    Returns:
+        float | None: Valeur en métrique, ou None si le champ est vide ou illisible.
+    """
+    saisie = str(st.session_state.get(key) or "")
+    if not saisie.strip():
+        return None
+    if saisie == st.session_state.get(_cle_texte_lu(key)):
+        return st.session_state.get(_cle_metrique(key))  # même sens qu'à la saisie, même si l'unité a changé
+    try:
+        return lire_grandeur(saisie, nom_grandeur, en_imperial(nom_grandeur))
+    except ValueError:
+        return None
+
+
 def saisie_refusee(key: str, valeur: float | None) -> bool:
     """
     True si le champ contient un texte que champ() a refusé (illisible ou hors des bornes).

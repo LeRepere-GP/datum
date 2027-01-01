@@ -41,6 +41,8 @@ D_W_COURANTS = {6: 6.2, 8: 7.42, 10: 8.64, 12: 9.88}
 
 # Source de n_F dans la note de calcul quand Datum propose le nombre de vis
 SOURCE_N_F_PROPOSE = "Proposé : le plus petit n_F dont la résistance pondérée suffit"
+# La même, quand une vis de plus est nécessaire pour centrer le groupe sur l'axe des éléments
+SOURCE_N_F_CENTREE = "Proposé : résistance pondérée suffisante, avec une vis de plus pour centrer le groupe"
 
 
 def longueur_filetee_courante(longueur_de_la_vis: float) -> float:
