@@ -150,7 +150,9 @@ def test_resume_et_avertissement_signalent_les_valeurs_par_defaut():
     # L'onglet Compression perpendiculaire a le même avertissement que l'onglet Compression parallèle
     assert any(w.value.startswith(TITRE) and "Longueur d'appui" in w.value for w in at.warning)
     # Tout est entré : ni marque ni explication
-    at = _entrer(at, cpa_L="2400 mm", cpa_L_selon_b="600 mm", cpa_L_selon_d="2400 mm", cp_support_length="89 mm")
+    at = _entrer(at, cpa_L="2400 mm", cpa_L_selon_b="600 mm", cpa_L_selon_d="2400 mm", cp_support_length="89 mm",
+                 cob_L="2400 mm", cob_profondeur="35 mm", cob_L_b="140 mm")
+    at.number_input(key="cob_theta").set_value(45.0).run()  # θ de la compression oblique, aussi entré
     assert not any("†" in cellule for ligne in _lignes(at) for cellule in ligne)
     assert not any(c.value.startswith("† ") for c in at.caption)
     assert not any(w.value.startswith(TITRE) for w in at.warning)
