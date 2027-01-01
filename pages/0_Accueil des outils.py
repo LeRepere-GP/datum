@@ -123,7 +123,7 @@ with st.expander("Comment utiliser Datum", icon=":material/help:", width=650):
 - **Unités** : chaque champ accepte du texte libre, en métrique ou en impérial (ex. `8 pi 38 mm`,
   `5 kN`, `1124 lb`). Le système d'unités par défaut se choisit dans la barre latérale. Les calculs sont
   toujours faits en métrique ; les résultats sont affichés dans les deux unités.
-- **Note de calcul** : l'en-tête se remplit en haut de la page de l'outil et la note PDF se télécharge
+- **Note de calcul** : l'en-tête se remplit dans la page de l'outil et la note PDF se télécharge
   en bas de la page.
 - **Changer d'outil** : le menu de la barre latérale, ou le retour à cet accueil.
 - **Commentaire** : le bouton « Commentaire » de la barre latérale envoie une erreur ou une suggestion.

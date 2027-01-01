@@ -97,7 +97,8 @@ def test_verification_conforme_qui_gouverne():
     assert sum(any("**" in c for c in l) for l in _lignes(at)) == 1
     # 6.5.6.3 (pas de charge près de l'appui) : toujours « Non calculé »
     assert _ligne(at, "6.5.6.3")[4] == ":gray[Non calculé]"
-    assert any("Résumé" == s.value for s in at.subheader)
+    # Parcours guidé (1er janv. 2027) : le tableau est dans une section repliable, à la fin de la page
+    assert any(e.label.startswith("Résumé de toutes les vérifications") for e in at.expander)
 
 
 def test_verification_non_conforme():

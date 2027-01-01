@@ -1,6 +1,6 @@
 """Page Bois de sciage : K_D calculé à partir des charges (5.3.2.2, issue #58)."""
 
-from tests.test_acces import _connecte_2x6
+from tests.test_acces import _choisir_le_calcul, _connecte_2x6
 
 
 def _qr(at):
@@ -72,7 +72,7 @@ def test_figure_de_la_compression_perpendiculaire():
     Issue #62 et retour #14 : la figure de 6.5.6.2 s'affiche dès l'ouverture de l'onglet, avant
     d'entrer L_b, puis reste affichée (la même figure, tirée du calcul).
     """
-    at = _connecte_2x6("admin", "mot-admin")
+    at = _choisir_le_calcul(_connecte_2x6("admin", "mot-admin"), "compression_perpendiculaire")
     assert any("Lb" in t and "Rf" in t for t in _figures_svg(at._tree))
     avant = _images(at._tree)
     [n for n in at.text_input if n.key == "cp_support_length"][0].set_value("89.0 mm").run()  # mm
@@ -94,7 +94,7 @@ def test_figure_de_la_compression_pres_d_un_appui():
     Issue #62 et retour #14 : la figure de 6.5.6.3 s'affiche avant d'entrer les longueurs d'appui,
     puis reste affichée une fois les deux longueurs entrées.
     """
-    at = _connecte_2x6("admin", "mot-admin")
+    at = _choisir_le_calcul(_connecte_2x6("admin", "mot-admin"), "compression_perpendiculaire")
     assert any("Lb1" in t and "Lb2" in t for t in _figures_svg(at._tree))
     [n for n in at.text_input if n.key == "cp_support_length"][0].set_value("89.0 mm").run()  # mm
     avant = _images(at._tree)
@@ -123,28 +123,33 @@ def _figures_svg(noeud) -> list[str]:
 def test_figures_de_la_flexion_et_du_cisaillement():
     """Issue #62 : les onglets Flexion et Cisaillement affichent leur figure (symboles seulement)."""
     at = _connecte_2x6("admin", "mot-admin")
+    assert any("Mf" in t for t in _figures_svg(_choisir_le_calcul(at, "flexion")._tree))  # 6.5.3
+    textes = _figures_svg(_choisir_le_calcul(at, "cisaillement")._tree)
     assert not at.exception
-    textes = _figures_svg(at._tree)
-    assert any("Mf" in t for t in textes)  # 6.5.3
+    assert not any("Mf" in t for t in textes)  # seulement les figures du calcul choisi (rapidité)
     assert any("Vf" in t and "dn" not in t for t in textes)  # 6.5.4.3
 
 
 def test_figures_avant_les_valeurs():
     """
-    Retours #9, #11 et #13 : à l'ouverture, sans valeurs entrées, chaque onglet affiche sa figure :
+    Retours #9, #11 et #13 : dès qu'il est choisi, sans valeurs entrées, chaque calcul affiche sa figure :
     flexion, cisaillement, entaille (d_n, e), compression parallèle, compression perpendiculaire et
     compression près d'un appui. L'ancienne image de l'entaille (PNG) n'est plus affichée.
     """
     at = _connecte_2x6("admin", "mot-admin")
-    assert not at.exception
-    textes = _figures_svg(at._tree)
+    textes = []
+    for calcul in ("flexion", "cisaillement", "compression_parallele", "compression_perpendiculaire"):
+        _choisir_le_calcul(at, calcul)
+        assert not at.exception
+        du_calcul = _figures_svg(at._tree)
+        assert len(du_calcul) == _images(at._tree)  # seulement des figures SVG, plus d'image PNG
+        textes += du_calcul
     assert any("Mf" in t for t in textes)  # 6.5.3
     assert any("Vf" in t and "dn" not in t for t in textes)  # 6.5.4.3
     assert any("dn" in t and "e" in t for t in textes)  # 6.5.4.4, figure 6.1
     assert any("Pf" in t and "Ke(b)" in t and "L(d)" in t for t in textes)  # 6.5.5 (6.5.5.1)
     assert any("Lb" in t and "Rf" in t for t in textes)  # 6.5.6.2
     assert any("Lb1" in t and "Lb2" in t for t in textes)  # 6.5.6.3
-    assert len(textes) == _images(at._tree)  # seulement des figures SVG, plus d'image PNG
 
 
 def test_aide_de_la_profondeur_de_l_entaille():
@@ -204,6 +209,7 @@ def test_compression_parallele_entraxes_et_k_e():
     (tableau A.4 : translation fixe et rotation libre aux deux extrémités ; issue #90).
     """
     at = _compression_parallele(_connecte_2x6("admin", "mot-admin"))
+    _choisir_le_calcul(at, "compression_parallele")
     assert not at.exception
     assert any("Ke(b)" in t and "L(d)" in t for t in _figures_svg(at._tree))
     # C_C(b) = 1.00 x 1500 mm / 38 mm = 39.47 -> 39.5 ; C_C(d) = 1.00 x 3000 mm / 140 mm = 21.43 -> 21.4
@@ -281,7 +287,7 @@ def _icones_svg(noeud) -> list[str]:
 
 def test_icones_en_haut_des_onglets():
     """
-    Issue #89 (retour de la PR #91) : chaque onglet commence par une seule icône et son titre, aux
+    Issue #89 (retour de la PR #91) : chaque calcul, une fois choisi, commence par une seule icône et son titre, aux
     couleurs du compte. Cisaillement : icône du cisaillement (6.5.4.3) ; compression perpendiculaire :
     icône de la compression près d'un appui (6.5.6.3) ; compression oblique : icône de l'embrèvement
     (6.5.7, issue #122). 7 icônes en tout ; les clous sont dans la page Assemblages.
@@ -290,16 +296,22 @@ def test_icones_en_haut_des_onglets():
     from moteur.commun.figures import icone, icones_des_degres_de_retenue
 
     at = _connecte_2x6("admin", "mot-admin")
-    assert not at.exception
     apparence = config.apparence_du_compte("admin")
     a_4 = icones_des_degres_de_retenue(apparence.principale, apparence.accent)
-    icones = [i for i in _icones_svg(at._tree) if i not in a_4]  # sans celles du tableau A.4 (#90)
+    icones, titres = [], []
+    for calcul in (
+        "flexion", "cisaillement", "compression_parallele", "compression_perpendiculaire",
+        "compression_oblique", "traction", "flexion_et_charge_axiale",
+    ):
+        _choisir_le_calcul(at, calcul)
+        assert not at.exception
+        icones += [i for i in _icones_svg(at._tree) if i not in a_4]  # sans celles du tableau A.4 (#90)
+        titres += [m.value for m in at.markdown if m.value.startswith("**") and "(6.5." in m.value]
     noms = [
         "flexion", "cisaillement", "compression_parallele", "compression_pres_appui",
         "compression_oblique", "traction", "flexion_et_charge_axiale",
     ]
     assert icones == [icone(n, apparence.principale, apparence.accent) for n in noms]
-    titres = [m.value for m in at.markdown if m.value.startswith("**") and "(6.5." in m.value]
     assert titres == [
         "**Moment de flexion (6.5.3)**",
         "**Cisaillement (6.5.4)**",

@@ -378,6 +378,10 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
 
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
 - `interface_commune.py`, `interface_note.py` : affichages communs aux pages de calcul (Bois de sciage, Assemblages) ; résumé et note PDF
+- `interface_parcours.py` : parcours guidé (étapes repliables, grille des calculs, résultat toujours visible), page Bois de sciage ;
+  rien d'important caché (pas d'onglets à faire défiler), calculs classés selon les chapitres de la norme (Gabriel, 1er janv. 2027).
+  Des boutons pour les choix, peu de boîtes de texte, mais les **dimensions des pièces restent en saisie libre**
+  (`moteur/commun/piece.py` et `interface_unites.py` lisent les calculs et les unités) : jamais une liste de formats (Gabriel, 1er janv. 2027)
 - `bureau/` : calculatrice d'unités de bureau (fenêtre Tkinter, exécutable Windows construit sur GitHub ; voir `bureau/README.md`)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/` : tableaux de la norme. **Les CSV de `tableaux/` sont la

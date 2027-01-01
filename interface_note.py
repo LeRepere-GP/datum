@@ -40,25 +40,17 @@ STATUT_AFFICHE = {
 }
 
 
-def place_de_l_en_tete():
+def place_de_l_en_tete() -> bool | None:
     """
-    Place de l'en-tête de la note (datum-retours #21), en haut de la page.
-
-    L'en-tête (client, projet, adresse, dossier, date, ingénieur, OIQ, titre) est en haut de la page, pour
-    être rempli en premier, dans une section qu'on peut replier une fois remplie. Ici, on réserve seulement
-    sa place : les champs sont créés plus bas (resume_et_note()), parce que le titre par défaut peut
-    dépendre des entrées de la page, qui ne sont pas encore lues ici. Streamlit affiche les champs à la
-    place réservée, même s'ils sont créés plus loin dans le script.
+    Dit si la note (donc son en-tête) est offerte au compte. N'affiche rien : l'en-tête (client, projet, adresse,
+    dossier, date, ingénieur, OIQ, titre) est affiché par resume_et_note(), à la fin de la page, juste avant la
+    note. En haut de la page (datum-retours #21), il obligeait à défiler avant de voir le calcul (demande de
+    Gabriel, 1er janv. 2027 : moins de défilement).
 
     Returns:
-        La section repliable, ou None si la note PDF n'est pas offerte au compte.
+        bool | None: True si la note PDF est offerte au compte, sinon None.
     """
-    if not acces.permis("note_pdf"):
-        return None
-    with st.container(horizontal_alignment="center"):
-        return st.expander(
-            "En-tête de la note de calcul", expanded=True, icon=":material/description:", width=650
-        )
+    return True if acces.permis("note_pdf") else None
 
 
 def resume_et_note(
@@ -68,6 +60,7 @@ def resume_et_note(
     place,
     titre_par_defaut: str,
     prefixe: str = "",
+    place_du_resume=None,
 ) -> None:
     """
     Résumé, commentaires des onglets, en-tête et note PDF d'une page de calcul, à appeler à la fin de la
@@ -79,10 +72,13 @@ def resume_et_note(
             prévue (article et symboles).
         traces (dict[str, Resultat]): Traces calculées, par nom de vérification.
         onglets (dict): Onglets offerts au compte (identifiant -> conteneur Streamlit).
-        place: Place réservée par place_de_l_en_tete().
+        place (bool | None): Résultat de place_de_l_en_tete() ; None : rien n'est affiché.
         titre_par_defaut (str): Titre proposé pour la note (ex. « 2x6 »).
         prefixe (str, optional): Préfixe des clés propres à la page (titre et commentaires généraux), ex.
             « assemblages_ ». Default to "" (page Bois de sciage).
+        place_du_resume (optional): Conteneur du tableau « Résumé », affiché dans une section repliable (parcours
+            guidé : la liste des autres résistances donne déjà l'essentiel). Default to None (tableau affiché
+            en entier à l'endroit de l'appel).
     """
     if not acces.permis("note_pdf") or place is None:
         return
@@ -91,10 +87,19 @@ def resume_et_note(
     # Vérifications offertes au compte (onglet offert, acces.py) : les autres sont absentes du résumé
     # (décision de l'utilisateur, datum-retours #22)
     offertes = [(nom, prevue) for nom, onglet, prevue in verifications if onglet in onglets]
-    if offertes:
+    if offertes and place_du_resume is None:
+        st.divider()
+        st.subheader("Résumé", anchor=False)
         _afficher_le_resume(offertes, traces)
+    elif offertes:
+        with place_du_resume.expander("Résumé de toutes les vérifications, comme dans la note"):
+            _afficher_le_resume(offertes, traces)
     commentaires_des_onglets = _commentaires_des_onglets(onglet_de_la_verification, onglets)
-    en_tete, titre = _champs_de_l_en_tete(place, titre_par_defaut, f"{prefixe}note_titre")
+    with st.container(horizontal_alignment="center"):
+        section_de_l_en_tete = st.expander(
+            "En-tête de la note de calcul", expanded=True, icon=":material/description:", width=650
+        )
+    en_tete, titre = _champs_de_l_en_tete(section_de_l_en_tete, titre_par_defaut, f"{prefixe}note_titre")
     _afficher_la_note(
         offertes, traces, onglet_de_la_verification, commentaires_des_onglets, en_tete, titre, prefixe
     )
@@ -106,8 +111,6 @@ def _afficher_le_resume(offertes: list[tuple[str, VerificationPrevue]], traces: 
     # lignes et mêmes valeurs que la page résumé de la note PDF. Colonnes : article, charge et
     # résistance pondérées en métrique seulement (même avec la bascule en impérial), ratio et statut.
     # La vérification qui gouverne (ratio le plus élevé) est en gras.
-    st.divider()
-    st.subheader("Résumé", anchor=False)
     # Cellulaire : le tableau a 5 colonnes de mots qui ne se coupent pas (ex. « Conforme »,
     # « Résistance ») ; avec la police et les marges par défaut, il dépasse l'écran (environ 400 px pour
     # 360 px) et la colonne Statut est coupée. Sur un petit écran seulement, texte et marges plus petits.
@@ -180,8 +183,7 @@ def _commentaires_des_onglets(onglet_de_la_verification: dict[str, str], onglets
 
 def _champs_de_l_en_tete(place, titre_par_defaut: str, cle_du_titre: str) -> tuple[EnTete, str]:
     """
-    Champs de l'en-tête, affichés en haut de la page (place réservée par place_de_l_en_tete(),
-    datum-retours #21). Toujours créés, même avant le premier calcul : ils se remplissent en premier.
+    Champs de l'en-tête, dans la section repliable « place ». Toujours créés, même avant le premier calcul.
 
     Une rangée de 2 colonnes par paire de champs : sur un cellulaire, les colonnes s'empilent et les champs
     restent dans l'ordre de lecture (Client, Projet, Adresse, Dossier…).

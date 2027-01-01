@@ -335,8 +335,15 @@ résumé seulement (sinon, sur la page de la vérification).
 **Commentaire par calcul** (datum-retours #21) : chaque onglet a sa boîte « Commentaires pour la note »
 (un commentaire par onglet). Il est imprimé en bas de la page de la première vérification de cet onglet,
 sous le titre « Commentaires », à gauche de la vérification. C'est une donnée de la note, pas du calcul :
-il n'entre pas dans la trace (`Resultat`). L'en-tête de la note est en haut de la page de l'interface,
-dans une section repliable, pour être rempli en premier.
+il n'entre pas dans la trace (`Resultat`). L'en-tête de la note est dans une section repliable,
+à la fin de chaque page de calcul, juste avant la note (moins de défilement avant le calcul).
+
+**Parcours guidé** (choix de Gabriel, 1er janv. 2027 ; `interface_parcours.py`) : la page Bois de sciage suit des
+étapes dans l'ordre logique (calcul, pièce, conditions, données et charge), une seule ouverte à la fois. Une étape
+faite est repliée en une ligne modifiable ; le résultat reste visible, à droite avec la figure sur un ordinateur
+(l'usage principal) et au bas de l'écran sur un cellulaire ; à la fin, les autres
+résistances de la pièce sont en liste. Tous les calculs sont visibles dans une grille, par partie de la norme. Les
+champs repliés sont cachés par le CSS, jamais retirés : Streamlit remettrait leur valeur par défaut.
 
 Les **formules sont écrites en LaTeX** dans la trace. Elles sont affichées avec KaTeX dans l'interface
 et rendues proprement dans le PDF.
