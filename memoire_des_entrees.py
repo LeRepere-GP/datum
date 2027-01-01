@@ -152,6 +152,7 @@ PREFIXES_GARDES_A_LA_REINITIALISATION = (
 OUTIL_BOIS_DE_SCIAGE = "bois_de_sciage"
 OUTIL_ASSEMBLAGES = "assemblages"
 OUTIL_TENUE_EN_SERVICE = "tenue_en_service"
+OUTIL_FEU = "feu"
 OUTIL_CALCULATRICE_UNITES = "calculatrice_unites"
 PREFIXES_DES_OUTILS = {
     # pages/3_Assemblages.py : champs des clous, des vis et des boulons, valeurs retenues par
@@ -167,6 +168,9 @@ PREFIXES_DES_OUTILS = {
     OUTIL_TENUE_EN_SERVICE: (
         "fleche_", "_fleche_", "tenue_en_service_", "note_commentaire_fleche", "note_Flèche", "note_Déformation",
     ),
+    # pages/5_Resistance au feu.py : mêmes sortes de clés ; les cases à cocher de la note portent le nom des
+    # vérifications (« note_Résistance au feu, flexion… »)
+    OUTIL_FEU: ("feu_", "_feu_", "note_commentaire_feu", "_note_garde_note_commentaire_feu", "note_Résistance au feu"),
     OUTIL_CALCULATRICE_UNITES: ("calc_",),  # pages/2_Calculatrice d unites.py
 }
 
@@ -563,6 +567,21 @@ def garder_au_changement_de_page(etat, page: str) -> None:
         etat[CLE_EN_ATTENTE] = {**etat.get(CLE_EN_ATTENTE, {}), **etat.get(CLE_DES_ENTREES_CONNUES, {})}
     etat[CLE_DE_LA_PAGE] = page
     etat[CLE_DES_ENTREES_CONNUES] = {**etat.get(CLE_DES_ENTREES_CONNUES, {}), **entrees_a_garder(etat)}
+
+
+def entrees_connues(etat) -> dict:
+    """
+    Dernières valeurs connues des entrées de toutes les pages, même celles qui ne sont pas affichées : permet à une page
+    de reprendre les entrées d'une autre (ex. la pièce de la page Bois de sciage, à la page Résistance au feu).
+
+    Args:
+        etat: st.session_state (ou un dict, dans les tests).
+
+    Returns:
+        dict: Clé -> valeur ; les entrées lues dans le navigateur et pas encore remises, puis celles de la séance (plus
+            récentes).
+    """
+    return {**etat.get(CLE_EN_ATTENTE, {}), **etat.get(CLE_DES_ENTREES_CONNUES, {})}
 
 
 def garder() -> None:

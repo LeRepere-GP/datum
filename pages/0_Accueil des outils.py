@@ -61,6 +61,14 @@ OUTILS = (
         fonctions=("clous", "vis", "boulons"),
     ),
     Outil(
+        page="pages/5_Resistance au feu.py",
+        titre="Résistance au feu",
+        icone=":material/local_fire_department:",
+        phrase="CSA O86:19, annexe B : poutre, poteau ou élément en traction en bois de sciage, avec la note de calcul "
+        "PDF.",
+        fonctions=("feu",),
+    ),
+    Outil(
         page="pages/4_Tenue en service.py",
         titre="Tenue en service",
         icone=":material/straighten:",

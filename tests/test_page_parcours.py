@@ -42,9 +42,8 @@ def test_ouverture_tous_les_calculs_visibles():
     at = _connecte("admin", "mot-admin")
     assert _ouverte(at) == ["calcul"]
     grille = [b.label for b in at.button if (b.key or "").startswith("bouton_calcul_")]
-    assert len(grille) == 8 and "Résistance au feu" in grille
-    # Le feu est dans sa propre famille (annexe B)
-    assert "**Bois de sciage (chapitre 6)**" in _textes(at) and "**Résistance au feu (annexe B)**" in _textes(at)
+    assert len(grille) == 7 and "Résistance au feu" not in grille  # le feu a sa propre page (annexe B)
+    assert "**Bois de sciage (chapitre 6)**" in _textes(at)
     assert ".st-key-parcours_fin" in _caches(at)
 
 
