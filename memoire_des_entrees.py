@@ -151,6 +151,7 @@ PREFIXES_GARDES_A_LA_REINITIALISATION = (
 # autres clés (ses clés n'ont pas de préfixe commun). Un nouvel outil ajoute ici le préfixe de ses clés.
 OUTIL_BOIS_DE_SCIAGE = "bois_de_sciage"
 OUTIL_ASSEMBLAGES = "assemblages"
+OUTIL_TENUE_EN_SERVICE = "tenue_en_service"
 OUTIL_CALCULATRICE_UNITES = "calculatrice_unites"
 PREFIXES_DES_OUTILS = {
     # pages/3_Assemblages.py : champs des clous, des vis et des boulons, valeurs retenues par
@@ -160,6 +161,11 @@ PREFIXES_DES_OUTILS = {
         "clous_", "_clous_", "vis_", "_vis_", "boulons_", "_boulons_", "assemblages_",
         "note_commentaire_clous", "note_commentaire_vis", "note_commentaire_boulons",
         "note_Clous", "note_Vis", "note_Boulons",
+    ),
+    # pages/4_Tenue en service.py : mêmes sortes de clés ; les cases à cocher de la note portent le nom des
+    # vérifications (« note_Flèche élastique… » et « note_Déformation permanente… »)
+    OUTIL_TENUE_EN_SERVICE: (
+        "fleche_", "_fleche_", "tenue_en_service_", "note_commentaire_fleche", "note_Flèche", "note_Déformation",
     ),
     OUTIL_CALCULATRICE_UNITES: ("calc_",),  # pages/2_Calculatrice d unites.py
 }

@@ -21,7 +21,7 @@ import typst
 from moteur import VERSION
 from moteur.commun.figures import figure, icone_de_l_article
 from moteur.commun.resultat import Resultat, Verification
-from moteur.commun.resume import LigneDuResume, resume, resume_des_verifications_offertes
+from moteur.commun.resume import LigneDuResume, colonnes_du_resume, resume, resume_des_verifications_offertes
 from moteur.commun.nombres import cs
 from moteur.commun.unites import deux_unites, grandeur, vers_imperial
 
@@ -281,6 +281,7 @@ def donnees_de_la_note(
             "police_texte": apparence.police_texte,
         },
         "commentaires": commentaires.strip(),
+        "colonnes_du_resume": list(colonnes_du_resume(lignes)),
         "resume": (
             [{**formater_ligne_du_resume(l), "indice": i} for l, i in zip(lignes, indices)]
             if nombre_de_verifications_faites >= 2

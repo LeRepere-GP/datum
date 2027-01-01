@@ -23,6 +23,7 @@ nouvelle fonction intégrée, **non cochée** ; c'est toi qui décides de la coc
 - [ ] `clous` : page Assemblages, clous et pointes, résistance latérale (12.9.3) : assemblages bois sur bois à 2 ou 3 éléments, clou de la liste des tableaux A.21 et A.22 ou entré à la main, avec les épaisseurs et la pénétration minimales (12.9.2.2) et les espacements minimaux (tableau 12.25). Bois au choix pour chaque élément (à 3 éléments, la plus petite densité des deux éléments latéraux est utilisée). À 2 éléments, plaque d'acier (CSA S16 ou CSA S136) ou panneau structural possible côté tête. Limites : résistance de la plaque elle-même non vérifiée (avertissement) ; arrachement (12.9.4) et déformation (A.12.9.3.3) pas encore offerts.
 - [ ] `vis` : page Assemblages, vis à bois de calibre 6 à 12 (12.11) : résistance latérale (12.11.3) à 2 ou 3 éléments en bois, ou plaque d'acier ou panneau structural côté tête à 2 éléments ; arrachement (12.11.4) en option, à 2 éléments seulement. Vis proposée selon les épaisseurs et la pénétration minimales (12.11.2.4). Disposition proposée des vis sur la face et vérification qu'elles entrent, pièces alignées ou à un angle (12.11.2.2). Limites : résistance de la plaque elle-même non vérifiée (avertissement) ; aucune interaction entre la charge latérale et l'arrachement (la norme n'en donne pas).
 - [ ] `boulons` : page Assemblages, boulons (12.4.4) dans du bois de sciage : bois entre deux plaques d'acier ou sur une plaque, bois sur bois à 2 ou 3 éléments, à un angle de 0° à 90°, en traction ou en compression. Rupture ductile, cisaillement de file, déchirement de groupe, traction nette et fendage ; nombre de boulons proposé selon N_f. Limites : goujons et éléments composés non offerts ; groupe toujours centré ; résistance de la plaque elle-même et cisaillement de l'élément (12.2.1.6) non vérifiés (avertissements).
+- [ ] `fleche` : page Tenue en service, flèche (5.4) : flèche élastique comparée à ℓ/180 (5.4.2, avec ou sans contreflèche) et flèche sous les charges continues comparée à ℓ/360 (5.4.3). Limites : la flèche n'est pas calculée, l'ingénieur l'entre (la norme ne donne pas de formule) ; vibrations (A.5.4.5), accumulation d'eau (5.4.4) et limites du CNB non offertes.
 - [x] `note_pdf` : Note de calcul PDF (vérifications offertes seulement). Limite : figures schématiques à venir.
 - [x] `calculatrice_unites` : Calculatrice d'unités (issue #100), page à part, indépendante des calculs de la norme : longueurs, aires, volumes, moments d'inertie, forces, moments, charges réparties, pressions et contraintes, poids volumiques.
 
@@ -43,12 +44,13 @@ Coche-la quand elle est testée convenablement.
 - [ ] `clous`
 - [ ] `vis`
 - [ ] `boulons`
+- [ ] `fleche`
 - [x] `note_pdf`
 - [x] `calculatrice_unites`
 
 ## Pas encore intégrées au nouveau moteur (non offertes)
 
-Aucune : toutes les vérifications des pages Bois de sciage et Assemblages sont intégrées.
+Aucune : toutes les vérifications des pages Bois de sciage, Assemblages et Tenue en service sont intégrées.
 
 Les propriétés de base (dimensions A.3, catégorie 6.2, résistances prévues 6.3, coefficients 6.4) sont
 affichées à tous les comptes : elles servent à toutes les vérifications.

@@ -61,6 +61,13 @@ OUTILS = (
         fonctions=("clous", "vis", "boulons"),
     ),
     Outil(
+        page="pages/4_Tenue en service.py",
+        titre="Tenue en service",
+        icone=":material/straighten:",
+        phrase="CSA O86:19, article 5.4 : flèche élastique et déformation permanente, avec la note de calcul PDF.",
+        fonctions=("fleche",),
+    ),
+    Outil(
         page="pages/2_Calculatrice d unites.py",
         titre="Calculatrice d'unités",
         icone=":material/calculate:",
