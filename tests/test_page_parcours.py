@@ -180,7 +180,7 @@ def test_plis_fixes_par_defaut_a_confirmer():
 def test_plis_non_fixes_retrouves_apres_un_detour():
     """« Non fixés » reste choisi après un détour par un seul pli : sinon M_r reviendrait à tort (non conservateur)."""
     at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_flexion")
-    plis = lambda: [t for t in at.toggle if t.key == "flex_plis_fixes"]
+    plis = lambda: [t for t in at.toggle if t.key == "flex_plis_fixes_ensemble"]
     plis()[0].set_value(False).run()
     assert any("6.5.3.2.4" in e.value for e in at.error)
     _piece(at, "2x6")
@@ -196,7 +196,8 @@ def test_commentaire_d_un_calcul_cache_reste_dans_la_note():
     with mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as note:
         at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_flexion")
         [t for t in at.text_input if t.key == "flex_mf"][0].set_value("3.5 kN·m")
-        [t for t in at.text_area if t.key == "note_commentaire_flexion"][0].set_value("Poutre du salon.").run()
+        [t for t in at.text_area if t.key == "note_commentaire_flexion"][0].set_value("Poutre du salon.")
+        # Le texte et le changement de calcul arrivent dans le même passage (clic sans quitter la boîte d'abord)
         at.session_state["parcours_calcul"] = "cisaillement"
         at.run()
         at.run()  # Streamlit a oublié le champ caché

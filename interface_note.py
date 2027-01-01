@@ -187,10 +187,13 @@ def _commentaires_des_onglets(
         if onglet in onglets:
             cle = f"note_commentaire_{onglet}"
             if onglet_affiche is not None and onglet != onglet_affiche:
+                copie = f"_note_garde_{cle}"
+                if cle in st.session_state:
+                    # Texte tapé juste avant le clic qui change de calcul : les deux arrivent dans le même passage et
+                    # Streamlit oublie le champ à la fin de ce passage. Le garder dans la copie tout de suite.
+                    st.session_state[copie] = st.session_state[cle]
                 en_attente = st.session_state.get(CLE_EN_ATTENTE, {})
-                commentaires[onglet] = (
-                    st.session_state.get(f"_note_garde_{cle}") or en_attente.get(cle) or ""
-                )
+                commentaires[onglet] = st.session_state.get(copie) or en_attente.get(cle) or ""
                 continue
             with onglets[onglet], st.container(horizontal_alignment="center"):
                 commentaires[onglet] = champ_garde(

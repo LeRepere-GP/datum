@@ -758,7 +758,7 @@ def confirmer_les_plis_fixes(hauteur: float) -> None:
     la hauteur d de la pièce, en mm : des plis fixés à au plus 4 d le sont aussi pour une pièce plus haute, mais pas
     nécessairement pour une pièce moins haute (4 d plus petit), qui redemande donc la confirmation.
     """
-    st.session_state["flex_plis_confirmes_pour_d"] = float(hauteur) if st.session_state.get("flex_plis_fixes") else 0.0
+    st.session_state["flex_plis_confirmes_pour_d"] = float(hauteur) if st.session_state.get("flex_plis_fixes_ensemble") else 0.0
 
 
 if "flexion" in ONGLETS:
@@ -814,7 +814,9 @@ if "flexion" in ONGLETS:
                     PLIES_FASTENED = champ_garde(
                         st.toggle,
                         f"Plis fixés à au plus 4d = {iu.texte(4 * depth, 'dimension')} c/c",
-                        key="flex_plis_fixes",
+                        # Nouvelle clé (0.44.0) : l'ancienne, « flex_plis_fixes », est gardée à « non » dans les
+                        # navigateurs, car c'était sa valeur par défaut ; elle cacherait la nouvelle valeur par défaut.
+                        key="flex_plis_fixes_ensemble",
                         defaut=True,
                         help="""6.5.3.2.4 : poutre composée dont les plis sont solidement attachés
                         les uns aux autres à intervalles ne dépassant pas quatre fois la hauteur.
