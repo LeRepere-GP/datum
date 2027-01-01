@@ -225,7 +225,8 @@ def test_fil_de_bout_sans_disposition():
     [c for c in at.checkbox if c.key == "clous_fil_de_bout"][0].check().run()
     assert not at.exception
     assert _N_r(at) == 1.90
-    assert not [s for s in at.success if "Disposition proposée" in s.value]
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    assert not [s for s in onglet.success if "Disposition proposée" in s.value]
     assert any("aucune disposition proposée" in c.value for c in at.caption)
 
 

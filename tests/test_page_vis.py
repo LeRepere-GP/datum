@@ -127,6 +127,67 @@ def test_espacements_en_pouces_jamais_sous_le_minimum():
     assert "57.9 mm (2 5/16 po)" in texte and "19.3 mm (13/16 po)" in texte
 
 
+def _succes(at):
+    return " ".join(s.value for s in _onglet(at).success)
+
+
+def test_disposition_proposee_a_l_ouverture():
+    # 4 vis de calibre 10 sur une face de 140 mm : 2 rangées de 2, chevauchement de 2 x 57.84 + 77.12 = 192.8 mm
+    at = _page()
+    assert "Disposition proposée : 2 rangées de 2 vis, chevauchement d'au moins 192.8 mm (7 5/8 po)" in _succes(at)
+
+
+def test_disposition_nombre_centre_puis_autre_vis():
+    # 200 mm : 8 vis de calibre 10 au plus. 8.0 kN / 1.151 = 6.95, donc 7 vis, qui ne peuvent pas être centrées : 8
+    at = _page(vis_chevauchement="200 mm", vis_nf="8 kN")
+    assert _nombre(at) == "Proposé : 8"
+    assert "2 vis décalées entre les files" in _succes(at)
+    # 10 kN : 9 vis de calibre 10 n'entrent pas, un autre calibre est proposé avec la raison
+    at = _page(at, vis_nf="10 kN")
+    assert any(c.value.startswith("Autre vis proposée") for c in _onglet(at).caption)
+    assert "Disposition proposée" in _succes(at) and "Conforme" in _lignes(at, "12.11.3")[0]
+    # Vis choisie par l'utilisateur : gardée, et l'erreur dit que les vis n'entrent pas
+    at = _page(at, vis_calibre=10, vis_longueur="3 po (76 mm)")
+    assert "9 vis n'entrent pas dans le chevauchement : 8 vis au plus" in _erreurs(at)
+
+
+def test_autre_vis_proposee_selon_l_arrachement():
+    """
+    2 kN et 9 kN en arrachement, élément principal de 140 mm, chevauchement de 200 mm. Calibre 10 : P_pt = 988 N par
+    vis, donc 10 vis, mais 8 au plus entrent. Calibre 8 (S_Q = 33.28 mm, a = 49.92 mm, S_P = 66.56 mm) : 4 rangées
+    de 2 et 3 décalées, donc 11 vis au plus : 10 entrent.
+    """
+    at = _page(vis_t_principal="140 mm", vis_chevauchement="200 mm", vis_arrachement=True, vis_pfw="9 kN")
+    for N_f in ("", "2 kN"):  # l'arrachement seul, puis les deux charges
+        at = _page(at, vis_nf=N_f)
+        calibre = next(s for s in at.selectbox if s.key == "vis_calibre").options[0]
+        assert calibre != "Proposé : 10" and "Disposition proposée" in _succes(at)
+        assert "n'entrent pas" not in _erreurs(at) and "Conforme" in _lignes(at, "12.11.4")[0]
+        assert any("les 10 vis requises de calibre 10" in c.value for c in _onglet(at).caption)
+
+
+def test_filet_entre_compte_dans_la_vis_proposee():
+    # Filet de 20 mm entré : P_rw = 0.6 x 46.14 N/mm x 20 mm = 554 N par vis de calibre 10 ; 4 kN : 8 vis (4000 / 554
+    # = 7.2), pas 5 comme avec le filet courant (P_pt = 988 N)
+    at = _page(vis_arrachement=True, vis_longueur_filetee="20 mm", vis_pfw="4 kN")
+    assert _nombre(at) == "Proposé : 8"
+
+
+def test_disposition_a_angle_et_retour():
+    at = _page(vis_angle=90)
+    assert "2 rangées de 2 vis. L'élément incliné dépasse l'autre d'au moins 26.4 mm" in _succes(at)
+    at = _page(at, vis_largeur_continue="38 mm")
+    assert "Face trop étroite" in _erreurs(at)
+    # Une plaque n'a pas de fil : angle retiré, puis retrouvé avec le bois
+    at = _page(at, vis_materiau_cote_tete="Plaque d'acier doux (CSA S16)")
+    assert not [n for n in at.number_input if n.key == "vis_angle"] and "chevauchement" in _succes(at)
+
+
+def test_disposition_entree_illisible_aucun_calcul():
+    at = _page(vis_largeur_de_la_face="abc")
+    assert not [m for m in _onglet(at).markdown if m.value.startswith("$N_r")]
+
+
 def test_plaque_d_acier_et_arrachement():
     # Acier de 6 mm, f_u = 400 MPa (A36), d_w = 8.64 mm : P_pt = 1.5 x 0.4 x 6 x 8.64 x 400 x 4 = 49 766 N. La
     # moindre est donc P_rw. La vis de 76.2 mm traverse l'élément de 38 mm, qui finit à 6 + 38 = 44 mm ; le filet
