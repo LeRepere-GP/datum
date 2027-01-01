@@ -11,7 +11,11 @@ composées »).
 
 import math
 import re
+from unittest import mock
 
+import pytest
+
+import interface_note
 from tests.test_acces import _connecte_2x6
 
 
@@ -94,11 +98,66 @@ def test_conditions_de_K_B():
     assert _N_r(_page(conditions=True)) == 11.7
 
 
-def test_champs_manquants():
+TITRE = "**Valeurs par défaut utilisées**"
+
+
+def _hypotheses(at):
+    """Avertissement des valeurs par défaut de l'onglet (vide s'il n'est pas affiché)."""
+    return "".join(w.value for w in _onglet(at).warning if w.value.startswith(TITRE))
+
+
+def test_resultat_des_l_ouverture():
+    """
+    Aucun champ rempli (application proactive, issue #209), 2x6 : L = 8 pi = 2438.4 mm, entaille de
+    140 mm / 4 = 35 mm, L_b = d = 140 mm et θ = 45°, écrits dans l'onglet et marqués « † » au Résumé.
+    K_Zc = 6.3 x (140 mm x 2438.4 mm)^-0.13 = 1.2023 ;
+    P_r = 0.8 x 11.5 MPa x (38 mm x 35 mm) x 1.2023 = 14 711 N ;
+    Q_r = 0.8 x 5.3 MPa x (38 mm x 140 mm) x 1.00 x 1.00 = 22 557 N ;
+    θ = 45° : N_r = 2 x 14 711 N x 22 557 N / (14 711 N + 22 557 N) = 17 808 N -> 17.8 kN ;
+    5 kN / 17.808 kN = 28.08 %.
+    """
+    at = _page(L=None, profondeur=None, L_b=None, theta=None, charge="5 kN")
+    assert _N_r(at) == 17.8  # kN
+    texte = _hypotheses(at)
+    for attendu in ("2\u00a0438.4 mm (8 pi 0 po)", ": 35 mm", ": 140 mm", ": 45°"):
+        assert attendu in texte, attendu
+    assert "28.08 %" in _ligne_du_resume(at) and "†" in _ligne_du_resume(at)
+    # Écrites une seule fois dans l'onglet (pas répétées dans les notes de « Voir plus »)
+    assert not any("par défaut (non entré" in c.value for c in _onglet(at).caption)
+
+
+def test_hypotheses_absentes_si_tout_est_entre():
+    at = _page(charge="5 kN")
+    assert _hypotheses(at) == ""
+    assert "†" not in _ligne_du_resume(at)
+
+
+def test_seul_le_champ_vide_est_une_hypothese():
+    """
+    L_b vide seulement : L_b = d = 140 mm ; P_r = 12 276.6 N (cas typique) ; Q_r = 22 557 N ;
+    N_r = 2 x 12 276.6 N x 22 557 N / (12 276.6 N + 22 557 N) = 15 900 N -> 15.9 kN.
+    """
     at = _page(L_b=None)
+    assert _N_r(at) == 15.9
+    assert _hypotheses(at).count("\n- ") == 1 and "Longueur d'appui par défaut" in _hypotheses(at)
+    # L_b = d ne vaut pas pour un embrèvement double (revue de la PR #233) : l'hypothèse le dit
+    assert "pour un embrèvement simple" in _hypotheses(at)
+
+
+@pytest.mark.parametrize("champ", ["L", "profondeur", "L_b"])
+def test_saisie_refusee_jamais_remplacee_par_le_defaut(champ):
+    at = _page(**{champ: "abc"})
     assert not [m for m in _onglet(at).markdown if m.value.startswith("$N_r = ")]
-    assert any("pour calculer $N_r$" in m for m in _messages(at))
+    assert any("pour calculer $N_r$" in i.value for i in _onglet(at).info)
     assert "Non calculé" in _ligne_du_resume(at)
+
+
+def test_hypotheses_dans_la_note_de_calcul():
+    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
+        _page(L=None, profondeur=None, L_b=None, theta=None, charge="5 kN")
+    trace = next(r[1] for r in produire.call_args.args[0] if r[1].article == "6.5.7")
+    assert len(trace.valeurs_par_defaut) == 4
+    assert all(trace.notes.count(note) == 1 for note in trace.valeurs_par_defaut)
 
 
 def test_entaille_trop_profonde_refusee():
