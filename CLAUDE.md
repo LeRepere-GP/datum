@@ -48,7 +48,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - S'en tenir **uniquement aux formules et aux calculs de la norme**.
 - **Unités** : **tous les calculs se font en métrique**, comme les normes (mm, N, MPa). L'impérial sert
   **uniquement à l'affichage des entrées et des résultats**, avec une bascule en tout temps pour toutes
-  les grandeurs (dimensions, forces, moments…). La note de calcul indique **les deux unités** pour les
+  les grandeurs (dimensions, forces, moments…). Dans l'application, charges, résistances et
+  contraintes : **l'unité choisie seulement**, sans conversion entre parenthèses (Gabriel, 1er janv. 2027). La note
+  de calcul PDF indique **les deux unités** pour les
   données et les résultats (ex. `b = 38 mm (1.50 po)`).
 - **Toujours écrire les unités avec les chiffres** : dans le code, les commentaires, les tests, les
   messages et la documentation (ex. `# 12 620 N / 4,448 N/lb = 2837 lb`).
@@ -77,7 +79,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   tableau) : KT = 1,00. « Bois incisé » coché sans « Bois traité » : le bois est considéré comme traité
   (décision de Gabriel, 27 déc. 2026, issue #210).
 - **Pièce par défaut de la page Bois de sciage** (issue #209, décisions de Gabriel, 29 déc. 2026) : **2-2x6** ; en
-  compression parallèle, L, L_(b) et L_(d) vides = 8 pi (2438 mm), sans appui latéral.
+  compression parallèle, L, L_(b) et L_(d) vides = 8 pi (2438 mm), sans appui latéral. En flexion, les plis d'une poutre
+  composée sont **fixés par défaut** à au plus 4 d (6.5.3.2.4), marqués « valeur par défaut » dans la page et dans la
+  note tant que l'utilisateur ne l'a pas confirmé (Gabriel, 1er janv. 2027).
 - **Pièce entrée à plat** (largeur d'un pli plus grande que la hauteur, ex. 12x6, 6x2 ; PR #208, décision de
   Gabriel, 29 déc. 2026) : calculée directement dans cette orientation, sans rien à cocher. « Flexion à plat »
   n'est pas offerte et la correction du tableau 6.6 (note *) est appliquée d'office aux poutres et longerons.
@@ -117,6 +121,12 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - **L'application doit réagir très rapidement** pour l'utilisateur (règle générale de Gabriel, 17 déc.
   2026). Streamlit limite cette rapidité pour l'instant ; la **future interface web** doit ouvrir très
   vite et donner le sentiment le plus rapide possible.
+- **Ce qu'on mesure : le temps entre le lancement de l'application et le résultat voulu, du premier coup** (définition
+  de Gabriel, 1er janv. 2027). Devoir refaire le calcul 10 fois parce que les données n'étaient pas bien comprises
+  n'est pas rapide, même si l'application l'est : des entrées claires, dans l'ordre, font partie de la rapidité.
+- **La fluidité du parcours compte plus que quelques ms** (principe de Gabriel, 1er janv. 2027) : une interface fluide
+  et logique, où les choses importantes s'affichent à la bonne place, paraît plus rapide qu'une interface
+  mathématiquement plus rapide. Optimiser les ms quand même, sans jamais sacrifier le parcours pour un gain infime.
 - L'architecture reste rapide même avec beaucoup de données et de fonctions : aucune vérification ou
   lecture de fichier répétée à chaque appel (vérifier une fois, garder en mémoire), index SQLite sur les
   colonnes cherchées, mesurer avant et après un changement qui touche un chemin souvent appelé.
@@ -381,6 +391,10 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
 
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
 - `interface_commune.py`, `interface_note.py` : affichages communs aux pages de calcul (Bois de sciage, Assemblages, Tenue en service) ; résumé et note PDF
+- `interface_parcours.py` : parcours guidé (étapes repliables, grille des calculs, résultat toujours visible), page Bois de sciage ;
+  rien d'important caché (pas d'onglets à faire défiler), calculs classés selon les chapitres de la norme (Gabriel, 1er janv. 2027).
+  Des boutons pour les choix, peu de boîtes de texte, mais les **dimensions des pièces restent en saisie libre**
+  (`moteur/commun/piece.py` et `interface_unites.py` lisent les calculs et les unités) : jamais une liste de formats (Gabriel, 1er janv. 2027)
 - `bureau/` : calculatrice d'unités de bureau (fenêtre Tkinter, exécutable Windows construit sur GitHub ; voir `bureau/README.md`)
 - `rechargement.py` : recharge le code après un merge, sans reboot de l'app (appelé au début d'`Accueil.py`)
 - `moteur/normes/csa_o86_19/base_de_donnees/` : tableaux de la norme. **Les CSV de `tableaux/` sont la

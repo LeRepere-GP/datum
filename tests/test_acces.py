@@ -173,6 +173,15 @@ def _connecte(compte, mot):
     return at
 
 
+def _choisir_le_calcul(at, calcul: str):
+    """
+    Page Bois de sciage : choisit le calcul (ex. « flexion »), comme un clic dans la grille. Les figures et le
+    titre d'un calcul ne sont affichés que s'il est choisi (interface_parcours.py).
+    """
+    at.session_state["parcours_calcul"] = calcul
+    return at.run()
+
+
 def _connecte_2x6(compte, mot):
     """
     Page Bois de sciage avec un 2x6 seul (38 mm x 140 mm) : la pièce des calculs à la main de plusieurs fichiers
@@ -367,9 +376,9 @@ def test_en_tete_de_la_note():
     assert any(b.label.startswith("Télécharger") for b in at.get("download_button"))
 
 
-def test_en_tete_en_haut_de_la_page():
-    # datum-retours #21 : les champs de l'en-tête sont en haut de la page, avant « Matériaux » et
-    # visibles avant le premier calcul (aucune charge pondérée entrée)
+def test_en_tete_a_la_fin_du_parcours():
+    # Parcours guidé (choix de Gabriel, 1er janv. 2027, remplace datum-retours #21) : les champs de l'en-tête
+    # sont à la fin de la page, après les étapes et juste avant la note ; ils existent avant le premier calcul (aucune charge pondérée entrée)
     with mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"compression_perpendiculaire", "note_pdf"})}):
         at = _connecte("lantier", "mot-lantier")
     assert not at.exception
@@ -377,8 +386,7 @@ def test_en_tete_en_haut_de_la_page():
     assert {"Client", "Projet", "Adresse du projet", "Numéro de dossier", "Titre"} <= {
         t.label for t in en_tete.text_input
     }
-    # Ordre d'affichage : l'en-tête vient avant le sous-titre « Matériaux » (parcours de la page de
-    # haut en bas)
+    # Ordre d'affichage (parcours de la page de haut en bas) : pièce, en-tête, note
     def en_ordre(bloc):
         yield bloc
         for enfant in getattr(bloc, "children", {}).values():
@@ -386,8 +394,8 @@ def test_en_tete_en_haut_de_la_page():
 
     page = list(en_ordre(at.main))
     position_en_tete = next(i for i, b in enumerate(page) if b is en_tete)
-    position_materiaux = next(i for i, b in enumerate(page) if getattr(b, "value", None) == "Matériaux")
-    assert position_en_tete < position_materiaux
+    position = {getattr(b, "value", None): i for i, b in enumerate(page) if b.type == "subheader"}
+    assert position["Quelle pièce ?"] < position_en_tete < position["Note de calcul (PDF)"]
     # Pas encore de calcul : pas de bouton de téléchargement, mais l'en-tête se remplit déjà
     assert not at.get("download_button")
 
@@ -399,11 +407,14 @@ def test_commentaire_par_onglet_dans_la_note():
 
     with (
         mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"compression_perpendiculaire", "note_pdf"})}),
-        mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire,
+        mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as produire,
     ):
         at = _connecte("lantier", "mot-lantier")
         boites = [t for t in at.text_area if t.label == "Commentaires pour la note"]
-        assert [t.key for t in boites] == ["note_commentaire_compression_perpendiculaire"]  # un par onglet
+        assert not boites  # seulement celle du calcul choisi (rapidité)
+        _choisir_le_calcul(at, "compression_perpendiculaire")
+        boites = [t for t in at.text_area if t.label == "Commentaires pour la note"]
+        assert [t.key for t in boites] == ["note_commentaire_compression_perpendiculaire"]
         boites[0].input("Appui sur poutre P-2.")
         [n for n in at.text_input if n.key == "cp_support_length"][0].set_value("89.0 mm")
         [n for n in at.text_input if n.key == "cp_rf"][0].set_value("5.0")  # kN

@@ -97,7 +97,8 @@ def test_verification_conforme_qui_gouverne():
     assert sum(any("**" in c for c in l) for l in _lignes(at)) == 1
     # 6.5.6.3 (pas de charge près de l'appui) : toujours « Non calculé »
     assert _ligne(at, "6.5.6.3")[4] == ":gray[Non calculé]"
-    assert any("Résumé" == s.value for s in at.subheader)
+    # Parcours guidé (1er janv. 2027) : le tableau est dans une section repliable, à la fin de la page
+    assert any(e.label.startswith("Résumé de toutes les vérifications") for e in at.expander)
 
 
 def test_verification_non_conforme():
@@ -122,7 +123,7 @@ def test_ratio_exactement_1():
 def test_metrique_seulement_meme_en_imperial():
     """
     datum-retours #22 : charge et résistance en métrique seulement dans le résumé, même avec la bascule
-    des charges en impérial (les onglets gardent les deux unités, PR #99).
+    des charges en impérial (les onglets suivent l'unité choisie).
     R_f = 2248.1 lb x 4.4482216 N/lb = 10 000 N = 10.0 kN.
     """
     at = _connecte_2x6("admin", "mot-admin")
@@ -159,7 +160,7 @@ def test_page_resume_de_la_note_comme_le_tableau():
     """
     import interface_note
 
-    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
+    with mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as produire:
         at = _connecte_2x6("admin", "mot-admin")
         _entrer(at, "cp_support_length", "89 mm")
         _entrer(at, "cp_rf", "10 kN")

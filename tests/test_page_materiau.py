@@ -136,11 +136,11 @@ def test_classes_et_resistances_prevues_du_nouveau_moteur():
     assert classe.value == "n1-n2"
     # Tableau 6.4 (p. 51), épinette-pin-sapin n° 1/n° 2 : f_b = 11.8 MPa ;
     # 11.8 MPa x 145.04 psi/MPa = 1711 psi
-    assert _f_b_affiche(at) == "$f_b$ $= \\text{11.80 MPa (1\xa0711 psi)}$"
+    assert _f_b_affiche(at) == "$f_b$ $= \\text{11.80 MPa}$"
 
     # Tableau 6.4 (p. 51), sapin de Douglas-mélèze n° 1/n° 2 : f_b = 10.0 MPa ;
     # 10.0 MPa x 145.04 psi/MPa = 1450 psi
     _choisir(at.button_group, "Groupe d'essences").set_value("D Fir-L (N)").run()
     assert not at.exception
     assert _classe(at).value == "n1-n2"
-    assert _f_b_affiche(at) == "$f_b$ $= \\text{10.00 MPa (1\xa0450 psi)}$"
+    assert _f_b_affiche(at) == "$f_b$ $= \\text{10.00 MPa}$"

@@ -335,8 +335,15 @@ résumé seulement (sinon, sur la page de la vérification).
 **Commentaire par calcul** (datum-retours #21) : chaque onglet a sa boîte « Commentaires pour la note »
 (un commentaire par onglet). Il est imprimé en bas de la page de la première vérification de cet onglet,
 sous le titre « Commentaires », à gauche de la vérification. C'est une donnée de la note, pas du calcul :
-il n'entre pas dans la trace (`Resultat`). L'en-tête de la note est en haut de la page de l'interface,
-dans une section repliable, pour être rempli en premier.
+il n'entre pas dans la trace (`Resultat`). L'en-tête de la note est dans une section repliable,
+à la fin de chaque page de calcul, juste avant la note (moins de défilement avant le calcul).
+
+**Parcours guidé** (choix de Gabriel, 1er janv. 2027 ; `interface_parcours.py`) : la page Bois de sciage suit des
+étapes dans l'ordre logique (calcul, pièce, conditions, données et charge), une seule ouverte à la fois. Une étape
+faite est repliée en une ligne modifiable ; le résultat reste visible, à droite avec la figure sur un ordinateur
+(l'usage principal) et au bas de l'écran sur un cellulaire ; à la fin, les autres
+résistances de la pièce sont en liste. Tous les calculs sont visibles dans une grille, par partie de la norme. Les
+champs repliés sont cachés par le CSS, jamais retirés : Streamlit remettrait leur valeur par défaut.
 
 Les **formules sont écrites en LaTeX** dans la trace. Elles sont affichées avec KaTeX dans l'interface
 et rendues proprement dans le PDF.
@@ -435,12 +442,14 @@ la charge P_f, la longueur L et la section b × d.
   `interface_commune.py` (résistance et vérification, titre d'onglet, charges de K_D) et `interface_note.py`
   (en-tête, résumé, commentaires et note PDF).
 - **Interface Streamlit** : `interface_unites.py` (à la racine, couche d'interface). Chaque champ est un
-  texte libre (`champ()`), qui garde le texte entré et affiche dessous la valeur retenue dans les deux
-  unités. Deux bascules dans la barre latérale (« Unité par défaut » : dimensions, en impérial au départ ;
-  charges, en métrique au départ) ne servent qu'aux nombres sans unité ; une valeur déjà entrée garde son
-  sens si on les change. Les résultats sont affichés dans les deux unités (`texte()` ; `latex()` dans
+  texte libre (`champ()`), qui garde le texte entré et affiche dessous la valeur
+  retenue. Deux bascules dans la barre latérale (« Unités » : dimensions, en impérial au départ ;
+  charges, en métrique au départ) donnent l'unité des nombres sans unité ; une valeur déjà entrée garde son
+  sens si on les change. Les charges, les résistances et les contraintes sont affichées
+  **dans l'unité choisie seulement** (Gabriel, 1er janv. 2027 ; la note PDF garde les deux) et les dimensions dans
+  les deux (`texte()` ; `latex()` dans
   `\text{}` pour garder les espaces), avec une espace insécable entre les milliers, ex.
-  « 14.34 kN (3 224 lb) », « 38 mm (1-1/2 po) ».
+  « 14.34 kN », « 38 mm (1-1/2 po) ».
   Les dimensions nominales (« 2x6 ») et les dimensions brutes restent en po.
 - **Boîte « Pièce »** (datum-retours #20) : une seule boîte de texte libre remplace les champs bois vert,
   dimensions brutes, b, d et nombre de plis (retirés). Ex. « 2x10 », « 2 2x6 » ou « 2-2x6 » (plis),

@@ -5,6 +5,7 @@ import streamlit as st
 import acces
 import config
 import interface_note
+import interface_parcours as parcours
 import interface_unites as iu
 from interface_commune import (
     afficher_resistance_et_verification,
@@ -112,11 +113,9 @@ def K_S_K_T_K_H(
 config.configurer_page("Bois de sciage")
 EDITION = config.choisir_edition()  # une seule pour l'instant : CSA O86:19 (issue #72)
 # Unités (retour #10, PR #99) : saisie libre dans chaque champ (ex. 8 pi 38 mm, 5 kN, 1124 lb) ;
-# unité par défaut des nombres sans unité dans la barre latérale ; résultats dans les deux unités.
+# unité par défaut des nombres sans unité dans la barre latérale ; charges et résistances dans l'unité choisie, dimensions dans les deux.
 # Les calculs restent en métrique.
-iu.choisir_systemes()
-st.title(config.TITLE, anchor=False)
-st.caption(config.SOUS_TITRE)
+iu.choisir_systemes(bouton_sur_cellulaire=False)  # il est dans la barre du résultat (interface_parcours.py)
 st.header(
     "Bois de sciage",
     anchor=False,
@@ -124,27 +123,46 @@ st.header(
     conforme à CSA O141""",
 )
 
+# --- parcours guidé (interface_parcours.py) : calcul, pièce, conditions, puis données et charge ---
+# Calculs de la page : identifiant (acces.py) -> (nom, article de l'icône)
+CALCULS = {
+    "flexion": ("Moment de flexion", "6.5.3"),
+    "cisaillement": ("Cisaillement", "6.5.4.3"),
+    "compression_parallele": ("Compression parallèle au fil", "6.5.5"),
+    "compression_perpendiculaire": ("Compression perpendiculaire au fil", "6.5.6.2"),
+    "compression_oblique": ("Compression oblique par rapport au fil", "6.5.7"),
+    "traction": ("Traction parallèle au fil", "6.5.8"),
+    "flexion_et_charge_axiale": ("Flexion et charge axiale combinées", "6.5.9"),
+    "feu": ("Résistance au feu", "B.6.3"),
+}
+ONGLETS_POSSIBLES = {cle: nom for cle, (nom, _) in CALCULS.items()}
+# Calculs offerts au compte connecté (acces.py, ACCES_GROUPE_LANTIER.md ; issue #56)
+OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
+parcours.commencer(OFFERTS)
+# Sur un ordinateur : les étapes à gauche, le résultat et la figure toujours visibles à droite
+ETAPES_A_GAUCHE, RESULTAT_A_DROITE = parcours.colonnes()
+# Le feu est à l'annexe B, pas au chapitre 6 : famille à part (demande de Gabriel, 1er janv. 2027)
+parcours.grille_des_calculs(
+    {
+        "Bois de sciage (chapitre 6)": [cle for cle in OFFERTS if cle != "feu"],
+        "Résistance au feu (annexe B)": [cle for cle in OFFERTS if cle == "feu"],
+    },
+    CALCULS,
+    ETAPES_A_GAUCHE,
+)
 
-# --- en-tête de la note de calcul (datum-retours #21) ---
-# L'en-tête de la note (client, projet, adresse, dossier, date, ingénieur, OIQ, titre) est en haut de
-# la page, pour être rempli en premier, dans une section qu'on peut replier une fois remplie. Ici, on
-# réserve seulement sa place : les champs sont créés plus bas (section « Note de calcul »), parce que
-# le titre par défaut dépend de la pièce choisie dans « Matériaux », qui n'est pas encore lue ici.
-# Streamlit affiche les champs à la place réservée, même s'ils sont créés plus loin dans le script.
-EN_TETE_DE_LA_NOTE = interface_note.place_de_l_en_tete()
-
-# --- section matériaux ---
-st.divider()
-st.subheader(
-    "Matériaux",
-    anchor=False,
-    help=""" Les calculs reposent sur l'utilisation de bois d'œuvre classé suivant les Règles
-    de classification pour le bois d'œuvre canadien de la NLGA, et identifié au moyen de 
-    l'estampille d'une association ou d'un organisme indépendant de classement, conformément 
+# --- étape Pièce : section, essence et classe ---
+ETAPE_PIECE = parcours.Etape(
+    parcours.PIECE,
+    "Quelle pièce ?",
+    ETAPES_A_GAUCHE,
+    aide=""" Les calculs reposent sur l'utilisation de bois d'œuvre classé suivant les Règles
+    de classification pour le bois d'œuvre canadien de la NLGA et identifié au moyen de
+    l'estampille d'une association ou d'un organisme indépendant de classement, conformément
     à CSA O141""",
 )
 
-with st.container(horizontal_alignment="center"):
+with ETAPE_PIECE.corps.container(horizontal_alignment="center"):
     # --- inputs pour déterminer la catégorie ---
     col1, col2 = st.columns(
         2,
@@ -172,6 +190,7 @@ with st.container(horizontal_alignment="center"):
         except ValueError as error:
             # Texte refusé : message avec la raison et rien n'est calculé (jamais de valeur devinée)
             st.error(f"« {texte_de_la_piece} » : {error}.", icon=":material/error:")
+            parcours.garder_ouverte(parcours.PIECE)
             st.stop()
         # Ce que Datum a compris, toujours affiché sous la boîte (décision de l'utilisateur, #20)
         st.caption(
@@ -238,6 +257,7 @@ with st.container(horizontal_alignment="center"):
             f"« {msr_mel} ») ou une pièce de 38 mm de largeur.",
             icon=":material/error:",
         )
+        parcours.garder_ouverte(parcours.PIECE)
         st.stop()
 
     # --- calcul pour déterminer la catégorie (6.2.2, tableau 6.3) ---
@@ -249,6 +269,7 @@ with st.container(horizontal_alignment="center"):
     except ValueError as error:
         if min(width, depth) < 38 or max(width, depth) <= art_6_2.DIMENSION_MAXIMALE:
             st.error(str(error), icon=":material/error:")
+            parcours.garder_ouverte(parcours.PIECE)
             st.stop()
         col1.warning(str(error), width=550, icon=":material/person_alert:")
         CATEGORY = "Beam"
@@ -357,6 +378,7 @@ with st.container(horizontal_alignment="center"):
             "Aucune classe n'est offerte pour cette catégorie et ce groupe d'essences "
             f"({CATEGORY}, {specie[SPECIE]}). Choisir un autre groupe d'essences."
         )
+        parcours.garder_ouverte(parcours.PIECE)
         st.stop()
     # Une seule classe offerte : on la prend par défaut (issue #166). Sinon, la deuxième de la liste,
     # comme avant.
@@ -376,10 +398,7 @@ with st.container(horizontal_alignment="center"):
         grade = classe_par_defaut
 
 
-# --- section résistances prévues ---
-st.divider()
-st.subheader("Résistances prévues et modules d'élasticité", anchor=False)
-
+# --- résistances prévues, à la fin de l'étape Pièce ---
 # --- calculer les résultats de résistances prévues ---
 # 6.3, tableaux 6.4 à 6.9, avec le tableau 6.6 (note *) pour les poutres chargées sur leur grande face
 # (nouveau moteur, étape 7). Le tuple garde l'ordre de l'ancienne fonction specified_strengths, utilisé
@@ -398,9 +417,9 @@ compute_resistance = (
     resistances.E_05,
 )
 
-with st.container(horizontal_alignment="center"):
+with ETAPE_PIECE.corps.container(horizontal_alignment="center"):
     # --- afficher les résultats de résistances prévues ---
-    with st.expander("Voir plus :", width=650):
+    with st.expander("Résistances prévues et modules d'élasticité", width=650):
         display_resistance = [
             (
                 "Flexion",
@@ -439,11 +458,15 @@ with st.container(horizontal_alignment="center"):
             )
 
 
-# --- section coefficients ---
-st.divider()
-st.subheader("Coefficients de correction", anchor=False)
+CLASSEMENT = f"{msr_mel} {grade}" if MSR or MEL else grade
+ETAPE_PIECE.resumer(f"{DIMENSIONS.nom_court()} · {GROUPE_D_ESSENCES} · {CLASSEMENT}")
+ETAPE_PIECE.boutons()
 
-with st.container(horizontal_alignment="center"):
+
+# --- étape Conditions : coefficients de correction ---
+ETAPE_CONDITIONS = parcours.Etape(parcours.CONDITIONS, "Dans quelles conditions ?", ETAPES_A_GAUCHE)
+
+with ETAPE_CONDITIONS.corps.container(horizontal_alignment="center"):
     # --- inputs pour déterminer les coefficients ---
     col1, col2 = st.columns(2, vertical_alignment="bottom", width=550)
     duration = {
@@ -534,7 +557,7 @@ with st.container(horizontal_alignment="center"):
     )
 
     # --- afficher les résultats des coefficients ---
-    with st.expander("Voir plus :", width=650):
+    with st.expander("Coefficients de correction ($K_D$, $K_S$, $K_T$, $K_H$, $K_Z$)", width=650):
         prop_options = {
             "Flexion": art_6_4.FLEXION,
             "Cisaillement par fissuration": art_6_4.CISAILLEMENT_PAR_FISSURATION,
@@ -598,9 +621,22 @@ with st.container(horizontal_alignment="center"):
                 col2.markdown(f"{symbole} $={valeur}$")
 
 
-# --- section calcul des résistances ---
-st.divider()
-st.subheader("Calcul des résistances", anchor=False)
+ETAPE_CONDITIONS.resumer(
+    " · ".join(
+        [
+            f"durée {duration[DURATION]}",
+            "milieu humide" if wet else "milieu sec",
+            "traité et incisé" if incised else "traité" if treated else "non traité",
+            # Système choisi (tableau 6.12), sauf pour un élément composé, réglé par le nombre de plis
+            *({art_6_4.CAS_1: ["système, cas 1"], art_6_4.CAS_2: ["système, cas 2"]}.get(CAS_DE_SYSTEME, [])),
+        ]
+    )
+)
+ETAPE_CONDITIONS.boutons()
+
+
+# --- étape Données et charge : un conteneur par calcul, celui de la grille est affiché ---
+ETAPE_DONNEES = parcours.Etape(parcours.DONNEES, "Données et charge", ETAPES_A_GAUCHE)
 # Vérifications pour la note de calcul PDF (issue #50) : traces du nouveau moteur, mêmes entrées
 NOTE = {}
 SOURCE = tableau_des_resistances(CATEGORY)  # tableau des résistances prévues (6.3)
@@ -609,16 +645,30 @@ SOURCE_F_V = source_de_f_v(CATEGORY, ESSENCE)
 SOURCE_F_CP = source_de_f_cp(CATEGORY, resistances.E, ESSENCE)
 
 
-def afficher_figures(*noms: str, echelle: float = 440 / 360) -> None:
+# Figures affichées dans les onglets, par vérification : (SVG, largeur en pixels). Celles du calcul choisi sont
+# reprises à droite sur un ordinateur (parcours.panneau_du_resultat())
+FIGURES = {}
+
+
+def afficher_figures(calcul: str, *noms: str, echelle: float = 440 / 360) -> None:
     """
     Figures schématiques des vérifications (issue #62), traits noirs et accent du compte. La figure est
     affichée dès l'ouverture de l'onglet, avant d'entrer les valeurs (retours #9, #13 et #14) : elle
     ne montre que des symboles. L'article est entre parenthèses à la fin du nom (ex. « (6.5.3) »).
 
-    La section de l'élément (b, d) n'est pas répétée dans chaque onglet : elle est dans « Matériaux »
+    La section de l'élément (b, d) n'est pas répétée dans chaque onglet : elle est dans « Pièce »
     (retour #12). Les figures de 6.5.6 la gardent, avec la largeur d'appui b. Toutes les figures sont
     à la même échelle (pixels par unité du SVG), pour que le texte ait la même taille.
+
+    Seules les figures du calcul choisi sont dessinées : les autres onglets sont cachés (rapidité).
+
+    Args:
+        calcul (str): Identifiant du calcul de l'onglet (ex. « flexion »).
+        *noms (str): Noms des vérifications.
+        echelle (float, optional): Pixels par unité du SVG. Default to 440 / 360.
     """
+    if calcul != parcours.calcul_choisi():
+        return
     apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
     for nom in noms:
         if nom in NOTE:
@@ -629,7 +679,9 @@ def afficher_figures(*noms: str, echelle: float = 440 / 360) -> None:
                 article, built_up, apparence.principale, apparence.accent, avec_section=False
             )
         if svg:
-            st.image(svg, width=round(echelle * largeur_de_la_vue(svg)))
+            FIGURES[nom] = (svg, round(echelle * largeur_de_la_vue(svg)))
+            with st.container(key=f"parcours_figure_{len(FIGURES)}", horizontal_alignment="center"):
+                st.image(svg, width=FIGURES[nom][1])
 
 
 def _choisir(cle: str, valeur: int | bool | None) -> None:
@@ -690,27 +742,29 @@ def source_du_K_e(degre_de_retenue: str | None) -> str:
     return "Tableau A.4" if degre_de_retenue is not None else "Entré par l'utilisateur"
 
 
-# Onglets offerts au compte connecté (acces.py, ACCES_GROUPE_LANTIER.md ; issue #56)
-ONGLETS_POSSIBLES = {
-    "flexion": "Moment de flexion",
-    "cisaillement": "Cisaillement",
-    "compression_parallele": "Compression parallèle au fil",
-    "compression_perpendiculaire": "Compression perpendiculaire au fil",
-    "compression_oblique": "Compression oblique par rapport au fil",
-    "traction": "Traction parallèle au fil",
-    "flexion_et_charge_axiale": "Flexion et charge axiale combinées",
-    "feu": "Résistance au feu",
-}
-OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
-ONGLETS = dict(zip(OFFERTS, st.tabs([ONGLETS_POSSIBLES[cle] for cle in OFFERTS]))) if OFFERTS else {}
+ONGLETS = parcours.onglets(ETAPE_DONNEES.corps, OFFERTS, ONGLETS_POSSIBLES)
 if not OFFERTS:
     st.info(
         "Aucune vérification n'est encore offerte à ce compte.", width=650, icon=":material/info:"
     )
 
+# Plis fixés par défaut : hypothèse de la flexion, reprise dans 6.5.9 (qui utilise M_r). Vide une fois confirmée.
+HYPOTHESES_DE_FLEXION = []
+
+
+def confirmer_les_plis_fixes(hauteur: float) -> None:
+    """
+    Rappel (on_click, on_change) : l'utilisateur dit lui-même que les plis sont fixés (ou qu'ils ne le sont pas). On garde
+    la hauteur d de la pièce, en mm : des plis fixés à au plus 4 d le sont aussi pour une pièce plus haute, mais pas
+    nécessairement pour une pièce moins haute (4 d plus petit), qui redemande donc la confirmation.
+    """
+    st.session_state["flex_plis_confirmes_pour_d"] = float(hauteur) if st.session_state.get("flex_plis_fixes_ensemble") else 0.0
+
+
 if "flexion" in ONGLETS:
     with ONGLETS["flexion"]:
-        afficher_titre_de_l_onglet("Moment de flexion (6.5.3)", "6.5.3")
+        if parcours.calcul_choisi() == "flexion":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Moment de flexion (6.5.3)", "6.5.3")
         acces.avertir_si_en_test("flexion")
         kd = K_D_DE_LA_PIECE
         ksb, kt, kh = K_S_K_T_K_H(art_6_4.FLEXION, **CHOIX_6_4)
@@ -738,7 +792,7 @@ if "flexion" in ONGLETS:
         # Poutres et longerons chargés sur leur grande face : f_b du tableau 6.6 corrigé (note *, p. 53) ;
         # sans ce choix, f_b serait trop élevé (non conservateur). C'est le cas de la flexion à plat d'une
         # pièce sur chant (ex. 6x12). Une pièce entrée à plat (ex. 12x6) a déjà la correction d'office (SIDE,
-        # dans « Matériaux »). Dimensions d'un pli : les plis sont côte à côte.
+        # dans « Pièce »). Dimensions d'un pli : les plis sont côte à côte.
         GRANDE_FACE_MANQUANTE = (
             CATEGORY == "Beam" and not SIDE
             and art_6_3.flexion_sur_la_grande_face(width, depth, a_plat=A_PLAT)
@@ -751,50 +805,68 @@ if "flexion" in ONGLETS:
                 LATERAL = TIE_ROD = COMP_EDGE = BLOCK = TEN_EDGE = PLIES_FASTENED = False
                 if A_PLAT:
                     st.caption("À plat : $K_L = 1$ sans support latéral (6.5.3.2.1).", width=550)
+                elif built_up > 1:
+                    # Poutre composée : seule la fixation des plis compte (6.5.3.2.4) ; les supports latéraux de
+                    # 6.5.3.2.3 ne s'y appliquent pas, donc ils ne sont pas offerts.
+                    # Fixés par défaut (décision de Gabriel, 1er janv. 2027) : un résultat dès l'ouverture, marqué
+                    # « valeur par défaut » tant que l'utilisateur ne l'a pas confirmé.
+                    # champ_garde : « non fixés » est retrouvé après un détour par un pli ou par la flexion à plat
+                    PLIES_FASTENED = champ_garde(
+                        st.toggle,
+                        f"Plis fixés à au plus 4d = {iu.texte(4 * depth, 'dimension')} c/c",
+                        # Nouvelle clé (0.44.0) : l'ancienne, « flex_plis_fixes », est gardée à « non » dans les
+                        # navigateurs, car c'était sa valeur par défaut ; elle cacherait la nouvelle valeur par défaut.
+                        key="flex_plis_fixes_ensemble",
+                        defaut=True,
+                        help="""6.5.3.2.4 : poutre composée dont les plis sont solidement attachés
+                        les uns aux autres à intervalles ne dépassant pas quatre fois la hauteur.
+                        Les supports latéraux (6.5.3.2.3) ne s'appliquent pas aux poutres composées.""",
+                        on_change=confirmer_les_plis_fixes,
+                        args=(depth,),
+                    )
                 else:
-                    LATERAL = st.toggle(
+                    # champ_garde : les choix sont retrouvés après un détour par une poutre composée ou à plat
+                    LATERAL = champ_garde(
+                        st.toggle,
                         "Support latéral aux appuis",
                         help="""Support latéral assuré aux points d'appui afin d'empêcher le déplacement
                         latéral et la rotation""",
-                        value=True,
+                        defaut=True,
                         key="flex_support_lateral_aux_appuis",
                     )
-                    TIE_ROD = st.toggle(
+                    TIE_ROD = champ_garde(
+                        st.toggle,
                         "Pannes ou tirants",
                         help="Alignement maintenu à l'aide de pannes ou de tirants",
+                        defaut=False,
                         key="flex_pannes_ou_tirants",
                     )
-                    COMP_EDGE = st.toggle(
+                    COMP_EDGE = champ_garde(
+                        st.toggle,
                         "Rive supérieure maintenue",
                         help="""Rive comprimée maintenu par fixation directe du platelage ou par des
                         solives dont l'espacement ne dépasse pas """ + iu.texte(610, "dimension"),
-                        value=subfloor,
+                        defaut=subfloor,
                         # La valeur par défaut suit « Revêtement ou sous-plancher » : une clé par valeur
                         # de cette case, pour reprendre la nouvelle valeur par défaut quand elle change.
                         key=f"flex_rive_superieure_maintenue_{subfloor}",
                     )
-                    BLOCK = st.toggle(
+                    BLOCK = champ_garde(
+                        st.toggle,
                         "Entremises",
                         help=f"""Présence d'entretoises ou d'entremises dont l'espacement ne dépasse pas
                         huit fois la hauteur de la section de l'élément -> $8 \\cdot d =$
                         {iu.texte(8 * depth, "dimension")} c/c""",
+                        defaut=False,
                         key="flex_entremises",
                     )
-                    TEN_EDGE = st.toggle(
+                    TEN_EDGE = champ_garde(
+                        st.toggle,
                         "Rive inférieure maintenue",
                         help="Rive en tension maintenue",
+                        defaut=False,
                         key="flex_rive_inferieure_maintenue",
                     )
-                    if built_up > 1:
-                        PLIES_FASTENED = st.toggle(
-                            f"Plis fixés à au plus 4d = "
-                            f"{iu.texte(4 * depth, 'dimension')} c/c",
-                            help="""6.5.3.2.4 : poutre composée dont les plis sont solidement attachés
-                            les uns aux autres à intervalles ne dépassant pas quatre fois la hauteur.
-                            Les supports latéraux ci-dessus (6.5.3.2.3) ne s'appliquent pas aux poutres
-                            composées.""",
-                            key="flex_plis_fixes",
-                        )
 
             with col2:
                 mf = iu.champ(
@@ -809,7 +881,7 @@ if "flexion" in ONGLETS:
                 if GRANDE_FACE_MANQUANTE:
                     st.error(
                         "Cette flexion vient de charges sur la grande face de la pièce : activez « Charges "
-                        "appliquées sur la grande face » dans « Matériaux » (poutres et longerons, "
+                        "appliquées sur la grande face » dans « Pièce » (poutres et longerons, "
                         "tableau 6.6, p. 53).",
                         width=650, icon=":material/error:",
                     )
@@ -831,14 +903,32 @@ if "flexion" in ONGLETS:
                         # M_r en N·mm dans la trace, affiché en kN·m (1 kN·m = 1 000 000 N·mm)
                         mr = NOTE["Flexion (6.5.3)"].etape("M_r").valeur / 1e6
                         st.write(f"$M_r = {iu.latex_significatif(mr, 'moment')}$")
+                        if PLIES_FASTENED and depth < st.session_state.setdefault("flex_plis_confirmes_pour_d", 0.0):
+                            # Pièce moins haute que celle confirmée : 4 d est plus petit, donc à confirmer de nouveau
+                            st.session_state["flex_plis_confirmes_pour_d"] = 0.0
+                        if PLIES_FASTENED and not st.session_state["flex_plis_confirmes_pour_d"]:
+                            HYPOTHESES_DE_FLEXION.append(
+                                "Plis fixés ensemble à intervalles d'au plus 4 d = "
+                                f"{iu.texte(4 * depth, 'dimension')} (6.5.3.2.4), par défaut. À confirmer."
+                            )
+                            NOTE["Flexion (6.5.3)"].ajouter_valeur_par_defaut(HYPOTHESES_DE_FLEXION[0])
                         # Vérification 5.1.2 du moteur : M_f / M_r, avec M_r = m_r / 1e6 kN·m
                         afficher_verification(NOTE["Flexion (6.5.3)"])
+            if HYPOTHESES_DE_FLEXION:
+                # Même avertissement que les autres calculs, avec un bouton pour confirmer
+                with st.container(width=550):
+                    st.warning(f"**Valeurs par défaut utilisées**\n\n- {HYPOTHESES_DE_FLEXION[0]}", icon=":material/warning:")
+                    st.button(
+                        "Confirmer : les plis sont fixés", key="bouton_confirmer_les_plis", icon=":material/check:",
+                        on_click=confirmer_les_plis_fixes, args=(depth,),
+                    )
         with st.container(horizontal_alignment="center"):
-            afficher_figures("Flexion (6.5.3)")
+            afficher_figures("flexion", "Flexion (6.5.3)")
 
 if "cisaillement" in ONGLETS:
     with ONGLETS["cisaillement"]:
-        afficher_titre_de_l_onglet("Cisaillement (6.5.4)", "6.5.4.3")
+        if parcours.calcul_choisi() == "cisaillement":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Cisaillement (6.5.4)", "6.5.4.3")
         acces.avertir_si_en_test("cisaillement")
         kd = K_D_DE_LA_PIECE
         ksv, kt, kh = K_S_K_T_K_H(art_6_4.CISAILLEMENT_LONGITUDINAL, **CHOIX_6_4)
@@ -918,6 +1008,7 @@ if "cisaillement" in ONGLETS:
                         afficher_resistance_et_verification(fissuration, "F_r")
         with st.container(horizontal_alignment="center"):
             afficher_figures(
+                "cisaillement",
                 "Cisaillement (6.5.4.3)", "Cisaillement par fissuration à l'entaille (6.5.4.4)"
             )
 
@@ -970,7 +1061,8 @@ HYPOTHESES_DE_COMPRESSION = []
 
 if "compression_parallele" in ONGLETS:
     with ONGLETS["compression_parallele"]:
-        afficher_titre_de_l_onglet("Compression parallèle au fil (6.5.5)", "6.5.5")
+        if parcours.calcul_choisi() == "compression_parallele":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Compression parallèle au fil (6.5.5)", "6.5.5")
         acces.avertir_si_en_test("compression_parallele")
         with st.container(horizontal_alignment="center"):
             kd = K_D_DE_LA_PIECE
@@ -1321,11 +1413,12 @@ if "compression_parallele" in ONGLETS:
                 for hypothese in HYPOTHESES_DE_COMPRESSION:
                     trace_de_la_compression.ajouter_valeur_par_defaut(hypothese)
         with st.container(horizontal_alignment="center"):
-            afficher_figures(NOM_COMPRESSION_PARALLELE)
+            afficher_figures("compression_parallele", NOM_COMPRESSION_PARALLELE)
 
 if "compression_perpendiculaire" in ONGLETS:
     with ONGLETS["compression_perpendiculaire"]:
-        afficher_titre_de_l_onglet("Compression perpendiculaire au fil (6.5.6)", "6.5.6.3")
+        if parcours.calcul_choisi() == "compression_perpendiculaire":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Compression perpendiculaire au fil (6.5.6)", "6.5.6.3")
         acces.avertir_si_en_test("compression_perpendiculaire")
         with st.container(horizontal_alignment="center"):
             kd = K_D_DE_LA_PIECE
@@ -1595,6 +1688,7 @@ if "compression_perpendiculaire" in ONGLETS:
                         )
 
             afficher_figures(
+                "compression_perpendiculaire",
                 "Compression perpendiculaire au fil (6.5.6.2)",
                 "Compression perpendiculaire près d'un appui (6.5.6.3)",
             )
@@ -1637,7 +1731,8 @@ THETA_PAR_DEFAUT = 45.0  # degrés
 
 if "compression_oblique" in ONGLETS:
     with ONGLETS["compression_oblique"]:
-        afficher_titre_de_l_onglet(NOM_COMPRESSION_OBLIQUE, "6.5.7")
+        if parcours.calcul_choisi() == "compression_oblique":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet(NOM_COMPRESSION_OBLIQUE, "6.5.7")
         acces.avertir_si_en_test("compression_oblique")
         # Embrèvement (simple ou double) : pièce principale entaillée, appui de la pièce secondaire.
         # Modèle validé par l'utilisateur (issue #122, PR #142) : voir la docstring du module
@@ -1813,11 +1908,12 @@ if "compression_oblique" in ONGLETS:
                 for hypothese in hypotheses_de_l_embrevement:
                     oblique.ajouter_valeur_par_defaut(hypothese)
         with st.container(horizontal_alignment="center"):
-            afficher_figures(NOM_COMPRESSION_OBLIQUE)
+            afficher_figures("compression_oblique", NOM_COMPRESSION_OBLIQUE)
 
 if "traction" in ONGLETS:
     with ONGLETS["traction"]:
-        afficher_titre_de_l_onglet("Traction parallèle au fil (6.5.8)", "6.5.8")
+        if parcours.calcul_choisi() == "traction":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Traction parallèle au fil (6.5.8)", "6.5.8")
         acces.avertir_si_en_test("traction")
         # Coefficients de la traction parallèle au fil (6.4) : K_D (5.3.2), K_St (tableau 6.10),
         # K_T (tableau 6.11), K_H (tableau 6.12 ; au cas 2, « — » au tableau : 1.00, issue #7) et
@@ -1926,7 +2022,7 @@ if "traction" in ONGLETS:
                             f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
                         )
         with st.container(horizontal_alignment="center"):
-            afficher_figures("Traction parallèle au fil (6.5.8)")
+            afficher_figures("traction", "Traction parallèle au fil (6.5.8)")
 
 # Flexion et charge axiale combinées (6.5.9, issue #124). Même nom dans NOTE, que l'équation soit celle
 # de 6.5.9 ou celle de l'annexe A.6.5.9 (une seule ligne dans le résumé, comme la compression parallèle).
@@ -1936,7 +2032,8 @@ COMPRESSION_ET_FLEXION, TRACTION_ET_FLEXION = "Compression", "Traction"
 
 if "flexion_et_charge_axiale" in ONGLETS:
     with ONGLETS["flexion_et_charge_axiale"]:
-        afficher_titre_de_l_onglet("Flexion et charge axiale combinées (6.5.9)", "6.5.9")
+        if parcours.calcul_choisi() == "flexion_et_charge_axiale":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Flexion et charge axiale combinées (6.5.9)", "6.5.9")
         acces.avertir_si_en_test("flexion_et_charge_axiale")
         # Décision 5 de l'issue #124 : les charges et les résistances sont reprises des autres onglets
         # (M_f et M_r : Moment de flexion ; P_f et P_r : Compression parallèle ; T_f et T_r : Traction).
@@ -1992,13 +2089,13 @@ if "flexion_et_charge_axiale" in ONGLETS:
                 else {"flexion", "traction"}
             )
             if not onglets_requis <= set(ONGLETS):
-                manquants.append("les onglets Moment de flexion et " + onglet_axial + " (non offerts)")
+                manquants.append("les calculs Moment de flexion et " + onglet_axial + " (non offerts)")
             else:
                 if r_flexion is None or r_flexion.verification is None:
-                    manquants.append("$M_f$ et $M_r$ (onglet Moment de flexion)")
+                    manquants.append("$M_f$ et $M_r$ (calcul « Moment de flexion »)")
                 if r_axiale is None or r_axiale.verification is None:
                     manquants.append(
-                        f"${symboles_axiaux[0]}$ et ${symboles_axiaux[1]}$ (onglet {onglet_axial})"
+                        f"${symboles_axiaux[0]}$ et ${symboles_axiaux[1]}$ (calcul « {onglet_axial} »)"
                     )
             if CHARGE_AXIALE == COMPRESSION_ET_FLEXION and TYPE_EN_COMPRESSION in (
                 CALES_ANNEXE, CALES_PIECES_SEULES
@@ -2010,6 +2107,17 @@ if "flexion_et_charge_axiale" in ONGLETS:
                 )
             elif manquants:
                 st.info("Calculez d'abord : " + " ; ".join(manquants) + ".", width=650, icon=":material/info:")
+                # Un bouton par calcul à faire (les calculs n'ont plus d'onglets) ; pièce et conditions sont gardées
+                with st.container(horizontal=True, width=650):
+                    for calcul, trace in (
+                        ("flexion", r_flexion),
+                        ("compression_parallele" if CHARGE_AXIALE == COMPRESSION_ET_FLEXION else "traction", r_axiale),
+                    ):
+                        if calcul in ONGLETS and (trace is None or trace.verification is None):
+                            st.button(
+                                f"Ouvrir « {ONGLETS_POSSIBLES[calcul]} »", key=f"bouton_requis_{calcul}",
+                                on_click=parcours.choisir_le_calcul, args=(calcul,),
+                            )
             elif ANNEXE_A_6_5_9 and delta_L is None:
                 st.info("Spécifiez $\\Delta_L$ pour l'équation de l'annexe.", width=650, icon=":material/info:")
             else:
@@ -2052,6 +2160,8 @@ if "flexion_et_charge_axiale" in ONGLETS:
                     st.error(str(error), width=650, icon=":material/error:")
                 else:
                     NOTE[NOM_FLEXION_ET_CHARGE_AXIALE] = flexion_et_axiale
+                    for hypothese in HYPOTHESES_DE_FLEXION:  # M_r vient du calcul Moment de flexion
+                        flexion_et_axiale.ajouter_valeur_par_defaut(hypothese)
                     if CHARGE_AXIALE == COMPRESSION_ET_FLEXION:
                         # P_r et P_E viennent des longueurs de l'onglet Compression parallèle : mêmes hypothèses
                         for hypothese in HYPOTHESES_DE_COMPRESSION:
@@ -2080,7 +2190,7 @@ if "flexion_et_charge_axiale" in ONGLETS:
                             f"${etape.formule} = {etape.substitution} = {valeur_de_l_etape(etape)}$"
                         )
         with st.container(horizontal_alignment="center"):
-            afficher_figures(NOM_FLEXION_ET_CHARGE_AXIALE)
+            afficher_figures("flexion_et_charge_axiale", NOM_FLEXION_ET_CHARGE_AXIALE)
 
 
 # Résistance au feu (annexe B, issue #30). Type d'élément -> (faces latérales exposées et faces exposées parmi
@@ -2147,7 +2257,8 @@ def longueur_au_feu(libelle: str, cle: str, par_defaut: float, aide: str) -> flo
 
 if "feu" in ONGLETS:
     with ONGLETS["feu"]:
-        afficher_titre_de_l_onglet("Résistance au feu (annexe B)", "B.6.3")
+        if parcours.calcul_choisi() == "feu":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Résistance au feu (annexe B)", "B.6.3")
         acces.avertir_si_en_test("feu")
         with st.container(horizontal_alignment="center"):
             st.caption(
@@ -2273,7 +2384,7 @@ if "feu" in ONGLETS:
                             on_click=_choisir,
                             args=("piece", piece_proposee),
                             icon=":material/straighten:",
-                            help="Change la pièce de toute la page, en haut dans « Matériaux ».",
+                            help="Change la pièce de toute la page, à l'étape « Pièce ».",
                         )
 
             if piece_assez_grande and TYPE_AU_FEU == POUTRE_AU_FEU:
@@ -2351,7 +2462,7 @@ if "feu" in ONGLETS:
                     L_au_feu = longueur_au_feu(
                         "Longueur du poteau, $L$ ({unite})", "feu_L",
                         longueur_connue or LONGUEUR_AU_FEU_PAR_DEFAUT,
-                        "Vide : longueur de l'onglet Compression parallèle au fil, si elle est entrée.",
+                        "Vide : longueur du calcul « Compression parallèle au fil », si elle est entrée.",
                     )
                     appuis_au_feu = {}
                     for axe in ("b", "d"):
@@ -2368,7 +2479,7 @@ if "feu" in ONGLETS:
                     )
                     st.caption(
                         f"$K_{{e(b)}} = {K_e_au_feu[0]:.2f}$ et $K_{{e(d)}} = {K_e_au_feu[1]:.2f}$"
-                        + (" (onglet Compression parallèle au fil)" if compression_offerte else "")
+                        + (" (calcul « Compression parallèle au fil »)" if compression_offerte else "")
                     )
                     # L de l'onglet Compression refusée (texte illisible) et champ vide ici : ne pas calculer
                     # avec la longueur par défaut, qui n'est pas celle que l'utilisateur voulait entrer
@@ -2379,7 +2490,7 @@ if "feu" in ONGLETS:
                     )
                     if longueur_refusee:
                         st.info(
-                            "Corrigez $L$ dans l'onglet Compression parallèle au fil ou entrez-la ici.",
+                            "Corrigez $L$ dans le calcul « Compression parallèle au fil » ou entrez-la ici.",
                             width=650, icon=":material/info:",
                         )
                     elif L_au_feu is not None and any(
@@ -2501,13 +2612,39 @@ VERIFICATIONS_DE_LA_PAGE = [
     # Résistance au feu : seulement les vérifications du type d'élément choisi (onglet Résistance au feu)
     *VERIFICATIONS_AU_FEU[TYPE_AU_FEU],
 ]
-# Résumé, commentaires, en-tête et note PDF : communs à toutes les pages de calcul (interface_note.py)
-interface_note.resume_et_note(
-    VERIFICATIONS_DE_LA_PAGE,
-    NOTE,
-    ONGLETS,
-    EN_TETE_DE_LA_NOTE,
-    # Titre par défaut : la pièce calculée, ex. « 2x6 », « 3-2x6 » ou « 38x235 mm » (datum-retours #7 et
-    # #20), tiré de la boîte « Pièce »
-    titre_par_defaut=DIMENSIONS.nom_court(),
+# Seulement les vérifications offertes au compte
+VERIFICATIONS_OFFERTES = [v for v in VERIFICATIONS_DE_LA_PAGE if v[1] in ONGLETS]
+# Vérifications que l'utilisateur n'a pas demandées. Entaille : si elle est entrée, mais incomplète, V_r n'est pas
+# calculée non plus (voir l'onglet Cisaillement), donc rien n'est « Conforme » à tort.
+PAS_DEMANDEES = {"Cisaillement par fissuration à l'entaille (6.5.4.4)"}
+if not st.session_state.get("cp_near_load"):
+    PAS_DEMANDEES.add("Compression perpendiculaire près d'un appui (6.5.6.3)")
+LIGNES_DU_RESUME = parcours.lignes_du_resume(VERIFICATIONS_OFFERTES, NOTE, frozenset(PAS_DEMANDEES))
+ETAPE_DONNEES.resumer(parcours.charge_entree(LIGNES_DU_RESUME))
+ETAPE_DONNEES.boutons()
+parcours.barre_du_resultat(LIGNES_DU_RESUME, ONGLETS_POSSIBLES)
+parcours.panneau_du_resultat(
+    RESULTAT_A_DROITE,
+    LIGNES_DU_RESUME,
+    ONGLETS_POSSIBLES,
+    # Figures du calcul choisi, dans l'ordre de la page
+    [FIGURES[nom] for nom, calcul, _ in VERIFICATIONS_OFFERTES if calcul == parcours.calcul_choisi() and nom in FIGURES],
 )
+
+# Fin du parcours : les autres résistances de la pièce, le résumé, l'en-tête de la note, puis la note PDF
+FIN = ETAPES_A_GAUCHE.container(key="parcours_fin")
+with FIN:
+    parcours.autres_resistances(LIGNES_DU_RESUME, CALCULS, OFFERTS)
+    PLACE_DU_RESUME = st.container()
+    # Résumé, commentaires, en-tête et note PDF : communs à toutes les pages de calcul (interface_note.py)
+    interface_note.resume_et_note(
+        VERIFICATIONS_DE_LA_PAGE,
+        NOTE,
+        ONGLETS,
+        interface_note.place_de_l_en_tete(),
+        # Titre par défaut : la pièce calculée, ex. « 2x6 », « 3-2x6 » ou « 38x235 mm » (datum-retours #7 et
+        # #20), tiré de la boîte « Pièce »
+        titre_par_defaut=DIMENSIONS.nom_court(),
+        place_du_resume=PLACE_DU_RESUME,
+        onglet_affiche=parcours.calcul_choisi(),
+    )

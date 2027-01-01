@@ -57,7 +57,7 @@ def test_sans_reduction():
     at = _page(T_f="10 kN")
     texte, t_r = _T_r(at)
     assert t_r == 34.2  # kN
-    assert "(7\xa0700 lb)" in texte  # espace insécable entre les milliers
+    assert "lb" not in texte  # une seule unité, celle choisie (interface_unites.py)
     assert "État limite respecté : 29.21%" in _messages(at)
     # Onglet = Résumé
     ligne = _ligne_du_resume(at)
