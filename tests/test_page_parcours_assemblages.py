@@ -3,6 +3,7 @@ Parcours guidé de la page Assemblages (demande de Gabriel, 1er janv. 2027 : « 
 attache, éléments, conditions, puis charge et nombre ; même assemblage avec une autre attache, sans rien ressaisir.
 """
 
+import interface_unites as iu
 from tests.test_acces import _connecte_aux_assemblages
 
 
@@ -96,7 +97,7 @@ def test_boulons_pieces_a_choisir():
     _cliquer(at, "bouton_ouvrir_boulons")
     assert _ouverte(at) == "piece"
     assert _champ(at, "boulons_vert").value is True and _champ(at, "boulons_nf").value == "3 kN"
-    assert any(t == "Provisoire, à confirmer : éléments, charge et nombre." for t in _textes(at))
+    assert any(t == "Provisoire, à confirmer : éléments, conditions, charge et nombre." for t in _textes(at))
 
 
 def test_etapes_faites_propres_a_chaque_attache():
@@ -136,3 +137,73 @@ def test_pages_au_parcours_independant():
     assert not at.exception and at.session_state["parcours_calcul"] == ""
     _cliquer(at, "bouton_calcul_flexion")
     assert at.session_state["assemblages_parcours_calcul"] == "vis"
+
+
+def _terminer(attache, **valeurs):
+    """Parcours fait au complet pour une attache, avec ses entrées."""
+    at = _entrer(_connecte_aux_assemblages(attache=attache), **valeurs)
+    return _cliquer(_cliquer(at, "bouton_parcours_defaut_piece"), "bouton_parcours_continuer_donnees")
+
+
+def test_reprise_apres_un_changement_d_unite():
+    """« 5 » entré en kN reste 5 kN pour les vis, même si les charges sont affichées en lb au moment de la reprise."""
+    at = _terminer("clous", clous_nf="5")
+    at.session_state[iu.CHARGES] = iu.IMPERIAL
+    at.run()
+    _cliquer(at, "bouton_ouvrir_vis")
+    assert at.session_state["_vis_nf__metrique"] == 5
+
+
+def test_bois_vert_et_incise_des_boulons_repris():
+    """« 4x6 vert » et « Bois incisé » : bois vert et traité pour les clous ; leurs conditions restent à confirmer."""
+    at = _terminer("boulons", boulons_entre_acier_piece="4x6 vert", boulons_bois_incise=True, boulons_nf="2 kN")
+    _cliquer(at, "bouton_ouvrir_clous")
+    assert _champ(at, "clous_vert").value is True and _champ(at, "clous_bois_traite").value is True
+    assert at.session_state["assemblages_parcours_faites_clous"] == "calcul"
+
+
+def test_etape_jamais_confirmee_ne_le_devient_pas():
+    """Boulons ouverts sans rien confirmer, puis vis : aucune étape des vis n'est confirmée."""
+    at = _terminer("clous", clous_nf="2 kN")
+    _cliquer(_cliquer(at, "bouton_parcours_modifier_calcul"), "bouton_calcul_boulons")
+    _cliquer(at, "bouton_ouvrir_vis")
+    assert at.session_state["assemblages_parcours_faites_vis"] == "calcul"
+
+
+def test_conditions_des_clous_a_confirmer_apres_des_vis():
+    """Rivetés et diaphragme (J_B et J_D) n'existent pas pour les vis : l'étape Conditions des clous s'ouvre."""
+    at = _cliquer(_terminer("vis", vis_nf="2 kN"), "bouton_ouvrir_clous")
+    assert _ouverte(at) == "conditions"
+
+
+def test_arrachement_des_vis_non_repris():
+    at = _terminer("vis", vis_arrachement=True, vis_nf="1 kN", vis_pfw="1 kN")
+    bouton = next(b for b in at.button if b.key == "bouton_ouvrir_clous")
+    assert "même charge latérale, sans l'arrachement" in bouton.label
+    _cliquer(at, "bouton_ouvrir_clous")
+    assert any("charge d'arrachement entrée pour les vis n'est pas vérifiée" in w.value for w in at.warning)
+
+
+def test_attache_avec_sa_charge_jamais_ecrasee():
+    """Vis à trois éléments en biais : calcul refusé, mais leur charge de 9 kN n'est pas remplacée par celle des clous."""
+    at = _terminer("clous", clous_nf="2 kN")
+    _cliquer(_cliquer(at, "bouton_parcours_modifier_calcul"), "bouton_calcul_vis")
+    _entrer(at, vis_nf="9 kN", vis_nombre_d_elements=3, vis_biais=True)
+    _cliquer(_cliquer(at, "bouton_parcours_modifier_calcul"), "bouton_calcul_clous")
+    assert "ses propres entrées" in next(b.label for b in at.button if b.key == "bouton_ouvrir_vis")
+    _cliquer(at, "bouton_ouvrir_vis")
+    assert _champ(at, "vis_nf").value == "9 kN" and _champ(at, "vis_nombre_d_elements").value == 3
+
+
+def test_charge_gardee_dans_le_navigateur_jamais_ecrasee():
+    """Vis entrées avant cette version, pas encore ouvertes : leurs champs sont affichés, pas remplacés."""
+    at = _terminer("clous", clous_nf="2 kN")
+    at.session_state["memoire_des_entrees_en_attente"] = {"vis_nf": "7 kN"}
+    at.run()
+    assert "ses propres entrées" in next(b.label for b in at.button if b.key == "bouton_ouvrir_vis")
+
+
+def test_resistance_des_boulons_sans_charge():
+    """Proactif : la charge maximale des boulons est affichée à côté, avant d'entrer N_f (voir test_page_boulons.py)."""
+    at = _connecte_aux_assemblages(attache="boulons")
+    assert any(t.startswith("$N_f$ maximale = 19.4 kN") for t in _textes(at))

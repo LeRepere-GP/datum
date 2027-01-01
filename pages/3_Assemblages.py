@@ -362,7 +362,21 @@ ONGLETS = parcours.onglets(ETAPE_CHARGE.corps, OFFERTS, ONGLETS_POSSIBLES)
 
 # Rapidité : les champs et le calcul d'une attache jamais ouverte ne sont pas envoyés. Une fois ouverte, elle le reste
 # (cachée au besoin), pour que ses entrées et sa vérification ne se perdent jamais.
-OUVERTES = [cle for cle in OFFERTS if parcours.deja_ouvert(cle)]
+
+
+def a_sa_charge(attache: str) -> bool:
+    """
+    True si une charge est entrée pour cette attache, même si son calcul est refusé ou si elle est gardée dans le navigateur
+    sans être encore remise dans son champ. Ses entrées ne sont alors jamais remplacées.
+    """
+    en_attente = st.session_state.get(memoire_des_entrees.CLE_EN_ATTENTE, {})
+    return any(
+        str(entrees.get(f"{attache}_{charge}") or "").strip()
+        for entrees in (st.session_state, en_attente) for charge in ("nf", "pfw")
+    )
+
+
+OUVERTES = [cle for cle in OFFERTS if parcours.deja_ouvert(cle) or a_sa_charge(cle)]
 
 NOTE = {}  # traces des vérifications (nom -> Resultat), pour le résumé et la note PDF
 FIGURES = {}  # attache -> figures reprises à droite sur un ordinateur : (SVG, largeur en pixels)
@@ -407,6 +421,13 @@ def texte_des_elements(epaisseurs: list, materiau: str, bois: list[str], avec_pl
     textes = [f"{iu.texte(e, 'dimension')} {nom}" if e else "dimension à corriger" for e, nom in zip(epaisseurs, noms)]
     texte = f"{len(textes)} x {textes[0]}" if len(set(textes)) == 1 else " + ".join(textes)
     return texte + (f" · angle de {angle}°" if angle else "")
+
+
+def rappeler_l_arrachement(attache: str) -> None:
+    """Assemblage repris de vis tirées en arrachement : cette charge n'est pas vérifiée pour les clous ni les boulons."""
+    if st.session_state.get(f"assemblages_arrachement_laisse_{attache}") and st.session_state.get("vis_arrachement"):
+        alerter(attache, "La charge d'arrachement entrée pour les vis n'est pas vérifiée ici : seule la charge latérale "
+                "$N_f$ a été reprise.")
 
 
 def texte_des_conditions(duree: str, *autres: tuple[bool, str]) -> str:
@@ -507,6 +528,7 @@ if "clous" in OUVERTES:
         if parcours.calcul_choisi() == "clous":  # les autres titres sont cachés (rapidité)
             afficher_titre_de_l_onglet("Clous et pointes : résistance latérale (12.9.3)", "12.9.3")
         acces.avertir_si_en_test("clous")
+        rappeler_l_arrachement("clous")
         # Liste des clous (tableaux A.21 et A.22 ; clous d'autres fabricants ajoutés à la base) : lue
         # dans la base SQLite, vérifiée une seule fois au démarrage (rapide)
         LISTE_DES_CLOUS = {clou.identifiant: clou for clou in tableau_A_21_A_22.clous()}
@@ -1495,6 +1517,7 @@ if "boulons" in OUVERTES:
         if parcours.calcul_choisi() == "boulons":  # les autres titres sont cachés (rapidité)
             afficher_titre_de_l_onglet("Boulons : résistance latérale (12.4.4)", "12.4.4")
         acces.avertir_si_en_test("boulons")
+        rappeler_l_arrachement("boulons")
         with st.container(horizontal_alignment="center"):
             # Étape « Charge et nombre » : la charge à côté de la résistance, puis les boulons
             COL_N_F_BOULONS, COL_N_R_BOULONS = st.columns(2, width=550)
@@ -1810,35 +1833,49 @@ ENTREES_DES_CONDITIONS = [
 ENTREES_DE_LA_POSE = ["categorie_d_essences", "categorie_d_essences_defaut", "fil_de_bout", "biais", "pose_en_biais"]
 
 
-def reprendre_l_assemblage(source: str, cible: str) -> None:
+def reprendre_l_assemblage(source: str, cible: str, conditions_reelles: dict[str, bool]) -> None:
     """
     Rappel (on_click) : même assemblage avec une autre attache. Recopie les entrées de « source » dans les champs de
-    « cible », puis ouvre la première étape qui reste à faire. Seul le choix de l'attache et de son nombre n'est pas
-    repris (un clou n'est pas une vis).
+    « cible », puis ouvre la première étape qui reste à faire. Le choix de l'attache et de son nombre n'est pas repris
+    (un clou n'est pas une vis).
 
     Args:
         source (str): Attache choisie (ex. « clous »).
         cible (str): Attache à ouvrir (ex. « vis »).
+        conditions_reelles (dict[str, bool]): Conditions de « source » qui viennent d'ailleurs que de leur case (ex.
+            pièce boulonnée entrée « 4x6 vert » : bois vert), à cocher pour « cible ». Fin de la clé -> valeur.
     """
     avec_les_elements = "boulons" not in (source, cible)
     etat = st.session_state
+    en_attente = etat.get(memoire_des_entrees.CLE_EN_ATTENTE, {})
     for fin in [
         *(ENTREES_DES_ELEMENTS + ENTREES_DE_LA_POSE if avec_les_elements else []), *ENTREES_DES_CONDITIONS, "nf",
     ]:
+        # Champ caché par un autre choix (ex. f_u d'une plaque) : Streamlit l'a oublié, sa copie (champ_garde()) le remplace
         cle, copie = f"{source}_{fin}", f"_{source}_garde_{source}_{fin}"
-        cle_cible, copie_cible = f"{cible}_{fin}", f"_{cible}_garde_{cible}_{fin}"
-        # Champ affiché : sa valeur ; champ caché par un autre choix (ex. f_u d'une plaque) : sa copie (champ_garde())
-        presente = cle in etat or copie in etat
-        valeur = etat[cle] if cle in etat else etat.get(copie)
-        for cle_a_ecrire in (cle_cible, copie_cible):
-            if presente:
-                etat[cle_a_ecrire] = valeur
-            else:
+        valeurs = [etat[cle] if cle in etat else etat.get(copie)] * 2
+        # Dimension ou force : avec sa valeur métrique, pour que « 5 » entré en kN ne soit pas relu en lb
+        valeurs += [etat.get(cle_du_champ) for cle_du_champ in iu.cles_d_un_champ(cle)[1:]]
+        cle_cible = f"{cible}_{fin}"
+        for cle_a_ecrire, valeur in zip(
+            (cle_cible, f"_{cible}_garde_{cible}_{fin}", *iu.cles_d_un_champ(cle_cible)[1:]), valeurs
+        ):
+            if valeur is None:
                 etat.pop(cle_a_ecrire, None)  # jamais l'ancienne entrée d'un autre assemblage
+            else:
+                etat[cle_a_ecrire] = valeur
         # Entrée lue dans le navigateur et pas encore remise : elle remplacerait celle qui vient d'être reprise
-        etat.get(memoire_des_entrees.CLE_EN_ATTENTE, {}).pop(cle_cible, None)
-    parcours.choisir_le_calcul(
-        cible, (parcours.PIECE, parcours.CONDITIONS) if avec_les_elements else (parcours.CONDITIONS,))
+        en_attente.pop(cle_cible, None)
+    for fin, valeur in conditions_reelles.items():
+        etat[f"{cible}_{fin}"] = valeur
+    etat[f"assemblages_arrachement_laisse_{cible}"] = source == "vis" and bool(etat.get("vis_arrachement"))
+    # Une étape est confirmée pour « cible » seulement si elle l'était pour « source » et si tous ses champs ont été
+    # repris. Conditions : vrai des clous vers les vis seulement (les clous ont aussi J_B et J_D ; les boulons, le bois
+    # incisé) ; sinon, l'étape s'ouvre, déjà remplie, pour voir les champs qui restent.
+    reprises = [parcours.PIECE] if avec_les_elements else []
+    if (source, cible) == ("clous", "vis"):
+        reprises.append(parcours.CONDITIONS)
+    parcours.choisir_le_calcul(cible, tuple(e for e in reprises if parcours.etape_faite(e, source)))
 
 
 # Vérifications de la page, dans l'ordre des onglets : (nom dans NOTE, onglet, vérification prévue)
@@ -1881,16 +1918,24 @@ parcours.panneau_du_resultat(
 with ETAPES_A_GAUCHE.container(key="parcours_fin"):
     # Une attache qui a déjà sa charge montre son propre résultat (ses entrées ne sont jamais écrasées) ; sinon, un
     # bouton reprend l'assemblage, au lieu d'un résultat calculé avec d'autres éléments
-    avec_une_charge = {calcul for calcul, ligne in LIGNES_DU_RESUME if ligne.charge is not None}
+    CONDITIONS_REELLES = {}
+    if CHOISIE == "boulons":
+        # Bois vert écrit dans une pièce (ex. « 4x6 vert ») et bois incisé, considéré comme traité (issue #210)
+        CONDITIONS_REELLES = {
+            "vert": boulons_vert or any(piece is not None and piece[0].vert for piece in pieces_des_boulons),
+            "bois_traite": boulons_bois_traite,
+        }
+    LA_CHARGE = ("même charge latérale, sans l'arrachement" if CHOISIE == "vis" and ARRACHEMENT_DEMANDE
+                 else "même charge")
     parcours.autres_resistances(
-        LIGNES_DU_RESUME, ATTACHES, OFFERTS, titre="Même assemblage avec une autre attache",
+        LIGNES_DU_RESUME, ATTACHES, OFFERTS, titre="Avec une autre attache",
         reprises={
             cible: (
-                "mêmes conditions et même charge, pièces à choisir" if "boulons" in (CHOISIE, cible)
-                else "mêmes éléments, mêmes conditions et même charge",
-                reprendre_l_assemblage, (CHOISIE, cible),
+                f"mêmes conditions et {LA_CHARGE}, pièces à choisir" if "boulons" in (CHOISIE, cible)
+                else f"mêmes éléments, mêmes conditions et {LA_CHARGE}",
+                reprendre_l_assemblage, (CHOISIE, cible, CONDITIONS_REELLES),
             )
-            for cible in OFFERTS if CHOISIE and cible not in (CHOISIE, *avec_une_charge)
+            for cible in OFFERTS if CHOISIE and cible != CHOISIE and not a_sa_charge(cible)
         },
     )
     PLACE_DU_RESUME = st.container()

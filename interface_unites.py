@@ -503,6 +503,15 @@ def champ_avec_defaut(
     return defaut, True
 
 
+def cles_d_un_champ(key: str) -> tuple[str, str, str]:
+    """
+    Toutes les clés d'un champ créé par champ() : son texte, sa valeur métrique retenue et le texte lu. À recopier
+    ensemble d'un champ à l'autre : le texte seul (ex. « 5 ») serait relu dans l'unité du moment, peut-être une autre que
+    celle de la saisie (5 kN deviendrait 5 lb).
+    """
+    return key, _cle_metrique(key), _cle_texte_lu(key)
+
+
 def remplir(key: str, valeur_metrique: float | None) -> None:
     """
     Remplit un champ créé par champ() (ex. largeur d'appui préremplie avec la largeur de l'élément),

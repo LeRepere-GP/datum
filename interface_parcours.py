@@ -113,20 +113,22 @@ def _ouvrir_la_suivante() -> None:
         st.session_state[_cle(CLE_TERMINE)] = True
 
 
-def choisir_le_calcul(calcul: str, etapes_reprises: tuple[str, ...] = ()) -> None:
+def choisir_le_calcul(calcul: str, etapes_reprises: tuple[str, ...] | None = None) -> None:
     """
     Rappel (on_click) d'un calcul de la grille ou de la liste des autres résistances. La pièce et les
     conditions déjà faites sont gardées : seules les données du nouveau calcul s'ouvrent.
 
     Args:
         calcul (str): Identifiant du calcul.
-        etapes_reprises (tuple[str, ...], optional): Étapes dont les entrées viennent d'être reprises du calcul
-            précédent, où l'utilisateur les a confirmées (pages aux entrées séparées). Default to ().
+        etapes_reprises (tuple[str, ...] | None, optional): Entrées reprises d'un autre calcul (pages aux entrées
+            séparées) : seules ces étapes sont confirmées, celles d'avant ne le sont plus. Default to None (rien de
+            repris : les étapes déjà faites le restent).
     """
     st.session_state[_cle(CLE_DU_CALCUL)] = calcul
     _noter_faite(CALCUL)
-    for etape in etapes_reprises:
-        _noter_faite(etape)
+    if etapes_reprises is not None:
+        for etape in (PIECE, CONDITIONS):
+            _noter_faite(etape, etape in etapes_reprises)
     _noter_faite(DONNEES, False)
     _ouvrir_la_suivante()
 
@@ -208,6 +210,11 @@ def commencer(calculs_offerts: list[str], page: str = PAGE_BOIS_DE_SCIAGE) -> No
 def calcul_choisi() -> str:
     """Identifiant du calcul choisi (ex. « flexion »), "" si aucun."""
     return st.session_state[_cle(CLE_DU_CALCUL)]
+
+
+def etape_faite(etape: str, calcul: str) -> bool:
+    """True si l'utilisateur a confirmé cette étape pour ce calcul."""
+    return etape in _faites(calcul)
 
 
 def deja_ouvert(calcul: str) -> bool:
@@ -466,12 +473,15 @@ def _resultat(ligne: LigneDuResume, separateur: str = " · ") -> str:
     """
     textes = formater_ligne_du_resume(ligne)
     morceaux = []
-    if ligne.resistance is not None and ligne.symbole_resistance:
+    # Résistance sans symbole dans la norme (boulons, 12.4.4.2) : la charge maximale permise, nommée avec sa charge
+    nom = (f"${ligne.symbole_resistance}$" if ligne.symbole_resistance
+           else f"${ligne.symbole_charge}$ maximale" if ligne.symbole_charge else "")
+    if ligne.resistance is not None and nom:
         valeur = (
             iu.texte_significatif(ligne.resistance, ligne.grandeur)
             if ligne.grandeur else textes["resistance"]
         )
-        morceaux.append(f"${ligne.symbole_resistance}$ = {valeur}")
+        morceaux.append(f"{nom} = {valeur}")
     if textes["ratio"] != "—":
         morceaux.append(f"**{textes['ratio']}**")
     morceaux.append(STATUTS[ligne.statut] + (" †" if ligne.valeurs_par_defaut else ""))
@@ -601,8 +611,8 @@ def autres_resistances(
         offerts (list[str]): Identifiants des calculs offerts au compte.
         titre (str, optional): Titre de la liste.
         reprises (dict[str, tuple] | None, optional): Page aux entrées séparées : calcul -> (texte, rappel, arguments)
-            d'un bouton qui reprend les entrées du calcul choisi, au lieu d'un résultat calculé avec d'autres entrées.
-            Default to None.
+            d'un bouton qui reprend les entrées du calcul choisi, au lieu d'un résultat calculé avec d'autres entrées. Un
+            calcul absent de ce dictionnaire a déjà les siennes : sa ligne le dit. Default to None (mêmes entrées).
     """
     if not st.session_state[_cle(CLE_TERMINE)]:
         return  # fin du parcours pas encore affichée : rien à envoyer (rapidité)
@@ -626,6 +636,8 @@ def autres_resistances(
                 icon=":material/chevron_right:", icon_position="right", width="stretch", on_click=rappel, args=arguments,
             )
             continue
+        if reprises is not None:
+            en_test += " · :gray[ses propres entrées]"
         # Toute la ligne est le bouton : plus facile à toucher et trois fois moins d'éléments à envoyer (rapidité)
         st.button(
             f"**{calculs[calcul][0]}**{en_test} : "
