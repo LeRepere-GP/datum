@@ -34,3 +34,10 @@ def test_verifier_deformation_permanente():
     assert not verifier_deformation_permanente(3600, 10.5).verification.respecte  # 1,05
     with pytest.raises(ValueError):
         verifier_deformation_permanente(3600, -0.1)
+
+
+def test_sans_fleche_la_limite_seulement():
+    """Flèche pas encore entrée : ℓ / 360 = 10 mm, sans vérification."""
+    r = verifier_deformation_permanente(3600)
+    assert r.etapes[0].valeur == 10 and r.verification is None
+    assert verifier_deformation_permanente(3600, 9).verification.symbole_resistance == r"\ell / 360"

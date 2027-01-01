@@ -195,7 +195,7 @@
     align: (left + horizon, left + horizon, left + horizon, right + horizon, left + horizon),
     fill: (_, y) => if y == 0 { principale } else if calc.even(y) { gris-pale },
     table.header(
-      ..([Article], [Charge pondérée], [Résistance pondérée], [Ratio], [Statut])
+      ..([Article], ..donnees.colonnes_du_resume, [Ratio], [Statut])
         .map(t => text(fill: white, weight: "bold", size: 7.5pt)[#t]),
     ),
     ..resume

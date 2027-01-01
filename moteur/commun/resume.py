@@ -33,6 +33,7 @@ CONFORME = "Conforme"
 NON_CONFORME = "Non conforme"
 CHARGE_MANQUANTE = "Charge manquante"
 NON_CALCULE = "Non calculé"
+FLECHE_MANQUANTE = "Flèche manquante"  # tenue en service (5.4) : la flèche n'est pas une charge
 
 # Conversion de l'unité d'une étape de la trace (unités de base de la norme : N, N·mm) vers l'unité du
 # résumé (celle de la vérification finale : kN, kN·m). Les fonctions de vérification divisent la
@@ -66,6 +67,8 @@ class VerificationPrevue:
             vérifications (ex. « flexion » : « B.6.3 (flexion) »). Vide dans les autres cas.
         description_resistance (str): Description de l'étape de la résistance, si elle n'a pas de symbole dans la
             norme (symbole_resistance vide ; ex. charge N_f maximale de 12.4.4.2). Vide dans les autres cas.
+        statut_sans_charge (str): Statut quand la résistance est calculée, mais pas la vérification :
+            CHARGE_MANQUANTE, ou FLECHE_MANQUANTE pour 5.4.2 et 5.4.3.
     """
 
     titre: str
@@ -76,6 +79,7 @@ class VerificationPrevue:
     grandeur: str | None = None
     precision: str = ""
     description_resistance: str = ""
+    statut_sans_charge: str = CHARGE_MANQUANTE
 
 
 @dataclass(frozen=True)
@@ -98,7 +102,7 @@ class LigneDuResume:
             None : vérification pas faite.
         respecte (bool | None): True si l'état limite est respecté. None : vérification pas faite.
         gouverne (bool): True pour la vérification qui gouverne (ratio le plus élevé).
-        statut (str): CONFORME, NON_CONFORME, CHARGE_MANQUANTE ou NON_CALCULE.
+        statut (str): CONFORME, NON_CONFORME, CHARGE_MANQUANTE, FLECHE_MANQUANTE ou NON_CALCULE.
         valeurs_par_defaut (tuple[str, ...]): Notes des valeurs par défaut non entrées que la trace utilise
             (issue #209) ; au moins une : « † » à côté du statut.
         nom_charge (str): Nom de la charge sans symbole dans la norme (voir Verification), affiché à la
@@ -122,6 +126,22 @@ class LigneDuResume:
     valeurs_par_defaut: tuple[str, ...] = ()
     nom_charge: str = ""
     precision: str = ""
+
+
+def colonnes_du_resume(lignes: list[LigneDuResume]) -> tuple[str, str]:
+    """
+    Titres des deux colonnes comparées du résumé (page et note PDF).
+
+    Args:
+        lignes (list[LigneDuResume]): Lignes du résumé.
+
+    Returns:
+        tuple[str, str]: « Charge pondérée » et « Résistance pondérée » ; « Flèche » et « Flèche maximale » si toutes
+            les lignes comparent des flèches en mm (5.4.2 et 5.4.3), qui ne sont ni des charges ni des résistances.
+    """
+    if lignes and all(ligne.unite == "mm" for ligne in lignes):
+        return "Flèche", "Flèche maximale"
+    return "Charge pondérée", "Résistance pondérée"
 
 
 def _ligne_de_la_verification_faite(element: str, r: Resultat, precision: str = "") -> LigneDuResume:
@@ -252,7 +272,7 @@ def resume_des_verifications_offertes(
             ratio=None,
             respecte=None,
             gouverne=False,
-            statut=CHARGE_MANQUANTE if resistance is not None else NON_CALCULE,
+            statut=prevue.statut_sans_charge if resistance is not None else NON_CALCULE,
             valeurs_par_defaut=tuple(r.valeurs_par_defaut) if resistance is not None else (),
             precision=prevue.precision,
         ))

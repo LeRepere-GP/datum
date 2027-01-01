@@ -23,6 +23,8 @@ from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_4_exigences_relativ
 
 EDITION = "csa_o86_19"
 FRACTION_DE_LA_PORTEE = 360  # 5.4.3 : flèche (charges continues) <= 1/360 de la portée
+# Description de l'étape de la limite (sans symbole dans la norme) : le Résumé s'en sert pour la retrouver
+DESCRIPTION_DE_LA_LIMITE = "Flèche élastique maximale (charges continues)"
 
 
 def fleche_elastique_maximale_charges_continues(l_portee: float) -> float:
@@ -45,7 +47,7 @@ def fleche_elastique_maximale_charges_continues(l_portee: float) -> float:
 
 
 @enregistrer(EDITION, "5.4.3", "Déformation permanente")
-def verifier_deformation_permanente(l_portee: float, fleche: float) -> Resultat:
+def verifier_deformation_permanente(l_portee: float, fleche: float | None = None) -> Resultat:
     """
     5.4.3 Déformation permanente : flèche élastique sous les combinaisons de charges de durée
     d'application continue <= ℓ / 360 (faute d'une méthode d'évaluation plus précise).
@@ -54,21 +56,24 @@ def verifier_deformation_permanente(l_portee: float, fleche: float) -> Resultat:
 
     Args:
         l_portee (float): ℓ, portée, mm (3.2). Affichage : ℓ.
-        fleche (float): Flèche élastique sous les charges de durée d'application continue, mm.
+        fleche (float | None, optional): Flèche élastique sous les charges de durée d'application continue,
+            mm. None : pas encore entrée, la trace donne seulement la limite.
 
     Returns:
-        Resultat: Trace : ℓ / 360, puis la flèche comparée à cette limite (en mm).
+        Resultat: Trace : ℓ / 360, puis la flèche comparée à cette limite (en mm), si elle est donnée.
 
     Raises:
         ValueError: Si la portée n'est pas positive ou si la flèche est négative.
     """
     r = Resultat(NORME, "5.4.3", "Déformation permanente")
     r.ajouter_donnee(Donnee(r"\ell", "Portée", l_portee, "mm", "longueur"))
-    r.ajouter_donnee(Donnee("", "Flèche élastique (charges de durée d'application continue)", fleche,
-                            "mm", "dimension"))  # pas de symbole à 5.4.3
+    if fleche is not None:
+        r.ajouter_donnee(Donnee("", "Flèche élastique (charges de durée d'application continue)", fleche,
+                                "mm", "dimension"))  # pas de symbole à 5.4.3
     maximale = r.ajouter_etape(Etape(
-        "5.4.3", "Flèche élastique maximale (charges continues)", "", r"\ell / 360", rf"{cs(l_portee)} / 360",
+        "5.4.3", DESCRIPTION_DE_LA_LIMITE, "", r"\ell / 360", rf"{cs(l_portee)} / 360",
         fleche_elastique_maximale_charges_continues(l_portee), "mm", "dimension",
     ))
-    r.verification = verifier_fleche_contre_la_limite(fleche, maximale, "5.4.3")
+    if fleche is not None:
+        r.verification = verifier_fleche_contre_la_limite(fleche, maximale, "5.4.3", r"\ell / 360")
     return r

@@ -26,6 +26,8 @@ from moteur.normes.csa_o86_19 import NORME
 
 EDITION = "csa_o86_19"
 FRACTION_DE_LA_PORTEE = 180  # 5.4.2 : flèche <= 1/180 de la portée
+# Description de l'étape de la limite (sans symbole dans la norme) : le Résumé s'en sert pour la retrouver
+DESCRIPTION_DE_LA_LIMITE = "Flèche élastique maximale"
 
 
 def fleche_elastique_maximale(l_portee: float) -> float:
@@ -49,7 +51,9 @@ def fleche_elastique_maximale(l_portee: float) -> float:
     return l_portee / FRACTION_DE_LA_PORTEE
 
 
-def verifier_fleche_contre_la_limite(fleche: float, fleche_maximale: float, article: str) -> Verification:
+def verifier_fleche_contre_la_limite(
+    fleche: float, fleche_maximale: float, article: str, limite: str
+) -> Verification:
     """
     5.4.2 et 5.4.3 La flèche élastique ne doit pas dépasser la limite (« ne doit pas dépasser »).
 
@@ -60,6 +64,8 @@ def verifier_fleche_contre_la_limite(fleche: float, fleche_maximale: float, arti
         fleche (float): Flèche élastique entrée par l'ingénieur, mm (>= 0).
         fleche_maximale (float): ℓ / 180 (5.4.2) ou ℓ / 360 (5.4.3), mm.
         article (str): "5.4.2" ou "5.4.3".
+        limite (str): ℓ / 180 ou ℓ / 360, en LaTeX, affichée à la place du symbole d'une
+            résistance (la norme n'en donne pas). Ce n'est pas un nouveau symbole : c'est le calcul lui-même.
 
     Returns:
         Verification: Ratio et état (respecté ou dépassé), en mm.
@@ -71,13 +77,14 @@ def verifier_fleche_contre_la_limite(fleche: float, fleche_maximale: float, arti
         raise ValueError(f"La flèche doit être positive ou nulle (calculs de base, {article}).")
     ratio = fleche / fleche_maximale
     return Verification(
-        article=article, symbole_charge="", charge=fleche, symbole_resistance="", resistance=fleche_maximale,
+        article=article, symbole_charge="", charge=fleche, symbole_resistance=limite, resistance=fleche_maximale,
         ratio=ratio, respecte=ratio <= 1, unite="mm", grandeur="dimension",
+        nom_charge="Flèche",  # pas de symbole à 5.4.2 ni à 5.4.3 : son nom est affiché (Résumé, note PDF)
     )
 
 
 @enregistrer(EDITION, "5.4.2", "Flèche élastique")
-def verifier_fleche_elastique(l_portee: float, fleche: float) -> Resultat:
+def verifier_fleche_elastique(l_portee: float, fleche: float | None = None, contrefleche: bool = False) -> Resultat:
     """
     5.4.2 Flèche élastique sous les combinaisons de charges de tenue en service : flèche <= ℓ / 180.
 
@@ -85,21 +92,36 @@ def verifier_fleche_elastique(l_portee: float, fleche: float) -> Resultat:
 
     Args:
         l_portee (float): ℓ, portée, mm (3.2). Affichage : ℓ.
-        fleche (float): Flèche élastique sous les combinaisons de charges de tenue en service, mm.
+        fleche (float | None, optional): Flèche élastique sous les combinaisons de charges de tenue en
+            service, mm. Avec contrefleche=True : seulement la flèche supplémentaire due aux surcharges, à la
+            neige et au vent, mm. None : pas encore entrée, la trace donne seulement la limite.
+        contrefleche (bool, optional): True si la contreflèche est au moins égale à la flèche due aux charges
+            permanentes (2e phrase de 5.4.2). La limite reste ℓ / 180 ; seule la flèche à entrer change.
+            Default to False.
 
     Returns:
-        Resultat: Trace : ℓ / 180, puis la flèche comparée à cette limite (en mm).
+        Resultat: Trace : ℓ / 180, puis la flèche comparée à cette limite (en mm), si elle est donnée.
 
     Raises:
         ValueError: Si la portée n'est pas positive ou si la flèche est négative.
     """
     r = Resultat(NORME, "5.4.2", "Flèche élastique")
     r.ajouter_donnee(Donnee(r"\ell", "Portée", l_portee, "mm", "longueur"))
-    r.ajouter_donnee(Donnee("", "Flèche élastique (combinaisons de charges de tenue en service)", fleche,
-                            "mm", "dimension"))  # pas de symbole à 5.4.2
+    if fleche is not None:
+        description = (
+            "Flèche supplémentaire (surcharges, neige et vent)" if contrefleche
+            else "Flèche élastique (combinaisons de charges de tenue en service)"
+        )
+        r.ajouter_donnee(Donnee("", description, fleche, "mm", "dimension"))  # pas de symbole à 5.4.2
     maximale = r.ajouter_etape(Etape(
-        "5.4.2", "Flèche élastique maximale", "", r"\ell / 180", rf"{cs(l_portee)} / 180",
+        "5.4.2", DESCRIPTION_DE_LA_LIMITE, "", r"\ell / 180", rf"{cs(l_portee)} / 180",
         fleche_elastique_maximale(l_portee), "mm", "dimension",
     ))
-    r.verification = verifier_fleche_contre_la_limite(fleche, maximale, "5.4.2")
+    if fleche is not None:
+        r.verification = verifier_fleche_contre_la_limite(fleche, maximale, "5.4.2", r"\ell / 180")
+    if contrefleche:
+        r.ajouter_note(
+            "5.4.2 : contreflèche au moins égale à la flèche due aux charges permanentes ; la flèche vérifiée est la "
+            "flèche supplémentaire due aux surcharges et aux charges dues à la neige et au vent."
+        )
     return r

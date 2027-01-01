@@ -41,3 +41,25 @@ def test_verifier_fleche_elastique():
         verifier_fleche_elastique(3600, -1)
     with pytest.raises(ValueError):
         verifier_fleche_elastique(0, 5)
+
+
+def test_sans_fleche_la_limite_seulement():
+    """Flèche pas encore entrée : la trace donne ℓ / 180 = 20 mm, sans vérification ni donnée inventée."""
+    r = verifier_fleche_elastique(3600)
+    assert r.etapes[0].valeur == 20 and r.verification is None
+    assert [d.description for d in r.donnees] == ["Portée"]
+
+
+def test_contrefleche():
+    """5.4.2, 2e phrase : même limite (20 mm), mais pour la flèche supplémentaire seulement."""
+    r = verifier_fleche_elastique(3600, 5, contrefleche=True)
+    assert r.verification.ratio == pytest.approx(0.25)  # 5 mm / 20 mm
+    assert r.donnees[1].description == "Flèche supplémentaire (surcharges, neige et vent)"
+    assert "contreflèche" in r.notes[0]
+    assert not verifier_fleche_elastique(3600, 5).notes
+
+
+def test_affichage_sans_symbole_de_la_norme():
+    """La flèche n'a pas de symbole à 5.4.2 : son nom est affiché, comparé à « ℓ / 180 »."""
+    v = verifier_fleche_elastique(3600, 15).verification
+    assert (v.symbole_charge, v.nom_charge, v.symbole_resistance) == ("", "Flèche", r"\ell / 180")
