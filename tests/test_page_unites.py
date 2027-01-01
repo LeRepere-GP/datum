@@ -1,5 +1,5 @@
 """
-Page Bois de sciage : saisie libre des unités et résultats dans les deux unités (retour
+Page Bois de sciage : saisie libre des unités et affichage dans l'unité choisie (retour
 LeRepere-GP/datum-retours#10, PR #99, interface_unites.py).
 
 Chaque champ accepte n'importe quelle unité (même mélangées) ; un nombre sans unité prend l'unité par
@@ -9,7 +9,7 @@ restent en métrique. Les espaces insécables (milliers) sont remplacés par des
 2x6 S-P-F n° 1/n° 2 : f_cp = 5.3 MPa, K_D = K_Scp = K_T = K_B = K_Zcp = 1.00 (voir test_page_k_d.py).
 """
 
-from tests.test_acces import _connecte, _connecte_2x6
+from tests.test_acces import _choisir_le_calcul, _connecte, _connecte_2x6
 
 DIMENSIONS, CHARGES = "unites_dimensions", "unites_charges"
 
@@ -86,8 +86,8 @@ def test_toute_unite_dans_tout_champ():
     _entrer(at, "Longueur d'appui", "3 1/2 po")
     _entrer(at, "$R_f", "1124 lb")
     assert "= 88.9 mm (3 1/2 po)" in _conversions(at)
-    assert "= 5.00 kN (1 124 lb)" in _conversions(at)
-    assert _qr(at) == ["$Q_r = \\text{14.3 kN (3 220 lb)}$"]
+    assert "= 5.00 kN" in _conversions(at)
+    assert _qr(at) == ["$Q_r = \\text{14.3 kN}$"]
     # Ratio : 5.00 kN / 14.32 kN = 34.91 %
     assert any("34.91%" in s.value for s in at.success)
 
@@ -100,13 +100,13 @@ def test_nombre_sans_unite_dans_l_unite_par_defaut():
     assert _champ(at, "$R_f").label == "$R_f$ (kN)"  # bascules indépendantes
     _entrer(at, "Longueur d'appui", "3 1/2")
     _entrer(at, "$R_f", "5")
-    assert _qr(at) == ["$Q_r = \\text{14.3 kN (3 220 lb)}$"]
+    assert _qr(at) == ["$Q_r = \\text{14.3 kN}$"]
     # Charges en impérial par défaut : « 1124 » = 1124 lb = 5.00 kN
     _basculer(at, CHARGES, "Impérial")
     assert _champ(at, "$R_f").label == "$R_f$ (lb)"
     assert _champ(at, "$M_f").label == "$M_f$ (lb·po)"
     _entrer(at, "$R_f", "1124")
-    assert "= 5.00 kN (1 124 lb)" in _conversions(at)
+    assert "= 1 124 lb" in _conversions(at)
 
 
 def test_valeur_entree_garde_son_sens():
@@ -118,16 +118,18 @@ def test_valeur_entree_garde_son_sens():
     at = _basculer(_connecte_2x6("admin", "mot-admin"), DIMENSIONS, "Métrique")
     _entrer(at, "Longueur d'appui", "89")
     _entrer(at, "$R_f", "5")
-    assert _qr(at) == ["$Q_r = \\text{14.3 kN (3 220 lb)}$"]
+    assert _qr(at) == ["$Q_r = \\text{14.3 kN}$"]
     _basculer(at, DIMENSIONS, "Impérial")
     _basculer(at, CHARGES, "Impérial")
     assert _champ(at, "Longueur d'appui").value == "89"
-    assert _qr(at) == ["$Q_r = \\text{14.3 kN (3 220 lb)}$"]
+    assert _qr(at) == ["$Q_r = \\text{3 220 lb}$"]
     assert any("34.87%" in s.value for s in at.success)
-    assert "= 89 mm (3 1/2 po)" in _conversions(at)
+    assert "= 89 mm (3 1/2 po), « 89 » entré en mm" in _conversions(at)
+    # Le libellé dit maintenant « $R_f$ (lb) » : le rappel évite de lire 5 lb (5 kN = 1124 lb)
+    assert "= 1 124 lb, « 5 » entré en kN" in _conversions(at)
     # Le texte modifié est relu avec la nouvelle unité par défaut : « 3 1/2 » = 88.9 mm
     _entrer(at, "Longueur d'appui", "3 1/2")
-    assert _qr(at) == ["$Q_r = \\text{14.3 kN (3 220 lb)}$"]
+    assert _qr(at) == ["$Q_r = \\text{3 220 lb}$"]
     assert any("34.91%" in s.value for s in at.success)
 
 
@@ -162,7 +164,7 @@ def test_longueur_en_pieds_et_pouces():
 def test_moments_en_toutes_unites():
     """M_f = 40 000 lb·po = 40 000 x 4.4482 N x 25.4 mm = 4 519 393 N·mm = 4.52 kN·m."""
     at = _entrer(_connecte_2x6("admin", "mot-admin"), "$M_f", "40 000 lb·po")
-    assert "= 4.52 kN·m (40 000 lb·po)" in _conversions(at)
+    assert "= 4.52 kN·m" in _conversions(at)
 
 
 def test_valeur_illisible():
@@ -199,7 +201,7 @@ def test_longueur_d_appui_au_moins_1_mm():
 
 def test_resume_en_metrique_seulement():
     """
-    datum-retours #22 : le résumé est en métrique seulement (l'onglet garde les deux unités, PR #99).
+    datum-retours #22 : le résumé est en métrique seulement (l'onglet suit l'unité choisie).
     V_f = 1 kN -> « 1.00 kN » (3 chiffres significatifs), sans « (225 lb) ».
     """
     at = _entrer(_connecte_2x6("admin", "mot-admin"), "$V_f", "1 kN")
@@ -227,7 +229,7 @@ def test_somme_avec_plus():
     _entrer(at, "Longueur d'appui", "2 + 3 po")
     assert "= 127 mm (5 po)" in _conversions(at)
     _entrer(at, "$R_f", "1500 lb + 2 kN")
-    assert "= 8.67 kN (1 950 lb)" in _conversions(at)
+    assert "= 8.67 kN" in _conversions(at)
 
 
 def test_resultats_lisibles():
@@ -236,8 +238,33 @@ def test_resultats_lisibles():
     _entrer(at, "Longueur d'appui", "3 1/2")
     _entrer(at, "$R_f", "5")
     (qr,) = [m.value for m in at.markdown if m.value.startswith("$Q_r")]
-    # Espace insécable entre les milliers : 14 323.6 N / 4.4482 N/lb = 3220 lb -> « 3 220 lb »
-    assert qr == "$Q_r = \\text{14.3 kN (3\u00a0220 lb)}$"
+    assert qr == "$Q_r = \\text{14.3 kN}$"
+    # Charges en impérial, espace insécable entre les milliers : 14 323.6 N / 4.4482 N/lb = 3220 lb
+    _basculer(at, CHARGES, "Impérial")
+    (qr,) = [m.value for m in at.markdown if m.value.startswith("$Q_r")]
+    assert qr == "$Q_r = \\text{3\u00a0220 lb}$"
+
+
+def test_une_seule_unite_pour_les_charges_et_bouton_du_cellulaire():
+    """
+    Gabriel, 1er janv. 2027 : charges et résistances dans l'unité choisie seulement ; le bouton de la barre du
+    résultat change la même bascule que la barre latérale, sans changer la charge entrée.
+    5 kN = 5000 N / 4.4482 N/lb = 1124 lb ; Q_r = 14 323.6 N = 14.3 kN = 3220 lb.
+    """
+    at = _choisir_le_calcul(_connecte_2x6("admin", "mot-admin"), "compression_perpendiculaire")
+    _entrer(at, "Longueur d'appui", "3 1/2 po")
+    _entrer(at, "$R_f", "5 kN")
+    barre = lambda: next(m.value for m in at.markdown if m.value.startswith("**Compression perpendiculaire au fil** : $Q_r$"))
+    assert "= 5.00 kN" in _conversions(at) and "= 14.3 kN · **34.91 %**" in barre()
+    bouton = lambda: next(b for b in at.button if b.key == "bouton_unite_des_charges")
+    assert bouton().label == "Afficher en lb"
+    bouton().click().run()
+    assert at.session_state[CHARGES] == "Impérial" and bouton().label == "Afficher en kN"
+    assert "= 1 124 lb" in _conversions(at) and "= 3\u00a0220 lb · **34.91 %**" in barre()
+    assert _champ(at, "$R_f").value == "5 kN"  # texte entré intact, dimensions toujours dans les deux unités
+    assert "= 88.9 mm (3 1/2 po)" in _conversions(at)
+    bouton().click().run()
+    assert "= 5.00 kN" in _conversions(at)
 
 
 def test_calculatrice():
@@ -257,7 +284,7 @@ def test_calculatrice():
     _entrer(at, "Longueur de l'élément", "8-6")
     assert "= 609.6 mm (2 pi 0 po)" in _conversions(at)
     _entrer(at, "$R_f", "3*4 kN")
-    assert "= 12.00 kN (2 698 lb)" in _conversions(at)  # 12 000 N / 4.4482 N/lb = 2697.7 lb
+    assert "= 12.00 kN" in _conversions(at)  # 12 000 N / 4.4482 N/lb = 2697.7 lb
 
 
 def test_virgule_decimale():
@@ -266,7 +293,7 @@ def test_virgule_decimale():
     _entrer(at, "Longueur d'appui", "3,5 po")
     assert "= 88.9 mm (3 1/2 po)" in _conversions(at)
     _entrer(at, "$R_f", "4,5 kN")
-    assert "= 4.50 kN (1 012 lb)" in _conversions(at)
+    assert "= 4.50 kN" in _conversions(at)
 
 
 def test_message_court_et_multiplication():
@@ -303,4 +330,4 @@ def test_negatifs_et_zero_dans_la_page():
         assert _erreurs_de_saisie(at) == [message], (debut, texte)
     # Charge nulle : permise, sans « -0 »
     at = _entrer(_connecte_2x6("admin", "mot-admin"), "$R_f", "-0")
-    assert not _erreurs_de_saisie(at) and "= 0.00 kN (0 lb)" in _conversions(at)
+    assert not _erreurs_de_saisie(at) and "= 0.00 kN" in _conversions(at)

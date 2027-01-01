@@ -28,7 +28,7 @@ from tests.test_acces import _connecte, _connecte_a_l_accueil, _connecte_aux_ass
 
 
 def _page(**valeurs):
-    at = _connecte_aux_assemblages()
+    at = _connecte_aux_assemblages(attache="clous")
     for cle, valeur in valeurs.items():
         champs = [c for c in list(at.text_input) + list(at.number_input) if c.key == cle]
         champs[0].set_value(valeur)
@@ -81,7 +81,7 @@ def test_trois_elements_clou_propose():
     N_r = 0.8 x 1045.08 N x 4 x 2 = 6688.5 N = 6.69 kN (calcul à la main dans
     test_verifier_resistance_laterale.py, test_trois_elements).
     """
-    at = _connecte_aux_assemblages()
+    at = _connecte_aux_assemblages(attache="clous")
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
     assert not at.exception
     assert not at.error
@@ -95,7 +95,7 @@ def test_clou_choisi_trop_court_refuse_puis_clou_propose():
     Le clou de 3 po choisi dans la liste pour 3 éléments : calcul refusé (12.9.2.2, voir le test
     précédent) ; le bouton revient au clou proposé (vrillé de 4 po), N_r = 6.69 kN.
     """
-    at = _connecte_aux_assemblages()
+    at = _connecte_aux_assemblages(attache="clous")
     [s for s in at.button_group if s.key == "clous_nombre_d_elements"][0].set_value(3).run()
     liste = [s for s in at.selectbox if s.key == "clous_clou"][0]
     trois_po = next(o for o in liste.options if "3 po (calibre 9)" in o)
@@ -221,11 +221,12 @@ def test_voir_plus_quatre_lignes_et_un_tableau():
 
 def test_fil_de_bout_sans_disposition():
     """Clouage en fil de bout : aucune disposition proposée (figure 12.16), N_r = 2829.6 N x 0.67 = 1.90 kN."""
-    at = _connecte_aux_assemblages()
+    at = _connecte_aux_assemblages(attache="clous")
     [c for c in at.checkbox if c.key == "clous_fil_de_bout"][0].check().run()
     assert not at.exception
     assert _N_r(at) == 1.90
-    assert not [s for s in at.success if "Disposition proposée" in s.value]
+    onglet = next(t for t in at.tabs if t.label == "Clous")
+    assert not [s for s in onglet.success if "Disposition proposée" in s.value]
     assert any("aucune disposition proposée" in c.value for c in at.caption)
 
 
@@ -308,7 +309,7 @@ def test_page_absente_sans_acces():
 
 
 def test_bois_traite_avertissement():
-    at = _connecte_aux_assemblages()
+    at = _connecte_aux_assemblages(attache="clous")
     [c for c in at.checkbox if c.key == "clous_bois_traite"][0].check().run()
     assert any("12.2.1.7.3" in w.value for w in at.warning)
 
@@ -394,7 +395,7 @@ def test_nombre_de_clous_entre_garde_la_priorite():
 
 def test_nombre_propose_avec_un_clou_entre_a_la_main():
     """Même clou entré à la main (d_F = 3.66 mm, 76.2 mm), N_f = 4 kN : 6 clous aussi."""
-    at = _connecte_aux_assemblages()
+    at = _connecte_aux_assemblages(attache="clous")
     [t for t in at.toggle if t.key == "clous_a_la_main"][0].set_value(True).run()
     for cle, valeur in (("clous_d_F", "3.66 mm"), ("clous_longueur", "76.2 mm"), ("clous_nf", "4 kN")):
         [c for c in at.text_input if c.key == cle][0].set_value(valeur)

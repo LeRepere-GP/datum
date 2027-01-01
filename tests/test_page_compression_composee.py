@@ -28,7 +28,7 @@ def _p_r(at) -> list[str]:
     """P_r affichée, partie métrique seulement (ex. « $P_r = 109 kN$ »)."""
     import re
     return [
-        re.sub(r"^\$P_r = \\text\{(.*?) \(.*\)\}\$$", r"$P_r = \1$", m.value)
+        re.sub(r"^\$P_r = \\text\{(.*?)\}\$$", r"$P_r = \1$", m.value)
         for m in at.markdown if m.value.startswith("$P_r")
     ]
 
@@ -74,7 +74,7 @@ def test_element_simple_inchange():
 def test_element_compose_dans_la_note_pdf():
     import interface_note
 
-    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
+    with mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as produire:
         at = _element_compose(_connecte("admin", "mot-admin"), 3, "anneaux_fendus")
     assert not at.exception
     traces = [r[1] for r in produire.call_args.args[0]]

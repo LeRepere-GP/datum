@@ -324,7 +324,7 @@ Cette trace est la **source unique** pour :
 vérifications faites ou plus : une ligne par vérification **offerte au compte**, faite ou non, dans
 l'ordre des onglets. Colonnes : article, charge pondérée, résistance pondérée (métrique seulement, pour
 garder le tableau compact), ratio et statut. Statuts : « Conforme », « Non conforme », « Charge
-manquante » (résistance calculée et affichée, charge et ratio « — ») et « Non calculé » (tout à « — »).
+manquante » (résistance calculée et affichée, charge et ratio « — » ; « Flèche manquante » pour 5.4) et « Non calculé » (tout à « — »).
 Une vérification non offerte au compte est absente ; une vérification faite mais exclue de la note
 (décochée) est absente du résumé de la note. La vérification qui gouverne (ratio le plus élevé) est en
 gras et chaque article renvoie à sa page. Les lignes viennent de `moteur/commun/resume.py`
@@ -335,8 +335,15 @@ résumé seulement (sinon, sur la page de la vérification).
 **Commentaire par calcul** (datum-retours #21) : chaque onglet a sa boîte « Commentaires pour la note »
 (un commentaire par onglet). Il est imprimé en bas de la page de la première vérification de cet onglet,
 sous le titre « Commentaires », à gauche de la vérification. C'est une donnée de la note, pas du calcul :
-il n'entre pas dans la trace (`Resultat`). L'en-tête de la note est en haut de la page de l'interface,
-dans une section repliable, pour être rempli en premier.
+il n'entre pas dans la trace (`Resultat`). L'en-tête de la note est dans une section repliable,
+à la fin de chaque page de calcul, juste avant la note (moins de défilement avant le calcul).
+
+**Parcours guidé** (choix de Gabriel, 1er janv. 2027 ; `interface_parcours.py`) : la page Bois de sciage suit des
+étapes dans l'ordre logique (calcul, pièce, conditions, données et charge), une seule ouverte à la fois. Une étape
+faite est repliée en une ligne modifiable ; le résultat reste visible, à droite avec la figure sur un ordinateur
+(l'usage principal) et au bas de l'écran sur un cellulaire ; à la fin, les autres
+résistances de la pièce sont en liste. Tous les calculs sont visibles dans une grille, par partie de la norme. Les
+champs repliés sont cachés par le CSS, jamais retirés : Streamlit remettrait leur valeur par défaut.
 
 Les **formules sont écrites en LaTeX** dans la trace. Elles sont affichées avec KaTeX dans l'interface
 et rendues proprement dans le PDF.
@@ -427,18 +434,22 @@ la charge P_f, la longueur L et la section b × d.
   nouvel outil s'y ajoute et dans `PAGES` d'`Accueil.py`). Le menu de la barre latérale est caché avant la
   connexion, puis affiché pour changer d'outil. Le fichier ne s'appelle pas `0_Accueil.py` : Streamlit
   réserve déjà l'adresse `/Accueil` au point d'entrée.
+- **Page Tenue en service** (demande de Gabriel du 1er janv. 2027) : `pages/4_Tenue en service.py`, la flèche (5.4.2
+  et 5.4.3). À part de la page Bois de sciage, réservée au chapitre 6 ; aucune entrée en commun avec elle.
 - **Page Assemblages** (datum-retours #30, accord de l'utilisateur du 22 déc. 2026) : `pages/3_Assemblages.py`,
   chapitre 12, un onglet par type d'attache (clous, vis et boulons), avec sa tuile. Chaque élément a ses propres
   entrées (épaisseur, bois), indépendantes de la page Bois de sciage. Les deux pages partagent
   `interface_commune.py` (résistance et vérification, titre d'onglet, charges de K_D) et `interface_note.py`
   (en-tête, résumé, commentaires et note PDF).
 - **Interface Streamlit** : `interface_unites.py` (à la racine, couche d'interface). Chaque champ est un
-  texte libre (`champ()`), qui garde le texte entré et affiche dessous la valeur retenue dans les deux
-  unités. Deux bascules dans la barre latérale (« Unité par défaut » : dimensions, en impérial au départ ;
-  charges, en métrique au départ) ne servent qu'aux nombres sans unité ; une valeur déjà entrée garde son
-  sens si on les change. Les résultats sont affichés dans les deux unités (`texte()` ; `latex()` dans
+  texte libre (`champ()`), qui garde le texte entré et affiche dessous la valeur
+  retenue. Deux bascules dans la barre latérale (« Unités » : dimensions, en impérial au départ ;
+  charges, en métrique au départ) donnent l'unité des nombres sans unité ; une valeur déjà entrée garde son
+  sens si on les change. Les charges, les résistances et les contraintes sont affichées
+  **dans l'unité choisie seulement** (Gabriel, 1er janv. 2027 ; la note PDF garde les deux) et les dimensions dans
+  les deux (`texte()` ; `latex()` dans
   `\text{}` pour garder les espaces), avec une espace insécable entre les milliers, ex.
-  « 14.34 kN (3 224 lb) », « 38 mm (1-1/2 po) ».
+  « 14.34 kN », « 38 mm (1-1/2 po) ».
   Les dimensions nominales (« 2x6 ») et les dimensions brutes restent en po.
 - **Boîte « Pièce »** (datum-retours #20) : une seule boîte de texte libre remplace les champs bois vert,
   dimensions brutes, b, d et nombre de plis (retirés). Ex. « 2x10 », « 2 2x6 » ou « 2-2x6 » (plis),
@@ -573,7 +584,7 @@ vrais comptes :
 | `general_design.limit_states_design` | `ch_5/art_5_1` (règle de 5.1.2) + `Verification` dans `commun/resultat.py` | `verifier_etat_limite_ultime()` ; ancienne fonction retirée, la page lit la vérification du moteur |
 | `general_design.load_duration` | `ch_5/art_5_3` | `K_D()` (tableau 5.1), `K_D_charge_continue()` (5.3.2.2) et `K_D_selon_les_charges()` (K_D de l'élément, appelé par la page) ; ancienne fonction retirée (questions : #58) |
 | `general_design.cross_section` | `ch_5/art_5_3` | `verifier_section_nette()` (5.3.8.2) ; ancienne fonction retirée avec `general_design.py` |
-| `general_design.elasticity`, `elastic_deflection`, `permanent_deformation`, `ponding` | `ch_5/art_5_4_…/art_5_4_1` à `art_5_4_4` | déplacés : `E_S()`, `fleche_elastique_maximale()` (ℓ / 180), `fleche_elastique_maximale_charges_continues()` (ℓ / 360), `somme_Delta_sur_w()` et `accumulation_d_eau_sans_analyse_rationnelle()` (ΣΔ / w < 65) ; anciennes fonctions retirées (PR #153) |
+| `general_design.elasticity`, `elastic_deflection`, `permanent_deformation`, `ponding` | `ch_5/art_5_4_…/art_5_4_1` à `art_5_4_4` | déplacés : `E_S()`, `fleche_elastique_maximale()` (ℓ / 180), `fleche_elastique_maximale_charges_continues()` (ℓ / 360), `somme_Delta_sur_w()` et `accumulation_d_eau_sans_analyse_rationnelle()` (ΣΔ / w < 65) ; anciennes fonctions retirées (PR #153) ; page Tenue en service : 5.4.2 et 5.4.3 (flèche entrée par l'ingénieur) |
 | `general_design.moisture` | `annexe_A/art_A_5_…/art_A_5_4_6` (5.4.6 n'a pas de formule ; elle est à A.5.4.6) | `M_i()`, `c()`, `S()` (valeur absolue) et `sens_du_mouvement()` ; ancienne fonction retirée (elle plafonnait aussi M_f à 28 % par erreur, PR #140) |
 | `general_design.Vibration` | `annexe_A/art_A_5_…/art_A_5_4_5_…` + `annexe_A/tableaux/tableau_A_1_et_A_2_…` (5.4.5 n'a pas de formule ; elle est à A.5.4.5) | fonctions simples de A.5.4.5 (PR #148) : `l_v()`, `EI_eff()`, `K_tss()`, `m_L()`, etc. ; tableaux A.1 et A.2 ; ancienne classe retirée avec `general_design.py` (sa partie bois lamellé-croisé, A.8.5.3, sera écrite à partir de la norme avec le chapitre 8) |
 | `general_design.lateral_brace` | `ch_5/art_5_5` | déplacé : `effort_de_contreventement_lateral()` (1,25 % de la force de compression axiale, sans symbole à 5.5) ; ancienne fonction retirée (PR #153) |
@@ -641,10 +652,9 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   clous proposé selon N_f ; plaque d'acier ou panneau
   structural côté tête, sans vérifier la plaque elle-même ; à venir : arrachement et déformation dans l'onglet) ;
 - 12.11 Vis à bois (fonctions simples terminées et validées avec le manuel CWC ; vérifications
-  avec trace : arrachement à deux éléments (12.11.4) et résistance latérale à deux ou trois éléments, plaque d'acier
+  avec trace : arrachement à deux éléments seulement (12.11.4) et résistance latérale à deux ou trois éléments, plaque d'acier
   ou panneau côté tête (12.11.3), dont les étapes communes avec les clous sont écrites dans 12.9.3 ; figures et
-  onglet Vis de la page Assemblages, vis et nombre de vis proposés ; à venir : arrachement à trois éléments et
-  disposition proposée) ;
+  onglet Vis de la page Assemblages, vis, nombre de vis et disposition proposés (12.11.2.2, même calcul que les clous)) ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;
   fonctions simples terminées : 12.4.3 disposition et 12.4.4 exigences, rupture ductile et ruptures fragiles ;
   vérifications avec trace : élément en bois fixé à une ou deux plaques d'acier et bois sur bois à deux ou trois
@@ -652,7 +662,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   un angle ; à venir : goujons dans l'onglet ;
 - 12.6 Tire-fond ;
   fonctions simples terminées : 12.6.2 à 12.6.6, J_G (12.2.2.3.4, tableaux 12.2 et 12.3) et déformation
-  (A.12.6.5.4) ; à venir : vérification avec trace, figure et onglet ;
+  (A.12.6.5.4) ; vérification latérale avec trace d'une plaque d'acier sur un élément en bois (12.6.5) ; à venir :
+  bois sur bois, arrachement avec trace, figure et onglet ;
 - puis le reste du chapitre 12.
 
 **Plus tard** : sélecteur d'édition, autres chapitres et nouvelles normes, 3D interactive, projets

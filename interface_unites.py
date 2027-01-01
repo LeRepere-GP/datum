@@ -1,5 +1,5 @@
 """
-Unités dans l'interface Streamlit : saisie libre et affichage dans les deux unités (retour
+Unités dans l'interface Streamlit : saisie libre et affichage (retour
 LeRepere-GP/datum-retours#10, PR #99).
 
 Tous les calculs se font en métrique (CLAUDE.md, ARCHITECTURE.md section 8). Ce module sert UNIQUEMENT à
@@ -13,13 +13,19 @@ Décisions de l'utilisateur (PR #99) :
 - un nombre sans unité prend l'unité par défaut, choisie dans la barre latérale (deux bascules
   indépendantes : dimensions (en impérial au départ) et charges (en métrique au départ)) ;
 - avec « + », un nombre sans unité prend l'unité du terme suivant : « 2 + 3 po » = 5 po ;
-- le champ garde le texte entré ; une ligne dessous donne la valeur retenue dans les deux unités ;
-- les résultats sont affichés dans les deux unités (ex. « 14.34 kN (3224 lb) »).
+- le champ garde le texte entré ; une ligne dessous donne la valeur retenue.
+
+Affichage (demande de Gabriel, 1er janv. 2027 : « beaucoup de texte pour rien ») :
+- charges, résistances et contraintes : **une seule unité**, celle choisie dans la barre latérale (ex.
+  « 14.34 kN » ou « 3 224 lb »), qu'on change en tout temps ;
+- dimensions et longueurs : toujours les deux (ex. « 38 mm (1 1/2 po) ») ;
+- la note de calcul PDF garde les deux unités partout (moteur/commun/note_de_calcul, indépendant de ce module).
 
 Un texte déjà entré garde son sens si l'unité par défaut change (« 89 » entré en mm reste 89 mm).
 Les dimensions nominales (ex. « 2x6 ») et les dimensions brutes restent en po (retour #10).
 """
 
+import functools
 import math
 
 import streamlit as st
@@ -62,29 +68,60 @@ _EXEMPLES = {
 }
 _CALCULATRICE = (
     "Calculs permis : + - * x / ^ %, parenthèses (ex. (2 + 3)/2 po, 8 pi + 36 po - 50 mm, 50% de 4 po). "
+    "Un pourcentage ajouté s'applique à la valeur qui précède : 10 kN + 10% = 11 kN. "
     "« - » est toujours une soustraction : écrire 8' 6\" ou 2 1/4 po, sans tiret. Décimales avec un point "
     "ou une virgule (3.5 ou 3,5) ; milliers avec une espace (40 000) ; notation scientifique (1e3)."
 )
 
 
-def choisir_systemes() -> None:
+def _changer_l_unite_des_charges() -> None:
+    """Rappel (on_click) de bouton_de_l_unite_des_charges() : passe d'un système à l'autre."""
+    st.session_state[CHARGES] = METRIQUE if en_imperial("force") else IMPERIAL
+
+
+def bouton_de_l_unite_des_charges() -> None:
     """
-    Bascules de l'unité par défaut (nombres entrés sans unité) dans la barre latérale : une pour les
-    dimensions (impérial au départ), une pour les charges (métrique au départ) ; gardées pour la séance.
+    Bouton « Afficher en lb » ou « Afficher en kN », qui change la même bascule « Charges » que la barre latérale.
+    Pour un cellulaire, où la barre latérale est cachée derrière « » ». Les valeurs déjà entrées ne changent pas.
+    """
+    st.button(
+        "Afficher en kN" if en_imperial("force") else "Afficher en lb", key="bouton_unite_des_charges",
+        type="tertiary", icon=":material/swap_horiz:", on_click=_changer_l_unite_des_charges,
+    )
+
+
+def choisir_systemes(bouton_sur_cellulaire: bool = True) -> None:
+    """
+    Bascules de l'unité dans la barre latérale : une pour les dimensions (impérial au départ), une pour les
+    charges (métrique au départ) ; gardées pour la séance. Elles donnent l'unité d'un nombre entré sans unité ;
+    celle des charges choisit aussi l'unité affichée des charges, des résistances et des contraintes.
+
+    Args:
+        bouton_sur_cellulaire (bool, optional): Affiche aussi bouton_de_l_unite_des_charges() en haut de la page,
+            sur un cellulaire seulement. False si la page place le bouton elle-même. Default to True.
     """
     aide = """Unité d'un nombre entré sans unité. On peut toujours écrire l'unité dans le champ
     (ex. 89 mm, 3 1/2 po, 5 kN, 1124 lb), même mélangées (8 pi 38 mm), avec des opérations
     ((2 + 3)/2 po). Les calculs se font en
-    métrique ; les résultats sont affichés dans les deux unités."""
-    st.sidebar.markdown("**Unité par défaut**")
+    métrique."""
+    st.sidebar.markdown("**Unités**")
     st.sidebar.segmented_control(
         "Dimensions", options=SYSTEMES, default=_DEPART[DIMENSIONS], key=DIMENSIONS, width="stretch",
         help="Métrique : mm. Impérial : po (dimensions) et pi (longueurs). " + aide,
     )
     st.sidebar.segmented_control(
         "Charges", options=SYSTEMES, default=_DEPART[CHARGES], key=CHARGES, width="stretch",
-        help="Métrique : kN, kN·m. Impérial : lb, lb·po. " + aide,
+        help="Métrique : kN, kN·m, MPa. Impérial : lb, lb·po, psi. C'est aussi l'unité affichée des charges, des "
+        "résistances et des contraintes ; la note PDF donne les deux. " + aide,
     )
+    if bouton_sur_cellulaire:
+        # 768 px : largeur sous laquelle Streamlit replie la barre latérale
+        st.html(
+            "<style>@media (min-width: 768px) { .st-key-unite_sur_cellulaire, "
+            '[data-testid="stLayoutWrapper"]:has(> .st-key-unite_sur_cellulaire) { display: none !important; } }</style>'
+        )
+        with st.container(key="unite_sur_cellulaire", horizontal_alignment="right"):
+            bouton_de_l_unite_des_charges()
 
 
 def en_imperial(nom_grandeur: str) -> bool:
@@ -101,7 +138,7 @@ def unite(nom_grandeur: str) -> str:
     return g.unite_imperiale if en_imperial(nom_grandeur) else g.unite_metrique
 
 
-# --- Textes des résultats : les deux unités ---
+# --- Textes des valeurs ---
 
 _ESPACE_INSECABLE = "\u00a0"  # entre les milliers et entre le nombre et son unité : pas de coupure
 
@@ -140,19 +177,29 @@ def _imperial(valeur: float, nom_grandeur: str) -> str:
     return f"{nombre(vers_imperial(valeur, nom_grandeur), g.decimales_imperiale)} {g.unite_imperiale}"
 
 
+def _dans_les_unites(metrique: str, imperial: str, nom_grandeur: str) -> str:
+    """Charge ou contrainte : l'unité choisie seulement. Dimension : les deux, l'impérial entre parenthèses."""
+    if _BASCULE.get(nom_grandeur) == CHARGES:
+        return imperial if en_imperial(nom_grandeur) else metrique
+    return f"{metrique} ({imperial})"
+
+
 def texte(valeur_metrique: float, nom_grandeur: str, decimales: int | None = None) -> str:
     """
-    Valeur métrique affichée dans les deux unités, avec un point décimal (décision de l'utilisateur).
+    Valeur métrique affichée avec un point décimal, dans l'unité choisie (charges) ou dans les deux (dimensions).
 
     Exemples : texte(38, "dimension") -> « 38 mm (1-1/2 po) » ;
-    texte(2590.8, "longueur") -> « 2590.8 mm (8 pi - 6 po) » ; texte(14.34, "force") -> « 14.34 kN (3224 lb) ».
+    texte(2590.8, "longueur") -> « 2590.8 mm (8 pi - 6 po) » ; texte(14.34, "force") -> « 14.34 kN », ou
+    « 3 224 lb » si les charges sont en impérial.
 
     Args:
         valeur_metrique (float): Valeur en unité métrique de la grandeur (mm, kN, kN·m, MPa...).
         nom_grandeur (str): Grandeur de moteur/commun/unites.py.
         decimales (int | None, optional): Décimales imposées en métrique. Default to celles de la grandeur.
     """
-    return f"{_metrique(valeur_metrique, nom_grandeur, decimales)} ({_imperial(valeur_metrique, nom_grandeur)})"
+    return _dans_les_unites(
+        _metrique(valeur_metrique, nom_grandeur, decimales), _imperial(valeur_metrique, nom_grandeur), nom_grandeur
+    )
 
 
 def texte_du_minimum(valeur_metrique: float) -> str:
@@ -178,19 +225,20 @@ def texte_du_minimum(valeur_metrique: float) -> str:
 def texte_significatif(valeur_metrique: float, nom_grandeur: str) -> str:
     """
     Comme texte(), avec le même nombre de chiffres significatifs que la note de calcul
-    (moteur/commun/nombres.py ; ex. « 14.7 kN (3220 lb) »). Sert au tableau « Résumé ».
+    (moteur/commun/nombres.py ; ex. « 14.7 kN », ou « 3 310 lb » en impérial).
     """
     g = grandeur(nom_grandeur)
-    return (
-        f"{_avec_milliers(cs(valeur_metrique))} {g.unite_metrique} "
-        f"({_avec_milliers(cs(vers_imperial(valeur_metrique, nom_grandeur)))} {g.unite_imperiale})"
+    return _dans_les_unites(
+        f"{_avec_milliers(cs(valeur_metrique))} {g.unite_metrique}",
+        f"{_avec_milliers(cs(vers_imperial(valeur_metrique, nom_grandeur)))} {g.unite_imperiale}",
+        nom_grandeur,
     )
 
 
 def latex(valeur_metrique: float, nom_grandeur: str, decimales: int | None = None) -> str:
     """
     Comme texte(), pour une formule LaTeX : dans \\text{...}, qui garde les espaces et les unités droites
-    (ex. « \\text{22.51 kN (5 060 lb)} » ; sans lui, KaTeX affiche « 22.51kN(5060lb) »).
+    (ex. « \\text{22.51 kN} » ; sans lui, KaTeX affiche « 22.51kN »).
     """
     return "\\text{" + texte(valeur_metrique, nom_grandeur, decimales) + "}"
 
@@ -258,6 +306,45 @@ def _cle_texte_lu(key: str) -> str:
     return f"_{key}__texte_lu"  # texte qui a donné la valeur retenue
 
 
+@functools.lru_cache(maxsize=1024)  # refait à chaque passage pour chaque champ : lu une seule fois par texte
+def _lectures(saisie: str, nom_grandeur: str) -> tuple[float, ...]:
+    """
+    Valeurs métriques que le texte peut donner aujourd'hui, avec l'unité par défaut métrique puis impériale.
+
+    Returns:
+        tuple[float, ...]: Une seule valeur si une unité est écrite (l'unité par défaut ne change rien), deux
+            sinon ; vide si le texte est refusé.
+    """
+    try:
+        metrique, imperiale = (lire_grandeur(saisie, nom_grandeur, defaut) for defaut in (False, True))
+    except ValueError:
+        return ()
+    return (metrique,) if math.isclose(metrique, imperiale) else (metrique, imperiale)
+
+
+def _est_encore_valide(valeur: float, saisie: str, nom_grandeur: str) -> bool:
+    """
+    True si la valeur retenue est encore une lecture du texte. Faux pour une valeur gardée dans le navigateur (ou
+    dans une séance ouverte) avant une correction de la saisie : « 40 000/2 N » était lu 40 N (PR #230).
+    """
+    # Tolérance : remplir() écrit la valeur avec 6 chiffres significatifs, donc le texte peut être arrondi
+    return any(math.isclose(valeur, lecture, rel_tol=1e-5, abs_tol=1e-9)
+               for lecture in _lectures(saisie, nom_grandeur))
+
+
+def _rappel_de_l_unite_entree(valeur: float, saisie: str, nom_grandeur: str) -> str:
+    """
+    Rappel quand l'unité a été changée après la saisie d'un nombre sans unité : le libellé montre la nouvelle unité,
+    mais le nombre garde son sens. Ex. « 12 » entré en kN·m, puis charges en impérial : « , « 12 » entré en kN·m »
+    (sans ce rappel, on lirait 12 lb·po). Vide dans les autres cas.
+    """
+    lectures = _lectures(saisie, nom_grandeur)
+    if len(lectures) < 2 or math.isclose(valeur, lectures[en_imperial(nom_grandeur)], rel_tol=1e-5, abs_tol=1e-9):
+        return ""
+    g = grandeur(nom_grandeur)
+    return f", « {saisie} » entré en {g.unite_metrique if en_imperial(nom_grandeur) else g.unite_imperiale}"
+
+
 def champ(
     libelle: str,
     nom_grandeur: str,
@@ -271,9 +358,10 @@ def champ(
     Champ texte en saisie libre (n'importe quelle unité, même mélangées), qui rend une valeur métrique
     (mm, kN, kN·m), ou None s'il est vide, illisible ou hors des bornes (avec un message).
 
-    Le champ garde le texte entré ; une ligne dessous donne la valeur retenue dans les deux unités. Un
+    Le champ garde le texte entré ; une ligne dessous donne la valeur retenue (voir texte()). Un
     nombre sans unité prend l'unité par défaut (barre latérale). Le texte n'est relu que s'il change :
-    changer l'unité par défaut ne change pas le sens d'une valeur déjà entrée.
+    changer l'unité par défaut ne change pas le sens d'une valeur déjà entrée. Exception : une valeur gardée
+    qui n'est plus celle du texte (voir _est_encore_valide()) est relue.
 
     Args:
         libelle (str): Libellé ; « {unite} » y est remplacé par l'unité par défaut (ex. « $L_b$ ({unite}) »).
@@ -303,7 +391,17 @@ def champ(
     if not saisie.strip():
         st.session_state[cle_metrique], st.session_state[cle_texte_lu] = None, ""
         return None
-    if saisie != st.session_state.get(cle_texte_lu) or st.session_state.get(cle_metrique) is None:
+    a_relire = saisie != st.session_state.get(cle_texte_lu) or st.session_state.get(cle_metrique) is None
+    if not a_relire and not _est_encore_valide(st.session_state[cle_metrique], saisie, nom_grandeur):
+        if len(_lectures(saisie, nom_grandeur)) == 2:
+            # Sans unité écrite : l'unité par défaut du moment de la saisie n'est pas connue, donc on la demande
+            # au lieu de deviner. L'ancienne valeur reste en mémoire : le message reste jusqu'à la correction.
+            conteneur.error(
+                f"« {saisie} » : la lecture de cette écriture a été corrigée. Ajouter l'unité "
+                f"(ex. {unite(nom_grandeur)}).", icon=":material/error:")
+            return None
+        a_relire = True
+    if a_relire:
         try:
             st.session_state[cle_metrique] = lire_grandeur(saisie, nom_grandeur, en_imperial(nom_grandeur))
         except ValueError as raison:
@@ -324,13 +422,41 @@ def champ(
         return None
     if max_value is not None and valeur > max_value:
         conteneur.error(
-            f"La valeur ne doit pas dépasser {_metrique(max_value, nom_grandeur, None)} "
-            f"({vers_imperial(max_value, nom_grandeur):.3f} {grandeur(nom_grandeur).unite_imperiale}).",
+            "La valeur ne doit pas dépasser "
+            + _dans_les_unites(
+                _metrique(max_value, nom_grandeur, None),
+                f"{vers_imperial(max_value, nom_grandeur):.3f} {grandeur(nom_grandeur).unite_imperiale}",
+                nom_grandeur,
+            )
+            + ".",
             icon=":material/error:",
         )
         return None
-    conteneur.caption(f"= {texte(valeur, nom_grandeur)}")
+    conteneur.caption(f"= {texte(valeur, nom_grandeur)}{_rappel_de_l_unite_entree(valeur, saisie, nom_grandeur)}")
     return valeur
+
+
+def valeur_deja_entree(key: str, nom_grandeur: str) -> float | None:
+    """
+    Valeur métrique du texte d'un champ de champ(), lue avant l'affichage du champ dans ce passage (ex. quand le
+    texte gris du champ dépend d'un choix qui dépend lui-même de cette valeur). Aucun message : champ() les affiche.
+
+    Args:
+        key (str): Clé du champ.
+        nom_grandeur (str): Grandeur du champ (voir champ()).
+
+    Returns:
+        float | None: Valeur en métrique, ou None si le champ est vide ou illisible.
+    """
+    saisie = str(st.session_state.get(key) or "")
+    if not saisie.strip():
+        return None
+    if saisie == st.session_state.get(_cle_texte_lu(key)):
+        return st.session_state.get(_cle_metrique(key))  # même sens qu'à la saisie, même si l'unité a changé
+    try:
+        return lire_grandeur(saisie, nom_grandeur, en_imperial(nom_grandeur))
+    except ValueError:
+        return None
 
 
 def saisie_refusee(key: str, valeur: float | None) -> bool:
@@ -375,6 +501,15 @@ def champ_avec_defaut(
         return valeur, False
     conteneur.caption(f"= {texte(defaut, nom_grandeur)}, par défaut")
     return defaut, True
+
+
+def cles_d_un_champ(key: str) -> tuple[str, str, str]:
+    """
+    Toutes les clés d'un champ créé par champ() : son texte, sa valeur métrique retenue et le texte lu. À recopier
+    ensemble d'un champ à l'autre : le texte seul (ex. « 5 ») serait relu dans l'unité du moment, peut-être une autre que
+    celle de la saisie (5 kN deviendrait 5 lb).
+    """
+    return key, _cle_metrique(key), _cle_texte_lu(key)
 
 
 def remplir(key: str, valeur_metrique: float | None) -> None:

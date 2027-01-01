@@ -340,6 +340,39 @@ def flexion(
     )
 
 
+def fleche(
+    resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT,
+) -> str:
+    """
+    Figure de 5.4.2 (flèche élastique) et de 5.4.3 (déformation permanente) : poutre sur deux appuis (hachurés) sous
+    une charge répartie, déformée en pointillé, flèche au milieu et portée ℓ entre les centres des appuis. La flèche
+    n'a pas de symbole dans ces articles : son nom est écrit.
+
+    Args:
+        resultat (Resultat): Trace de 5.4.2 ou de 5.4.3 (non utilisée : la figure est schématique).
+        principale, accent (str, optional): Couleurs de l'élément, puis des charges et des cotes. Default to
+            celles de la marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    return (
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 146' fill='none'>"
+        + _fleches_reparties(20, 240, 6, 26, accent)
+        + f"<rect x='20' y='28' width='220' height='26' stroke='{principale}' stroke-width='2.5'/>"
+        + _hachures(20, 55, 24, 16, principale)
+        + _hachures(216, 55, 24, 16, principale)
+        # Déformée de la sous-face, entre les appuis
+        + f"<path d='M46 56 Q130 104 214 56' stroke='{principale}' stroke-width='1.5' stroke-dasharray='5 4'/>"
+        + _cote_verticale(130, 55, 80, accent)
+        + _etiquette(130, 98, "flèche")
+        + f"<path d='M32 74 V106 M228 74 V106' stroke='{accent}' stroke-width='0.8' stroke-dasharray='2 3'/>"
+        + _cote_horizontale(32, 228, 112, accent)
+        + _etiquette(130, 132, "ℓ")
+        + "</svg>"
+    )
+
+
 def cisaillement(
     resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT,
     avec_section: bool = True,
@@ -821,6 +854,19 @@ def _est_une_vis(resultat: Resultat) -> bool:
     return resultat.article.startswith("12.11")
 
 
+def _disposition_proposee(resultat: Resultat, direction: str) -> tuple[int | None, int | None, int]:
+    """
+    Rangées, attaches par rangée et attaches décalées de la disposition dans la trace (12.9.2.1 pour les clous,
+    12.11.2.2 pour les vis, avec leurs propres mots). None pour les deux premières si la trace n'en a pas.
+    """
+    rangees, par_rangee, decales = (
+        ("Rangées de vis proposées", "Vis par rangée proposées", "Vis décalées") if _est_une_vis(resultat)
+        else ("Rangées de clous proposées", "Clous par rangée proposés", "Clous décalés")
+    )
+    return (_sans_symbole(resultat, f"{rangees}, {direction}"), _sans_symbole(resultat, par_rangee),
+            int(_etape_sans_symbole(resultat, decales) or 0))
+
+
 def _vis_dessinee(x: float, y_tete: float, y_filet: float, y_pointe: float) -> str:
     """
     Vis à bois verticale à tête fraisée (figures approuvées par Gabriel, 30 déc. 2026) : tête au ras de la face
@@ -945,9 +991,8 @@ def _clous_a_angle(resultat: Resultat, trois: bool, accent: str) -> str:
     angle = math.radians(max(angle_reel, 25))
     sin, cos = math.sin(angle), math.cos(angle)
     # Disposition proposée ; aucune (face trop étroite) : aucun clou dessiné
-    rangees = int(_sans_symbole(resultat, "Rangées de clous proposées, parallèles au fil de l'élément incliné") or 0)
-    par_rangee = int(_sans_symbole(resultat, "Clous par rangée proposés") or 0)
-    clous_decales = int(_etape_sans_symbole(resultat, "Clous décalés") or 0)
+    rangees, par_rangee, clous_decales = _disposition_proposee(resultat, "parallèles au fil de l'élément incliné")
+    rangees, par_rangee = rangees or 0, par_rangee or 0
     n_F = int(_donnee(resultat, "n_F") or 0)
     # Beaucoup de clous : au plus 8 lignes dessinées dans chaque direction (figure lisible, pas à l'échelle)
     if max(rangees, par_rangee) > 8:
@@ -1061,7 +1106,8 @@ def _clous_a_angle(resultat: Resultat, trois: bool, accent: str) -> str:
     coupe = "".join(f"<rect x='-60' y='{y:.1f}' width='120' height='{h}' {trait}/>" for y, h in zip(ys, epaisseurs))
     en_biais = _pose_en_biais(resultat)
     x_pointe = round((y_pointe - y0) * math.tan(INCLINAISON_EN_BIAIS), 1) if en_biais else 0
-    coupe += _clou_en_elevation(0, round(y0, 1), round(y_pointe, 1), en_biais, accent)
+    coupe += _clou_en_elevation(0, round(y0, 1), round(y_pointe, 1), en_biais, accent,
+                                vis=_est_une_vis(resultat))
     haut_t_1, bas_t_1 = (ys[2], y_pointe) if _t_1_est_la_penetration(resultat, trois) else (ys[0], ys[1])
     bas_t_2 = ys[2] if trois else y_pointe
     coupe += (
@@ -1112,8 +1158,7 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
     (approuvé par Gabriel, 25 déc. 2026).
 
     Un clou décalé entre les files est un rond vide (figure 12.16). Pièces à un angle : _clous_a_angle().
-    Vis à bois (12.11.3) : même figure avec des vis (approuvée par Gabriel, 30 déc. 2026) ; sans disposition dans
-    la trace, la vue en plan montre 2 rangées de 2 vis.
+    Vis à bois (12.11.3) : même figure avec des vis (approuvée par Gabriel, 30 déc. 2026).
     Clouage en fil de bout : l'élévation seulement (aucune disposition dans la norme). En biais, le clou est
     incliné de 30° par rapport à la verticale (issue #217) ; bout d'une pièce sur l'autre : _clous_au_bout().
 
@@ -1130,11 +1175,10 @@ def clous(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str 
         str: SVG de la figure.
     """
     trois = int(_sans_symbole(resultat, "Nombre d'éléments") or 2) == 3
-    disposition = _sans_symbole(resultat, "Clous par rangée proposés") is not None
-    rangees = int(_sans_symbole(resultat, "Rangées de clous proposées, parallèles au fil") or 2)
-    par_rangee = int(_sans_symbole(resultat, "Clous par rangée proposés") or 2)
+    rangees, par_rangee, clous_decales = _disposition_proposee(resultat, "parallèles au fil")
+    disposition = par_rangee is not None
+    rangees, par_rangee = rangees or 2, par_rangee or 2
     n_F = int(_donnee(resultat, "n_F") or rangees * par_rangee)
-    clous_decales = int(_etape_sans_symbole(resultat, "Clous décalés") or 0)
     # Un très grand nombre de clous (ex. N_f entrée en N au lieu de kN) dépasserait la limite de la note
     # PDF : au plus 31 clous par rangée et 11 rangées sont dessinés. Au-delà, les cercles se touchent de
     # toute façon (180 / 30 = 6 = 2 rayons). Les valeurs de la trace ne changent pas.
@@ -1992,6 +2036,8 @@ def resistance_au_feu(
 
 # Figure de chaque vérification, selon l'article de la trace
 _FIGURES = {
+    "5.4.2": fleche,  # tenue en service : flèche élastique
+    "5.4.3": fleche,  # tenue en service : déformation permanente (même figure)
     "6.5.3": flexion,
     "6.5.4.3": cisaillement,
     "6.5.4.4": cisaillement_a_l_entaille,
@@ -2123,6 +2169,8 @@ DOSSIER_ICONES = Path(__file__).resolve().parents[2] / "marque" / "icones"
 
 # Icône de chaque vérification, selon l'article de la trace (CSA O86:19, 6.5)
 _ICONES = {
+    "5.4.2": "fleche",  # tenue en service : flèche élastique et déformation permanente
+    "5.4.3": "fleche",
     "6.5.3": "flexion",
     "6.5.4.3": "cisaillement",
     "6.5.4.4": "cisaillement_entaille",
@@ -2137,6 +2185,9 @@ _ICONES = {
     "6.5.9": "flexion_et_charge_axiale",
     "A.6.5.9": "flexion_et_charge_axiale",  # équation détaillée de l'annexe (issue #124)
     "12.9.3": "clous",  # résistance latérale des clous et des pointes
+    "12.11.3": "vis",  # résistance latérale des vis à bois
+    "12.11.4": "vis",  # arrachement des vis à bois
+    "12.4.4": "boulons",  # résistance latérale des boulons
 }
 
 

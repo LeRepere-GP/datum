@@ -1,12 +1,12 @@
 """
-Page Bois de sciage : section de l'élément (b, d, plis) dans « Matériaux », pas dans chaque onglet de
+Page Bois de sciage : section de l'élément (b, d, plis) dans « Pièce », pas dans chaque onglet de
 calcul (retour LeRepere-GP/datum-retours#12).
 """
 
 import base64
 import re
 
-from tests.test_acces import _connecte
+from tests.test_acces import _choisir_le_calcul, _connecte
 
 
 def _svg_affiches(noeud) -> list[str]:
@@ -26,7 +26,7 @@ def _texte(svg: str) -> str:
 
 
 def _sections(svgs: list[str]) -> list[str]:
-    """La section de « Matériaux » : seulement les cotes b et d."""
+    """La section de « Pièce » : seulement les cotes b et d."""
     return [s for s in svgs if _texte(s) == "bd"]
 
 
@@ -40,6 +40,13 @@ def test_section_dans_materiaux_seulement():
     svgs = _svg_affiches(at._tree)
     sections = _sections(svgs)
     assert len(sections) == 1 and _x_du_pli(sections[0]) == 2  # 2-2x6 par défaut
+    # Les figures d'un calcul s'affichent quand il est choisi : on les réunit ; la section n'y est jamais répétée
+    for calcul in (
+        "flexion", "cisaillement", "compression_parallele", "compression_perpendiculaire", "compression_oblique"
+    ):
+        du_calcul = _svg_affiches(_choisir_le_calcul(at, calcul)._tree)
+        assert not at.exception and len(_sections(du_calcul)) == 1, calcul
+        svgs += du_calcul
     # Flexion, cisaillement, entaille et compression parallèle : élévation seulement
     for symbole in ("Mf", "dn", "Ke(b)"):
         figure = next(s for s in svgs if symbole in _texte(s))
@@ -64,7 +71,7 @@ def test_section_suit_le_nombre_de_plis():
 
 def test_figures_apres_le_calcul_sans_section():
     """Une fois la vérification faite (V_f entré), la figure tirée de la trace reste sans section."""
-    at = _connecte("admin", "mot-admin")
+    at = _choisir_le_calcul(_connecte("admin", "mot-admin"), "cisaillement")
     [n for n in at.text_input if n.label == "$V_f$ (kN)"][0].set_value("5.0").run()  # kN
     assert not at.exception
     svgs = _svg_affiches(at._tree)
