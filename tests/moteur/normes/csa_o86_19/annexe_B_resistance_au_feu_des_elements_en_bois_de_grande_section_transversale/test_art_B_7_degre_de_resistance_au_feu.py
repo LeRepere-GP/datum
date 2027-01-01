@@ -42,7 +42,8 @@ def test_refus_du_moteur():
 
 def test_aucune_duree_et_duree_maximale():
     degre = B7.degre_de_resistance_au_feu(_verifier(lambda t: 1))
-    assert degre.duree == 0 and degre.trace is None
+    assert degre.duree == 0 and resume([("P-1", degre.trace)])[0].respecte is False  # échec gardé pour le résumé
+    assert B7.degre_de_resistance_au_feu(_verifier(lambda t: 20, refus=1)).trace is None
     assert B7.degre_de_resistance_au_feu(_verifier(lambda t: 20)).duree == B7.DUREE_MAXIMALE_CHERCHEE == 240
 
 

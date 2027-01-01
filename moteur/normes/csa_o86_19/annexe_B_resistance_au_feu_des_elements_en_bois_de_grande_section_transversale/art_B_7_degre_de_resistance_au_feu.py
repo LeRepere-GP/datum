@@ -86,7 +86,8 @@ class DegreDeResistanceAuFeu:
 
     Args:
         duree (int): Plus longue durée d'exposition permise, min (arrondie à la minute inférieure). 0 : aucune.
-        trace (Resultat | None): Trace du calcul à cette durée ; None si duree = 0.
+        trace (Resultat | None): Trace du calcul à cette durée. duree = 0 : trace du calcul à 1 min, qui montre l'échec, ou
+            None si le moteur refuse le calcul dès 1 min.
         limite (str): Ce qui arrête le calcul à la minute suivante (phrase complète).
     """
 
@@ -131,13 +132,16 @@ def degre_de_resistance_au_feu(verifier_a_la_duree: Callable[[int], Resultat]) -
             raise ValueError("Une charge est requise pour trouver le degré de résistance au feu (B.7).")
         if not suivante.verification.respecte:
             limite = "la résistance de la section effective n'est plus supérieure à la charge (B.7)."
+            if trace is None:
+                trace = suivante  # échec dès la première minute : gardé, pour paraître dans le résumé et dans la note
             break
         duree, trace = t, suivante
     if trace is not None:
         trace.duree_de_resistance_au_feu = duree
         trace.titre += f" ({texte_de_la_duree(duree)})"
         trace.ajouter_note(
-            f"Degré de résistance au feu : {texte_de_la_duree(duree)} (B.1.3 et B.7), plus longue durée permise, à la minute "
+            "Aucun degré de résistance au feu : après 1 min, la résistance n'est pas supérieure à la charge (B.7)."
+            if not duree else f"Degré de résistance au feu : {texte_de_la_duree(duree)} (B.1.3 et B.7), plus longue durée permise, à la minute "
             f"inférieure. À la minute suivante : {limite}"
         )
     return DegreDeResistanceAuFeu(duree, trace, limite)

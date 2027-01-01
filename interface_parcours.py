@@ -473,7 +473,11 @@ def _resultat(ligne: LigneDuResume, separateur: str = " · ") -> str:
     """
     if ligne.duree_de_resistance_au_feu is not None:
         # Une seule valeur à lire : la durée. La charge et la résistance à cette durée sont dans l'étape et la note
-        return f":material/local_fire_department: **{ligne.statut}** au feu" + " †" * bool(ligne.valeurs_par_defaut)
+        couleur = "" if ligne.duree_de_resistance_au_feu else ":red"  # 0 min : aucune résistance au feu
+        duree = f"{couleur}[**{ligne.statut}**]" if couleur else f"**{ligne.statut}**"
+        return f":material/local_fire_department: {duree} au feu" + " †" * bool(ligne.valeurs_par_defaut)
+    if _au_feu(ligne):
+        return ":material/local_fire_department: pas calculé au feu"
     textes = formater_ligne_du_resume(ligne)
     morceaux = []
     # Résistance sans symbole dans la norme (boulons, 12.4.4.2) : la charge maximale permise, nommée avec sa charge
@@ -491,13 +495,18 @@ def _resultat(ligne: LigneDuResume, separateur: str = " · ") -> str:
     return separateur.join(morceaux)
 
 
+def _au_feu(ligne: LigneDuResume) -> bool:
+    """True pour une vérification au feu (annexe B, B.6.3), calculée ou non."""
+    return ligne.article.startswith("B.")
+
+
 def _precision(ligne: LigneDuResume, lignes: list[LigneDuResume]) -> str:
     """
     Article ou précision devant un résultat, si le calcul a plusieurs vérifications (ex. cisaillement et entaille). Sans
     objet pour la durée au feu, qui se nomme elle-même.
     """
-    autres = [l for l in lignes if l.duree_de_resistance_au_feu is None]
-    if ligne.duree_de_resistance_au_feu is not None or len(autres) < 2:
+    autres = [l for l in lignes if not _au_feu(l)]
+    if _au_feu(ligne) or len(autres) < 2:
         return ""
     return f"({ligne.precision or ligne.article}) "
 
@@ -506,7 +515,7 @@ def charge_entree(lignes: list[tuple[str, LigneDuResume]]) -> str:
     """Charge du calcul choisi, pour la ligne repliée de « Données et charge » (ex. « M_f = 3.50 kN·m »)."""
     charges = []
     for calcul, ligne in lignes:
-        if calcul == st.session_state[_cle(CLE_DU_CALCUL)] and ligne.charge is not None and ligne.duree_de_resistance_au_feu is None:
+        if calcul == st.session_state[_cle(CLE_DU_CALCUL)] and ligne.charge is not None and not _au_feu(ligne):
             textes = formater_ligne_du_resume(ligne)
             nom = f"${ligne.symbole_charge}$" if ligne.symbole_charge else ligne.nom_charge
             valeur = iu.texte_significatif(ligne.charge, ligne.grandeur) if ligne.grandeur else textes["charge"]
@@ -537,7 +546,7 @@ def _ecrire_le_resultat(
         faites = []
     for ligne in faites:
         # La durée au feu suit la résistance du même calcul : son nom n'est pas répété
-        debut = "" if ligne.duree_de_resistance_au_feu is not None else " ".join(
+        debut = "" if _au_feu(ligne) else " ".join(
             filter(None, [prefixe, _precision(ligne, faites).strip()])
         )
         st.markdown(f"{debut} : " * bool(debut) + _resultat(ligne, separateur=separateur))
@@ -548,7 +557,7 @@ def _ecrire_le_resultat(
     a_confirmer = [nom_de_l_etape(e).lower() for e in (PIECE, CONDITIONS, DONNEES) if e not in _faites()]
     par_defaut = list(dict.fromkeys(note for ligne in faites for note in ligne.valeurs_par_defaut))
     en_test = acces.en_test(calcul_choisi()) or (
-        acces.en_test("feu") and any(ligne.duree_de_resistance_au_feu is not None for ligne in faites)
+        acces.en_test("feu") and any(_au_feu(ligne) for ligne in faites)
     )
     if not detail:
         # Barre du cellulaire : une seule ligne courte, pour laisser la place à l'étape
@@ -646,7 +655,9 @@ def autres_resistances(
         faites = celles_du_calcul
         if all(ligne.statut == NON_CALCULE for ligne in celles_du_calcul):
             faites = celles_du_calcul[:1]
-        en_test = " · :gray[en test]" if acces.en_test(calcul) else ""
+        en_test = " · :gray[en test]" if acces.en_test(calcul) or (
+            acces.en_test("feu") and any(_au_feu(ligne) for ligne in celles_du_calcul)
+        ) else ""
         if calcul in (reprises or {}):
             texte, rappel, arguments = reprises[calcul]
             st.button(

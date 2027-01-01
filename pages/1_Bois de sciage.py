@@ -1017,8 +1017,9 @@ if "cisaillement" in ONGLETS:
                         )
                         NOTE["Cisaillement par fissuration à l'entaille (6.5.4.4)"] = fissuration
                         afficher_resistance_et_verification(fissuration, "F_r")
-            entaille_entree = any(
-                str(st.session_state.get(cle) or "").strip() not in ("", "0") for cle in ("cis_d_n", "cis_e")
+            entaille_entree = (  # « 0 mm » : aucune entaille, comme pour V_r
+                notch_depth or notch_length
+                or iu.saisie_refusee("cis_d_n", notch_depth) or iu.saisie_refusee("cis_e", notch_length)
             )
             interface_feu.resistance_au_feu(
                 FEU, "cisaillement", width, depth, built_up,
@@ -2301,7 +2302,7 @@ VERIFICATIONS_DE_LA_PAGE = [
     (NOM_FLEXION_ET_CHARGE_AXIALE, "flexion_et_charge_axiale",
      VerificationPrevue("Flexion et charge axiale combinées", "6.5.9", "", "", "")),
 ]
-# Résistance au feu (annexe B) : seulement les durées trouvées, chacune après la vérification de son calcul
+# Résistance au feu (annexe B), si la case est cochée : chaque calcul offert après la vérification de son calcul
 NOTE |= FEU.traces
 for verification_au_feu in FEU.verifications():
     dernier = max(i for i, v in enumerate(VERIFICATIONS_DE_LA_PAGE) if v[1] == verification_au_feu[1])

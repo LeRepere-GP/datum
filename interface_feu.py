@@ -37,7 +37,11 @@ AUTRE = "Autre"
 FACES_PROPOSEES = {
     # Poutre : dessus protégé par le plancher, par défaut (note de B.6.1, p. 350)
     POUTRE: {"3 faces (dessus protégé)": (2, 1), "4 faces": (2, 2), AUTRE: None},
-    AXIAL: {"4 faces": (2, 2), "3 faces": (2, 1), AUTRE: None},
+    # Poteau ou traction : dire quelle face est protégée, car la durée peut en dépendre beaucoup
+    AXIAL: {
+        "4 faces": (2, 2), "3 faces (un côté de $b$ protégé)": (1, 2), "3 faces (un côté de $d$ protégé)": (2, 1),
+        AUTRE: None,
+    },
 }
 
 
@@ -92,18 +96,21 @@ class Feu:
     Résultats du feu d'une page : ce que la page ajoute au résumé, à la note, aux figures et aux avertissements.
 
     Args:
+        demandees (list[CalculAuFeu]): Calculs offerts au feu quand la case est cochée, même sans résultat : ils restent dans
+            le résumé (« Non calculé »), pour qu'une durée trouvée ailleurs ne les fasse jamais oublier.
         traces (dict[str, Resultat]): Nom de la vérification -> trace à la durée trouvée.
         alertes (list[str]): Ce qui manque ou ce qui empêche une durée, pour le calcul choisi.
         figures (list[tuple[str, int]]): Figure du calcul choisi : (SVG, largeur en pixels).
     """
 
+    demandees: list[CalculAuFeu] = field(default_factory=list)
     traces: dict[str, Resultat] = field(default_factory=dict)
     alertes: list[str] = field(default_factory=list)
     figures: list[tuple[str, int]] = field(default_factory=list)
 
     def verifications(self) -> list[tuple[str, str, VerificationPrevue]]:
-        """Vérifications faites au feu, comme celles de la page (nom, calcul, vérification prévue)."""
-        return [(c.nom, c.calcul, c.verification_prevue()) for c in CALCULS_AU_FEU.values() if c.nom in self.traces]
+        """Vérifications demandées au feu, comme celles de la page (nom, calcul, vérification prévue)."""
+        return [(c.nom, c.calcul, c.verification_prevue()) for c in self.demandees]
 
 
 def empechement_de_la_piece(b: float, d: float, nombre_de_plis: int) -> str:
@@ -123,7 +130,8 @@ def empechement_de_la_piece(b: float, d: float, nombre_de_plis: int) -> str:
 
 def _valeur(cle: str, defaut):
     """Valeur d'un champ de champ_garde() qui n'est pas affiché dans ce passage (calcul caché)."""
-    return st.session_state.get(cle, st.session_state.get(f"_feu_garde_{cle}", defaut))
+    # La copie existe toujours : sinon, après un rafraîchissement, elle ne serait pas remise (memoire_des_entrees.separer())
+    return st.session_state.get(cle, st.session_state.setdefault(f"_feu_garde_{cle}", defaut))
 
 
 def _confirmer(cle: str) -> None:
@@ -184,7 +192,8 @@ def resistance_au_feu(
     Case « Résistance au feu » d'un calcul et, si elle est cochée, son degré de résistance au feu.
 
     Une seule case pour tous les calculs de la page : cochée en flexion, elle l'est aussi en cisaillement. Les calculs
-    cachés n'affichent rien, mais ceux qui ont leurs charges D et L sont calculés, pour la liste de la fin et la note.
+    cachés n'affichent que D et L (rien de visible), pour que leurs valeurs et leurs refus soient toujours connus ; ceux qui
+    ont D et L sont calculés, pour la liste de la fin et la note.
 
     Args:
         feu (Feu): Résultats de la page, à compléter.
@@ -219,27 +228,23 @@ def resistance_au_feu(
         actif = _valeur(CLE_ACTIF, False)
     if not actif:
         return
+    feu.demandees.append(c)
     # D et L : deux champs distincts, pour servir tels quels quand Datum pondérera lui-même les charges (Gabriel)
     cles_des_charges = {symbole: f"feu_{symbole}_{calcul}" for symbole in ("D", "L")}
-    if affiche:
-        charges = {}
-        for colonne, (symbole, cle), nom in zip(
-            st.columns(2, width=550), cles_des_charges.items(), ("charge permanente", "surcharge")
-        ):
-            charges[symbole] = iu.champ(
-                f"{c.effort} dû à ${symbole}$ ({{unite}})".replace("Compression dû", "Compression due").replace(
-                    "Traction dû", "Traction due"
-                ),
-                c.nom_grandeur, key=cle, conteneur=colonne, min_value=0.0, placeholder="Non pondéré",
-                help=f"{c.effort} causé par la {nom} spécifiée, **non pondérée** : l'annexe B compare la résistance aux "
-                "charges spécifiées dues à la gravité, D + L (B.1.4 et B.7). Entrez 0 s'il n'y en a pas.",
-            )
-            if iu.saisie_refusee(cle, charges[symbole]):
-                manque = f"corrigez la charge ${symbole}$."
-    else:
-        charges = {symbole: st.session_state.get(f"_{cle}__metrique") for symbole, cle in cles_des_charges.items()}
-        if None in charges.values():
-            return
+    charges = {}
+    for colonne, (symbole, cle), nom in zip(
+        st.columns(2, width=550), cles_des_charges.items(), ("charge permanente", "surcharge")
+    ):
+        charges[symbole] = iu.champ(
+            f"{c.effort} dû à ${symbole}$ ({{unite}})".replace("Compression dû", "Compression due").replace(
+                "Traction dû", "Traction due"
+            ),
+            c.nom_grandeur, key=cle, conteneur=colonne, min_value=0.0, placeholder="Non pondéré",
+            help=f"{c.effort} causé par la {nom} spécifiée, **non pondérée** : l'annexe B compare la résistance aux "
+            "charges spécifiées dues à la gravité, D + L (B.1.4 et B.7). Entrez 0 s'il n'y en a pas.",
+        )
+        if iu.saisie_refusee(cle, charges[symbole]):
+            manque = f"corrigez la charge ${symbole}$."
 
     if affiche and not acces.en_test(calcul):  # sinon, le calcul affiche déjà le même avertissement
         acces.avertir_si_en_test("feu")
@@ -277,11 +282,11 @@ def resistance_au_feu(
     degre = art_B_7.degre_de_resistance_au_feu(
         lambda duree: verifier(duree, *faces, charges["D"] + charges["L"], appuis_resistent)
     )
+    if not degre.duree and affiche:
+        message = "Aucune résistance au feu dès la première minute" + (f" : {degre.limite}" if degre.trace is None else ".")
+        st.error(message, width=550, icon=":material/local_fire_department:")
+        feu.alertes.append(message)
     if degre.trace is None:
-        if affiche:
-            message = f"Aucune résistance au feu dès la première minute : {degre.limite}"
-            st.error(message, width=550, icon=":material/local_fire_department:")
-            feu.alertes.append(message)
         return
     trace = feu.traces[c.nom] = degre.trace
     unite = "kN·m" if c.nom_grandeur == "moment" else "kN"
@@ -304,11 +309,12 @@ def resistance_au_feu(
 
 def _afficher_le_degre(c: CalculAuFeu, degre: art_B_7.DegreDeResistanceAuFeu, faces_par_defaut: bool) -> None:
     """Durée trouvée, ce qui la limite, valeurs par défaut, notes et détail du calcul."""
-    st.success(
-        f"**Résistance au feu : {texte_de_la_duree(degre.duree)}**", width=550, icon=":material/local_fire_department:"
-    )
-    # Début de la raison seulement : elle est au complet dans « Voir plus » et dans la note
-    st.caption(f"À la minute suivante : {avec_les_symboles(degre.limite.split(' : ')[0])}", width=550)
+    if degre.duree:
+        st.success(
+            f"**Résistance au feu : {texte_de_la_duree(degre.duree)}**", width=550, icon=":material/local_fire_department:"
+        )
+        # Début de la raison seulement : elle est au complet dans « Voir plus » et dans la note
+        st.caption(f"À la minute suivante : {avec_les_symboles(degre.limite.split(' : ')[0])}", width=550)
     trace = degre.trace
     if trace.valeurs_par_defaut:
         st.warning(
@@ -324,7 +330,7 @@ def _afficher_le_degre(c: CalculAuFeu, degre: art_B_7.DegreDeResistanceAuFeu, fa
     for note in trace.notes:
         if note.startswith("Une seule des deux faces opposées"):
             st.warning(avec_les_symboles(note), width=550, icon=":material/assignment:")
-    with st.expander(f"Voir plus : calcul au feu à {texte_de_la_duree(degre.duree)}", width=550):
+    with st.expander(f"Voir plus : calcul au feu à {texte_de_la_duree(max(degre.duree, 1))}", width=550):
         # Un seul texte pour toutes les étapes : plus rapide qu'un élément Streamlit par étape
         st.markdown("\n\n".join(
             f"{etape.article} {avec_les_symboles(etape.description)} : "

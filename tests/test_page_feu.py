@@ -219,6 +219,56 @@ def test_resume_et_note_pdf():
     assert produire_pdf(resultats, en_tete, apparence, "", verifications_offertes=offertes).startswith(b"%PDF")
 
 
+def _resume_du_feu(at):
+    tableau = next(m.value for m in at.markdown if m.value.startswith("| Article"))
+    return {l.split("(")[1].split(")")[0]: l for l in tableau.splitlines() if "B.6.3" in l}
+
+
+def test_calcul_cache_jamais_oublie_ni_valide_a_tort():
+    """Une charge refusée le reste dans un calcul caché ; un échec et un calcul sans D ni L restent au résumé."""
+    at = _page()
+    _charges(at, "flexion", "-5 kN·m", "9 kN·m")
+    _ouvrir(at, "cisaillement")
+    assert "Non calculé" in _resume_du_feu(at)["flexion"]
+    _charges(at, "cisaillement", "600 kN", "0")  # V_r à 1 min : 2.69 MPa × 2/3 × 181.7 × 182.85 mm² = 59.6 kN
+    _ouvrir(at, "flexion")
+    _charges(at, "flexion", "2.4 kN·m", "2 kN·m")
+    lignes = _resume_du_feu(at)
+    assert "1 h au feu" in lignes["flexion"] and "0 min au feu" in lignes["cisaillement"]
+    assert "Non calculé" in lignes["traction"]
+
+
+def test_copies_du_feu_toujours_presentes():
+    """Case et faces d'un autre élément : leurs copies existent même cachées, donc remises après un rafraîchissement."""
+    at = _page()
+    for cle in ("_feu_garde_feu_actif", "_feu_garde_feu_faces_axial"):
+        assert cle in at.session_state
+    assert any(c.key == "feu_D_traction" for c in at.text_input)  # D et L des calculs cachés aussi
+
+
+def test_entaille_de_0_mm():
+    assert _a_la_case(_page("cisaillement", cis_d_n="0 mm", cochee=False))
+
+
+def test_en_test_dans_la_liste_des_autres_resistances():
+    """Traction testée, feu pas encore testé : la liste le dit."""
+    with mock.patch.object(acces, "TESTEES", frozenset({"traction", "flexion"})):
+        at = _page("traction")
+        _charges(at, "traction", "33 kN", "30 kN")
+        _ouvrir(at, "flexion")
+        for etape in ("piece", "conditions", "donnees"):
+            _champ(at, f"bouton_parcours_continuer_{etape}", "button").click().run()
+        bouton = _champ(at, "bouton_ouvrir_traction", "button").label
+    assert "en test" in bouton and "1 h" in bouton
+
+
+def test_poteau_3_faces_dit_laquelle_est_protegee():
+    at = _page("compression_parallele")
+    assert [o for o in _champ(at, "feu_faces_axial", "radio").options if "3 faces" in o] == [
+        "3 faces (un côté de $b$ protégé)", "3 faces (un côté de $d$ protégé)",
+    ]
+
+
 def test_compte_sans_acces():
     sans = acces.ACCES[acces.LANTIER] - {"feu"}
     with mock.patch.dict(acces.ACCES, {acces.LANTIER: sans}):
