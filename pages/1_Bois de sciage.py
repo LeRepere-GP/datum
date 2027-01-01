@@ -1625,9 +1625,12 @@ NOM_COMPRESSION_OBLIQUE = "Compression oblique par rapport au fil (6.5.7)"
 # de 184 mm / 4 = 46 mm et L_b = 184 mm. Toujours écrites dans l'onglet et dans la note, « à confirmer ».
 # - L : LONGUEUR_PAR_DEFAUT (8 pi), la même que dans l'onglet Compression parallèle ;
 # - profondeur totale de l'entaille : le quart de d ;
-# - L_b : égale à d, soit une pièce secondaire de même hauteur que la pièce principale. Le bout d'une pièce
-#   secondaire de hauteur d, appuyé complètement, couvre d / sin θ à l'horizontale (ex. 140 mm / sin 45° =
-#   198 mm) ; d est la valeur à θ = 90°, la plus petite, donc prudente pour tous les angles ;
+# - L_b : égale à d, soit un embrèvement simple et une pièce secondaire de même hauteur que la pièce principale.
+#   Le bout d'une pièce secondaire de hauteur d, appuyé complètement, couvre d / sin θ à l'horizontale (ex.
+#   140 mm / sin 45° = 198 mm) ; d est la valeur à θ = 90°, la plus petite, donc prudente pour un embrèvement
+#   simple. Embrèvement double : L_b s'arrête au coin le plus profond et peut être plus petite que d si θ ou
+#   l'entaille sont grands (ex. d = 140 mm, entaille de 70 mm, θ = 60° : 140 mm / sin 60° - 70 mm / tan 60° =
+#   121 mm). L'hypothèse affichée nomme donc l'embrèvement simple ;
 # - θ : 45°, le milieu des angles courants (30° à 60°).
 PART_DE_LA_HAUTEUR_ENTAILLEE_PAR_DEFAUT = 1 / 4  # profondeur de l'entaille / d, sans unité
 THETA_PAR_DEFAUT = 45.0  # degrés
@@ -1728,7 +1731,8 @@ if "compression_oblique" in ONGLETS:
             if longueur_d_appui_oblique_par_defaut:
                 hypotheses_de_l_embrevement.append(
                     "Longueur d'appui par défaut (non entrée) : "
-                    f"{iu.texte(longueur_d_appui_oblique, 'dimension')}, pour une pièce secondaire de même hauteur que la pièce principale. À confirmer."
+                    f"{iu.texte(longueur_d_appui_oblique, 'dimension')}, pour un embrèvement simple et une "
+                    "pièce secondaire de même hauteur que la pièce principale. À confirmer."
                 )
             if theta_par_defaut:
                 hypotheses_de_l_embrevement.append(

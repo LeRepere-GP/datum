@@ -140,6 +140,8 @@ def test_seul_le_champ_vide_est_une_hypothese():
     at = _page(L_b=None)
     assert _N_r(at) == 15.9
     assert _hypotheses(at).count("\n- ") == 1 and "Longueur d'appui par défaut" in _hypotheses(at)
+    # L_b = d ne vaut pas pour un embrèvement double (revue de la PR #233) : l'hypothèse le dit
+    assert "pour un embrèvement simple" in _hypotheses(at)
 
 
 @pytest.mark.parametrize("champ", ["L", "profondeur", "L_b"])
