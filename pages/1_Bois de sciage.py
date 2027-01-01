@@ -190,6 +190,7 @@ with ETAPE_PIECE.corps.container(horizontal_alignment="center"):
         except ValueError as error:
             # Texte refusé : message avec la raison et rien n'est calculé (jamais de valeur devinée)
             st.error(f"« {texte_de_la_piece} » : {error}.", icon=":material/error:")
+            parcours.garder_ouverte(parcours.PIECE)
             st.stop()
         # Ce que Datum a compris, toujours affiché sous la boîte (décision de l'utilisateur, #20)
         st.caption(
@@ -256,6 +257,7 @@ with ETAPE_PIECE.corps.container(horizontal_alignment="center"):
             f"« {msr_mel} ») ou une pièce de 38 mm de largeur.",
             icon=":material/error:",
         )
+        parcours.garder_ouverte(parcours.PIECE)
         st.stop()
 
     # --- calcul pour déterminer la catégorie (6.2.2, tableau 6.3) ---
@@ -267,6 +269,7 @@ with ETAPE_PIECE.corps.container(horizontal_alignment="center"):
     except ValueError as error:
         if min(width, depth) < 38 or max(width, depth) <= art_6_2.DIMENSION_MAXIMALE:
             st.error(str(error), icon=":material/error:")
+            parcours.garder_ouverte(parcours.PIECE)
             st.stop()
         col1.warning(str(error), width=550, icon=":material/person_alert:")
         CATEGORY = "Beam"
@@ -375,6 +378,7 @@ with ETAPE_PIECE.corps.container(horizontal_alignment="center"):
             "Aucune classe n'est offerte pour cette catégorie et ce groupe d'essences "
             f"({CATEGORY}, {specie[SPECIE]}). Choisir un autre groupe d'essences."
         )
+        parcours.garder_ouverte(parcours.PIECE)
         st.stop()
     # Une seule classe offerte : on la prend par défaut (issue #166). Sinon, la deuxième de la liste,
     # comme avant.
@@ -2037,13 +2041,13 @@ if "flexion_et_charge_axiale" in ONGLETS:
                 else {"flexion", "traction"}
             )
             if not onglets_requis <= set(ONGLETS):
-                manquants.append("les onglets Moment de flexion et " + onglet_axial + " (non offerts)")
+                manquants.append("les calculs Moment de flexion et " + onglet_axial + " (non offerts)")
             else:
                 if r_flexion is None or r_flexion.verification is None:
-                    manquants.append("$M_f$ et $M_r$ (onglet Moment de flexion)")
+                    manquants.append("$M_f$ et $M_r$ (calcul « Moment de flexion »)")
                 if r_axiale is None or r_axiale.verification is None:
                     manquants.append(
-                        f"${symboles_axiaux[0]}$ et ${symboles_axiaux[1]}$ (onglet {onglet_axial})"
+                        f"${symboles_axiaux[0]}$ et ${symboles_axiaux[1]}$ (calcul « {onglet_axial} »)"
                     )
             if CHARGE_AXIALE == COMPRESSION_ET_FLEXION and TYPE_EN_COMPRESSION in (
                 CALES_ANNEXE, CALES_PIECES_SEULES
@@ -2055,6 +2059,17 @@ if "flexion_et_charge_axiale" in ONGLETS:
                 )
             elif manquants:
                 st.info("Calculez d'abord : " + " ; ".join(manquants) + ".", width=650, icon=":material/info:")
+                # Un bouton par calcul à faire (les calculs n'ont plus d'onglets) ; pièce et conditions sont gardées
+                with st.container(horizontal=True, width=650):
+                    for calcul, trace in (
+                        ("flexion", r_flexion),
+                        ("compression_parallele" if CHARGE_AXIALE == COMPRESSION_ET_FLEXION else "traction", r_axiale),
+                    ):
+                        if calcul in ONGLETS and (trace is None or trace.verification is None):
+                            st.button(
+                                f"Ouvrir « {ONGLETS_POSSIBLES[calcul]} »", key=f"bouton_requis_{calcul}",
+                                on_click=parcours.choisir_le_calcul, args=(calcul,),
+                            )
             elif ANNEXE_A_6_5_9 and delta_L is None:
                 st.info("Spécifiez $\\Delta_L$ pour l'équation de l'annexe.", width=650, icon=":material/info:")
             else:
@@ -2397,7 +2412,7 @@ if "feu" in ONGLETS:
                     L_au_feu = longueur_au_feu(
                         "Longueur du poteau, $L$ ({unite})", "feu_L",
                         longueur_connue or LONGUEUR_AU_FEU_PAR_DEFAUT,
-                        "Vide : longueur de l'onglet Compression parallèle au fil, si elle est entrée.",
+                        "Vide : longueur du calcul « Compression parallèle au fil », si elle est entrée.",
                     )
                     appuis_au_feu = {}
                     for axe in ("b", "d"):
@@ -2414,7 +2429,7 @@ if "feu" in ONGLETS:
                     )
                     st.caption(
                         f"$K_{{e(b)}} = {K_e_au_feu[0]:.2f}$ et $K_{{e(d)}} = {K_e_au_feu[1]:.2f}$"
-                        + (" (onglet Compression parallèle au fil)" if compression_offerte else "")
+                        + (" (calcul « Compression parallèle au fil »)" if compression_offerte else "")
                     )
                     # L de l'onglet Compression refusée (texte illisible) et champ vide ici : ne pas calculer
                     # avec la longueur par défaut, qui n'est pas celle que l'utilisateur voulait entrer
@@ -2425,7 +2440,7 @@ if "feu" in ONGLETS:
                     )
                     if longueur_refusee:
                         st.info(
-                            "Corrigez $L$ dans l'onglet Compression parallèle au fil ou entrez-la ici.",
+                            "Corrigez $L$ dans le calcul « Compression parallèle au fil » ou entrez-la ici.",
                             width=650, icon=":material/info:",
                         )
                     elif L_au_feu is not None and any(
@@ -2549,7 +2564,12 @@ VERIFICATIONS_DE_LA_PAGE = [
 ]
 # Seulement les vérifications offertes au compte
 VERIFICATIONS_OFFERTES = [v for v in VERIFICATIONS_DE_LA_PAGE if v[1] in ONGLETS]
-LIGNES_DU_RESUME = parcours.lignes_du_resume(VERIFICATIONS_OFFERTES, NOTE)
+# Vérifications que l'utilisateur n'a pas demandées. Entaille : si elle est entrée, mais incomplète, V_r n'est pas
+# calculée non plus (voir l'onglet Cisaillement), donc rien n'est « Conforme » à tort.
+PAS_DEMANDEES = {"Cisaillement par fissuration à l'entaille (6.5.4.4)"}
+if not st.session_state.get("cp_near_load"):
+    PAS_DEMANDEES.add("Compression perpendiculaire près d'un appui (6.5.6.3)")
+LIGNES_DU_RESUME = parcours.lignes_du_resume(VERIFICATIONS_OFFERTES, NOTE, frozenset(PAS_DEMANDEES))
 ETAPE_DONNEES.resumer(parcours.charge_entree(LIGNES_DU_RESUME))
 ETAPE_DONNEES.boutons()
 parcours.barre_du_resultat(LIGNES_DU_RESUME, ONGLETS_POSSIBLES)

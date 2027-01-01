@@ -105,3 +105,47 @@ def test_calcul_garde_mais_plus_offert():
         at.run()
     assert not at.exception
     assert _ouverte(at) == ["calcul"] and at.session_state["parcours_calcul"] == ""
+
+
+def test_piece_refusee_puis_continuer_rouvre_l_etape():
+    """Revue de la PR #235 : « Continuer » juste après une pièce illisible laissait la page vide, sans message."""
+    at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_flexion")
+    [t for t in at.text_input if t.key == "piece"][0].set_value("abc")
+    _cliquer(at, "bouton_parcours_continuer_piece")
+    assert _ouverte(at) == ["piece"] and any("abc" in e.value for e in at.error)
+    assert "piece" not in at.session_state["parcours_faites"]
+    # Une fois la pièce corrigée, le parcours continue
+    [t for t in at.text_input if t.key == "piece"][0].set_value("2x8").run()
+    _cliquer(at, "bouton_parcours_continuer_piece")
+    assert _ouverte(at) == ["conditions"]
+
+
+def test_avertissements_rappeles_apres_termine():
+    """Revue de la PR #235 : L non entrée (8 pi par défaut) et calcul en test restent visibles près du résultat."""
+    at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_compression_parallele")
+    _cliquer(at, "bouton_parcours_defaut_piece")
+    _cliquer(at, "bouton_parcours_continuer_donnees")
+    notes = [c.value for c in at.caption]
+    assert "† Valeurs par défaut, voir « Données et charge »." in notes  # barre du cellulaire
+    assert any(n.startswith("† Longueur") and "8 pi" in n for n in notes)  # panneau de l'ordinateur
+    assert notes.count("En test : vérifiez les résultats avant de les utiliser.") == 2
+
+
+def test_verification_demandee_mais_incomplete_reste_visible():
+    """
+    Revue de la PR #235 : charge près de l'appui cochée, sans sa longueur d'appui. Q_r est conforme, mais Q'_r
+    (6.5.6.3) n'est pas calculée : elle doit rester affichée à côté.
+    """
+    at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_compression_perpendiculaire")
+    [t for t in at.text_input if t.key == "cp_rf"][0].set_value("5 kN").run()
+    assert not any("(6.5.6.3) : Données à entrer" in t for t in _textes(at))  # pas demandée
+    [c for c in at.checkbox if c.key == "cp_near_load"][0].check().run()
+    textes = [t for t in _textes(at) if t.startswith("**Compression perpendiculaire au fil** (")]
+    assert len(textes) == 2 and "Conforme" in textes[0] and textes[1].endswith("(6.5.6.3) : Données à entrer")
+
+
+def test_flexion_et_charge_axiale_mene_aux_calculs_requis():
+    """Revue de la PR #235 : plus d'onglets, donc un bouton vers chaque calcul à faire d'abord."""
+    at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_flexion_et_charge_axiale")
+    _cliquer(at, "bouton_requis_flexion")
+    assert at.session_state["parcours_calcul"] == "flexion"

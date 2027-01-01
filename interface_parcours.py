@@ -22,6 +22,7 @@ import functools
 
 import streamlit as st
 
+import acces
 import config
 import interface_unites as iu
 from moteur.commun.figures import icone_de_l_article
@@ -99,6 +100,18 @@ def _continuer(*etapes: str) -> None:
 def _modifier(etape: str) -> None:
     """Rappel du bouton « Modifier » d'une étape repliée."""
     st.session_state[CLE_DE_L_ETAPE] = etape
+
+
+def garder_ouverte(etape: str) -> None:
+    """
+    Étape dont une entrée est refusée, juste avant st.stop() : elle n'est plus faite et se rouvre, pour que le message
+    d'erreur soit visible. Sans ceci, « Continuer » cliqué juste après une pièce illisible repliait l'étape Pièce, et la
+    page restait vide, sans message. L'étape Calcul peut rester ouverte : on peut changer de calcul avant de corriger.
+    """
+    _noter_faite(etape, False)
+    if st.session_state[CLE_DE_L_ETAPE] not in (CALCUL, etape):
+        st.session_state[CLE_DE_L_ETAPE] = etape
+        st.rerun()
 
 
 def commencer(calculs_offerts: list[str]) -> None:
@@ -338,7 +351,9 @@ def onglets(corps, offerts: list[str], noms: dict[str, str]) -> dict:
 
 
 def lignes_du_resume(
-    verifications: list[tuple[str, str, VerificationPrevue]], traces: dict[str, Resultat]
+    verifications: list[tuple[str, str, VerificationPrevue]],
+    traces: dict[str, Resultat],
+    facultatives: frozenset[str] = frozenset(),
 ) -> list[tuple[str, LigneDuResume]]:
     """
     Lignes du résumé (mêmes valeurs que le tableau « Résumé » et la note), avec l'identifiant de leur calcul. À
@@ -348,10 +363,14 @@ def lignes_du_resume(
         verifications (list[tuple[str, str, VerificationPrevue]]): Vérifications offertes au compte (nom de la
             trace, identifiant du calcul, vérification prévue).
         traces (dict[str, Resultat]): Traces calculées, par nom de vérification.
+        facultatives (frozenset[str], optional): Vérifications que l'utilisateur n'a pas demandées (ex. entaille) :
+            absentes si elles ne sont pas calculées. Toute autre vérification pas calculée reste affichée « Données
+            à entrer », pour qu'un « Conforme » voisin ne la fasse jamais oublier. Default to aucune.
 
     Returns:
         list[tuple[str, LigneDuResume]]: (identifiant du calcul, ligne), dans l'ordre de la page.
     """
+    verifications = [v for v in verifications if v[0] in traces or v[0] not in facultatives]
     lignes = resume_des_verifications_offertes([("", prevue, traces.get(nom)) for nom, _, prevue in verifications])
     return [(calcul, ligne) for (_, calcul, _), ligne in zip(verifications, lignes)]
 
@@ -391,18 +410,23 @@ def charge_entree(lignes: list[tuple[str, LigneDuResume]]) -> str:
 
 
 def _ecrire_le_resultat(
-    lignes: list[tuple[str, LigneDuResume]], prefixe: str = "", separateur: str = " · "
+    lignes: list[tuple[str, LigneDuResume]], prefixe: str = "", separateur: str = " · ", detail: bool = False
 ) -> None:
     """
     Écrit le résultat du calcul choisi dans le conteneur courant. Une résistance calculée avec des étapes pas
-    encore confirmées est annoncée comme provisoire.
+    encore confirmées est annoncée comme provisoire. Les avertissements de l'étape « Données et charge » (en test, valeurs
+    par défaut) sont rappelés ici, puisque l'étape se replie.
 
     Args:
         lignes (list[tuple[str, LigneDuResume]]): Voir lignes_du_resume().
         prefixe (str, optional): Nom du calcul, devant chaque résultat. Default to "".
         separateur (str, optional): Entre la résistance, le ratio et le statut. Default to " · ".
+        detail (bool, optional): True : écrit chaque valeur par défaut ; False : renvoie à l'étape (barre du bas,
+            où la place manque). Default to False.
     """
-    faites = [ligne for cle, ligne in lignes if cle == calcul_choisi() and ligne.statut != NON_CALCULE]
+    faites = [ligne for cle, ligne in lignes if cle == calcul_choisi()]
+    if all(ligne.statut == NON_CALCULE for ligne in faites):
+        faites = []
     for ligne in faites:
         # Plusieurs vérifications dans un calcul (ex. cisaillement et entaille) : l'article ou la précision
         debut = " ".join(filter(None, [prefixe, f"({ligne.precision or ligne.article})" if len(faites) > 1 else ""]))
@@ -412,6 +436,11 @@ def _ecrire_le_resultat(
     a_confirmer = [ETAPES[e].lower() for e in (PIECE, CONDITIONS, DONNEES) if e not in _faites()]
     if faites and a_confirmer:
         st.caption(f"Provisoire, à confirmer : {', '.join(a_confirmer)}.")
+    par_defaut = list(dict.fromkeys(note for ligne in faites for note in ligne.valeurs_par_defaut))
+    if par_defaut:
+        st.caption("† " + ("  \n".join(par_defaut) if detail else f"Valeurs par défaut, voir « {ETAPES[DONNEES]} »."))
+    if faites and acces.en_test(calcul_choisi()):
+        st.caption("En test : vérifiez les résultats avant de les utiliser.")
 
 
 def barre_du_resultat(lignes: list[tuple[str, LigneDuResume]], noms: dict[str, str]) -> None:
@@ -450,7 +479,7 @@ def panneau_du_resultat(
             st.caption("Choisissez un calcul : le résultat s'affiche ici et se met à jour à chaque étape.")
             return
         st.subheader(noms[calcul], anchor=False)
-        _ecrire_le_resultat(lignes, separateur="  \n")
+        _ecrire_le_resultat(lignes, separateur="  \n", detail=True)
         for svg, largeur in figures:
             st.image(svg, width=largeur)
 
@@ -477,13 +506,16 @@ def autres_resistances(
         return
     st.subheader("Autres résistances de cette pièce", anchor=False)
     for calcul, celles_du_calcul in par_calcul.items():
-        # Une vérification facultative non faite (ex. entaille) ne s'affiche pas à côté de celle qui est faite
-        faites = [ligne for ligne in celles_du_calcul if ligne.statut != NON_CALCULE] or celles_du_calcul[:1]
+        # Rien de calculé : une seule ligne ; sinon toutes, même celle à qui il manque des données
+        faites = celles_du_calcul
+        if all(ligne.statut == NON_CALCULE for ligne in celles_du_calcul):
+            faites = celles_du_calcul[:1]
+        en_test = " · :gray[en test]" if acces.en_test(calcul) else ""
         with st.container(
             key=f"parcours_autre_{calcul}", horizontal=True, wrap=False, vertical_alignment="center"
         ):
             st.markdown(
-                f"**{calculs[calcul][0]}**  \n"
+                f"**{calculs[calcul][0]}**{en_test}  \n"
                 + "  \n".join(
                     (f"{ligne.precision or ligne.article} : " if len(faites) > 1 else "") + _resultat(ligne)
                     for ligne in faites
