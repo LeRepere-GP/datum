@@ -24,18 +24,21 @@ from moteur.commun.resultat import Resultat
 from moteur.commun.resume import (
     CHARGE_MANQUANTE,
     CONFORME,
+    FLECHE_MANQUANTE,
     NON_CALCULE,
     NON_CONFORME,
     VerificationPrevue,
+    colonnes_du_resume,
     resume_des_verifications_offertes,
 )
 
-# Statut affiché dans le tableau « Résumé » (couleurs de Streamlit) ; les deux derniers en gris : la
+# Statut affiché dans le tableau « Résumé » (couleurs de Streamlit) ; les trois derniers en gris : la
 # vérification n'est pas faite
 STATUT_AFFICHE = {
     CONFORME: ":green[✔ Conforme]",
     NON_CONFORME: ":red[✖ Non conforme]",
     CHARGE_MANQUANTE: ":gray[Charge manquante]",
+    FLECHE_MANQUANTE: ":gray[Flèche manquante]",
     NON_CALCULE: ":gray[Non calculé]",
 }
 
@@ -126,7 +129,7 @@ def _afficher_le_resume(offertes: list[tuple[str, VerificationPrevue]], traces: 
         # traces.get(nom) : None si la vérification n'est pas calculée (« Non calculé »)
         lignes = resume_des_verifications_offertes([("", prevue, traces.get(nom)) for nom, prevue in offertes])
         tableau = [
-            "| Article | Charge pondérée | Résistance pondérée | Ratio | Statut |",
+            f"| Article | {' | '.join(colonnes_du_resume(lignes))} | Ratio | Statut |",
             "|---|---|---|--:|---|",
         ]
         for ligne in lignes:

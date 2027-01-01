@@ -151,7 +151,9 @@ def test_K_H_piece_seule_avec_cales():
     at.checkbox(key="coef_cas_1").check().run()
     at = _cales(at, "cales_pieces_seules", L="1500 mm")
     assert not at.exception
-    lignes_F_c = [m.value for m in at.markdown if m.value.startswith("6.5.5.2.4 Résistance corrigée")]
+    # Onglet Compression parallèle seulement : la compression oblique affiche aussi un F_c dès l'ouverture
+    onglet = next(t for t in at.tabs if t.label == "Compression parallèle au fil")
+    lignes_F_c = [m.value for m in onglet.markdown if m.value.startswith("6.5.5.2.4 Résistance corrigée")]
     assert len(lignes_F_c) == 1
     # F_c = f_c (K_D K_H K_Sc K_T) : K_H = 1.10 en 2e position
     assert "(1.00 \\times 1.10 \\times 1.00 \\times 1.00)" in lignes_F_c[0]

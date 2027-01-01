@@ -29,6 +29,7 @@ from moteur.commun.resultat import Resultat
 from moteur.commun.resume import (
     CHARGE_MANQUANTE,
     CONFORME,
+    FLECHE_MANQUANTE,
     NON_CALCULE,
     NON_CONFORME,
     LigneDuResume,
@@ -53,6 +54,7 @@ STATUTS = {
     CONFORME: ":green[**Conforme**]",
     NON_CONFORME: ":red[**Non conforme**]",
     CHARGE_MANQUANTE: "Charge à entrer",
+    FLECHE_MANQUANTE: "Flèche à entrer",
     NON_CALCULE: "Données à entrer",
 }
 

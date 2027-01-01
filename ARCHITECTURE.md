@@ -324,7 +324,7 @@ Cette trace est la **source unique** pour :
 vérifications faites ou plus : une ligne par vérification **offerte au compte**, faite ou non, dans
 l'ordre des onglets. Colonnes : article, charge pondérée, résistance pondérée (métrique seulement, pour
 garder le tableau compact), ratio et statut. Statuts : « Conforme », « Non conforme », « Charge
-manquante » (résistance calculée et affichée, charge et ratio « — ») et « Non calculé » (tout à « — »).
+manquante » (résistance calculée et affichée, charge et ratio « — » ; « Flèche manquante » pour 5.4) et « Non calculé » (tout à « — »).
 Une vérification non offerte au compte est absente ; une vérification faite mais exclue de la note
 (décochée) est absente du résumé de la note. La vérification qui gouverne (ratio le plus élevé) est en
 gras et chaque article renvoie à sa page. Les lignes viennent de `moteur/commun/resume.py`
@@ -434,6 +434,8 @@ la charge P_f, la longueur L et la section b × d.
   nouvel outil s'y ajoute et dans `PAGES` d'`Accueil.py`). Le menu de la barre latérale est caché avant la
   connexion, puis affiché pour changer d'outil. Le fichier ne s'appelle pas `0_Accueil.py` : Streamlit
   réserve déjà l'adresse `/Accueil` au point d'entrée.
+- **Page Tenue en service** (demande de Gabriel du 1er janv. 2027) : `pages/4_Tenue en service.py`, la flèche (5.4.2
+  et 5.4.3). À part de la page Bois de sciage, réservée au chapitre 6 ; aucune entrée en commun avec elle.
 - **Page Assemblages** (datum-retours #30, accord de l'utilisateur du 22 déc. 2026) : `pages/3_Assemblages.py`,
   chapitre 12, un onglet par type d'attache (clous, vis et boulons), avec sa tuile. Chaque élément a ses propres
   entrées (épaisseur, bois), indépendantes de la page Bois de sciage. Les deux pages partagent
@@ -580,7 +582,7 @@ vrais comptes :
 | `general_design.limit_states_design` | `ch_5/art_5_1` (règle de 5.1.2) + `Verification` dans `commun/resultat.py` | `verifier_etat_limite_ultime()` ; ancienne fonction retirée, la page lit la vérification du moteur |
 | `general_design.load_duration` | `ch_5/art_5_3` | `K_D()` (tableau 5.1), `K_D_charge_continue()` (5.3.2.2) et `K_D_selon_les_charges()` (K_D de l'élément, appelé par la page) ; ancienne fonction retirée (questions : #58) |
 | `general_design.cross_section` | `ch_5/art_5_3` | `verifier_section_nette()` (5.3.8.2) ; ancienne fonction retirée avec `general_design.py` |
-| `general_design.elasticity`, `elastic_deflection`, `permanent_deformation`, `ponding` | `ch_5/art_5_4_…/art_5_4_1` à `art_5_4_4` | déplacés : `E_S()`, `fleche_elastique_maximale()` (ℓ / 180), `fleche_elastique_maximale_charges_continues()` (ℓ / 360), `somme_Delta_sur_w()` et `accumulation_d_eau_sans_analyse_rationnelle()` (ΣΔ / w < 65) ; anciennes fonctions retirées (PR #153) |
+| `general_design.elasticity`, `elastic_deflection`, `permanent_deformation`, `ponding` | `ch_5/art_5_4_…/art_5_4_1` à `art_5_4_4` | déplacés : `E_S()`, `fleche_elastique_maximale()` (ℓ / 180), `fleche_elastique_maximale_charges_continues()` (ℓ / 360), `somme_Delta_sur_w()` et `accumulation_d_eau_sans_analyse_rationnelle()` (ΣΔ / w < 65) ; anciennes fonctions retirées (PR #153) ; page Tenue en service : 5.4.2 et 5.4.3 (flèche entrée par l'ingénieur) |
 | `general_design.moisture` | `annexe_A/art_A_5_…/art_A_5_4_6` (5.4.6 n'a pas de formule ; elle est à A.5.4.6) | `M_i()`, `c()`, `S()` (valeur absolue) et `sens_du_mouvement()` ; ancienne fonction retirée (elle plafonnait aussi M_f à 28 % par erreur, PR #140) |
 | `general_design.Vibration` | `annexe_A/art_A_5_…/art_A_5_4_5_…` + `annexe_A/tableaux/tableau_A_1_et_A_2_…` (5.4.5 n'a pas de formule ; elle est à A.5.4.5) | fonctions simples de A.5.4.5 (PR #148) : `l_v()`, `EI_eff()`, `K_tss()`, `m_L()`, etc. ; tableaux A.1 et A.2 ; ancienne classe retirée avec `general_design.py` (sa partie bois lamellé-croisé, A.8.5.3, sera écrite à partir de la norme avec le chapitre 8) |
 | `general_design.lateral_brace` | `ch_5/art_5_5` | déplacé : `effort_de_contreventement_lateral()` (1,25 % de la force de compression axiale, sans symbole à 5.5) ; ancienne fonction retirée (PR #153) |

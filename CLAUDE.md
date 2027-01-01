@@ -81,6 +81,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - **Pièce entrée à plat** (largeur d'un pli plus grande que la hauteur, ex. 12x6, 6x2 ; PR #208, décision de
   Gabriel, 29 déc. 2026) : calculée directement dans cette orientation, sans rien à cocher. « Flexion à plat »
   n'est pas offerte et la correction du tableau 6.6 (note *) est appliquée d'office aux poutres et longerons.
+- **Page Tenue en service** (décision de Gabriel, 1er janv. 2027) : la page Bois de sciage est réservée au chapitre 6 ;
+  la flèche (5.4, chapitre 5) a sa propre page, sans entrée en commun. L'ingénieur entre la flèche ; seule la portée a
+  une valeur par défaut (8 pi).
 - **Mode « dimensions brutes »** : convention de l'utilisateur (hors tableau A.3), à conserver telle quelle.
 - **Traction du MSR de plus de 184 mm (tableau 6.8)** (issue #31) : pour les classes sans valeur dans la
   colonne « > 184 mm », utiliser le f_t de la colonne « 64 à 184 mm ». Note * du tableau 6.8 (p. 58) : les
@@ -377,7 +380,7 @@ l'issue #30). Moteur : `moteur/` (tests dans `tests/`). Les anciens modules `saw
 et `general_design.py` sont retirés : les pages appellent directement le moteur.
 
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
-- `interface_commune.py`, `interface_note.py` : affichages communs aux pages de calcul (Bois de sciage, Assemblages) ; résumé et note PDF
+- `interface_commune.py`, `interface_note.py` : affichages communs aux pages de calcul (Bois de sciage, Assemblages, Tenue en service) ; résumé et note PDF
 - `interface_parcours.py` : parcours guidé (étapes repliables, grille des calculs, résultat toujours visible), page Bois de sciage ;
   rien d'important caché (pas d'onglets à faire défiler), calculs classés selon les chapitres de la norme (Gabriel, 1er janv. 2027).
   Des boutons pour les choix, peu de boîtes de texte, mais les **dimensions des pièces restent en saisie libre**

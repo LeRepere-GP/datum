@@ -340,6 +340,39 @@ def flexion(
     )
 
 
+def fleche(
+    resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT,
+) -> str:
+    """
+    Figure de 5.4.2 (flèche élastique) et de 5.4.3 (déformation permanente) : poutre sur deux appuis (hachurés) sous
+    une charge répartie, déformée en pointillé, flèche au milieu et portée ℓ entre les centres des appuis. La flèche
+    n'a pas de symbole dans ces articles : son nom est écrit.
+
+    Args:
+        resultat (Resultat): Trace de 5.4.2 ou de 5.4.3 (non utilisée : la figure est schématique).
+        principale, accent (str, optional): Couleurs de l'élément, puis des charges et des cotes. Default to
+            celles de la marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    return (
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 146' fill='none'>"
+        + _fleches_reparties(20, 240, 6, 26, accent)
+        + f"<rect x='20' y='28' width='220' height='26' stroke='{principale}' stroke-width='2.5'/>"
+        + _hachures(20, 55, 24, 16, principale)
+        + _hachures(216, 55, 24, 16, principale)
+        # Déformée de la sous-face, entre les appuis
+        + f"<path d='M46 56 Q130 104 214 56' stroke='{principale}' stroke-width='1.5' stroke-dasharray='5 4'/>"
+        + _cote_verticale(130, 55, 80, accent)
+        + _etiquette(130, 98, "flèche")
+        + f"<path d='M32 74 V106 M228 74 V106' stroke='{accent}' stroke-width='0.8' stroke-dasharray='2 3'/>"
+        + _cote_horizontale(32, 228, 112, accent)
+        + _etiquette(130, 132, "ℓ")
+        + "</svg>"
+    )
+
+
 def cisaillement(
     resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT,
     avec_section: bool = True,
@@ -2003,6 +2036,8 @@ def resistance_au_feu(
 
 # Figure de chaque vérification, selon l'article de la trace
 _FIGURES = {
+    "5.4.2": fleche,  # tenue en service : flèche élastique
+    "5.4.3": fleche,  # tenue en service : déformation permanente (même figure)
     "6.5.3": flexion,
     "6.5.4.3": cisaillement,
     "6.5.4.4": cisaillement_a_l_entaille,
@@ -2134,6 +2169,8 @@ DOSSIER_ICONES = Path(__file__).resolve().parents[2] / "marque" / "icones"
 
 # Icône de chaque vérification, selon l'article de la trace (CSA O86:19, 6.5)
 _ICONES = {
+    "5.4.2": "fleche",  # tenue en service : flèche élastique et déformation permanente
+    "5.4.3": "fleche",
     "6.5.3": "flexion",
     "6.5.4.3": "cisaillement",
     "6.5.4.4": "cisaillement_entaille",
