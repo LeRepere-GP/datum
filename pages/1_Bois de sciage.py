@@ -1619,6 +1619,22 @@ if "compression_perpendiculaire" in ONGLETS:
 # Compression oblique (6.5.7, issue #122) : même nom dans NOTE, le Résumé et la note PDF
 NOM_COMPRESSION_OBLIQUE = "Compression oblique par rapport au fil (6.5.7)"
 
+# Valeurs par défaut de l'embrèvement, champs vides (application proactive, comme la compression, issue #209) :
+# un résultat est affiché dès l'ouverture. La norme n'en donne pas (6.5.7 ne traite pas des embrèvements) : ce
+# sont des proportions courantes, qui suivent la hauteur d de la pièce choisie. Ex. 8x8 (d = 184 mm) : entaille
+# de 184 mm / 4 = 46 mm et L_b = 184 mm. Toujours écrites dans l'onglet et dans la note, « à confirmer ».
+# - L : LONGUEUR_PAR_DEFAUT (8 pi), la même que dans l'onglet Compression parallèle ;
+# - profondeur totale de l'entaille : le quart de d ;
+# - L_b : égale à d, soit un embrèvement simple et une pièce secondaire de même hauteur que la pièce principale.
+#   Le bout d'une pièce secondaire de hauteur d, appuyé complètement, couvre d / sin θ à l'horizontale (ex.
+#   140 mm / sin 45° = 198 mm) ; d est la valeur à θ = 90°, la plus petite, donc prudente pour un embrèvement
+#   simple. Embrèvement double : L_b s'arrête au coin le plus profond et peut être plus petite que d si θ ou
+#   l'entaille sont grands (ex. d = 140 mm, entaille de 70 mm, θ = 60° : 140 mm / sin 60° - 70 mm / tan 60° =
+#   121 mm). L'hypothèse affichée nomme donc l'embrèvement simple ;
+# - θ : 45°, le milieu des angles courants (30° à 60°).
+PART_DE_LA_HAUTEUR_ENTAILLEE_PAR_DEFAUT = 1 / 4  # profondeur de l'entaille / d, sans unité
+THETA_PAR_DEFAUT = 45.0  # degrés
+
 if "compression_oblique" in ONGLETS:
     with ONGLETS["compression_oblique"]:
         afficher_titre_de_l_onglet(NOM_COMPRESSION_OBLIQUE, "6.5.7")
@@ -1637,33 +1653,35 @@ if "compression_oblique" in ONGLETS:
             kscp, _, _ = K_S_K_T_K_H(art_6_4.COMPRESSION_PERPENDICULAIRE, **CHOIX_6_4)
             col1, col2 = st.columns(2, width=550)
             with col1:
-                longueur_de_la_piece = iu.champ(
+                # Noms propres à cet onglet : les variables de la page sont communes à tous les onglets, ex.
+                # L_par_defaut (Compression parallèle) est relue par l'onglet Résistance au feu
+                longueur_de_la_piece, longueur_de_la_piece_par_defaut = iu.champ_avec_defaut(
                     "Longueur de la pièce principale, $L$ ({unite})",
                     "longueur",
                     key="cob_L",
+                    defaut=LONGUEUR_PAR_DEFAUT,
                     min_value=1.0,
-                    placeholder="Requis",
                     help="Longueur réelle de la pièce entaillée, utilisée pour $K_{Zc}$ (6.5.5.2.4)",
                     icon=":material/straighten:",
                 )
                 # Pas de symbole dans la norme pour la profondeur de l'entaille (règle de la PR #87)
-                profondeur_de_l_entaille = iu.champ(
+                profondeur_de_l_entaille, profondeur_de_l_entaille_par_defaut = iu.champ_avec_defaut(
                     "Profondeur totale de l'entaille ({unite})",
                     "dimension",
                     key="cob_profondeur",
+                    defaut=depth * PART_DE_LA_HAUTEUR_ENTAILLEE_PAR_DEFAUT,
                     min_value=1.0,
-                    placeholder="Requis",
                     help="""Somme des hauteurs des surfaces qui portent, mesurées perpendiculairement
                     au fil de la pièce principale (embrèvement double : les deux surfaces). Sert à la
                     surface de $P_r$.""",
                     icon=":material/height:",
                 )
-                longueur_d_appui = iu.champ(
+                longueur_d_appui_oblique, longueur_d_appui_oblique_par_defaut = iu.champ_avec_defaut(
                     "Longueur d'appui, $L_b$ ({unite})",
                     "dimension",
                     key="cob_L_b",
+                    defaut=depth,
                     min_value=1.0,
-                    placeholder="Requis",
                     help="""Longueur horizontale des seules surfaces qui portent, d'une limite de
                     l'appui à l'autre, mesurée parallèlement au fil (tableau 6.16). Embrèvement double :
                     jusqu'au coin le plus profond. Sert à la surface de $Q_r$.""",
@@ -1677,11 +1695,16 @@ if "compression_oblique" in ONGLETS:
                     value=None,
                     step=1.0,
                     key="cob_theta",
-                    placeholder="Requis",
+                    placeholder=f"{THETA_PAR_DEFAUT:g}",
                     help="""Angle entre la pièce secondaire (direction de la charge) et le fil de la
                     pièce principale : plus de 0° et au plus 90° (90° : compression perpendiculaire,
                     $N_r = Q_r$).""",
                 )
+                # Champ vide : θ par défaut, avec la même ligne que les autres champs (champ_avec_defaut())
+                theta_par_defaut = theta is None
+                if theta_par_defaut:
+                    theta = THETA_PAR_DEFAUT
+                    st.caption(f"= {theta:g}°, par défaut")
                 loin_de_l_extremite = st.checkbox(
                     f"Appui à au moins {iu.texte(75, 'dimension')} de l'extrémité",
                     key="cob_loin_de_l_extremite",
@@ -1691,6 +1714,29 @@ if "compression_oblique" in ONGLETS:
                     "Appui hors des fortes contraintes de flexion",
                     key="cob_hors_fortes_contraintes",
                     help="Condition b) de 6.5.6.5 pour $K_B$",
+                )
+
+            # Hypothèses à écrire dans l'onglet et dans la note (textes sans LaTeX : même texte aux deux)
+            hypotheses_de_l_embrevement = []
+            if longueur_de_la_piece_par_defaut:
+                hypotheses_de_l_embrevement.append(
+                    "Longueur de la pièce principale par défaut (non entrée) : "
+                    f"{iu.texte(longueur_de_la_piece, 'longueur')}. À confirmer."
+                )
+            if profondeur_de_l_entaille_par_defaut:
+                hypotheses_de_l_embrevement.append(
+                    "Profondeur totale de l'entaille par défaut (non entrée) : "
+                    f"{iu.texte(profondeur_de_l_entaille, 'dimension')}, le quart de la hauteur d. À confirmer."
+                )
+            if longueur_d_appui_oblique_par_defaut:
+                hypotheses_de_l_embrevement.append(
+                    "Longueur d'appui par défaut (non entrée) : "
+                    f"{iu.texte(longueur_d_appui_oblique, 'dimension')}, pour un embrèvement simple et une "
+                    "pièce secondaire de même hauteur que la pièce principale. À confirmer."
+                )
+            if theta_par_defaut:
+                hypotheses_de_l_embrevement.append(
+                    f"Angle entre les pièces par défaut (non entré) : {theta:g}°. À confirmer."
                 )
 
             oblique = None
@@ -1706,10 +1752,11 @@ if "compression_oblique" in ONGLETS:
                     placeholder="Charge pondérée, au complet",
                     icon=":material/input:",
                 )
-                if None in (longueur_de_la_piece, profondeur_de_l_entaille, longueur_d_appui, theta):
+                if None in (longueur_de_la_piece, profondeur_de_l_entaille, longueur_d_appui_oblique):
+                    # Un champ vide a une valeur par défaut : None veut dire une saisie refusée, jamais
+                    # remplacée par la valeur par défaut
                     st.info(
-                        "Spécifiez $L$, la profondeur de l'entaille, $L_b$ et $\\theta$ pour calculer "
-                        "$N_r$",
+                        "Corrigez $L$, la profondeur de l'entaille ou $L_b$ pour calculer $N_r$",
                         width=650,
                         icon=":material/info:",
                     )
@@ -1721,7 +1768,7 @@ if "compression_oblique" in ONGLETS:
                             # l'utilisateur, 2 décembre, PR #144) ; le moteur ajoute alors la note
                             # sur l'assemblage des plis
                             b=width * built_up, d=depth, L=longueur_de_la_piece,
-                            profondeur_de_l_entaille=profondeur_de_l_entaille, L_b=longueur_d_appui,
+                            profondeur_de_l_entaille=profondeur_de_l_entaille, L_b=longueur_d_appui_oblique,
                             theta=theta, f_c=compute_resistance[2], f_cp=compute_resistance[3],
                             # K_H du tableau 6.12 (compression parallèle), voir plus haut
                             K_D=kd, K_H=kh_oblique, K_Sc=ksc, K_Scp=kscp, K_T=kt,
@@ -1740,6 +1787,14 @@ if "compression_oblique" in ONGLETS:
                         afficher_resistance_et_verification(oblique, "N_r")
 
             if oblique is not None:
+                if hypotheses_de_l_embrevement:
+                    # Même avertissement que l'onglet Compression parallèle
+                    st.warning(
+                        "**Valeurs par défaut utilisées**\n\n"
+                        + "\n".join(f"- {hypothese}" for hypothese in hypotheses_de_l_embrevement),
+                        width=650,
+                        icon=":material/warning:",
+                    )
                 with st.expander("Voir plus :", width=650):
                     # Détail tiré de la trace, étape par étape (mêmes valeurs que la note PDF)
                     st.markdown(
@@ -1753,6 +1808,10 @@ if "compression_oblique" in ONGLETS:
                         )
                     for note in oblique.notes:
                         st.caption(note)
+                # Note PDF et « † » du Résumé. Ajoutées après l'affichage des notes du moteur, pour ne pas
+                # écrire les hypothèses deux fois dans l'onglet.
+                for hypothese in hypotheses_de_l_embrevement:
+                    oblique.ajouter_valeur_par_defaut(hypothese)
         with st.container(horizontal_alignment="center"):
             afficher_figures(NOM_COMPRESSION_OBLIQUE)
 
