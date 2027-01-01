@@ -15,9 +15,14 @@ import pytest
 
 import acces
 from tests.test_acces import _connecte_aux_assemblages
-from tests.test_page_vis import _lignes, _page
+from tests.test_page_vis import _lignes
+from tests.test_page_vis import _page as _page_des_attaches
 
 NOM = "Boulons : résistance latérale (12.4.4)"
+
+
+def _page(at=None, **valeurs):
+    return _page_des_attaches(at, attache="boulons", **valeurs)
 
 
 def _onglet(at):
@@ -169,7 +174,7 @@ def test_classe_choisie_gardee_quand_la_piece_change():
         assert classe(at) == "n3-stud"
     # Non offerte pour un 6x6 (tableau 6.7) : n1 prise, avec un message qui reste et une marque « † » au Résumé
     def remplacee(at):
-        return any("non offerte" in w.value for w in _onglet(at).warning)
+        return any("non offerte" in w.value for w in at.warning)  # étape « Éléments »
 
     at = _page(at, boulons_entre_acier_piece="6x6", boulons_S_P="4 po", boulons_a_L_principal="4 po", boulons_S_Q="2 po")
     at = _page(at, boulons_nf="5 kN")

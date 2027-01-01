@@ -39,12 +39,23 @@ from moteur.commun.resume import (
 )
 from moteur.commun.note_de_calcul import formater_ligne_du_resume
 
-# Étapes de la page, dans l'ordre : identifiant -> nom affiché
+# Étapes d'une page, dans l'ordre : identifiant -> nom affiché. Mêmes identifiants pour toutes les pages (mêmes
+# styles et mêmes boutons), noms propres à chaque page. « PIECE » : ce qui est calculé (pièce ou éléments assemblés).
 CALCUL, PIECE, CONDITIONS, DONNEES = "calcul", "piece", "conditions", "donnees"
-ETAPES = {CALCUL: "Calcul", PIECE: "Pièce", CONDITIONS: "Conditions", DONNEES: "Données et charge"}
+PAGE_BOIS_DE_SCIAGE, PAGE_ASSEMBLAGES = "", "assemblages_"
+NOMS_DES_ETAPES = {
+    PAGE_BOIS_DE_SCIAGE: {CALCUL: "Calcul", PIECE: "Pièce", CONDITIONS: "Conditions", DONNEES: "Données et charge"},
+    PAGE_ASSEMBLAGES: {CALCUL: "Attache", PIECE: "Éléments", CONDITIONS: "Conditions", DONNEES: "Charge et nombre"},
+}
+# Pages où chaque calcul a ses propres entrées (ex. les éléments cloués ne sont pas les éléments boulonnés) : les étapes
+# faites sont alors notées calcul par calcul, pour ne jamais présenter comme confirmées des entrées jamais vues.
+PAGES_AUX_ENTREES_SEPAREES = {PAGE_ASSEMBLAGES}
+ETAPES = (CALCUL, PIECE, CONDITIONS, DONNEES)
 
-# État du parcours dans st.session_state. Textes et vrai/faux seulement : ils sont gardés dans le navigateur
-# comme les champs (memoire_des_entrees.py), donc un rafraîchissement de la page revient à la même étape.
+# État du parcours dans st.session_state, une série de clés par page (préfixe de la page, celui de ses champs :
+# memoire_des_entrees.py). Textes et vrai/faux seulement : ils sont gardés dans le navigateur comme les champs, donc
+# un rafraîchissement de la page revient à la même étape.
+CLE_DE_LA_PAGE = "_parcours_page"  # préfixe de la page affichée (jamais gardé : récrit par commencer())
 CLE_DU_CALCUL = "parcours_calcul"  # identifiant du calcul choisi (ex. « flexion »), "" : aucun
 CLE_DE_L_ETAPE = "parcours_etape"  # étape ouverte, "" : toutes repliées
 CLE_DES_ETAPES_FAITES = "parcours_faites"  # étapes faites, séparées par des virgules
@@ -60,32 +71,62 @@ STATUTS = {
 }
 
 
-def _faites() -> list[str]:
+def _page() -> str:
+    """Préfixe de la page affichée (ex. PAGE_ASSEMBLAGES)."""
+    return st.session_state.get(CLE_DE_LA_PAGE, PAGE_BOIS_DE_SCIAGE)
+
+
+def _cle(nom: str) -> str:
+    """Clé de l'état du parcours pour la page affichée (ex. « assemblages_parcours_calcul »)."""
+    return f"{_page()}{nom}"
+
+
+def _cle_des_faites(calcul: str | None = None) -> str:
+    """Clé des étapes faites ; une par calcul si la page a des entrées séparées. « calcul » : None = calcul choisi."""
+    cle = _cle(CLE_DES_ETAPES_FAITES)
+    if _page() not in PAGES_AUX_ENTREES_SEPAREES:
+        return cle
+    return f"{cle}_{st.session_state.get(_cle(CLE_DU_CALCUL), '') if calcul is None else calcul}"
+
+
+def nom_de_l_etape(etape: str) -> str:
+    """Nom affiché d'une étape, dans la page affichée."""
+    return NOMS_DES_ETAPES[_page()][etape]
+
+
+def _faites(calcul: str | None = None) -> list[str]:
     """Étapes faites, dans l'ordre de la page."""
-    gardees = st.session_state.get(CLE_DES_ETAPES_FAITES, "").split(",")
+    gardees = st.session_state.get(_cle_des_faites(calcul), "").split(",")
     return [etape for etape in ETAPES if etape in gardees]
 
 
 def _noter_faite(etape: str, faite: bool = True) -> None:
     """Ajoute l'étape aux étapes faites, ou l'en retire."""
     faites = set(_faites()) - {etape} | ({etape} if faite else set())
-    st.session_state[CLE_DES_ETAPES_FAITES] = ",".join(e for e in ETAPES if e in faites)
+    st.session_state[_cle_des_faites()] = ",".join(e for e in ETAPES if e in faites)
 
 
 def _ouvrir_la_suivante() -> None:
     """Ouvre la première étape pas encore faite ; si toutes sont faites, tout est replié."""
-    st.session_state[CLE_DE_L_ETAPE] = next((e for e in ETAPES if e not in _faites()), "")
-    if not st.session_state[CLE_DE_L_ETAPE]:
-        st.session_state[CLE_TERMINE] = True
+    st.session_state[_cle(CLE_DE_L_ETAPE)] = next((e for e in ETAPES if e not in _faites()), "")
+    if not st.session_state[_cle(CLE_DE_L_ETAPE)]:
+        st.session_state[_cle(CLE_TERMINE)] = True
 
 
-def choisir_le_calcul(calcul: str) -> None:
+def choisir_le_calcul(calcul: str, etapes_reprises: tuple[str, ...] = ()) -> None:
     """
     Rappel (on_click) d'un calcul de la grille ou de la liste des autres résistances. La pièce et les
     conditions déjà faites sont gardées : seules les données du nouveau calcul s'ouvrent.
+
+    Args:
+        calcul (str): Identifiant du calcul.
+        etapes_reprises (tuple[str, ...], optional): Étapes dont les entrées viennent d'être reprises du calcul
+            précédent, où l'utilisateur les a confirmées (pages aux entrées séparées). Default to ().
     """
-    st.session_state[CLE_DU_CALCUL] = calcul
+    st.session_state[_cle(CLE_DU_CALCUL)] = calcul
     _noter_faite(CALCUL)
+    for etape in etapes_reprises:
+        _noter_faite(etape)
     _noter_faite(DONNEES, False)
     _ouvrir_la_suivante()
 
@@ -99,7 +140,7 @@ def _continuer(*etapes: str) -> None:
 
 def _modifier(etape: str) -> None:
     """Rappel du bouton « Modifier » d'une étape repliée."""
-    st.session_state[CLE_DE_L_ETAPE] = etape
+    st.session_state[_cle(CLE_DE_L_ETAPE)] = etape
 
 
 def garder_ouverte(etape: str) -> None:
@@ -109,28 +150,32 @@ def garder_ouverte(etape: str) -> None:
     page restait vide, sans message. L'étape Calcul peut rester ouverte : on peut changer de calcul avant de corriger.
     """
     _noter_faite(etape, False)
-    if st.session_state[CLE_DE_L_ETAPE] not in (CALCUL, etape):
-        st.session_state[CLE_DE_L_ETAPE] = etape
+    if st.session_state[_cle(CLE_DE_L_ETAPE)] not in (CALCUL, etape):
+        st.session_state[_cle(CLE_DE_L_ETAPE)] = etape
         st.rerun()
 
 
-def commencer(calculs_offerts: list[str]) -> None:
+def commencer(calculs_offerts: list[str], page: str = PAGE_BOIS_DE_SCIAGE) -> None:
     """
     Prépare l'état du parcours et cache les étapes qui ne sont pas ouvertes. À appeler avant la première
     étape : une page qui s'arrête plus bas (st.stop(), ex. pièce refusée) garde ainsi le bon affichage.
 
     Args:
         calculs_offerts (list[str]): Identifiants des calculs offerts au compte (acces.py).
+        page (str, optional): Page affichée (ex. PAGE_ASSEMBLAGES). Default to la page Bois de sciage.
     """
     etat = st.session_state
-    for cle, defaut in ((CLE_DU_CALCUL, ""), (CLE_DE_L_ETAPE, CALCUL), (CLE_DES_ETAPES_FAITES, ""), (CLE_TERMINE, False)):
-        etat.setdefault(cle, defaut)
+    etat[CLE_DE_LA_PAGE] = page
+    for cle, defaut in ((CLE_DU_CALCUL, ""), (CLE_DE_L_ETAPE, CALCUL), (CLE_TERMINE, False)):
+        etat.setdefault(_cle(cle), defaut)
+    for calcul in ("", *calculs_offerts):  # un calcul ouvert avant un rafraîchissement le redevient (deja_ouvert())
+        etat.setdefault(_cle_des_faites(calcul), "")
     # Calcul gardé dans le navigateur, mais plus offert au compte (ou étape inconnue) : retour au choix
-    if etat[CLE_DU_CALCUL] not in calculs_offerts or etat[CLE_DE_L_ETAPE] not in (*ETAPES, ""):
-        etat[CLE_DU_CALCUL], etat[CLE_DE_L_ETAPE] = "", CALCUL
+    if etat[_cle(CLE_DU_CALCUL)] not in calculs_offerts or etat[_cle(CLE_DE_L_ETAPE)] not in (*ETAPES, ""):
+        etat[_cle(CLE_DU_CALCUL)], etat[_cle(CLE_DE_L_ETAPE)] = "", CALCUL
         _noter_faite(CALCUL, False)
 
-    ouverte, faites = etat[CLE_DE_L_ETAPE], _faites()
+    ouverte, faites = etat[_cle(CLE_DE_L_ETAPE)], _faites()
     caches = []
     for etape in ETAPES:
         if etape == ouverte:
@@ -139,7 +184,7 @@ def commencer(calculs_offerts: list[str]) -> None:
             caches.append(f".st-key-parcours_{etape}_corps")
             if etape not in faites:  # à venir : son nom seulement
                 caches.append(f".st-key-bouton_parcours_modifier_{etape}")
-    if not etat[CLE_TERMINE]:
+    if not etat[_cle(CLE_TERMINE)]:
         caches.append(".st-key-parcours_fin")  # autres résistances, résumé et note : à la fin
     st.html(
         "<style>"
@@ -157,12 +202,17 @@ def commencer(calculs_offerts: list[str]) -> None:
     # script n'est exécuté de nouveau que si son texte change, donc seulement quand l'étape ou le calcul change,
     # jamais pendant une saisie.
     if ouverte != CALCUL:
-        st.html(_SCRIPT_DEFILEMENT % (etat[CLE_DU_CALCUL], ouverte), unsafe_allow_javascript=True)
+        st.html(_SCRIPT_DEFILEMENT % (etat[_cle(CLE_DU_CALCUL)], ouverte), unsafe_allow_javascript=True)
 
 
 def calcul_choisi() -> str:
     """Identifiant du calcul choisi (ex. « flexion »), "" si aucun."""
-    return st.session_state[CLE_DU_CALCUL]
+    return st.session_state[_cle(CLE_DU_CALCUL)]
+
+
+def deja_ouvert(calcul: str) -> bool:
+    """Page aux entrées séparées : True si le calcul est choisi ou a déjà été ouvert (donc peut avoir des entrées)."""
+    return calcul == calcul_choisi() or bool(_faites(calcul))
 
 
 def colonnes():
@@ -258,7 +308,7 @@ class Etape:
             key=f"parcours_{etape}_ligne", border=True, horizontal=True, wrap=False, vertical_alignment="center"
         ):
             self._ligne = st.empty()
-            self._ligne.markdown(f"**{ETAPES[etape]}**")
+            self._ligne.markdown(f"**{nom_de_l_etape(etape)}**")
             st.button(
                 "Modifier", key=f"bouton_parcours_modifier_{etape}", type="tertiary", icon=":material/edit:",
                 on_click=_modifier, args=(etape,),
@@ -269,7 +319,7 @@ class Etape:
     def resumer(self, texte: str) -> None:
         """Valeurs de l'étape, sur sa ligne repliée (seulement une fois l'étape faite)."""
         if self.etape in _faites():
-            self._ligne.markdown(f"**{ETAPES[self.etape]}** : {texte}")
+            self._ligne.markdown(f"**{nom_de_l_etape(self.etape)}** : {texte}")
 
     def boutons(self) -> None:
         """Bouton « Continuer » (ou « Terminé ») à la fin de l'étape et raccourci vers la charge."""
@@ -294,7 +344,10 @@ def _icone_en_css(article: str, principale: str, accent: str) -> str | None:
     return f'url("data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}")' if svg else None
 
 
-def grille_des_calculs(familles: dict[str, list[str]], calculs: dict[str, tuple[str, str]], dans) -> None:
+def grille_des_calculs(
+    familles: dict[str, list[str]], calculs: dict[str, tuple[str, str]], dans,
+    titre: str = "Que voulez-vous calculer ?",
+) -> None:
     """
     Étape « Calcul » : tous les calculs offerts, en boutons avec leur icône, séparés par partie de la norme
     (demande de Gabriel, 1er janv. 2027 : aucun calcul caché par un défilement horizontal).
@@ -303,14 +356,15 @@ def grille_des_calculs(familles: dict[str, list[str]], calculs: dict[str, tuple[
         familles (dict[str, list[str]]): Nom de la famille (ex. « Bois de sciage (chapitre 6) ») -> identifiants.
         calculs (dict[str, tuple[str, str]]): Identifiant -> (nom affiché, article de l'icône).
         dans: Conteneur des étapes (colonnes()).
+        titre (str, optional): Titre de l'étape.
     """
-    etape = Etape(CALCUL, "Que voulez-vous calculer ?", dans)
+    etape = Etape(CALCUL, titre, dans)
     apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
-    choisi = st.session_state[CLE_DU_CALCUL]
+    choisi = st.session_state[_cle(CLE_DU_CALCUL)]
     if choisi:
         etape.resumer(calculs[choisi][0])
     # Grille repliée : pas envoyée (rapidité). Elle n'a que des boutons, donc aucune valeur à garder.
-    if st.session_state[CLE_DE_L_ETAPE] != CALCUL:
+    if st.session_state[_cle(CLE_DE_L_ETAPE)] != CALCUL:
         return
     styles = []
     with etape.corps:
@@ -349,8 +403,32 @@ def onglets(corps, offerts: list[str], noms: dict[str, str]) -> dict:
     """
     if not offerts:
         return {}
-    st.session_state[CLE_DES_ONGLETS] = noms[st.session_state[CLE_DU_CALCUL] or offerts[0]]
+    st.session_state[CLE_DES_ONGLETS] = noms[st.session_state[_cle(CLE_DU_CALCUL)] or offerts[0]]
     return dict(zip(offerts, corps.tabs([noms[cle] for cle in offerts], key=CLE_DES_ONGLETS, on_change="rerun")))
+
+
+def champs_par_calcul(etape: Etape, offerts: list[str]) -> dict:
+    """
+    Page aux entrées séparées : un conteneur par calcul dans une étape, seul celui du calcul choisi est affiché. Les
+    autres sont cachés par le navigateur, jamais retirés (voir le début du fichier).
+
+    Args:
+        etape (Etape): Étape (ex. les éléments assemblés).
+        offerts (list[str]): Identifiants des calculs offerts au compte.
+
+    Returns:
+        dict: Identifiant -> conteneur.
+    """
+    caches = [f".st-key-parcours_{etape.etape}_{cle}" for cle in offerts if cle != calcul_choisi()]
+    if caches:
+        etape.corps.html(
+            "<style>" + ", ".join(f'{c}, [data-testid="stLayoutWrapper"]:has(> {c})' for c in caches)
+            + " { display: none !important; }</style>"
+        )
+    return {
+        cle: etape.corps.container(key=f"parcours_{etape.etape}_{cle}", horizontal_alignment="center").container(width=550)
+        for cle in offerts
+    }
 
 
 def lignes_du_resume(
@@ -404,7 +482,7 @@ def charge_entree(lignes: list[tuple[str, LigneDuResume]]) -> str:
     """Charge du calcul choisi, pour la ligne repliée de « Données et charge » (ex. « M_f = 3.50 kN·m »)."""
     charges = []
     for calcul, ligne in lignes:
-        if calcul == st.session_state[CLE_DU_CALCUL] and ligne.charge is not None:
+        if calcul == st.session_state[_cle(CLE_DU_CALCUL)] and ligne.charge is not None:
             textes = formater_ligne_du_resume(ligne)
             nom = f"${ligne.symbole_charge}$" if ligne.symbole_charge else ligne.nom_charge
             valeur = iu.texte_significatif(ligne.charge, ligne.grandeur) if ligne.grandeur else textes["charge"]
@@ -413,7 +491,8 @@ def charge_entree(lignes: list[tuple[str, LigneDuResume]]) -> str:
 
 
 def _ecrire_le_resultat(
-    lignes: list[tuple[str, LigneDuResume]], prefixe: str = "", separateur: str = " · ", detail: bool = False
+    lignes: list[tuple[str, LigneDuResume]], prefixe: str = "", separateur: str = " · ", detail: bool = False,
+    alertes: tuple[str, ...] = (),
 ) -> None:
     """
     Écrit le résultat du calcul choisi dans le conteneur courant. Une résistance calculée avec des étapes pas
@@ -426,6 +505,8 @@ def _ecrire_le_resultat(
         separateur (str, optional): Entre la résistance, le ratio et le statut. Default to " · ".
         detail (bool, optional): True : rappels au complet ; False : sur une ligne courte (barre du bas, où la place
             manque). Default to False.
+        alertes (tuple[str, ...], optional): Autres avertissements de l'étape à rappeler (ex. des clous qui n'entrent
+            pas dans la face) : un « Conforme » ne doit jamais les faire oublier. Default to ().
     """
     faites = [ligne for cle, ligne in lignes if cle == calcul_choisi()]
     if all(ligne.statut == NON_CALCULE for ligne in faites):
@@ -435,10 +516,10 @@ def _ecrire_le_resultat(
         debut = " ".join(filter(None, [prefixe, f"({ligne.precision or ligne.article})" if len(faites) > 1 else ""]))
         st.markdown(f"{debut} : " * bool(debut) + _resultat(ligne, separateur=separateur))
     if not faites:
-        st.markdown(f"{prefixe} : " * bool(prefixe) + f"{'pas' if prefixe else 'Pas'} encore calculé, voir « {ETAPES[DONNEES]} ».")
+        st.markdown(f"{prefixe} : " * bool(prefixe) + f"{'pas' if prefixe else 'Pas'} encore calculé, voir « {nom_de_l_etape(DONNEES)} ».")
     if not faites:
         return
-    a_confirmer = [ETAPES[e].lower() for e in (PIECE, CONDITIONS, DONNEES) if e not in _faites()]
+    a_confirmer = [nom_de_l_etape(e).lower() for e in (PIECE, CONDITIONS, DONNEES) if e not in _faites()]
     par_defaut = list(dict.fromkeys(note for ligne in faites for note in ligne.valeurs_par_defaut))
     en_test = acces.en_test(calcul_choisi())
     if not detail:
@@ -446,6 +527,9 @@ def _ecrire_le_resultat(
         rappels = ["provisoire"] * bool(a_confirmer) + ["† valeurs par défaut"] * bool(par_defaut) + ["en test"] * en_test
         if rappels:
             st.caption(f"À vérifier : {' · '.join(rappels)}")
+        if alertes:
+            st.caption(f":orange[:material/warning: {len(alertes)} avertissement{'s' * (len(alertes) > 1)}, voir "
+                       f"« {nom_de_l_etape(DONNEES)} ».]")
         return
     if a_confirmer:
         st.caption(f"Provisoire, à confirmer : {', '.join(a_confirmer)}.")
@@ -453,26 +537,32 @@ def _ecrire_le_resultat(
         st.caption("† " + "  \n".join(par_defaut))
     if en_test:
         st.caption("En test : vérifiez les résultats avant de les utiliser.")
+    for alerte in alertes:
+        st.warning(alerte, icon=":material/warning:")
 
 
-def barre_du_resultat(lignes: list[tuple[str, LigneDuResume]], noms: dict[str, str]) -> None:
+def barre_du_resultat(
+    lignes: list[tuple[str, LigneDuResume]], noms: dict[str, str], alertes: tuple[str, ...] = ()
+) -> None:
     """
     Résultat du calcul choisi, toujours visible au bas de l'écran (st.bottom) sur un cellulaire.
 
     Args:
         lignes (list[tuple[str, LigneDuResume]]): Voir lignes_du_resume().
         noms (dict[str, str]): Identifiant du calcul -> nom.
+        alertes (tuple[str, ...], optional): Voir _ecrire_le_resultat(). Default to ().
     """
-    calcul = st.session_state[CLE_DU_CALCUL]
+    calcul = st.session_state[_cle(CLE_DU_CALCUL)]
     if not calcul:
         return
     with st.bottom, st.container(key="parcours_barre", gap="xxsmall"):
-        _ecrire_le_resultat(lignes, prefixe=f"**{noms[calcul]}**")
+        _ecrire_le_resultat(lignes, prefixe=f"**{noms[calcul]}**", alertes=alertes)
         iu.bouton_de_l_unite_des_charges()  # la barre latérale est cachée sur un cellulaire
 
 
 def panneau_du_resultat(
-    dans, lignes: list[tuple[str, LigneDuResume]], noms: dict[str, str], figures: list[tuple[str, int]]
+    dans, lignes: list[tuple[str, LigneDuResume]], noms: dict[str, str], figures: list[tuple[str, int]],
+    alertes: tuple[str, ...] = (),
 ) -> None:
     """
     Résultat du calcul choisi, dans la colonne de droite sur un ordinateur : résistance dans l'unité choisie,
@@ -483,6 +573,7 @@ def panneau_du_resultat(
         lignes (list[tuple[str, LigneDuResume]]): Voir lignes_du_resume().
         noms (dict[str, str]): Identifiant du calcul -> nom.
         figures (list[tuple[str, int]]): Figures du calcul : (SVG, largeur en pixels).
+        alertes (tuple[str, ...], optional): Voir _ecrire_le_resultat(). Default to ().
     """
     calcul = calcul_choisi()
     with dans:
@@ -491,13 +582,14 @@ def panneau_du_resultat(
             st.caption("Choisissez un calcul : le résultat s'affiche ici et se met à jour à chaque étape.")
             return
         st.subheader(noms[calcul], anchor=False)
-        _ecrire_le_resultat(lignes, separateur="  \n", detail=True)
+        _ecrire_le_resultat(lignes, separateur="  \n", detail=True, alertes=alertes)
         for svg, largeur in figures:
             st.image(svg, width=largeur)
 
 
 def autres_resistances(
-    lignes: list[tuple[str, LigneDuResume]], calculs: dict[str, tuple[str, str]], offerts: list[str]
+    lignes: list[tuple[str, LigneDuResume]], calculs: dict[str, tuple[str, str]], offerts: list[str],
+    titre: str = "Autres résistances de cette pièce", reprises: dict[str, tuple] | None = None,
 ) -> None:
     """
     Fin du parcours : les autres résistances de la même pièce, sans rien ressaisir (choix de Gabriel, « la liste
@@ -507,22 +599,33 @@ def autres_resistances(
         lignes (list[tuple[str, LigneDuResume]]): Voir lignes_du_resume().
         calculs (dict[str, tuple[str, str]]): Identifiant -> (nom affiché, article de l'icône).
         offerts (list[str]): Identifiants des calculs offerts au compte.
+        titre (str, optional): Titre de la liste.
+        reprises (dict[str, tuple] | None, optional): Page aux entrées séparées : calcul -> (texte, rappel, arguments)
+            d'un bouton qui reprend les entrées du calcul choisi, au lieu d'un résultat calculé avec d'autres entrées.
+            Default to None.
     """
-    if not st.session_state[CLE_TERMINE]:
+    if not st.session_state[_cle(CLE_TERMINE)]:
         return  # fin du parcours pas encore affichée : rien à envoyer (rapidité)
     par_calcul: dict[str, list[LigneDuResume]] = {}
     for calcul, ligne in lignes:
-        if calcul in offerts and calcul != st.session_state[CLE_DU_CALCUL]:
+        if calcul in offerts and calcul != st.session_state[_cle(CLE_DU_CALCUL)]:
             par_calcul.setdefault(calcul, []).append(ligne)
     if not par_calcul:
         return
-    st.subheader("Autres résistances de cette pièce", anchor=False)
+    st.subheader(titre, anchor=False)
     for calcul, celles_du_calcul in par_calcul.items():
         # Rien de calculé : une seule ligne ; sinon toutes, même celle à qui il manque des données
         faites = celles_du_calcul
         if all(ligne.statut == NON_CALCULE for ligne in celles_du_calcul):
             faites = celles_du_calcul[:1]
         en_test = " · :gray[en test]" if acces.en_test(calcul) else ""
+        if calcul in (reprises or {}):
+            texte, rappel, arguments = reprises[calcul]
+            st.button(
+                f"**{calculs[calcul][0]}**{en_test} : {texte}", key=f"bouton_ouvrir_{calcul}",
+                icon=":material/chevron_right:", icon_position="right", width="stretch", on_click=rappel, args=arguments,
+            )
+            continue
         # Toute la ligne est le bouton : plus facile à toucher et trois fois moins d'éléments à envoyer (rapidité)
         st.button(
             f"**{calculs[calcul][0]}**{en_test} : "
@@ -533,5 +636,6 @@ def autres_resistances(
             key=f"bouton_ouvrir_{calcul}", icon=":material/chevron_right:", icon_position="right", width="stretch",
             on_click=choisir_le_calcul, args=(calcul,),
         )
-    if any(ligne.valeurs_par_defaut for celles_du_calcul in par_calcul.values() for ligne in celles_du_calcul):
+    if any(ligne.valeurs_par_defaut for calcul, celles_du_calcul in par_calcul.items()
+           if calcul not in (reprises or {}) for ligne in celles_du_calcul):
         st.caption("† Calculé avec des valeurs par défaut, à vérifier en ouvrant le calcul.")

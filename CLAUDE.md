@@ -391,7 +391,8 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
 
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
 - `interface_commune.py`, `interface_note.py` : affichages communs aux pages de calcul (Bois de sciage, Assemblages, Tenue en service) ; résumé et note PDF
-- `interface_parcours.py` : parcours guidé (étapes repliables, grille des calculs, résultat toujours visible), page Bois de sciage ;
+- `interface_parcours.py` : parcours guidé (étapes repliables, grille des calculs, résultat toujours visible), pages Bois de sciage et Assemblages ;
+  le même principe ira à **tous les outils** (Gabriel, 1er janv. 2027) ;
   rien d'important caché (pas d'onglets à faire défiler), calculs classés selon les chapitres de la norme (Gabriel, 1er janv. 2027).
   Des boutons pour les choix, peu de boîtes de texte, mais les **dimensions des pièces restent en saisie libre**
   (`moteur/commun/piece.py` et `interface_unites.py` lisent les calculs et les unités) : jamais une liste de formats (Gabriel, 1er janv. 2027)

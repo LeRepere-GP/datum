@@ -19,8 +19,8 @@ import acces
 from tests.test_acces import _connecte, _connecte_aux_assemblages
 
 
-def _page(at=None, **valeurs):
-    at = at or _connecte_aux_assemblages()
+def _page(at=None, attache="vis", **valeurs):
+    at = at or _connecte_aux_assemblages(attache=attache)
     for cle, valeur in valeurs.items():
         champs = [c for genre in (at.text_input, at.number_input, at.selectbox, at.checkbox, at.toggle, at.radio,
                                   at.button_group) for c in genre if c.key == cle]
