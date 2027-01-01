@@ -340,6 +340,10 @@ def test_icone_par_defaut():
         ("6.5.7", "compression_oblique"),  # 6.5.7 Compression oblique, embrèvement (issue #122)
         ("6.5.8", "traction"),  # 6.5.8 Résistance à la traction parallèle au fil
         ("6.5.9", "flexion_et_charge_axiale"),  # 6.5.9 Flexion et charge axiale combinées
+        ("12.9.3", "clous"),
+        ("12.11.3", "vis"),  # résistance latérale des vis à bois
+        ("12.11.4", "vis"),  # arrachement des vis à bois
+        ("12.4.4", "boulons"),
     ],
 )
 def test_icone_de_l_article(article, nom):

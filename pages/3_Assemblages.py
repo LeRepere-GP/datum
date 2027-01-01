@@ -1009,17 +1009,17 @@ if "vis" in ONGLETS:
                         "pièce de bout et la vis entre à la distance $a$ (tableau 12.25) de son extrémité.",
                     ) == art_12_9_3.POSE_AU_BOUT
 
-                # --- 4. Arrachement, en option (12.11.4 : moteur à deux éléments ; rien dans la norme sur une vis
-                # inclinée tirée en arrachement)
+                # --- 4. Arrachement, en option (12.11.4 : deux éléments seulement, décision de Gabriel, 1er janv.
+                # 2027 ; rien dans la norme sur une vis inclinée tirée en arrachement)
                 ARRACHEMENT_DEMANDE = st.toggle(
                     "Vérifier aussi l'arrachement (12.11.4)", key="vis_arrachement",
-                    help="Charge dans l'axe des vis. Offert pour deux éléments, sans vissage en biais.",
+                    help="Charge dans l'axe des vis. Vérifié pour deux éléments seulement, sans vissage en biais.",
                 )
                 VIS_ARRACHEMENT = ARRACHEMENT_DEMANDE and not VIS_TROIS and not vis_biais
                 if ARRACHEMENT_DEMANDE and not VIS_ARRACHEMENT:
                     # Jamais ignoré en silence : la ligne 12.11.4 reste « Non calculé » au Résumé
-                    st.error("Arrachement non calculé : offert pour deux éléments, sans vissage en biais. La charge "
-                             "$P_{fw}$ n'est pas vérifiée et ne compte pas dans le nombre de vis proposé.",
+                    st.error("Arrachement non calculé : vérifié pour deux éléments seulement, sans vissage en "
+                             "biais. La charge $P_{fw}$ n'est pas vérifiée et ne compte pas dans le nombre de vis proposé.",
                              icon=":material/error:")
 
             # --- 5. Les charges
