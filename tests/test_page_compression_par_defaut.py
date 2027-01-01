@@ -38,8 +38,9 @@ def _entrer(at, **valeurs):
 
 def _hypotheses(at) -> str:
     """Avertissement de l'onglet Compression parallèle (vide s'il n'est pas affiché ; jamais deux fois)."""
-    # Celui de l'onglet Compression perpendiculaire (longueur d'appui) est vérifié à part
-    textes = [w.value for w in at.warning if w.value.startswith(TITRE) and "Longueur d'appui" not in w.value]
+    # Ceux de la compression perpendiculaire (longueur d'appui) et de la flexion (plis fixés) sont vérifiés à part
+    textes = [w.value for w in at.warning if w.value.startswith(TITRE)
+              and "Longueur d'appui" not in w.value and "Plis fixés" not in w.value]
     assert len(textes) <= 1
     return "".join(textes)
 
@@ -131,7 +132,7 @@ def test_cales_de_l_annexe_longueurs_toujours_requises():
 def test_hypotheses_dans_la_note_de_calcul():
     # Traces données à la note PDF, avec les charges P_f = 5 kN, R_f = 10 kN et M_f = 1 kN·m. 6.5.9 utilise
     # P_r et P_E de l'onglet Compression parallèle : elle reprend les mêmes hypothèses.
-    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
+    with mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as produire:
         _entrer(_connecte_2x6("admin", "mot-admin"), cpa_L_selon_b="600 mm", cpa_pf="5 kN", cp_rf="10 kN", flex_mf="1 kN·m")
     notes = {r[1].article: " ".join(r[1].notes) for r in produire.call_args.args[0]}
     for article in ("6.5.5", "6.5.9"):
@@ -168,7 +169,7 @@ def test_hypotheses_sous_le_resume_de_la_note_sans_page():
         donnees["pdf"] = produire_pdf(resultats, en_tete, apparence, commentaires, verifications_offertes)
         return b"%PDF"
 
-    with mock.patch.object(interface_note, "produire_pdf", side_effect=produire):
+    with mock.patch.object(interface_note, "note_a_la_demande", side_effect=produire):
         _entrer(_connecte_2x6("admin", "mot-admin"), cpa_L_selon_b="600 mm", flex_mf="1 kN·m", cis_vf="1 kN")
     lignes = {l["article"]: l for l in donnees["resume"]}
     assert lignes["6.5.5"]["indice"] is None and lignes["6.5.6.2"]["indice"] is None
@@ -181,7 +182,7 @@ def test_hypotheses_sous_le_resume_de_la_note_sans_page():
 
 
 def test_hypotheses_absentes_de_la_note_si_tout_est_entre():
-    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
+    with mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as produire:
         _entrer(
             _connecte_2x6("admin", "mot-admin"), cpa_pf="5 kN", cp_rf="10 kN", flex_mf="1 kN·m", cpa_L="2400 mm",
             cpa_L_selon_b="600 mm", cpa_L_selon_d="2400 mm", cp_support_length="89 mm",

@@ -9,11 +9,14 @@ projet. Aucune logique de calcul ici.
 """
 
 import datetime
+import functools
 
 import streamlit as st
 
 import acces
 import config
+from interface_commune import champ_garde
+from memoire_des_entrees import CLE_EN_ATTENTE
 from moteur.commun.note_de_calcul import (
     EnTete,
     formater_ligne_du_resume,
@@ -64,6 +67,7 @@ def resume_et_note(
     titre_par_defaut: str,
     prefixe: str = "",
     place_du_resume=None,
+    onglet_affiche: str | None = None,
 ) -> None:
     """
     Résumé, commentaires des onglets, en-tête et note PDF d'une page de calcul, à appeler à la fin de la
@@ -82,6 +86,8 @@ def resume_et_note(
         place_du_resume (optional): Conteneur du tableau « Résumé », affiché dans une section repliable (parcours
             guidé : la liste des autres résistances donne déjà l'essentiel). Default to None (tableau affiché
             en entier à l'endroit de l'appel).
+        onglet_affiche (str | None, optional): Parcours guidé : seul onglet visible, le seul dont la boîte de
+            commentaires est envoyée au navigateur (rapidité). Default to None (tous les onglets sont visibles).
     """
     if not acces.permis("note_pdf") or place is None:
         return
@@ -97,7 +103,7 @@ def resume_et_note(
     elif offertes:
         with place_du_resume.expander("Résumé de toutes les vérifications, comme dans la note"):
             _afficher_le_resume(offertes, traces)
-    commentaires_des_onglets = _commentaires_des_onglets(onglet_de_la_verification, onglets)
+    commentaires_des_onglets = _commentaires_des_onglets(onglet_de_la_verification, onglets, onglet_affiche)
     with st.container(horizontal_alignment="center"):
         section_de_l_en_tete = st.expander(
             "En-tête de la note de calcul", expanded=True, icon=":material/description:", width=650
@@ -160,12 +166,18 @@ def _afficher_le_resume(offertes: list[tuple[str, VerificationPrevue]], traces: 
             )
 
 
-def _commentaires_des_onglets(onglet_de_la_verification: dict[str, str], onglets: dict) -> dict[str, str]:
+def _commentaires_des_onglets(
+    onglet_de_la_verification: dict[str, str], onglets: dict, onglet_affiche: str | None = None
+) -> dict[str, str]:
     """
     Une boîte de commentaires par onglet (datum-retours #21, décision de l'utilisateur : un par onglet, ex.
     un seul pour le cisaillement, même avec l'entaille), ajoutée à la fin de chaque onglet qui a au moins
     une vérification. Le commentaire est une donnée de la note, pas du calcul : il n'entre pas dans la
     trace (Resultat).
+
+    Onglet caché (voir « onglet_affiche » de resume_et_note()) : pas de boîte, mais son commentaire reste imprimé
+    dans la note. Streamlit oublie la valeur d'un champ pas affiché : elle vient de la copie de champ_garde(), ou des
+    entrées du navigateur pas encore remises (après un rafraîchissement).
 
     Returns:
         dict[str, str]: Identifiant de l'onglet -> commentaire.
@@ -173,10 +185,19 @@ def _commentaires_des_onglets(onglet_de_la_verification: dict[str, str], onglets
     commentaires = {}
     for onglet in dict.fromkeys(onglet_de_la_verification.values()):  # onglets, sans doublon, en ordre
         if onglet in onglets:
+            cle = f"note_commentaire_{onglet}"
+            if onglet_affiche is not None and onglet != onglet_affiche:
+                en_attente = st.session_state.get(CLE_EN_ATTENTE, {})
+                commentaires[onglet] = (
+                    st.session_state.get(f"_note_garde_{cle}") or en_attente.get(cle) or ""
+                )
+                continue
             with onglets[onglet], st.container(horizontal_alignment="center"):
-                commentaires[onglet] = st.text_area(
+                commentaires[onglet] = champ_garde(
+                    st.text_area,
                     "Commentaires pour la note",
-                    key=f"note_commentaire_{onglet}",
+                    key=cle,
+                    defaut="",
                     width=650,
                     help="Facultatif. Imprimé à la fin de la page de cette vérification dans la note "
                     "de calcul, sous le titre « Commentaires ».",
@@ -230,6 +251,20 @@ def _champs_de_l_en_tete(place, titre_par_defaut: str, cle_du_titre: str) -> tup
             help="Titre de chaque page ; aussi dans le nom du fichier PDF",
         )
     return EnTete(client, projet, adresse, dossier, str(date), ingenieur or "", oiq), titre
+
+
+def note_a_la_demande(*args, **kwargs):
+    """
+    PDF produit seulement au clic sur « Télécharger » (rapidité : environ 80 ms de moins à chaque saisie). Les traces et
+    l'en-tête sont ceux du passage qui a affiché le bouton : la note est donc toujours celle de l'écran.
+
+    Args:
+        *args, **kwargs: Arguments de produire_pdf().
+
+    Returns:
+        functools.partial: Fonction sans argument, appelée par st.download_button au clic.
+    """
+    return functools.partial(produire_pdf, *args, **kwargs)
 
 
 def _afficher_la_note(
@@ -288,7 +323,7 @@ def _afficher_la_note(
                         for nom, prevue in offertes
                         if nom not in faites or nom in choix
                     ]
-                    pdf = produire_pdf(
+                    pdf = note_a_la_demande(
                         resultats_de_la_note,
                         en_tete,
                         # Apparence du compte, sans options pour la changer (datum-retours #8)

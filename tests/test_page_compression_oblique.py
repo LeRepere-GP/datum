@@ -153,7 +153,7 @@ def test_saisie_refusee_jamais_remplacee_par_le_defaut(champ):
 
 
 def test_hypotheses_dans_la_note_de_calcul():
-    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
+    with mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as produire:
         _page(L=None, profondeur=None, L_b=None, theta=None, charge="5 kN")
     trace = next(r[1] for r in produire.call_args.args[0] if r[1].article == "6.5.7")
     assert len(trace.valeurs_par_defaut) == 4

@@ -748,6 +748,19 @@ if not OFFERTS:
         "Aucune vérification n'est encore offerte à ce compte.", width=650, icon=":material/info:"
     )
 
+# Plis fixés par défaut : hypothèse de la flexion, reprise dans 6.5.9 (qui utilise M_r). Vide une fois confirmée.
+HYPOTHESES_DE_FLEXION = []
+
+
+def confirmer_les_plis_fixes(hauteur: float) -> None:
+    """
+    Rappel (on_click, on_change) : l'utilisateur dit lui-même que les plis sont fixés (ou qu'ils ne le sont pas). On garde
+    la hauteur d de la pièce, en mm : des plis fixés à au plus 4 d le sont aussi pour une pièce plus haute, mais pas
+    nécessairement pour une pièce moins haute (4 d plus petit), qui redemande donc la confirmation.
+    """
+    st.session_state["flex_plis_confirmes_pour_d"] = float(hauteur) if st.session_state.get("flex_plis_fixes") else 0.0
+
+
 if "flexion" in ONGLETS:
     with ONGLETS["flexion"]:
         if parcours.calcul_choisi() == "flexion":  # les autres titres sont cachés (rapidité)
@@ -792,50 +805,66 @@ if "flexion" in ONGLETS:
                 LATERAL = TIE_ROD = COMP_EDGE = BLOCK = TEN_EDGE = PLIES_FASTENED = False
                 if A_PLAT:
                     st.caption("À plat : $K_L = 1$ sans support latéral (6.5.3.2.1).", width=550)
+                elif built_up > 1:
+                    # Poutre composée : seule la fixation des plis compte (6.5.3.2.4) ; les supports latéraux de
+                    # 6.5.3.2.3 ne s'y appliquent pas, donc ils ne sont pas offerts.
+                    # Fixés par défaut (décision de Gabriel, 1er janv. 2027) : un résultat dès l'ouverture, marqué
+                    # « valeur par défaut » tant que l'utilisateur ne l'a pas confirmé.
+                    # champ_garde : « non fixés » est retrouvé après un détour par un pli ou par la flexion à plat
+                    PLIES_FASTENED = champ_garde(
+                        st.toggle,
+                        f"Plis fixés à au plus 4d = {iu.texte(4 * depth, 'dimension')} c/c",
+                        key="flex_plis_fixes",
+                        defaut=True,
+                        help="""6.5.3.2.4 : poutre composée dont les plis sont solidement attachés
+                        les uns aux autres à intervalles ne dépassant pas quatre fois la hauteur.
+                        Les supports latéraux (6.5.3.2.3) ne s'appliquent pas aux poutres composées.""",
+                        on_change=confirmer_les_plis_fixes,
+                        args=(depth,),
+                    )
                 else:
-                    LATERAL = st.toggle(
+                    # champ_garde : les choix sont retrouvés après un détour par une poutre composée ou à plat
+                    LATERAL = champ_garde(
+                        st.toggle,
                         "Support latéral aux appuis",
                         help="""Support latéral assuré aux points d'appui afin d'empêcher le déplacement
                         latéral et la rotation""",
-                        value=True,
+                        defaut=True,
                         key="flex_support_lateral_aux_appuis",
                     )
-                    TIE_ROD = st.toggle(
+                    TIE_ROD = champ_garde(
+                        st.toggle,
                         "Pannes ou tirants",
                         help="Alignement maintenu à l'aide de pannes ou de tirants",
+                        defaut=False,
                         key="flex_pannes_ou_tirants",
                     )
-                    COMP_EDGE = st.toggle(
+                    COMP_EDGE = champ_garde(
+                        st.toggle,
                         "Rive supérieure maintenue",
                         help="""Rive comprimée maintenu par fixation directe du platelage ou par des
                         solives dont l'espacement ne dépasse pas """ + iu.texte(610, "dimension"),
-                        value=subfloor,
+                        defaut=subfloor,
                         # La valeur par défaut suit « Revêtement ou sous-plancher » : une clé par valeur
                         # de cette case, pour reprendre la nouvelle valeur par défaut quand elle change.
                         key=f"flex_rive_superieure_maintenue_{subfloor}",
                     )
-                    BLOCK = st.toggle(
+                    BLOCK = champ_garde(
+                        st.toggle,
                         "Entremises",
                         help=f"""Présence d'entretoises ou d'entremises dont l'espacement ne dépasse pas
                         huit fois la hauteur de la section de l'élément -> $8 \\cdot d =$
                         {iu.texte(8 * depth, "dimension")} c/c""",
+                        defaut=False,
                         key="flex_entremises",
                     )
-                    TEN_EDGE = st.toggle(
+                    TEN_EDGE = champ_garde(
+                        st.toggle,
                         "Rive inférieure maintenue",
                         help="Rive en tension maintenue",
+                        defaut=False,
                         key="flex_rive_inferieure_maintenue",
                     )
-                    if built_up > 1:
-                        PLIES_FASTENED = st.toggle(
-                            f"Plis fixés à au plus 4d = "
-                            f"{iu.texte(4 * depth, 'dimension')} c/c",
-                            help="""6.5.3.2.4 : poutre composée dont les plis sont solidement attachés
-                            les uns aux autres à intervalles ne dépassant pas quatre fois la hauteur.
-                            Les supports latéraux ci-dessus (6.5.3.2.3) ne s'appliquent pas aux poutres
-                            composées.""",
-                            key="flex_plis_fixes",
-                        )
 
             with col2:
                 mf = iu.champ(
@@ -872,8 +901,25 @@ if "flexion" in ONGLETS:
                         # M_r en N·mm dans la trace, affiché en kN·m (1 kN·m = 1 000 000 N·mm)
                         mr = NOTE["Flexion (6.5.3)"].etape("M_r").valeur / 1e6
                         st.write(f"$M_r = {iu.latex_significatif(mr, 'moment')}$")
+                        if PLIES_FASTENED and depth < st.session_state.setdefault("flex_plis_confirmes_pour_d", 0.0):
+                            # Pièce moins haute que celle confirmée : 4 d est plus petit, donc à confirmer de nouveau
+                            st.session_state["flex_plis_confirmes_pour_d"] = 0.0
+                        if PLIES_FASTENED and not st.session_state["flex_plis_confirmes_pour_d"]:
+                            HYPOTHESES_DE_FLEXION.append(
+                                "Plis fixés ensemble à intervalles d'au plus 4 d = "
+                                f"{iu.texte(4 * depth, 'dimension')} (6.5.3.2.4), par défaut. À confirmer."
+                            )
+                            NOTE["Flexion (6.5.3)"].ajouter_valeur_par_defaut(HYPOTHESES_DE_FLEXION[0])
                         # Vérification 5.1.2 du moteur : M_f / M_r, avec M_r = m_r / 1e6 kN·m
                         afficher_verification(NOTE["Flexion (6.5.3)"])
+            if HYPOTHESES_DE_FLEXION:
+                # Même avertissement que les autres calculs, avec un bouton pour confirmer
+                with st.container(width=550):
+                    st.warning(f"**Valeurs par défaut utilisées**\n\n- {HYPOTHESES_DE_FLEXION[0]}", icon=":material/warning:")
+                    st.button(
+                        "Confirmer : les plis sont fixés", key="bouton_confirmer_les_plis", icon=":material/check:",
+                        on_click=confirmer_les_plis_fixes, args=(depth,),
+                    )
         with st.container(horizontal_alignment="center"):
             afficher_figures("flexion", "Flexion (6.5.3)")
 
@@ -2112,6 +2158,8 @@ if "flexion_et_charge_axiale" in ONGLETS:
                     st.error(str(error), width=650, icon=":material/error:")
                 else:
                     NOTE[NOM_FLEXION_ET_CHARGE_AXIALE] = flexion_et_axiale
+                    for hypothese in HYPOTHESES_DE_FLEXION:  # M_r vient du calcul Moment de flexion
+                        flexion_et_axiale.ajouter_valeur_par_defaut(hypothese)
                     if CHARGE_AXIALE == COMPRESSION_ET_FLEXION:
                         # P_r et P_E viennent des longueurs de l'onglet Compression parallèle : mêmes hypothèses
                         for hypothese in HYPOTHESES_DE_COMPRESSION:
@@ -2596,4 +2644,5 @@ with FIN:
         # #20), tiré de la boîte « Pièce »
         titre_par_defaut=DIMENSIONS.nom_court(),
         place_du_resume=PLACE_DU_RESUME,
+        onglet_affiche=parcours.calcul_choisi(),
     )

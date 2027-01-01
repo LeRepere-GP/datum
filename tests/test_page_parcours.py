@@ -10,7 +10,10 @@ V_r = 0.9 x (1.5 MPa x 1.10) x 2/3 x (76 mm x 140 mm) x 1.4 = 14 747 N = 14.7 kN
 
 from unittest import mock
 
+import pytest
+
 import acces
+import interface_note
 from tests.test_acces import _connecte
 
 
@@ -54,9 +57,8 @@ def test_parcours_complet():
     _cliquer(at, "bouton_parcours_continuer_conditions")
     assert _ouverte(at) == ["donnees"]
     assert "**Conditions** : durée normale · milieu sec · non traité" in _textes(at)
-    # Plis pas fixés : aucune résistance dans la barre
-    assert any(t.startswith("**Moment de flexion** : pas encore calculé") for t in _textes(at))
-    [t for t in at.toggle if t.key == "flex_plis_fixes"][0].set_value(True)
+    # Plis fixés par défaut (Gabriel, 1er janv. 2027) : la résistance est là dès l'ouverture, marquée †
+    assert any(t.startswith("**Moment de flexion** : $M_r$ = 4.06 kN·m · Charge à entrer †") for t in _textes(at))
     [t for t in at.text_input if t.key == "flex_mf"][0].set_value("3.5 kN·m").run()
     assert any(
         t.startswith("**Moment de flexion** : $M_r$ = 4.06 kN·m · ") and "**86.20 %**" in t and "Conforme" in t
@@ -68,7 +70,8 @@ def test_parcours_complet():
     assert "**Données et charge** : $M_f$ = 3.50 kN·m" in _textes(at)
     assert not [c for c in at.caption if c.value.startswith("Provisoire")]
     # Autres résistances de la même pièce, sans rien ressaisir
-    assert any(t.startswith("**Cisaillement**") and "$V_r$ = 14.7 kN" in t for t in _textes(at))
+    (cisaillement,) = [b.label for b in at.button if b.key == "bouton_ouvrir_cisaillement"]
+    assert cisaillement.startswith("**Cisaillement**") and "$V_r$ = 14.7 kN" in cisaillement
     assert not [b for b in at.button if b.key == "bouton_ouvrir_flexion"]
 
 
@@ -126,9 +129,9 @@ def test_avertissements_rappeles_apres_termine():
     _cliquer(at, "bouton_parcours_defaut_piece")
     _cliquer(at, "bouton_parcours_continuer_donnees")
     notes = [c.value for c in at.caption]
-    assert "† Valeurs par défaut, voir « Données et charge »." in notes  # barre du cellulaire
+    assert "À vérifier : † valeurs par défaut · en test" in notes  # barre du cellulaire
     assert any(n.startswith("† Longueur") and "8 pi" in n for n in notes)  # panneau de l'ordinateur
-    assert notes.count("En test : vérifiez les résultats avant de les utiliser.") == 2
+    assert notes.count("En test : vérifiez les résultats avant de les utiliser.") == 1
 
 
 def test_verification_demandee_mais_incomplete_reste_visible():
@@ -149,3 +152,72 @@ def test_flexion_et_charge_axiale_mene_aux_calculs_requis():
     at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_flexion_et_charge_axiale")
     _cliquer(at, "bouton_requis_flexion")
     assert at.session_state["parcours_calcul"] == "flexion"
+
+
+def _hypothese_des_plis(at) -> list[str]:
+    return [w.value for w in at.warning if "Plis fixés" in w.value]
+
+
+def _piece(at, texte):
+    return [t for t in at.text_input if t.key == "piece"][0].set_value(texte).run()
+
+
+def test_plis_fixes_par_defaut_a_confirmer():
+    """
+    6.5.3.2.4 : plis fixés à au plus 4 d. Hypothèse par défaut jusqu'à la confirmation ; redemandée pour une pièce moins
+    haute (4 d plus petit : 4 x 89 mm = 356 mm au lieu de 4 x 140 mm = 560 mm), pas pour une pièce plus haute.
+    """
+    at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_flexion")
+    assert len(_hypothese_des_plis(at)) == 1 and "560 mm" in _hypothese_des_plis(at)[0]
+    _cliquer(at, "bouton_confirmer_les_plis")
+    assert not _hypothese_des_plis(at)
+    assert not _hypothese_des_plis(_piece(at, "2-2x10"))
+    assert "356 mm" in _hypothese_des_plis(_piece(at, "2-2x4"))[0]
+    # Revenir à la pièce plus haute ne ramène pas l'ancienne confirmation
+    assert _hypothese_des_plis(_piece(at, "2-2x6"))
+
+
+def test_plis_non_fixes_retrouves_apres_un_detour():
+    """« Non fixés » reste choisi après un détour par un seul pli : sinon M_r reviendrait à tort (non conservateur)."""
+    at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_flexion")
+    plis = lambda: [t for t in at.toggle if t.key == "flex_plis_fixes"]
+    plis()[0].set_value(False).run()
+    assert any("6.5.3.2.4" in e.value for e in at.error)
+    _piece(at, "2x6")
+    assert not plis() and [t for t in at.toggle if t.key == "flex_entremises"]
+    _piece(at, "2-2x6")
+    assert plis()[0].value is False and any("6.5.3.2.4" in e.value for e in at.error)
+    # Un élément composé n'offre pas les supports latéraux de 6.5.3.2.3, qui ne s'y appliquent pas
+    assert not [t for t in at.toggle if t.key == "flex_entremises"]
+
+
+def test_commentaire_d_un_calcul_cache_reste_dans_la_note():
+    """La boîte de commentaires d'un calcul caché n'est pas affichée, mais son texte reste imprimé et modifiable."""
+    with mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as note:
+        at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_flexion")
+        [t for t in at.text_input if t.key == "flex_mf"][0].set_value("3.5 kN·m")
+        [t for t in at.text_area if t.key == "note_commentaire_flexion"][0].set_value("Poutre du salon.").run()
+        at.session_state["parcours_calcul"] = "cisaillement"
+        at.run()
+        at.run()  # Streamlit a oublié le champ caché
+        assert note.call_args.args[0][0][3] == "Poutre du salon."
+        at.session_state["parcours_calcul"] = "flexion"
+        at.run()
+    assert [t.value for t in at.text_area if t.key == "note_commentaire_flexion"] == ["Poutre du salon."]
+
+
+@pytest.mark.note_au_clic
+def test_note_pdf_produite_au_clic_seulement():
+    """Rapidité : produire_pdf() n'est pas appelée à chaque saisie ; la fonction du bouton donne bien un PDF."""
+    vraie, preparees = interface_note.note_a_la_demande, []
+
+    def garder(*args, **kwargs):
+        preparees.append(vraie(*args, **kwargs))
+        return preparees[-1]
+
+    with (mock.patch.object(interface_note, "produire_pdf", wraps=interface_note.produire_pdf) as produire,
+          mock.patch.object(interface_note, "note_a_la_demande", garder)):
+        at = _cliquer(_connecte("admin", "mot-admin"), "bouton_calcul_flexion")
+        [t for t in at.text_input if t.key == "flex_mf"][0].set_value("3.5 kN·m").run()
+        assert not at.exception and at.get("download_button") and not produire.called
+    assert preparees[-1]().startswith(b"%PDF")

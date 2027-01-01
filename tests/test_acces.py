@@ -407,11 +407,14 @@ def test_commentaire_par_onglet_dans_la_note():
 
     with (
         mock.patch.dict(acces.ACCES, {acces.LANTIER: frozenset({"compression_perpendiculaire", "note_pdf"})}),
-        mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire,
+        mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as produire,
     ):
         at = _connecte("lantier", "mot-lantier")
         boites = [t for t in at.text_area if t.label == "Commentaires pour la note"]
-        assert [t.key for t in boites] == ["note_commentaire_compression_perpendiculaire"]  # un par onglet
+        assert not boites  # seulement celle du calcul choisi (rapidité)
+        _choisir_le_calcul(at, "compression_perpendiculaire")
+        boites = [t for t in at.text_area if t.label == "Commentaires pour la note"]
+        assert [t.key for t in boites] == ["note_commentaire_compression_perpendiculaire"]
         boites[0].input("Appui sur poutre P-2.")
         [n for n in at.text_input if n.key == "cp_support_length"][0].set_value("89.0 mm")
         [n for n in at.text_input if n.key == "cp_rf"][0].set_value("5.0")  # kN

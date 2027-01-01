@@ -160,7 +160,7 @@ def test_page_resume_de_la_note_comme_le_tableau():
     """
     import interface_note
 
-    with mock.patch.object(interface_note, "produire_pdf", return_value=b"%PDF") as produire:
+    with mock.patch.object(interface_note, "note_a_la_demande", return_value=b"%PDF") as produire:
         at = _connecte_2x6("admin", "mot-admin")
         _entrer(at, "cp_support_length", "89 mm")
         _entrer(at, "cp_rf", "10 kN")

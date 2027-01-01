@@ -79,7 +79,9 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   tableau) : KT = 1,00. « Bois incisé » coché sans « Bois traité » : le bois est considéré comme traité
   (décision de Gabriel, 27 déc. 2026, issue #210).
 - **Pièce par défaut de la page Bois de sciage** (issue #209, décisions de Gabriel, 29 déc. 2026) : **2-2x6** ; en
-  compression parallèle, L, L_(b) et L_(d) vides = 8 pi (2438 mm), sans appui latéral.
+  compression parallèle, L, L_(b) et L_(d) vides = 8 pi (2438 mm), sans appui latéral. En flexion, les plis d'une poutre
+  composée sont **fixés par défaut** à au plus 4 d (6.5.3.2.4), marqués « valeur par défaut » dans la page et dans la
+  note tant que l'utilisateur ne l'a pas confirmé (Gabriel, 1er janv. 2027).
 - **Pièce entrée à plat** (largeur d'un pli plus grande que la hauteur, ex. 12x6, 6x2 ; PR #208, décision de
   Gabriel, 29 déc. 2026) : calculée directement dans cette orientation, sans rien à cocher. « Flexion à plat »
   n'est pas offerte et la correction du tableau 6.6 (note *) est appliquée d'office aux poutres et longerons.
@@ -119,6 +121,12 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
 - **L'application doit réagir très rapidement** pour l'utilisateur (règle générale de Gabriel, 17 déc.
   2026). Streamlit limite cette rapidité pour l'instant ; la **future interface web** doit ouvrir très
   vite et donner le sentiment le plus rapide possible.
+- **Ce qu'on mesure : le temps entre le lancement de l'application et le résultat voulu, du premier coup** (définition
+  de Gabriel, 1er janv. 2027). Devoir refaire le calcul 10 fois parce que les données n'étaient pas bien comprises
+  n'est pas rapide, même si l'application l'est : des entrées claires, dans l'ordre, font partie de la rapidité.
+- **La fluidité du parcours compte plus que quelques ms** (principe de Gabriel, 1er janv. 2027) : une interface fluide
+  et logique, où les choses importantes s'affichent à la bonne place, paraît plus rapide qu'une interface
+  mathématiquement plus rapide. Optimiser les ms quand même, sans jamais sacrifier le parcours pour un gain infime.
 - L'architecture reste rapide même avec beaucoup de données et de fonctions : aucune vérification ou
   lecture de fichier répétée à chaque appel (vérifier une fois, garder en mémoire), index SQLite sur les
   colonnes cherchées, mesurer avant et après un changement qui touche un chemin souvent appelé.

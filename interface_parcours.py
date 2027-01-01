@@ -194,7 +194,7 @@ _CSS = """
 }
 [class*="st-key-bouton_calcul_"] button p { font-size: 0.86rem; white-space: normal; }
 /* Texte à gauche, bouton à droite */
-[class*="st-key-parcours_"][class*="_ligne"] > :first-child, [class*="st-key-parcours_autre_"] > :first-child {
+[class*="st-key-parcours_"][class*="_ligne"] > :first-child {
     flex: 1 1 0 !important; min-width: 0;
 }
 /* Largeur et hauteur nettes : plus petites, pour que l'étape Pièce tienne mieux sur un cellulaire */
@@ -222,7 +222,10 @@ _CSS = """
     .st-key-parcours_panneau { max-height: calc(100vh - 6rem); overflow-y: auto; }
     .st-key-parcours_panneau [data-testid="stMarkdownContainer"] p { font-size: 1.1rem; }
 }
-[class*="st-key-parcours_autre_"] { border-top: 1px solid rgba(49, 51, 63, 0.15); padding-top: 0.4rem; }
+/* Autres résistances : texte à gauche, flèche à droite */
+[class*="st-key-bouton_ouvrir_"] button, [class*="st-key-bouton_ouvrir_"] button > div {
+    width: 100%; justify-content: space-between; text-align: left;
+}
 """
 
 _SCRIPT_DEFILEMENT = """<script>
@@ -421,8 +424,8 @@ def _ecrire_le_resultat(
         lignes (list[tuple[str, LigneDuResume]]): Voir lignes_du_resume().
         prefixe (str, optional): Nom du calcul, devant chaque résultat. Default to "".
         separateur (str, optional): Entre la résistance, le ratio et le statut. Default to " · ".
-        detail (bool, optional): True : écrit chaque valeur par défaut ; False : renvoie à l'étape (barre du bas,
-            où la place manque). Default to False.
+        detail (bool, optional): True : rappels au complet ; False : sur une ligne courte (barre du bas, où la place
+            manque). Default to False.
     """
     faites = [ligne for cle, ligne in lignes if cle == calcul_choisi()]
     if all(ligne.statut == NON_CALCULE for ligne in faites):
@@ -433,13 +436,22 @@ def _ecrire_le_resultat(
         st.markdown(f"{debut} : " * bool(debut) + _resultat(ligne, separateur=separateur))
     if not faites:
         st.markdown(f"{prefixe} : " * bool(prefixe) + f"{'pas' if prefixe else 'Pas'} encore calculé, voir « {ETAPES[DONNEES]} ».")
+    if not faites:
+        return
     a_confirmer = [ETAPES[e].lower() for e in (PIECE, CONDITIONS, DONNEES) if e not in _faites()]
-    if faites and a_confirmer:
-        st.caption(f"Provisoire, à confirmer : {', '.join(a_confirmer)}.")
     par_defaut = list(dict.fromkeys(note for ligne in faites for note in ligne.valeurs_par_defaut))
+    en_test = acces.en_test(calcul_choisi())
+    if not detail:
+        # Barre du cellulaire : une seule ligne courte, pour laisser la place à l'étape
+        rappels = ["provisoire"] * bool(a_confirmer) + ["† valeurs par défaut"] * bool(par_defaut) + ["en test"] * en_test
+        if rappels:
+            st.caption(f"À vérifier : {' · '.join(rappels)}")
+        return
+    if a_confirmer:
+        st.caption(f"Provisoire, à confirmer : {', '.join(a_confirmer)}.")
     if par_defaut:
-        st.caption("† " + ("  \n".join(par_defaut) if detail else f"Valeurs par défaut, voir « {ETAPES[DONNEES]} »."))
-    if faites and acces.en_test(calcul_choisi()):
+        st.caption("† " + "  \n".join(par_defaut))
+    if en_test:
         st.caption("En test : vérifiez les résultats avant de les utiliser.")
 
 
@@ -511,16 +523,15 @@ def autres_resistances(
         if all(ligne.statut == NON_CALCULE for ligne in celles_du_calcul):
             faites = celles_du_calcul[:1]
         en_test = " · :gray[en test]" if acces.en_test(calcul) else ""
-        with st.container(
-            key=f"parcours_autre_{calcul}", horizontal=True, wrap=False, vertical_alignment="center"
-        ):
-            st.markdown(
-                f"**{calculs[calcul][0]}**{en_test}  \n"
-                + "  \n".join(
-                    (f"{ligne.precision or ligne.article} : " if len(faites) > 1 else "") + _resultat(ligne)
-                    for ligne in faites
-                )
-            )
-            st.button("Ouvrir", key=f"bouton_ouvrir_{calcul}", on_click=choisir_le_calcul, args=(calcul,))
+        # Toute la ligne est le bouton : plus facile à toucher et trois fois moins d'éléments à envoyer (rapidité)
+        st.button(
+            f"**{calculs[calcul][0]}**{en_test} : "
+            + " ; ".join(
+                (f"({ligne.precision or ligne.article}) " if len(faites) > 1 else "") + _resultat(ligne)
+                for ligne in faites
+            ),
+            key=f"bouton_ouvrir_{calcul}", icon=":material/chevron_right:", icon_position="right", width="stretch",
+            on_click=choisir_le_calcul, args=(calcul,),
+        )
     if any(ligne.valeurs_par_defaut for celles_du_calcul in par_calcul.values() for ligne in celles_du_calcul):
         st.caption("† Calculé avec des valeurs par défaut, à vérifier en ouvrant le calcul.")

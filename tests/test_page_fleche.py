@@ -103,7 +103,7 @@ def test_note_pdf():
         donnees["pdf"] = produire_pdf(*args, **kwargs)
         return donnees["pdf"]
 
-    with mock.patch.object(interface_note, "produire_pdf", side_effect=produire):
+    with mock.patch.object(interface_note, "note_a_la_demande", side_effect=produire):
         _page(fleche_portee="3600 mm", fleche_elastique="15 mm", fleche_charges_continues="10.5 mm")
     # Une flèche n'est ni une charge ni une résistance : titres des colonnes propres à cette page
     assert donnees["colonnes_du_resume"] == ["Flèche", "Flèche maximale"]
