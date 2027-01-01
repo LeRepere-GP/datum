@@ -115,3 +115,16 @@ def test_refus_K_L_section_effective_elancee():
     # Sans support : d/b de la section effective = 237 / 81 = 2,93 > 2,5 (K_L selon 7.5.6.4, à venir)
     with pytest.raises(ValueError, match="7.5.6.4"):
         b6.verifier_flexion_au_feu(191.0, 292.0, 9.8, 60, 2, 1)
+
+
+def test_formule_de_x_t_affichee_a_20_min():
+    # B.5 : t = 20 min exactement : la trace montre « x_t = 7 mm (t >= 20 min) », pas la formule t / 20 x 7
+    r = b6.verifier_flexion_au_feu(191.0, 292.0, 9.8, 20, 2, 1, support_lateral_aux_appuis=True)
+    assert r.etape("x_t").valeur == 7
+    assert "geq 20" in r.etape("x_t").formule
+
+
+def test_degre_de_resistance_au_feu_charge_nulle():
+    # Aucune charge spécifiée (0 kN·m) : permis, la résistance de 10 kN·m est supérieure
+    v = b7.verifier_degre_de_resistance_au_feu(0.0, 10.0)
+    assert v.ratio == 0 and v.respecte

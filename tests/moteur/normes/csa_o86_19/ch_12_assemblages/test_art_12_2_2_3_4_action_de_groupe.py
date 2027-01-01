@@ -124,3 +124,8 @@ def test_plaques_en_acier_hors_du_tableau(A_m, A_s):
 def test_valeurs_invalides(fonction, arguments):
     with pytest.raises(ValueError):
         fonction(*arguments)
+
+
+def test_plage_2_a_12_derniere_aire_du_tableau():
+    # Tableau 12.3 (p. 179) : A_m = 130 000 mm² exactement, rapport de 10 : ligne 76 001 à 130 000, 3 attaches
+    assert J_G_plaques_en_acier(3, 130000, 13000) == 0.99

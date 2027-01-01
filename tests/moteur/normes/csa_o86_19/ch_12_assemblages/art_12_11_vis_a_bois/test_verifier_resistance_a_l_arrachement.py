@@ -163,3 +163,8 @@ def test_epaisseur_d_un_panneau_non_arrondie():
 
     assert t_1(t_1=12.5, materiau_cote_tete=CONTREPLAQUE_OU_OSB) == "12.5 mm (0.492 po)"
     assert t_1() == 38  # bois de sciage : arrondi au mm habituel, fait par la note
+
+
+def test_L_pt_vis_filetee_sur_toute_sa_longueur():
+    # Filet de 50 mm sur une vis de 50 mm, permis : 50 mm - 38 mm (élément côté tête) = 12 mm
+    assert L_pt(50, 50, 38, 89) == pytest.approx(12)

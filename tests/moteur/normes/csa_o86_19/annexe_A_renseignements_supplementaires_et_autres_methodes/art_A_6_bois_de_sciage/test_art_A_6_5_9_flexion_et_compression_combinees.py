@@ -80,3 +80,30 @@ def test_verification_detaillee_P_f_atteint_P_E():
 def test_verification_detaillee_fleche_negative_refusee():
     with pytest.raises(ValueError):
         verifier_flexion_et_compression_detaillee(38, 140, AXE_FORT, 3000, 1, 6500, 10, 60_000, 0.5, 3_000_000, -1)
+
+
+@pytest.mark.parametrize("P_r, M_r, P_E", [(0, 3e6, 6e4), (6e4, 0, 6e4), (6e4, 3e6, 0)])  # N, N·mm, N
+def test_resistance_nulle_message_clair(P_r, M_r, P_E):
+    with pytest.raises(ValueError, match="P_r, M_r et P_E doivent être positives"):
+        equation_d_interaction_detaillee(0, P_r, 500_000, M_r, P_E, 5)
+
+
+def test_charges_et_fleche_nulles_permises():
+    # Aucune charge ni flèche : membre de gauche = 0, conforme (une valeur nulle n'est pas négative)
+    assert equation_d_interaction_detaillee(0, 60_000, 0, 3_000_000, 61_938, 0) == 0
+    r = verifier_flexion_et_compression_detaillee(38, 140, AXE_FORT, 3000, 1, 6500, 0, 60_000, 0, 3_000_000, 0)
+    assert r.verification.ratio == 0 and r.verification.respecte
+
+
+def test_verification_detaillee_P_f_exactement_egale_a_P_E():
+    # 2x6, L = 3000 mm, axe fort : P_E = 61 938 N. À P_f = P_E : non conforme avec un motif, sans erreur
+    def verifier(P_f):  # kN
+        return verifier_flexion_et_compression_detaillee(
+            38, 140, AXE_FORT, 3000, 1, 6500, P_f, 60_000, 0.5, 3_000_000, 5
+        )
+
+    p_e = verifier(1).etape("P_E").valeur  # N
+    assert p_e / 1000 * 1000 == p_e  # égalité exacte malgré la conversion de N à kN
+    r = verifier(p_e / 1000)
+    assert not r.verification.respecte and math.isinf(r.verification.ratio)
+    assert r.verification.motif

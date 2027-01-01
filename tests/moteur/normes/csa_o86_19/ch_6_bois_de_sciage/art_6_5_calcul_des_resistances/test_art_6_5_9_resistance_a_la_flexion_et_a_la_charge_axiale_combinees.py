@@ -301,3 +301,36 @@ def test_verification_traction_depassee():
     r = verifier_flexion_et_traction(T_f=45, T_r=60_000, M_f=1.5, M_r=3_000_000)
     assert r.verification.ratio == pytest.approx(1.25)
     assert not r.verification.respecte
+
+
+@pytest.mark.parametrize("P_r, M_r, P_E_", [(0, 5e6, 1e5), (5e4, 0, 1e5), (5e4, 5e6, 0)])  # N, N·mm, N
+def test_compression_resistance_nulle_message_clair(P_r, M_r, P_E_):
+    # Le message nomme les résistances (et non « P_f doit être inférieure à P_E » ni une division par zéro)
+    with pytest.raises(ValueError, match="P_r, M_r et P_E doivent être positives"):
+        equation_d_interaction_en_compression(0, P_r, 2_000_000, M_r, P_E_)
+
+
+@pytest.mark.parametrize("b, d", [(0, 140), (38, 0)])  # mm
+def test_I_dimension_nulle(b, d):
+    with pytest.raises(ValueError, match="6.5.9"):
+        I(b, d, AXE_FORT)
+
+
+def test_P_f_exactement_egale_a_P_E():
+    # 2x6, L = 3000 mm, axe fort : P_E = 61 938 N. À P_f = P_E, 1 - P_f / P_E = 0 : non conforme avec un
+    # motif, sans erreur
+    r = verifier_flexion_et_compression(38, 140, AXE_FORT, 3000, 1, 6500, 1, 60_000, 0.5, 3_000_000)
+    p_e = r.etape("P_E").valeur  # N
+    assert p_e / 1000 * 1000 == p_e  # égalité exacte malgré la conversion de N à kN
+    r = verifier_flexion_et_compression(38, 140, AXE_FORT, 3000, 1, 6500, p_e / 1000, 60_000, 0.5, 3_000_000)
+    assert not r.verification.respecte and math.isinf(r.verification.ratio)
+    assert r.verification.motif
+
+
+def test_verification_sans_charge_axiale_ou_sans_moment():
+    # Une valeur nulle est permise. P_f = 0 kN : (500 000 N·mm / 3 000 000 N·mm) = 0,16667
+    r = verifier_flexion_et_compression(38, 140, AXE_FORT, 3000, 1, 6500, 0, 60_000, 0.5, 3_000_000)
+    assert r.verification.ratio == pytest.approx(0.16667, abs=1e-5)
+    # M_f = 0 kN·m : (10 000 N / 60 000 N)² = 0,02778
+    r = verifier_flexion_et_compression(38, 140, AXE_FORT, 3000, 1, 6500, 10, 60_000, 0, 3_000_000)
+    assert r.verification.ratio == pytest.approx(0.02778, abs=1e-5)

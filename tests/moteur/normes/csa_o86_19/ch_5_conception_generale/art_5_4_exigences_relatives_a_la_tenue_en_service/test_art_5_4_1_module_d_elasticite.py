@@ -20,3 +20,8 @@ def test_E_S_humide_traite():
 def test_E_S_valeurs_invalides(E, K_SE, K_T):
     with pytest.raises(ValueError, match="5.4.1"):
         E_S(E, K_SE, K_T)
+
+
+def test_E_S_K_T_nul():
+    with pytest.raises(ValueError, match="5.4.1"):
+        E_S(9500, 1, 0)

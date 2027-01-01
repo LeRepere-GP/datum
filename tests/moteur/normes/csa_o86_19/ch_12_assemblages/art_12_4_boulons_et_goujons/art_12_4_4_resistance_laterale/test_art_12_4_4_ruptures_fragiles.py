@@ -104,3 +104,21 @@ def test_resistance_a_un_angle():
 def test_valeurs_refusees(appel):
     with pytest.raises(ValueError, match="12.4.4"):
         appel()
+
+
+def test_PG_ri_aire_nette_nulle_permise():
+    # Une seule file : A_PGi = 0 mm². 0,7 x (4000 N + 6000 N) / 2 = 3500 N
+    assert PG_ri(4000, 6000, 5.5, 0) == pytest.approx(3500)
+
+
+@pytest.mark.parametrize(
+    "appel",
+    [
+        lambda: QS_i(0, 150, 200),
+        lambda: QS_i(38, 0, 200),
+        lambda: resistance_a_un_angle(8000, 0, 30),
+    ],
+)
+def test_valeurs_nulles_refusees(appel):
+    with pytest.raises(ValueError, match="12.4.4"):
+        appel()
