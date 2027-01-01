@@ -20,6 +20,7 @@ Un texte déjà entré garde son sens si l'unité par défaut change (« 89 » e
 Les dimensions nominales (ex. « 2x6 ») et les dimensions brutes restent en po (retour #10).
 """
 
+import functools
 import math
 
 import streamlit as st
@@ -62,6 +63,7 @@ _EXEMPLES = {
 }
 _CALCULATRICE = (
     "Calculs permis : + - * x / ^ %, parenthèses (ex. (2 + 3)/2 po, 8 pi + 36 po - 50 mm, 50% de 4 po). "
+    "Un pourcentage ajouté s'applique à la valeur qui précède : 10 kN + 10% = 11 kN. "
     "« - » est toujours une soustraction : écrire 8' 6\" ou 2 1/4 po, sans tiret. Décimales avec un point "
     "ou une virgule (3.5 ou 3,5) ; milliers avec une espace (40 000) ; notation scientifique (1e3)."
 )
@@ -258,6 +260,32 @@ def _cle_texte_lu(key: str) -> str:
     return f"_{key}__texte_lu"  # texte qui a donné la valeur retenue
 
 
+@functools.lru_cache(maxsize=1024)  # refait à chaque passage pour chaque champ : lu une seule fois par texte
+def _lectures(saisie: str, nom_grandeur: str) -> tuple[float, ...]:
+    """
+    Valeurs métriques que le texte peut donner aujourd'hui, avec l'unité par défaut métrique puis impériale.
+
+    Returns:
+        tuple[float, ...]: Une seule valeur si une unité est écrite (l'unité par défaut ne change rien), deux
+            sinon ; vide si le texte est refusé.
+    """
+    try:
+        metrique, imperiale = (lire_grandeur(saisie, nom_grandeur, defaut) for defaut in (False, True))
+    except ValueError:
+        return ()
+    return (metrique,) if math.isclose(metrique, imperiale) else (metrique, imperiale)
+
+
+def _est_encore_valide(valeur: float, saisie: str, nom_grandeur: str) -> bool:
+    """
+    True si la valeur retenue est encore une lecture du texte. Faux pour une valeur gardée dans le navigateur (ou
+    dans une séance ouverte) avant une correction de la saisie : « 40 000/2 N » était lu 40 N (PR #230).
+    """
+    # Tolérance : remplir() écrit la valeur avec 6 chiffres significatifs, donc le texte peut être arrondi
+    return any(math.isclose(valeur, lecture, rel_tol=1e-5, abs_tol=1e-9)
+               for lecture in _lectures(saisie, nom_grandeur))
+
+
 def champ(
     libelle: str,
     nom_grandeur: str,
@@ -273,7 +301,8 @@ def champ(
 
     Le champ garde le texte entré ; une ligne dessous donne la valeur retenue dans les deux unités. Un
     nombre sans unité prend l'unité par défaut (barre latérale). Le texte n'est relu que s'il change :
-    changer l'unité par défaut ne change pas le sens d'une valeur déjà entrée.
+    changer l'unité par défaut ne change pas le sens d'une valeur déjà entrée. Exception : une valeur gardée
+    qui n'est plus celle du texte (voir _est_encore_valide()) est relue.
 
     Args:
         libelle (str): Libellé ; « {unite} » y est remplacé par l'unité par défaut (ex. « $L_b$ ({unite}) »).
@@ -303,7 +332,17 @@ def champ(
     if not saisie.strip():
         st.session_state[cle_metrique], st.session_state[cle_texte_lu] = None, ""
         return None
-    if saisie != st.session_state.get(cle_texte_lu) or st.session_state.get(cle_metrique) is None:
+    a_relire = saisie != st.session_state.get(cle_texte_lu) or st.session_state.get(cle_metrique) is None
+    if not a_relire and not _est_encore_valide(st.session_state[cle_metrique], saisie, nom_grandeur):
+        if len(_lectures(saisie, nom_grandeur)) == 2:
+            # Sans unité écrite : l'unité par défaut du moment de la saisie n'est pas connue, donc on la demande
+            # au lieu de deviner. L'ancienne valeur reste en mémoire : le message reste jusqu'à la correction.
+            conteneur.error(
+                f"« {saisie} » : la lecture de cette écriture a été corrigée. Ajouter l'unité "
+                f"(ex. {unite(nom_grandeur)}).", icon=":material/error:")
+            return None
+        a_relire = True
+    if a_relire:
         try:
             st.session_state[cle_metrique] = lire_grandeur(saisie, nom_grandeur, en_imperial(nom_grandeur))
         except ValueError as raison:
