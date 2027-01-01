@@ -42,11 +42,10 @@ from moteur.commun.note_de_calcul import formater_ligne_du_resume
 # Étapes d'une page, dans l'ordre : identifiant -> nom affiché. Mêmes identifiants pour toutes les pages (mêmes
 # styles et mêmes boutons), noms propres à chaque page. « PIECE » : ce qui est calculé (pièce ou éléments assemblés).
 CALCUL, PIECE, CONDITIONS, DONNEES = "calcul", "piece", "conditions", "donnees"
-PAGE_BOIS_DE_SCIAGE, PAGE_ASSEMBLAGES, PAGE_FEU = "", "assemblages_", "feu_"
+PAGE_BOIS_DE_SCIAGE, PAGE_ASSEMBLAGES = "", "assemblages_"
 NOMS_DES_ETAPES = {
     PAGE_BOIS_DE_SCIAGE: {CALCUL: "Calcul", PIECE: "Pièce", CONDITIONS: "Conditions", DONNEES: "Données et charge"},
     PAGE_ASSEMBLAGES: {CALCUL: "Attache", PIECE: "Éléments", CONDITIONS: "Conditions", DONNEES: "Charge et nombre"},
-    PAGE_FEU: {CALCUL: "Élément", PIECE: "Pièce", CONDITIONS: "Exposition", DONNEES: "Faces et charge"},
 }
 # Pages où chaque calcul a ses propres entrées (ex. les éléments cloués ne sont pas les éléments boulonnés) : les étapes
 # faites sont alors notées calcul par calcul, pour ne jamais présenter comme confirmées des entrées jamais vues.
@@ -472,6 +471,9 @@ def _resultat(ligne: LigneDuResume, separateur: str = " · ") -> str:
         ligne (LigneDuResume): Ligne du résumé.
         separateur (str, optional): Entre la résistance, le ratio et le statut. Default to " · ".
     """
+    if ligne.duree_de_resistance_au_feu is not None:
+        # Une seule valeur à lire : la durée. La charge et la résistance à cette durée sont dans l'étape et la note
+        return f":material/local_fire_department: **{ligne.statut}** au feu" + " †" * bool(ligne.valeurs_par_defaut)
     textes = formater_ligne_du_resume(ligne)
     morceaux = []
     # Résistance sans symbole dans la norme (boulons, 12.4.4.2) : la charge maximale permise, nommée avec sa charge
@@ -489,11 +491,22 @@ def _resultat(ligne: LigneDuResume, separateur: str = " · ") -> str:
     return separateur.join(morceaux)
 
 
+def _precision(ligne: LigneDuResume, lignes: list[LigneDuResume]) -> str:
+    """
+    Article ou précision devant un résultat, si le calcul a plusieurs vérifications (ex. cisaillement et entaille). Sans
+    objet pour la durée au feu, qui se nomme elle-même.
+    """
+    autres = [l for l in lignes if l.duree_de_resistance_au_feu is None]
+    if ligne.duree_de_resistance_au_feu is not None or len(autres) < 2:
+        return ""
+    return f"({ligne.precision or ligne.article}) "
+
+
 def charge_entree(lignes: list[tuple[str, LigneDuResume]]) -> str:
     """Charge du calcul choisi, pour la ligne repliée de « Données et charge » (ex. « M_f = 3.50 kN·m »)."""
     charges = []
     for calcul, ligne in lignes:
-        if calcul == st.session_state[_cle(CLE_DU_CALCUL)] and ligne.charge is not None:
+        if calcul == st.session_state[_cle(CLE_DU_CALCUL)] and ligne.charge is not None and ligne.duree_de_resistance_au_feu is None:
             textes = formater_ligne_du_resume(ligne)
             nom = f"${ligne.symbole_charge}$" if ligne.symbole_charge else ligne.nom_charge
             valeur = iu.texte_significatif(ligne.charge, ligne.grandeur) if ligne.grandeur else textes["charge"]
@@ -503,7 +516,7 @@ def charge_entree(lignes: list[tuple[str, LigneDuResume]]) -> str:
 
 def _ecrire_le_resultat(
     lignes: list[tuple[str, LigneDuResume]], prefixe: str = "", separateur: str = " · ", detail: bool = False,
-    alertes: tuple[str, ...] = (), raisons: dict[str, str] | None = None,
+    alertes: tuple[str, ...] = (),
 ) -> None:
     """
     Écrit le résultat du calcul choisi dans le conteneur courant. Une résistance calculée avec des étapes pas
@@ -518,25 +531,25 @@ def _ecrire_le_resultat(
             manque). Default to False.
         alertes (tuple[str, ...], optional): Autres avertissements de l'étape à rappeler (ex. des clous qui n'entrent
             pas dans la face) : un « Conforme » ne doit jamais les faire oublier. Default to ().
-        raisons (dict[str, str] | None, optional): Calcul -> pourquoi il n'est pas calculé, si ce n'est pas une donnée à
-            entrer (ex. pièce trop mince pour le feu). Default to None.
     """
     faites = [ligne for cle, ligne in lignes if cle == calcul_choisi()]
     if all(ligne.statut == NON_CALCULE for ligne in faites):
         faites = []
     for ligne in faites:
-        # Plusieurs vérifications dans un calcul (ex. cisaillement et entaille) : l'article ou la précision
-        debut = " ".join(filter(None, [prefixe, f"({ligne.precision or ligne.article})" if len(faites) > 1 else ""]))
+        # La durée au feu suit la résistance du même calcul : son nom n'est pas répété
+        debut = "" if ligne.duree_de_resistance_au_feu is not None else " ".join(
+            filter(None, [prefixe, _precision(ligne, faites).strip()])
+        )
         st.markdown(f"{debut} : " * bool(debut) + _resultat(ligne, separateur=separateur))
-    raison = (raisons or {}).get(calcul_choisi())
-    if not faites and raison:
-        st.markdown(f"{prefixe} : " * bool(prefixe) + raison)
-    elif not faites:
+    if not faites:
         st.markdown(f"{prefixe} : " * bool(prefixe) + f"{'pas' if prefixe else 'Pas'} encore calculé, voir « {nom_de_l_etape(DONNEES)} ».")
+    if not faites:
         return
     a_confirmer = [nom_de_l_etape(e).lower() for e in (PIECE, CONDITIONS, DONNEES) if e not in _faites()]
     par_defaut = list(dict.fromkeys(note for ligne in faites for note in ligne.valeurs_par_defaut))
-    en_test = acces.en_test(calcul_choisi())
+    en_test = acces.en_test(calcul_choisi()) or (
+        acces.en_test("feu") and any(ligne.duree_de_resistance_au_feu is not None for ligne in faites)
+    )
     if not detail:
         # Barre du cellulaire : une seule ligne courte, pour laisser la place à l'étape
         rappels = ["provisoire"] * bool(a_confirmer) + ["† valeurs par défaut"] * bool(par_defaut) + ["en test"] * en_test
@@ -557,8 +570,7 @@ def _ecrire_le_resultat(
 
 
 def barre_du_resultat(
-    lignes: list[tuple[str, LigneDuResume]], noms: dict[str, str], alertes: tuple[str, ...] = (),
-    raisons: dict[str, str] | None = None,
+    lignes: list[tuple[str, LigneDuResume]], noms: dict[str, str], alertes: tuple[str, ...] = ()
 ) -> None:
     """
     Résultat du calcul choisi, toujours visible au bas de l'écran (st.bottom) sur un cellulaire.
@@ -567,19 +579,18 @@ def barre_du_resultat(
         lignes (list[tuple[str, LigneDuResume]]): Voir lignes_du_resume().
         noms (dict[str, str]): Identifiant du calcul -> nom.
         alertes (tuple[str, ...], optional): Voir _ecrire_le_resultat(). Default to ().
-        raisons (dict[str, str] | None, optional): Voir _ecrire_le_resultat(). Default to None.
     """
     calcul = st.session_state[_cle(CLE_DU_CALCUL)]
     if not calcul:
         return
     with st.bottom, st.container(key="parcours_barre", gap="xxsmall"):
-        _ecrire_le_resultat(lignes, prefixe=f"**{noms[calcul]}**", alertes=alertes, raisons=raisons)
+        _ecrire_le_resultat(lignes, prefixe=f"**{noms[calcul]}**", alertes=alertes)
         iu.bouton_de_l_unite_des_charges()  # la barre latérale est cachée sur un cellulaire
 
 
 def panneau_du_resultat(
     dans, lignes: list[tuple[str, LigneDuResume]], noms: dict[str, str], figures: list[tuple[str, int]],
-    alertes: tuple[str, ...] = (), raisons: dict[str, str] | None = None,
+    alertes: tuple[str, ...] = (),
 ) -> None:
     """
     Résultat du calcul choisi, dans la colonne de droite sur un ordinateur : résistance dans l'unité choisie,
@@ -591,7 +602,6 @@ def panneau_du_resultat(
         noms (dict[str, str]): Identifiant du calcul -> nom.
         figures (list[tuple[str, int]]): Figures du calcul : (SVG, largeur en pixels).
         alertes (tuple[str, ...], optional): Voir _ecrire_le_resultat(). Default to ().
-        raisons (dict[str, str] | None, optional): Voir _ecrire_le_resultat(). Default to None.
     """
     calcul = calcul_choisi()
     with dans:
@@ -600,7 +610,7 @@ def panneau_du_resultat(
             st.caption("Choisissez un calcul : le résultat s'affiche ici et se met à jour à chaque étape.")
             return
         st.subheader(noms[calcul], anchor=False)
-        _ecrire_le_resultat(lignes, separateur="  \n", detail=True, alertes=alertes, raisons=raisons)
+        _ecrire_le_resultat(lignes, separateur="  \n", detail=True, alertes=alertes)
         for svg, largeur in figures:
             st.image(svg, width=largeur)
 
@@ -608,7 +618,6 @@ def panneau_du_resultat(
 def autres_resistances(
     lignes: list[tuple[str, LigneDuResume]], calculs: dict[str, tuple[str, str]], offerts: list[str],
     titre: str = "Autres résistances de cette pièce", reprises: dict[str, tuple] | None = None,
-    raisons: dict[str, str] | None = None,
 ) -> None:
     """
     Fin du parcours : les autres résistances de la même pièce, sans rien ressaisir (choix de Gabriel, « la liste
@@ -622,8 +631,6 @@ def autres_resistances(
         reprises (dict[str, tuple] | None, optional): Page aux entrées séparées : calcul -> (texte, rappel, arguments)
             d'un bouton qui reprend les entrées du calcul choisi, au lieu d'un résultat calculé avec d'autres entrées. Un
             calcul absent de ce dictionnaire a déjà les siennes : sa ligne le dit. Default to None (mêmes entrées).
-        raisons (dict[str, str] | None, optional): Calcul -> pourquoi il n'est pas calculé, si ce n'est pas une donnée à
-            entrer (ex. pièce trop mince pour le feu). Default to None.
     """
     if not st.session_state[_cle(CLE_TERMINE)]:
         return  # fin du parcours pas encore affichée : rien à envoyer (rapidité)
@@ -649,14 +656,13 @@ def autres_resistances(
             continue
         if reprises is not None:
             en_test += " · :gray[ses propres entrées]"
-        raison = (raisons or {}).get(calcul) if all(ligne.statut == NON_CALCULE for ligne in faites) else None
         # Toute la ligne est le bouton : plus facile à toucher et trois fois moins d'éléments à envoyer (rapidité)
         st.button(
             f"**{calculs[calcul][0]}**{en_test} : "
-            + (raison or " ; ".join(
-                (f"({ligne.precision or ligne.article}) " if len(faites) > 1 else "") + _resultat(ligne)
+            + " ; ".join(
+                _precision(ligne, faites) + _resultat(ligne)
                 for ligne in faites
-            )),
+            ),
             key=f"bouton_ouvrir_{calcul}", icon=":material/chevron_right:", icon_position="right", width="stretch",
             on_click=choisir_le_calcul, args=(calcul,),
         )

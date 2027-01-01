@@ -338,7 +338,7 @@ sous le titre « Commentaires », à gauche de la vérification. C'est une donn�
 il n'entre pas dans la trace (`Resultat`). L'en-tête de la note est dans une section repliable,
 à la fin de chaque page de calcul, juste avant la note (moins de défilement avant le calcul).
 
-**Parcours guidé** (choix de Gabriel, 1er janv. 2027 ; `interface_parcours.py`) : les pages Bois de sciage, Assemblages et Résistance au feu suivent des
+**Parcours guidé** (choix de Gabriel, 1er janv. 2027 ; `interface_parcours.py`) : la page Bois de sciage suit des
 étapes dans l'ordre logique (calcul, pièce, conditions, données et charge), une seule ouverte à la fois. Une étape
 faite est repliée en une ligne modifiable ; le résultat reste visible, à droite avec la figure sur un ordinateur
 (l'usage principal) et au bas de l'écran sur un cellulaire ; à la fin, les autres
@@ -436,10 +436,10 @@ la charge P_f, la longueur L et la section b × d.
   réserve déjà l'adresse `/Accueil` au point d'entrée.
 - **Page Tenue en service** (demande de Gabriel du 1er janv. 2027) : `pages/4_Tenue en service.py`, la flèche (5.4.2
   et 5.4.3). À part de la page Bois de sciage, réservée au chapitre 6 ; aucune entrée en commun avec elle.
-- **Page Résistance au feu** (demande de Gabriel du 1er janv. 2027) : `pages/5_Resistance au feu.py`, annexe B, avec le
-  parcours guidé (poutre, poteau ou traction). À part de la page Bois de sciage, réservée au chapitre 6 : mêmes champs pour
-  la pièce (`interface_piece.py`, commun aux deux pages), mais ses propres entrées ; un bouton reprend la pièce de la
-  page Bois de sciage.
+- **Résistance au feu** (décisions de Gabriel du 1er janv. 2027) : une case à cocher dans les calculs de la page Bois de
+  sciage (`interface_feu.py`), pas une page. Le moteur cherche la durée, minute par minute
+  (`art_B_7.degre_de_resistance_au_feu()`) ; rien n'est calculé si la case n'est pas cochée. Le module ne connaît que la
+  section, D, L et une fonction du moteur : il servira au bois lamellé-collé et au bois lamellé-croisé.
 - **Page Assemblages** (datum-retours #30, accord de l'utilisateur du 22 déc. 2026) : `pages/3_Assemblages.py`,
   chapitre 12, un onglet par type d'attache (clous, vis et boulons), avec sa tuile. Chaque élément a ses propres
   entrées (épaisseur, bois), indépendantes de la page Bois de sciage. Les deux pages partagent
@@ -592,7 +592,7 @@ vrais comptes :
 | `general_design.moisture` | `annexe_A/art_A_5_…/art_A_5_4_6` (5.4.6 n'a pas de formule ; elle est à A.5.4.6) | `M_i()`, `c()`, `S()` (valeur absolue) et `sens_du_mouvement()` ; ancienne fonction retirée (elle plafonnait aussi M_f à 28 % par erreur, PR #140) |
 | `general_design.Vibration` | `annexe_A/art_A_5_…/art_A_5_4_5_…` + `annexe_A/tableaux/tableau_A_1_et_A_2_…` (5.4.5 n'a pas de formule ; elle est à A.5.4.5) | fonctions simples de A.5.4.5 (PR #148) : `l_v()`, `EI_eff()`, `K_tss()`, `m_L()`, etc. ; tableaux A.1 et A.2 ; ancienne classe retirée avec `general_design.py` (sa partie bois lamellé-croisé, A.8.5.3, sera écrite à partir de la norme avec le chapitre 8) |
 | `general_design.lateral_brace` | `ch_5/art_5_5` | déplacé : `effort_de_contreventement_lateral()` (1,25 % de la force de compression axiale, sans symbole à 5.5) ; ancienne fonction retirée (PR #153) |
-| `general_design.FireResistance` | `annexe_B` (5.6 n'a pas de formule ; elle renvoie à l'annexe B) | B.3 (`phi()`, `K_D()`, `K_H()`, `K_fi()`), B.4 (`beta_o()`, `beta_n()`, `x_c_0()`, `x_c_n()`), B.5 (`x_t()`) et B.6.2 (`dimension_effective()`, PR #176 ; `dimensions_initiales_minimales()` et `plus_petite_piece_nominale()` pour la page Résistance au feu), B.6.3 (`verifier_flexion_au_feu()`, `verifier_cisaillement_au_feu()`, `verifier_compression_au_feu()` et `verifier_traction_au_feu()`) et B.7 ; ancienne classe retirée avec `general_design.py` |
+| `general_design.FireResistance` | `annexe_B` (5.6 n'a pas de formule ; elle renvoie à l'annexe B) | B.3 (`phi()`, `K_D()`, `K_H()`, `K_fi()`), B.4 (`beta_o()`, `beta_n()`, `x_c_0()`, `x_c_n()`), B.5 (`x_t()`) et B.6.2 (`dimension_effective()`, PR #176 ; `dimensions_initiales_minimales()` et `plus_petite_piece_nominale()` inutilisées par l'interface depuis la 0.46.0), B.6.3 (`verifier_flexion_au_feu()`, `verifier_cisaillement_au_feu()`, `verifier_compression_au_feu()` et `verifier_traction_au_feu()`) et B.7 (`degre_de_resistance_au_feu()` : durée) ; ancienne classe retirée avec `general_design.py` |
 | `sawn_lumber.lumber_category` | `ch_6/art_6_2` | `categorie_de_bois()` |
 | `sawn_lumber.specified_strengths` | `ch_6/art_6_3` | `resistances_prevues()` → `ResistancesPrevues` (`f_b`, `f_v`, `f_c`, `f_cp`, `f_t`, `E`, `E_05`), `classes()` |
 | `sawn_lumber.modification_factors` | `ch_6/art_6_4` | découpé : `K_S()`, `K_T()`, `cas_de_systeme()`, `K_H()`, `K_Z()` (tableaux 6.10 à 6.13) ; la page les appelle directement et `sawn_lumber.py` est retiré (PR #173) |

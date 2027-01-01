@@ -110,19 +110,9 @@ ACCES: dict[str, frozenset[str]] = {
 TESTEES: frozenset[str] = _CASES["testees"]
 
 
-# Calculs d'une page qui partagent une seule case de ACCES_GROUPE_LANTIER.md : calcul -> fonction. Page Résistance au
-# feu : la poutre, le poteau et la traction sont offerts et testés ensemble (« feu »).
-FONCTION_DU_CALCUL = {"feu_poutre": "feu", "feu_poteau": "feu", "feu_tirant": "feu"}
-
-
 def en_test(fonction: str) -> bool:
-    """
-    True si la fonction n'est pas encore cochée comme testée (ACCES_GROUPE_LANTIER.md).
-
-    Args:
-        fonction (str): Identifiant de la fonction (FONCTIONS) ou d'un de ses calculs (FONCTION_DU_CALCUL).
-    """
-    return FONCTION_DU_CALCUL.get(fonction, fonction) not in TESTEES
+    """True si la fonction n'est pas encore cochée comme testée (ACCES_GROUPE_LANTIER.md)."""
+    return fonction not in TESTEES
 
 
 MESSAGE_EN_TEST = (

@@ -108,6 +108,8 @@ class LigneDuResume:
         nom_charge (str): Nom de la charge sans symbole dans la norme (voir Verification), affiché à la
             place du symbole (ex. « Charge spécifiée », B.7). Vide dans les autres cas.
         precision (str): Voir VerificationPrevue.
+        duree_de_resistance_au_feu (int | None): Voir Resultat. Le statut est alors la durée (ex. « 1 h 12 min »), sans ratio :
+            à la durée trouvée, le ratio est toujours près de 100 % et cacherait la vérification qui gouverne.
     """
 
     element: str
@@ -126,6 +128,13 @@ class LigneDuResume:
     valeurs_par_defaut: tuple[str, ...] = ()
     nom_charge: str = ""
     precision: str = ""
+    duree_de_resistance_au_feu: int | None = None
+
+
+def texte_de_la_duree(duree: int) -> str:
+    """Durée en heures et en minutes (ex. 72 -> « 1 h 12 min », 60 -> « 1 h », 45 -> « 45 min »)."""
+    heures, minutes = divmod(duree, 60)
+    return " ".join([f"{heures} h"] * bool(heures) + [f"{minutes} min"] * bool(minutes or not heures))
 
 
 def colonnes_du_resume(lignes: list[LigneDuResume]) -> tuple[str, str]:
@@ -147,6 +156,7 @@ def colonnes_du_resume(lignes: list[LigneDuResume]) -> tuple[str, str]:
 def _ligne_de_la_verification_faite(element: str, r: Resultat, precision: str = "") -> LigneDuResume:
     """Ligne d'une trace qui a sa vérification finale : valeurs prises telles quelles de la trace."""
     v = r.verification
+    duree = r.duree_de_resistance_au_feu
     return LigneDuResume(
         element=element,
         titre=r.titre,
@@ -157,13 +167,14 @@ def _ligne_de_la_verification_faite(element: str, r: Resultat, precision: str = 
         resistance=v.resistance,
         unite=v.unite,
         grandeur=v.grandeur,
-        ratio=v.ratio,
-        respecte=v.respecte,
+        ratio=v.ratio if duree is None else None,
+        respecte=v.respecte if duree is None else None,
         gouverne=False,  # marquée ensuite par _marquer_celle_qui_gouverne()
-        statut=CONFORME if v.respecte else NON_CONFORME,
+        statut=texte_de_la_duree(duree) if duree is not None else CONFORME if v.respecte else NON_CONFORME,
         valeurs_par_defaut=tuple(r.valeurs_par_defaut),
         nom_charge=v.nom_charge,
         precision=precision,
+        duree_de_resistance_au_feu=duree,
     )
 
 

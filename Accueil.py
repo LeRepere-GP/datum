@@ -40,11 +40,6 @@ PAGES = [
 # clous, les vis à bois ou les boulons)
 if any(acces.permis(attache) for attache in ("clous", "vis", "boulons")):
     PAGES.append(st.Page("pages/3_Assemblages.py", title="Assemblages", icon=":material/construction:"))
-# Résistance au feu (annexe B) : page à part, hors du chapitre 6 du bois de sciage (demande de Gabriel, 1er janv. 2027)
-if acces.permis("feu"):
-    PAGES.append(
-        st.Page("pages/5_Resistance au feu.py", title="Résistance au feu", icon=":material/local_fire_department:")
-    )
 # Tenue en service (5.4) : page à part, hors du chapitre 6 du bois de sciage (demande de Gabriel, 1er janv. 2027)
 if acces.permis("fleche"):
     PAGES.append(st.Page("pages/4_Tenue en service.py", title="Tenue en service", icon=":material/straighten:"))
@@ -68,7 +63,6 @@ memoire_des_entrees.garder_au_changement_de_page(st.session_state, page.title)
 OUTIL_DE_LA_PAGE = {
     "Bois de sciage": memoire_des_entrees.OUTIL_BOIS_DE_SCIAGE,
     "Assemblages": memoire_des_entrees.OUTIL_ASSEMBLAGES,
-    "Résistance au feu": memoire_des_entrees.OUTIL_FEU,
     "Tenue en service": memoire_des_entrees.OUTIL_TENUE_EN_SERVICE,
     "Calculatrice d'unités": memoire_des_entrees.OUTIL_CALCULATRICE_UNITES,
 }

@@ -89,6 +89,11 @@ L'utilisateur est ingénieur en structure de bâtiment et utilisera ce logiciel 
   la flèche (5.4, chapitre 5) a sa propre page, sans entrée en commun. L'ingénieur entre la flèche ; seule la portée a
   une valeur par défaut (8 pi).
 - **Mode « dimensions brutes »** : convention de l'utilisateur (hors tableau A.3), à conserver telle quelle.
+- **Résistance au feu = une case à cocher** (décisions de Gabriel, 1er janv. 2027) : dans chaque calcul que l'annexe B permet
+  (`interface_feu.py`), jamais une page ni un calcul à part ; donne la durée en heures (B.1.3 et B.7). La charge est
+  **D + L spécifiées**, entrées à part et non pondérées (B.1.4) : ne jamais se rabattre sur la charge pondérée. Calcul
+  impossible dans le contexte : la case n'est pas proposée ; donnée manquante : la page dit laquelle. À reprendre pour le
+  bois lamellé-collé et le bois lamellé-croisé.
 - **Traction du MSR de plus de 184 mm (tableau 6.8)** (issue #31) : pour les classes sans valeur dans la
   colonne « > 184 mm », utiliser le f_t de la colonne « 64 à 184 mm ». Note * du tableau 6.8 (p. 58) : les
   valeurs des petites hauteurs « peuvent être attribuées à ces dimensions si le bois est classé au niveau
@@ -390,9 +395,9 @@ l'issue #30). Moteur : `moteur/` (tests dans `tests/`). Les anciens modules `saw
 et `general_design.py` sont retirés : les pages appellent directement le moteur.
 
 - `pages/` : pages Streamlit ; `Accueil.py` : point d'entrée et menu ; `pages/0_Accueil des outils.py` : page d'accueil (connexion, puis une tuile par outil offert au compte, issue #128)
-- `interface_commune.py`, `interface_note.py` : affichages communs aux pages de calcul (Bois de sciage, Assemblages, Résistance au feu, Tenue en service) ; résumé et note PDF
-- `interface_piece.py` : champs de la pièce en bois de sciage, communs aux pages Bois de sciage et Résistance au feu (chaque page a ses propres entrées)
-- `interface_parcours.py` : parcours guidé (étapes repliables, grille des calculs, résultat toujours visible), pages Bois de sciage, Assemblages et Résistance au feu ;
+- `interface_commune.py`, `interface_note.py` : affichages communs aux pages de calcul (Bois de sciage, Assemblages, Tenue en service) ; résumé et note PDF
+- `interface_feu.py` : case « Résistance au feu » d'un calcul (annexe B), réutilisable pour d'autres produits
+- `interface_parcours.py` : parcours guidé (étapes repliables, grille des calculs, résultat toujours visible), pages Bois de sciage et Assemblages ;
   le même principe ira à **tous les outils** (Gabriel, 1er janv. 2027) ;
   rien d'important caché (pas d'onglets à faire défiler), calculs classés selon les chapitres de la norme (Gabriel, 1er janv. 2027).
   Des boutons pour les choix, peu de boîtes de texte, mais les **dimensions des pièces restent en saisie libre**

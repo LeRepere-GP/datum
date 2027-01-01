@@ -461,7 +461,7 @@ def test_entrees_gardees_au_changement_de_page(tmp_path):
 
 PAGES = sorted((RACINE / "pages").glob("*.py"))
 # Avec les modules qui créent des champs pour plusieurs pages
-PAGES_ET_MODULES_COMMUNS = PAGES + [RACINE / "interface_commune.py", RACINE / "interface_note.py", RACINE / "interface_piece.py"]
+PAGES_ET_MODULES_COMMUNS = PAGES + [RACINE / "interface_commune.py", RACINE / "interface_note.py"]
 # Tous les fichiers de l'app qui affichent des champs ou des boutons (pages et modules à la racine,
 # ex. retours.py et acces.py)
 FICHIERS_DE_L_APP = PAGES + sorted(RACINE.glob("*.py"))
