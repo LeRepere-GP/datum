@@ -196,10 +196,15 @@ def _connecte_2x6(compte, mot):
 PAGE_ASSEMBLAGES = "pages/3_Assemblages.py"
 
 
-def _connecte_aux_assemblages(mot="mot-admin"):
-    """Connexion, puis ouverture de la page Assemblages (chapitre 12)."""
+def _connecte_aux_assemblages(mot="mot-admin", attache=None):
+    """
+    Connexion, puis ouverture de la page Assemblages (chapitre 12). « attache » (« clous », « vis » ou « boulons ») : sa
+    tuile est choisie ; les champs d'une attache jamais ouverte ne sont pas dans la page (rapidité).
+    """
     at = _connecte_a_l_accueil(mot)
     at.switch_page(PAGE_ASSEMBLAGES).run()
+    if attache:
+        next(b for b in at.button if b.key == f"bouton_calcul_{attache}").click().run()
     assert not at.exception
     return at
 

@@ -1,8 +1,9 @@
 """
 Page Streamlit : calcul des assemblages (CSA O86:19, chapitre 12), datum-retours #30.
 
-Un onglet par type d'attache : les clous et les pointes (12.9) d'abord, puis les autres attaches du
-chapitre 12. Chaque élément de l'assemblage a ses propres entrées (épaisseur et bois), sans passer par la
+Parcours guidé (interface_parcours.py, demande de Gabriel du 1er janv. 2027) : l'attache (clous, vis ou boulons), les
+éléments assemblés, les conditions, puis la charge et le nombre d'attaches. Le résultat est toujours visible. Chaque
+attache a ses propres entrées ; à la fin, le même assemblage peut être repris avec une autre attache. Chaque élément de l'assemblage a ses propres entrées (épaisseur et bois), sans passer par la
 pièce de la page Bois de sciage. Aucune logique de calcul ici : le moteur (moteur/) fait tous les calculs.
 """
 
@@ -12,6 +13,7 @@ import streamlit as st
 import acces
 import config
 import interface_note
+import interface_parcours as parcours
 import interface_unites as iu
 import memoire_des_entrees
 from interface_commune import (
@@ -335,22 +337,118 @@ def etapes_des_modes(resultat) -> list:
 # ---- en-tête ----
 config.configurer_page("Assemblages")
 # Attaches offertes au compte connecté (acces.py, ACCES_GROUPE_LANTIER.md)
-ONGLETS_POSSIBLES = {"clous": "Clous", "vis": "Vis", "boulons": "Boulons"}
+ATTACHES = {"clous": ("Clous", "12.9.3"), "vis": ("Vis", "12.11.3"), "boulons": ("Boulons", "12.4.4")}  # nom, icône
+ONGLETS_POSSIBLES = {cle: nom for cle, (nom, _) in ATTACHES.items()}
 OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
 if not OFFERTS:
     # Le menu ne montre la page qu'aux comptes qui y ont accès ; cette garde couvre un accès direct.
     st.info("Cette page n'est pas offerte à votre compte.", icon=":material/lock:")
     st.stop()
 EDITION = config.choisir_edition()  # une seule pour l'instant : CSA O86:19 (issue #72)
-iu.choisir_systemes()  # unités par défaut des champs, dans la barre latérale
-st.title(config.TITLE, anchor=False)
-st.caption(config.SOUS_TITRE)
+iu.choisir_systemes(bouton_sur_cellulaire=False)  # il est dans la barre du résultat (interface_parcours.py)
 st.header("Assemblages", anchor=False)
-EN_TETE_DE_LA_NOTE = interface_note.place_de_l_en_tete()
-st.divider()
+
+# --- parcours guidé (interface_parcours.py) ---
+parcours.commencer(OFFERTS, parcours.PAGE_ASSEMBLAGES)
+ETAPES_A_GAUCHE, RESULTAT_A_DROITE = parcours.colonnes()
+parcours.grille_des_calculs({"Assemblages (chapitre 12)": OFFERTS}, ATTACHES, ETAPES_A_GAUCHE, "Avec quelles attaches ?")
+ETAPE_ELEMENTS = parcours.Etape(parcours.PIECE, "Quels éléments assembler ?", ETAPES_A_GAUCHE)
+ETAPE_CONDITIONS = parcours.Etape(parcours.CONDITIONS, "Dans quelles conditions ?", ETAPES_A_GAUCHE)
+ETAPE_CHARGE = parcours.Etape(parcours.DONNEES, "Charge et nombre", ETAPES_A_GAUCHE)
+# Chaque attache a ses propres champs dans chaque étape : seuls ceux de l'attache choisie sont affichés
+ELEMENTS = parcours.champs_par_calcul(ETAPE_ELEMENTS, OFFERTS)
+CONDITIONS = parcours.champs_par_calcul(ETAPE_CONDITIONS, OFFERTS)
+ONGLETS = parcours.onglets(ETAPE_CHARGE.corps, OFFERTS, ONGLETS_POSSIBLES)
+
+# Rapidité : les champs et le calcul d'une attache jamais ouverte ne sont pas envoyés. Une fois ouverte, elle le reste
+# (cachée au besoin), pour que ses entrées et sa vérification ne se perdent jamais.
+
+
+def a_sa_charge(attache: str) -> bool:
+    """
+    True si une charge est entrée pour cette attache, même si son calcul est refusé ou si elle est gardée dans le navigateur
+    sans être encore remise dans son champ. Ses entrées ne sont alors jamais remplacées.
+    """
+    en_attente = st.session_state.get(memoire_des_entrees.CLE_EN_ATTENTE, {})
+    # Toutes les clés du champ : Streamlit oublie le texte d'un champ caché (ex. P_fw sous « Vissage en biais »), pas le
+    # texte lu par iu.champ()
+    return any(
+        str(entrees.get(cle) or "").strip()
+        for entrees in (st.session_state, en_attente) for charge in ("nf", "pfw")
+        for cle in iu.cles_d_un_champ(f"{attache}_{charge}")
+    )
+
+
+OUVERTES = [cle for cle in OFFERTS if parcours.deja_ouvert(cle) or a_sa_charge(cle)]
 
 NOTE = {}  # traces des vérifications (nom -> Resultat), pour le résumé et la note PDF
-ONGLETS = dict(zip(OFFERTS, st.tabs([ONGLETS_POSSIBLES[cle] for cle in OFFERTS])))
+FIGURES = {}  # attache -> figures reprises à droite sur un ordinateur : (SVG, largeur en pixels)
+ALERTES = {cle: [] for cle in OFFERTS}  # avertissements à rappeler avec le résultat, une fois l'étape repliée
+RESUMES = {}  # attache -> (éléments, conditions, attaches) : textes des étapes repliées
+ENTREES_REFUSEES = {}  # attache -> True si une dimension de l'étape « Éléments » est refusée (texte illisible...)
+
+
+def alerter(attache: str, texte: str) -> None:
+    """Avertissement affiché ici, dans l'étape « Charge et nombre », et rappelé avec le résultat."""
+    st.warning(texte, icon=":material/warning:")
+    ALERTES[attache].append(texte)
+
+
+def afficher_la_figure(attache: str, *figures: tuple[str, float]) -> None:
+    """
+    Figures de l'assemblage dans l'étape (cellulaire) ; reprises à droite sur un ordinateur, où celles de l'étape sont
+    cachées (interface_parcours.py).
+
+    Args:
+        attache (str): « clous », « vis » ou « boulons ».
+        *figures (tuple[str, float]): (SVG, largeur en unités du SVG pour une échelle de 360).
+    """
+    FIGURES[attache] = [(svg, round(largeur / 360 * largeur_de_la_vue(svg))) for svg, largeur in figures]
+    for numero, (svg, largeur) in enumerate(FIGURES[attache]):
+        with st.container(key=f"parcours_figure_{attache}_{numero}", horizontal_alignment="center"):
+            st.image(svg, width=largeur)
+
+
+def rappeler_la_disposition(attache: str, resultat, pluriel: str) -> None:
+    """Rappel, avec le résultat, d'attaches qui n'entrent pas dans l'assemblage : N_r seule pourrait être « Conforme »."""
+    if not art_12_9_3.les_clous_entrent(resultat):
+        ALERTES[attache].append(
+            f"Ce nombre de {pluriel} n'entre pas dans l'assemblage ou ne peut pas être centré : voir la disposition dans "
+            f"« {parcours.nom_de_l_etape(parcours.DONNEES)} »."
+        )
+
+
+def texte_des_elements(epaisseurs: list, materiau: str, bois: list[str], avec_plaque: bool, angle: float) -> str:
+    """Étape « Éléments » repliée, ex. « 2 x 38 mm (1 1/2 po) S-P-F » ou « 6 mm Plaque d'acier doux + 38 mm S-P-F »."""
+    noms = [materiau.split(" (")[0], bois[-1]] if avec_plaque else bois
+    textes = [f"{iu.texte(e, 'dimension')} {nom}" if e else "dimension à corriger" for e, nom in zip(epaisseurs, noms)]
+    texte = f"{len(textes)} x {textes[0]}" if len(set(textes)) == 1 else " + ".join(textes)
+    return texte + (f" · angle de {angle}°" if angle else "")
+
+
+def arrachement_laisse(attache: str) -> bool:
+    """True si l'assemblage vient de vis tirées en arrachement (ou en est un) : P_fw n'est reprise par aucune attache."""
+    if not st.session_state.get("vis_arrachement"):
+        return False
+    return attache == "vis" or bool(st.session_state.get(f"assemblages_arrachement_laisse_{attache}"))
+
+
+def rappeler_l_arrachement(attache: str) -> None:
+    """Assemblage repris de vis tirées en arrachement : cette charge n'est pas vérifiée pour les clous ni les boulons."""
+    if arrachement_laisse(attache):
+        alerter(attache, "La charge d'arrachement entrée pour les vis n'est pas vérifiée ici : seule la charge latérale "
+                "$N_f$ a été reprise.")
+
+
+def texte_des_conditions(duree: str, *autres: tuple[bool, str]) -> str:
+    """Étape « Conditions » repliée, ex. « durée normale · milieu humide · en biais »."""
+    return " · ".join([f"durée {duree}", *(texte for vrai, texte in autres if vrai)])
+
+
+def elements_valides(attache: str, valides: bool) -> None:
+    """Note si les entrées de l'étape « Éléments » sont lisibles : sinon, l'étape se rouvre à la fin du passage."""
+    ENTREES_REFUSEES[attache] = not valides
+
 
 # Clous et pointes, résistance latérale (12.9.3). Onglet conçu selon le principe de l'application
 # proactive (CLAUDE.md, section « Rapidité ») : dès l'ouverture, un assemblage cloué courant est déjà
@@ -435,10 +533,12 @@ def _prendre_le_clou(choix: int | str) -> None:
     st.session_state["clous_clou"] = choix
 
 
-if "clous" in ONGLETS:
+if "clous" in OUVERTES:
     with ONGLETS["clous"]:
-        afficher_titre_de_l_onglet("Clous et pointes : résistance latérale (12.9.3)", "12.9.3")
+        if parcours.calcul_choisi() == "clous":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Clous et pointes : résistance latérale (12.9.3)", "12.9.3")
         acces.avertir_si_en_test("clous")
+        rappeler_l_arrachement("clous")
         # Liste des clous (tableaux A.21 et A.22 ; clous d'autres fabricants ajoutés à la base) : lue
         # dans la base SQLite, vérifiée une seule fois au démarrage (rapide)
         LISTE_DES_CLOUS = {clou.identifiant: clou for clou in tableau_A_21_A_22.clous()}
@@ -451,13 +551,18 @@ if "clous" in ONGLETS:
         st.session_state.setdefault("clous_clou", CLOU_PROPOSE)
         st.session_state.setdefault("clous_nombre_d_elements", 2)
         with st.container(horizontal_alignment="center"):
-            # --- 1. Le nombre de clous : vide = proposé par Datum. Le champ est placé ici, mais créé plus
-            # bas : le nombre proposé, écrit en gris dans le champ, dépend de N_f et de l'assemblage.
+            # Étape « Charge et nombre » : la charge N_f à côté de la résistance N_r, pour les comparer (datum-retours
+            # #34), puis le nombre de clous et le clou. Places réservées : les champs dépendent des étapes précédentes.
+            COL_CHARGE, COL_RESISTANCE = st.columns(2, width=550)
             with st.container(width=550):
+                # --- 1. Le nombre de clous : vide = proposé par Datum. Le champ est placé ici, mais créé plus
+                # bas : le nombre proposé, écrit en gris dans le champ, dépend de N_f et de l'assemblage.
                 PLACE_DU_NOMBRE_DE_CLOUS = st.empty()
 
-            # --- 2. Le clou : liste des tableaux A.21 et A.22, ou entré à la main (12.9.1)
-            with st.container(width=550):
+                # --- 2. Le clou : liste des tableaux A.21 et A.22, ou entré à la main (12.9.1)
+                # La liste des clous est placée ici, mais créée plus bas (le clou proposé dépend de
+                # l'assemblage) : Streamlit l'affiche à la place réservée
+                PLACE_DE_LA_LISTE = st.empty()
                 A_LA_MAIN = st.toggle(
                     "Clou absent de la liste",
                     key="clous_a_la_main",
@@ -465,9 +570,6 @@ if "clous" in ONGLETS:
                     respecter 12.9.1 : clou ou pointe rond ordinaire en fil d'acier, ou clou ordinaire
                     vrillé, de CSA B111 ou ASTM F1667.""",
                 )
-                # La liste des clous est placée ici, mais créée plus bas (le clou proposé dépend de
-                # l'assemblage entré plus bas) : Streamlit l'affiche à la place réservée
-                PLACE_DE_LA_LISTE = st.empty()
                 CLOU = None
                 if A_LA_MAIN:
                     c1, c2 = st.columns(2)
@@ -484,7 +586,8 @@ if "clous" in ONGLETS:
                         if d_F_entre and longueur_entree else None
                     )
 
-                # --- 3. L'assemblage : 2 ou 3 éléments (12.9.3.2) et leurs épaisseurs
+            # --- 3. Étape « Éléments » : 2 ou 3 éléments (12.9.3.2) et leurs épaisseurs
+            with ELEMENTS["clous"]:
                 nombre_d_elements = st.segmented_control(
                     "Assemblage",
                     options=(2, 3),
@@ -593,61 +696,60 @@ if "clous" in ONGLETS:
                 )
                 if not face_valide:
                     EPAISSEUR_INVALIDE = True  # texte illisible : aucun calcul (comme une épaisseur)
+                elements_valides("clous", not EPAISSEUR_INVALIDE)
 
-                # --- 4. Conditions moins courantes, repliées : K_D, K_SF, traitement, espacements et
-                # coefficients J
-                with st.expander("Durée de la charge et conditions", icon=":material/tune:"):
-                    # K_D (12.2.1.7.1, 5.3.2) : tableau 5.1, ou 5.3.2.2 si les charges sont entrées
-                    DUREE = DUREES[st.radio(
-                        "Durée d'application de la charge", options=DUREES, index=1, key="clous_duree_de_la_charge"
-                    )]
-                    CHARGES, SOURCE_KD = (
-                        choisir_les_charges_de_K_D("clous_") if DUREE == "continue" else (None, "Tableau 5.1")
-                    )
-                    K_D_DE_L_ASSEMBLAGE = art_5_3.K_D_selon_les_charges(DUREE, **(CHARGES or {}))
-                    milieu_humide = st.checkbox(
-                        "Utilisation en milieu humide", key="clous_milieu_humide", help="Tableau 12.1 (K_SF)."
-                    )
-                    vert_a_la_fabrication = st.checkbox(
-                        "Bois vert à la fabrication de l'assemblage (> 19 %)",
-                        key="clous_vert",
-                        help="Tableau 12.1 (K_SF). À cocher si un des éléments est vert.",
-                    )
-                    bois_traite = st.checkbox(
-                        "Bois traité", key="clous_bois_traite",
-                        help="12.2.1.7.3 : aucune valeur de K_T pour les assemblages. À cocher si un des "
-                        "éléments est traité : un avertissement rappelle quand des essais sont exigés.",
-                    )
-                    categorie_d_essences = st.segmented_control(
-                        "Espacements (tableau 12.25)",
-                        options=CATEGORIES_D_ESSENCES_DES_CLOUS,
-                        key="clous_categorie_d_essences",
-                        help="Colonne du tableau 12.25, selon la densité du bois. Thuya géant : choisir la 1re "
-                        "colonne, même s'il est vendu avec les essences nordiques.",
-                    ) or colonne_proposee
-                    fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
-                    biais = st.checkbox(
-                        "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
-                        help="Deux éléments en bois seulement (12.9.3.1). Clous inclinés de 30° par rapport à la "
-                        "verticale : leur pénétration est réduite.",
-                    )
-                    # Deux poses en biais (issues #217 et #221), avec leur propre géométrie et leur propre figure
-                    AU_BOUT = biais and champ_garde(
-                        st.radio, "Pose en biais", "clous_pose_en_biais", POSES_EN_BIAIS[0], options=POSES_EN_BIAIS,
-                        help="Bout d'une pièce sur l'autre (ex. montant sur lisse) : l'élément côté tête est la "
-                        "pièce de bout et le clou entre à la distance $a$ (tableau 12.25) de son extrémité.",
-                    ) == art_12_9_3.POSE_AU_BOUT
-                    rivetes = st.checkbox(
-                        "Clous rivetés du côté éloigné ($J_B$ = 1.6)", key="clous_rivetes",
-                        disabled=TROIS, help="Deux éléments seulement (12.9.3.1) : le clou traverse "
-                        "l'assemblage et il est replié.",
-                    )
-                    diaphragme = st.checkbox(
-                        "Diaphragme ou mur de refend ($J_D$ = 1.3)", key="clous_diaphragme"
-                    )
+            # --- 4. Étape « Conditions » : K_D, K_SF, traitement, espacements et coefficients J
+            with CONDITIONS["clous"]:
+                # K_D (12.2.1.7.1, 5.3.2) : tableau 5.1, ou 5.3.2.2 si les charges sont entrées
+                DUREE = DUREES[st.radio(
+                    "Durée d'application de la charge", options=DUREES, index=1, key="clous_duree_de_la_charge", horizontal=True
+                )]
+                CHARGES, SOURCE_KD = (
+                    choisir_les_charges_de_K_D("clous_") if DUREE == "continue" else (None, "Tableau 5.1")
+                )
+                K_D_DE_L_ASSEMBLAGE = art_5_3.K_D_selon_les_charges(DUREE, **(CHARGES or {}))
+                milieu_humide = st.checkbox(
+                    "Utilisation en milieu humide", key="clous_milieu_humide", help="Tableau 12.1 (K_SF)."
+                )
+                vert_a_la_fabrication = st.checkbox(
+                    "Bois vert à la fabrication de l'assemblage (> 19 %)",
+                    key="clous_vert",
+                    help="Tableau 12.1 (K_SF). À cocher si un des éléments est vert.",
+                )
+                bois_traite = st.checkbox(
+                    "Bois traité", key="clous_bois_traite",
+                    help="12.2.1.7.3 : aucune valeur de K_T pour les assemblages. À cocher si un des "
+                    "éléments est traité : un avertissement rappelle quand des essais sont exigés.",
+                )
+                categorie_d_essences = st.segmented_control(
+                    "Espacements (tableau 12.25)",
+                    options=CATEGORIES_D_ESSENCES_DES_CLOUS,
+                    key="clous_categorie_d_essences",
+                    help="Colonne du tableau 12.25, selon la densité du bois. Thuya géant : choisir la 1re "
+                    "colonne, même s'il est vendu avec les essences nordiques.",
+                ) or colonne_proposee
+                fil_de_bout = st.checkbox("Clouage en fil de bout ($J_E$ = 0.67)", key="clous_fil_de_bout")
+                biais = st.checkbox(
+                    "Clouage en biais ($J_A$ = 0.83)", key="clous_biais",
+                    help="Deux éléments en bois seulement (12.9.3.1). Clous inclinés de 30° par rapport à la "
+                    "verticale : leur pénétration est réduite.",
+                )
+                # Deux poses en biais (issues #217 et #221), avec leur propre géométrie et leur propre figure
+                AU_BOUT = biais and champ_garde(
+                    st.radio, "Pose en biais", "clous_pose_en_biais", POSES_EN_BIAIS[0], options=POSES_EN_BIAIS,
+                    help="Bout d'une pièce sur l'autre (ex. montant sur lisse) : l'élément côté tête est la "
+                    "pièce de bout et le clou entre à la distance $a$ (tableau 12.25) de son extrémité.",
+                ) == art_12_9_3.POSE_AU_BOUT
+                rivetes = st.checkbox(
+                    "Clous rivetés du côté éloigné ($J_B$ = 1.6)", key="clous_rivetes",
+                    disabled=TROIS, help="Deux éléments seulement (12.9.3.1) : le clou traverse "
+                    "l'assemblage et il est replié.",
+                )
+                diaphragme = st.checkbox(
+                    "Diaphragme ou mur de refend ($J_D$ = 1.3)", key="clous_diaphragme"
+                )
 
-            # --- 5. La charge N_f à côté de la résistance N_r, pour les comparer (datum-retours #34)
-            COL_CHARGE, COL_RESISTANCE = st.columns(2, width=550)
+            # --- 5. La charge N_f, à sa place au début de l'étape « Charge et nombre »
             N_f_clous = iu.champ(
                 "$N_f$ ({unite})",
                 "force",
@@ -774,20 +876,18 @@ if "clous" in ONGLETS:
                             # 12.2.1.7.3 : pas de K_T pour les assemblages ; les éléments traités par
                             # ignifugation ou avec un produit qui réduit la résistance demandent des essais
                             # (avertissement visible sans refuser le calcul : décision de Gabriel, PR #190)
-                            st.warning(
+                            alerter(
+                                "clous",
                                 "Bois traité : 12.2.1.7.3 ne donne pas de $K_T$ pour les assemblages. Si le "
                                 "traitement est ignifuge ou réduit la résistance, la résistance doit venir "
                                 "d'essais documentés (4.3.2) : la $N_r$ affichée ne s'applique pas.",
-                                icon=":material/warning:",
                             )
                         if AVEC_PLAQUE:
                             # N_r ne couvre que les clous : le dire clairement (décision de Gabriel, 23 déc. 2026)
-                            st.warning(art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE, icon=":material/warning:")
+                            alerter("clous", art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE)
                         with COL_RESISTANCE:  # à côté du champ N_f
                             afficher_resistance_et_verification(clous_verifies, "N_r")
                         if NOMBRE_A_PROPOSER:
-                            # Proposition écrite près de N_f : le champ du nombre de clous est plus haut
-                            # (hors de l'écran sur un cellulaire)
                             n_F_propose = next(d.valeur for d in clous_verifies.donnees if d.symbole == "n_F")
                             st.markdown(
                                 f"**Proposé : {n_F_propose} clou{'s' if n_F_propose > 1 else ''}**, {CLOU.nom}"
@@ -805,8 +905,9 @@ if "clous" in ONGLETS:
                             f"$K_D = {cs(K_D_DE_L_ASSEMBLAGE)}$, $K_{{SF}} = {cs(K_SF_clous)}$."
                         )
                         afficher_la_disposition(clous_verifies, art_12_9_3.CLOU)
+                        rappeler_la_disposition("clous", clous_verifies, "clous")
 
-            # Champ du nombre de clous, à sa place réservée en haut. Vide : le nombre proposé est écrit en
+            # Champ du nombre de clous, à sa place réservée, sous la charge. Vide : le nombre proposé est écrit en
             # gris (« Proposé » seulement si aucun calcul n'est possible).
             n_F_calcule = None if clous_verifies is None else next(
                 d.valeur for d in clous_verifies.donnees if d.symbole == "n_F"
@@ -824,11 +925,22 @@ if "clous" in ONGLETS:
                     f"nombre tel que N_f <= N_r ({NOMBRE_DE_CLOUS_PAR_DEFAUT} clous tant que N_f est vide).",
                 )
 
-            if clous_verifies is not None:
+            RESUMES["clous"] = (
+                texte_des_elements(epaisseurs, materiau_cote_tete, les_bois, AVEC_PLAQUE, angle),
+                texte_des_conditions(
+                    DUREE, (True, "milieu humide" if milieu_humide else "milieu sec"), (vert_a_la_fabrication, "bois vert"),
+                    (bois_traite, "bois traité"), (fil_de_bout, "fil de bout"), (biais, "en biais"),
+                    (rivetes and not TROIS, "rivetés"), (diaphragme, "diaphragme"),
+                ),
+                "" if clous_verifies is None else f"{n_F_calcule} clou{'s' if n_F_calcule > 1 else ''} de "
+                + (f"{CLOU.longueur_po} po ({CLOU.designation})" if CLOU.longueur_po and CLOU.designation
+                   else f"{iu.texte(CLOU.longueur, 'dimension')}"),
+            )
+            if clous_verifies is not None and parcours.calcul_choisi() == "clous":  # sinon cachés : pas envoyés (rapidité)
                 # Figure de l'assemblage (élévation et disposition proposée) et modes de rupture de 12.9.3.2
                 apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
-                svg = figure(clous_verifies, apparence.principale, apparence.accent, avec_section=False)
-                st.image(svg, width=round(440 / 360 * largeur_de_la_vue(svg)))
+                afficher_la_figure(
+                    "clous", (figure(clous_verifies, apparence.principale, apparence.accent, avec_section=False), 440))
                 svg_des_modes = modes_de_rupture_des_clous(clous_verifies, accent=apparence.accent)
                 with st.container(width=550):
                     st.caption("Modes de rupture de 12.9.3.2 : celui qui gouverne est encadré (rotules "
@@ -884,17 +996,23 @@ def dimension_ou_defaut(libelle: str, cle: str, colonne, par_defaut: float, aide
     return valeur or None
 
 
-if "vis" in ONGLETS:
+if "vis" in OUVERTES:
     with ONGLETS["vis"]:
-        afficher_titre_de_l_onglet("Vis à bois : résistance latérale (12.11.3) et arrachement (12.11.4)", "12.11.3")
+        if parcours.calcul_choisi() == "vis":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Vis à bois : résistance latérale (12.11.3) et arrachement (12.11.4)", "12.11.3")
         acces.avertir_si_en_test("vis")
         with st.container(horizontal_alignment="center"):
+            # Étape « Charge et nombre » : places des charges, à côté des résistances
+            PLACE_DE_L_ARRACHEMENT = st.container(width=550)
+            COL_N_F, COL_N_R = st.columns(2, width=550)
+            PLACE_DE_P_FW = st.container(width=550)
             # --- 1. Le nombre de vis et la vis : champs créés plus bas (ils dépendent de l'assemblage)
             with st.container(width=550):
                 PLACE_DU_NOMBRE_DE_VIS = st.empty()
                 PLACE_DE_LA_VIS = st.container()
 
-                # --- 2. L'assemblage : 2 ou 3 éléments (12.11.3.2), matériaux et épaisseurs
+            # --- 2. Étape « Éléments » : 2 ou 3 éléments (12.11.3.2), matériaux et épaisseurs
+            with ELEMENTS["vis"]:
                 st.session_state.setdefault("vis_nombre_d_elements", 2)
                 VIS_TROIS = (st.segmented_control(
                     "Assemblage", options=(2, 3), format_func=lambda n: f"{n} éléments",
@@ -967,50 +1085,52 @@ if "vis" in ONGLETS:
                 )
                 if not face_valide:
                     VIS_ENTREE_INVALIDE = True  # texte illisible : aucun calcul
+                elements_valides("vis", not VIS_ENTREE_INVALIDE)
 
-                # --- 3. Conditions moins courantes, repliées
-                with st.expander("Durée de la charge et conditions", icon=":material/tune:"):
-                    duree_des_vis = DUREES[st.radio(
-                        "Durée d'application de la charge", options=DUREES, index=1, key="vis_duree_de_la_charge"
-                    )]
-                    charges_des_vis, SOURCE_KD_DES_VIS = (
-                        choisir_les_charges_de_K_D("vis_") if duree_des_vis == "continue" else (None, "Tableau 5.1")
-                    )
-                    K_D_DES_VIS = art_5_3.K_D_selon_les_charges(duree_des_vis, **(charges_des_vis or {}))
-                    conditions_des_vis = dict(
-                        milieu_humide=st.checkbox(
-                            "Utilisation en milieu humide", key="vis_milieu_humide", help="Tableau 12.1 (K_SF)."
-                        ),
-                        bois_vert_a_la_fabrication=st.checkbox(
-                            "Bois vert à la fabrication de l'assemblage (> 19 %)", key="vis_vert",
-                            help="Tableau 12.1 (K_SF). À cocher si un des éléments est vert.",
-                        ),
-                    )
-                    vis_bois_traite = st.checkbox(
-                        "Bois traité", key="vis_bois_traite",
-                        help="12.2.1.7.3 : aucune valeur de K_T pour les assemblages. À cocher si un des "
-                        "éléments est traité : un avertissement rappelle quand des essais sont exigés.",
-                    )
-                    categorie_des_vis = st.segmented_control(
-                        "Espacements (tableau 12.25)", options=CATEGORIES_D_ESSENCES_DES_CLOUS,
-                        key="vis_categorie_d_essences",
-                        help="12.11.2.2 renvoie au tableau 12.25 : colonne selon la densité du bois. Thuya géant : "
-                        "choisir la 1re colonne, même s'il est vendu avec les essences nordiques.",
-                    ) or colonne_des_vis
-                    vis_fil_de_bout = st.checkbox("Vis dans le bois de bout ($J_E$ = 0.67)", key="vis_fil_de_bout")
-                    vis_biais = st.checkbox(
-                        "Vissage en biais ($J_A$ = 0.83)", key="vis_biais",
-                        help="Deux éléments en bois seulement (12.11.3.1). Vis inclinées de 30° par rapport à la "
-                        "verticale : leur pénétration est réduite.",
-                    )
-                    VIS_AU_BOUT = vis_biais and champ_garde(
-                        st.radio, "Pose en biais", "vis_pose_en_biais", POSES_EN_BIAIS[0], options=POSES_EN_BIAIS,
-                        help="Bout d'une pièce sur l'autre (ex. montant sur lisse) : l'élément côté tête est la "
-                        "pièce de bout et la vis entre à la distance $a$ (tableau 12.25) de son extrémité.",
-                    ) == art_12_9_3.POSE_AU_BOUT
+            # --- 3. Étape « Conditions »
+            with CONDITIONS["vis"]:
+                duree_des_vis = DUREES[st.radio(
+                    "Durée d'application de la charge", options=DUREES, index=1, key="vis_duree_de_la_charge", horizontal=True
+                )]
+                charges_des_vis, SOURCE_KD_DES_VIS = (
+                    choisir_les_charges_de_K_D("vis_") if duree_des_vis == "continue" else (None, "Tableau 5.1")
+                )
+                K_D_DES_VIS = art_5_3.K_D_selon_les_charges(duree_des_vis, **(charges_des_vis or {}))
+                conditions_des_vis = dict(
+                    milieu_humide=st.checkbox(
+                        "Utilisation en milieu humide", key="vis_milieu_humide", help="Tableau 12.1 (K_SF)."
+                    ),
+                    bois_vert_a_la_fabrication=st.checkbox(
+                        "Bois vert à la fabrication de l'assemblage (> 19 %)", key="vis_vert",
+                        help="Tableau 12.1 (K_SF). À cocher si un des éléments est vert.",
+                    ),
+                )
+                vis_bois_traite = st.checkbox(
+                    "Bois traité", key="vis_bois_traite",
+                    help="12.2.1.7.3 : aucune valeur de K_T pour les assemblages. À cocher si un des "
+                    "éléments est traité : un avertissement rappelle quand des essais sont exigés.",
+                )
+                categorie_des_vis = st.segmented_control(
+                    "Espacements (tableau 12.25)", options=CATEGORIES_D_ESSENCES_DES_CLOUS,
+                    key="vis_categorie_d_essences",
+                    help="12.11.2.2 renvoie au tableau 12.25 : colonne selon la densité du bois. Thuya géant : "
+                    "choisir la 1re colonne, même s'il est vendu avec les essences nordiques.",
+                ) or colonne_des_vis
+                vis_fil_de_bout = st.checkbox("Vis dans le bois de bout ($J_E$ = 0.67)", key="vis_fil_de_bout")
+                vis_biais = st.checkbox(
+                    "Vissage en biais ($J_A$ = 0.83)", key="vis_biais",
+                    help="Deux éléments en bois seulement (12.11.3.1). Vis inclinées de 30° par rapport à la "
+                    "verticale : leur pénétration est réduite.",
+                )
+                VIS_AU_BOUT = vis_biais and champ_garde(
+                    st.radio, "Pose en biais", "vis_pose_en_biais", POSES_EN_BIAIS[0], options=POSES_EN_BIAIS,
+                    help="Bout d'une pièce sur l'autre (ex. montant sur lisse) : l'élément côté tête est la "
+                    "pièce de bout et la vis entre à la distance $a$ (tableau 12.25) de son extrémité.",
+                ) == art_12_9_3.POSE_AU_BOUT
 
-                # --- 4. Arrachement, en option (12.11.4 : deux éléments seulement, décision de Gabriel, 1er janv.
-                # 2027 ; rien dans la norme sur une vis inclinée tirée en arrachement)
+            # --- 4. Arrachement, en option (12.11.4 : deux éléments seulement, décision de Gabriel, 1er janv.
+            # 2027 ; rien dans la norme sur une vis inclinée tirée en arrachement)
+            with PLACE_DE_L_ARRACHEMENT:
                 ARRACHEMENT_DEMANDE = st.toggle(
                     "Vérifier aussi l'arrachement (12.11.4)", key="vis_arrachement",
                     help="Charge dans l'axe des vis. Vérifié pour deux éléments seulement, sans vissage en biais.",
@@ -1018,12 +1138,12 @@ if "vis" in ONGLETS:
                 VIS_ARRACHEMENT = ARRACHEMENT_DEMANDE and not VIS_TROIS and not vis_biais
                 if ARRACHEMENT_DEMANDE and not VIS_ARRACHEMENT:
                     # Jamais ignoré en silence : la ligne 12.11.4 reste « Non calculé » au Résumé
+                    ALERTES["vis"].append("Arrachement demandé, mais non calculé.")
                     st.error("Arrachement non calculé : vérifié pour deux éléments seulement, sans vissage en "
                              "biais. La charge $P_{fw}$ n'est pas vérifiée et ne compte pas dans le nombre de vis proposé.",
                              icon=":material/error:")
 
             # --- 5. Les charges
-            COL_N_F, COL_N_R = st.columns(2, width=550)
             N_f_vis = iu.champ(
                 "$N_f$ ({unite})", "force", key="vis_nf", conteneur=COL_N_F, min_value=0.0,
                 placeholder="Charge latérale pondérée", icon=":material/input:",
@@ -1031,7 +1151,7 @@ if "vis" in ONGLETS:
             )
             P_fw_vis = None
             if VIS_ARRACHEMENT:
-                COL_P_FW, COL_P_R = st.columns(2, width=550)
+                COL_P_FW, COL_P_R = PLACE_DE_P_FW.columns(2)
                 P_fw_vis = iu.champ(
                     "$P_{fw}$ ({unite})", "force", key="vis_pfw", conteneur=COL_P_FW, min_value=0.0,
                     placeholder="Charge d'arrachement pondérée", icon=":material/input:",
@@ -1079,7 +1199,7 @@ if "vis" in ONGLETS:
                     (tete or art_12_11_1.D_W_COURANTS[calibre]) if acier_cote_tete else None,
                 ))
 
-            # --- 6. La vis, à sa place en haut : calibre et longueur proposés, choisis ou entrés
+            # --- 6. La vis, à sa place sous la charge : calibre et longueur proposés, choisis ou entrés
             with PLACE_DE_LA_VIS:
                 COL_CALIBRE, COL_LONGUEUR = st.columns(2)
                 # Choix lus avant la création des champs : le texte « Proposé : … » en dépend
@@ -1227,19 +1347,20 @@ if "vis" in ONGLETS:
                         if RAISON_AUTRE_VIS:
                             st.caption(RAISON_AUTRE_VIS)
                     if vis_bois_traite:
-                        st.warning(
+                        alerter(
+                            "vis",
                             "Bois traité : 12.2.1.7.3 ne donne pas de $K_T$ pour les assemblages. Si le traitement est "
                             "ignifuge ou réduit la résistance, la résistance doit venir d'essais documentés (4.3.2) : "
-                            "les résistances affichées ne s'appliquent pas.", icon=":material/warning:",
+                            "les résistances affichées ne s'appliquent pas.",
                         )
                     if VIS_AVEC_PLAQUE:
-                        st.warning(art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE, icon=":material/warning:")
+                        alerter("vis", art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE)
                     if arrachement_verifie is not None and arrachement_verifie.valeurs_par_defaut:
                         st.info("Arrachement calculé avec des valeurs par défaut, à confirmer pour la vis choisie. "
                                 + " ".join(arrachement_verifie.valeurs_par_defaut), icon=":material/info:")
                     if N_f_vis and P_fw_vis and arrachement_verifie is not None:
                         # Aucune équation d'interaction en 12.11 : dit à l'écran et dans la note PDF
-                        st.warning(NOTE_SANS_INTERACTION, icon=":material/warning:")
+                        alerter("vis", NOTE_SANS_INTERACTION)
                         for trace in (vis_verifiees, arrachement_verifie):
                             trace.ajouter_note(NOTE_SANS_INTERACTION)
                     n_u_des_vis = vis_verifiees.etape("n_u").valeur
@@ -1249,6 +1370,7 @@ if "vis" in ONGLETS:
                         f"$K_D = {cs(K_D_DES_VIS)}$, $K_{{SF}} = {cs(entrees_des_vis['K_SF'])}$."
                     )
                     afficher_la_disposition(vis_verifiees, art_12_11_3.VIS_A_BOIS)
+                    rappeler_la_disposition("vis", vis_verifiees, "vis")
                     for note in vis_verifiees.notes:
                         if note.startswith("12.11.2.1"):  # avant-trous exigés (G >= 0.50) : à savoir pour la pose
                             st.info(note, icon=":material/info:")
@@ -1262,12 +1384,23 @@ if "vis" in ONGLETS:
                     f"qui suffit pour les charges entrées ({NOMBRE_DE_VIS_PAR_DEFAUT} vis sans charge).",
                 )
 
-            if vis_verifiees is not None:
+            RESUMES["vis"] = (
+                texte_des_elements(epaisseurs_des_vis, materiau_des_vis, bois_des_vis, VIS_AVEC_PLAQUE, angle_des_vis),
+                texte_des_conditions(
+                    duree_des_vis, (True, "milieu humide" if conditions_des_vis["milieu_humide"] else "milieu sec"),
+                    (conditions_des_vis["bois_vert_a_la_fabrication"], "bois vert"), (vis_bois_traite, "bois traité"),
+                    (vis_fil_de_bout, "bois de bout"), (vis_biais, "en biais"),
+                ),
+                "" if vis_verifiees is None else f"{n_F_des_vis} vis, calibre {vis[0]}, "
+                f"{nom_de_la_longueur.get(vis[1]) or iu.texte(vis[1], 'dimension')}",
+            )
+            if vis_verifiees is not None and parcours.calcul_choisi() == "vis":  # sinon cachés : pas envoyés (rapidité)
                 apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
-                for trace in (vis_verifiees, arrachement_verifie):
-                    if trace is not None:
-                        svg = figure(trace, apparence.principale, apparence.accent, avec_section=False)
-                        st.image(svg, width=round((440 if trace is vis_verifiees else 330) / 360 * largeur_de_la_vue(svg)))
+                afficher_la_figure("vis", *(
+                    (figure(trace, apparence.principale, apparence.accent, avec_section=False),
+                     440 if trace is vis_verifiees else 330)
+                    for trace in (vis_verifiees, arrachement_verifie) if trace is not None
+                ))
                 svg_des_modes = modes_de_rupture_des_clous(vis_verifiees, accent=apparence.accent)
                 with st.container(width=550):
                     st.caption("Modes de rupture de 12.11.3.2 : celui qui gouverne est encadré (rotules "
@@ -1389,15 +1522,20 @@ def afficher_voir_plus_des_boulons(resultat) -> None:
         st.markdown(f"{etape.article} {avec_les_symboles(etape.description)} : ${formule}{fin}")
 
 
-if "boulons" in ONGLETS:
+if "boulons" in OUVERTES:
     with ONGLETS["boulons"]:
-        afficher_titre_de_l_onglet("Boulons : résistance latérale (12.4.4)", "12.4.4")
+        if parcours.calcul_choisi() == "boulons":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Boulons : résistance latérale (12.4.4)", "12.4.4")
         acces.avertir_si_en_test("boulons")
+        rappeler_l_arrachement("boulons")
         with st.container(horizontal_alignment="center"):
+            # Étape « Charge et nombre » : la charge à côté de la résistance, puis les boulons
+            COL_N_F_BOULONS, COL_N_R_BOULONS = st.columns(2, width=550)
             with st.container(width=550):
                 # --- 1. Le nombre de boulons : champs créés plus bas (la proposition dépend de l'assemblage)
-                PLACE_DU_NOMBRE_DE_BOULONS = st.empty()
                 COL_DIAMETRE, COL_SENS = st.columns(2)
+                PLACE_DU_NOMBRE_DE_BOULONS = st.empty()
+                PLACE_DES_ESPACEMENTS = st.container()
                 d_F_des_boulons = DIAMETRES_DES_BOULONS[COL_DIAMETRE.selectbox(
                     "Diamètre du boulon, $d_F$", options=list(DIAMETRES_DES_BOULONS), key="boulons_diametre",
                     help="Boulons ASTM A307 ou SAE J429, nuance 2 : f_y = 310 MPa (12.4.4.3.3.3). Trous de 2 mm de "
@@ -1410,7 +1548,8 @@ if "boulons" in ONGLETS:
                     "déchirement et la traction nette sont sans objet (12.4.4.5).",
                 ) or "Traction") == "Traction"
 
-                # --- 2. L'assemblage
+            # --- 2. Étape « Éléments »
+            with ELEMENTS["boulons"]:
                 PLAQUES_DES_BOULONS, ELEMENTS_DES_BOULONS = ASSEMBLAGES_BOULONNES[st.selectbox(
                     "Assemblage", options=list(ASSEMBLAGES_BOULONNES), key="boulons_assemblage",
                     help="12.4.4.3.2 : deux ou trois éléments. À trois éléments, les deux éléments latéraux sont "
@@ -1447,7 +1586,11 @@ if "boulons" in ONGLETS:
                     )
                     piece_principale = choisir_la_piece("Élément principal", "boulons_principal", COL_2, "2x6")
 
-                # --- 3. Disposition : minimums de 12.4.3 par défaut
+                elements_valides("boulons", piece_principale is not None and (
+                    epaisseur_de_la_plaque is not None if BOULONS_AVEC_ACIER else piece_laterale is not None))
+
+            # --- 3. Disposition, dans l'étape « Charge et nombre » : minimums de 12.4.3 par défaut
+            with PLACE_DES_ESPACEMENTS:
                 minimums = art_12_4_3.espacements_minimaux_charge_parallele(d_F_des_boulons)
                 if not BOULONS_AVEC_ACIER:
                     # À un angle, S_P et S_Q de l'élément latéral donnent aussi ceux de l'élément principal
@@ -1489,37 +1632,36 @@ if "boulons" in ONGLETS:
                         f"boulons_{extremite_principale}_principal", COL_A1 if BOULONS_AVEC_ACIER else COL_A2,
                         minimums[extremite_principale], "Du bout de l'élément au boulon le plus près, parallèlement au fil.")
 
-                # --- 4. Conditions moins courantes
-                with st.expander("Durée de la charge et conditions", icon=":material/tune:"):
-                    duree_des_boulons = DUREES[st.radio(
-                        "Durée d'application de la charge", options=DUREES, index=1, key="boulons_duree_de_la_charge")]
-                    charges_des_boulons, SOURCE_KD_DES_BOULONS = (
-                        choisir_les_charges_de_K_D("boulons_") if duree_des_boulons == "continue"
-                        else (None, "Tableau 5.1")
-                    )
-                    K_D_DES_BOULONS = art_5_3.K_D_selon_les_charges(duree_des_boulons, **(charges_des_boulons or {}))
-                    boulons_milieu_humide = st.checkbox(
-                        "Utilisation en milieu humide", key="boulons_milieu_humide",
-                        help="Tableaux 12.1 (K_SF) et 6.10 (K_Sv et K_St).",
-                    )
-                    boulons_vert = st.checkbox(
-                        "Bois vert à la fabrication de l'assemblage (> 19 %)", key="boulons_vert",
-                        help="Tableau 12.1 (K_SF). Pris d'office si une pièce est entrée « vert ».",
-                    )
-                    boulons_bois_traite = st.checkbox(
-                        "Bois traité", key="boulons_bois_traite",
-                        help="12.2.1.7.3 : aucune valeur de K_T pour les assemblages.",
-                    )
-                    boulons_bois_incise = st.checkbox(
-                        "Bois incisé", key="boulons_bois_incise",
-                        help="Tableau 6.11 : K_T de f_v et de f_t (ruptures fragiles), 0.75 en milieu sec et 0.85 en milieu "
-                        "humide, pour une épaisseur d'au plus 89 mm. Sans « Bois traité », le bois est considéré "
-                        "comme traité.",
-                    )
-                    boulons_bois_traite = boulons_bois_traite or boulons_bois_incise
+            # --- 4. Étape « Conditions »
+            with CONDITIONS["boulons"]:
+                duree_des_boulons = DUREES[st.radio(
+                    "Durée d'application de la charge", options=DUREES, index=1, key="boulons_duree_de_la_charge", horizontal=True)]
+                charges_des_boulons, SOURCE_KD_DES_BOULONS = (
+                    choisir_les_charges_de_K_D("boulons_") if duree_des_boulons == "continue"
+                    else (None, "Tableau 5.1")
+                )
+                K_D_DES_BOULONS = art_5_3.K_D_selon_les_charges(duree_des_boulons, **(charges_des_boulons or {}))
+                boulons_milieu_humide = st.checkbox(
+                    "Utilisation en milieu humide", key="boulons_milieu_humide",
+                    help="Tableaux 12.1 (K_SF) et 6.10 (K_Sv et K_St).",
+                )
+                boulons_vert = st.checkbox(
+                    "Bois vert à la fabrication de l'assemblage (> 19 %)", key="boulons_vert",
+                    help="Tableau 12.1 (K_SF). Pris d'office si une pièce est entrée « vert ».",
+                )
+                boulons_bois_traite = st.checkbox(
+                    "Bois traité", key="boulons_bois_traite",
+                    help="12.2.1.7.3 : aucune valeur de K_T pour les assemblages.",
+                )
+                boulons_bois_incise = st.checkbox(
+                    "Bois incisé", key="boulons_bois_incise",
+                    help="Tableau 6.11 : K_T de f_v et de f_t (ruptures fragiles), 0.75 en milieu sec et 0.85 en milieu "
+                    "humide, pour une épaisseur d'au plus 89 mm. Sans « Bois traité », le bois est considéré "
+                    "comme traité.",
+                )
+                boulons_bois_traite = boulons_bois_traite or boulons_bois_incise
 
             # --- 5. La charge
-            COL_N_F_BOULONS, COL_N_R_BOULONS = st.columns(2, width=550)
             N_f_boulons = iu.champ(
                 "$N_f$ ({unite})", "force", key="boulons_nf", conteneur=COL_N_F_BOULONS, min_value=0.0,
                 placeholder="Charge latérale pondérée", icon=":material/input:",
@@ -1621,6 +1763,21 @@ if "boulons" in ONGLETS:
                 )
 
             # --- 7. Le résultat
+            RESUMES["boulons"] = (
+                " · ".join([
+                    st.session_state["boulons_assemblage"],
+                    *(st.session_state.get(f"{cle}_piece", "") for cle in (
+                        ("boulons_entre_acier",) if BOULONS_AVEC_ACIER else ("boulons_lateral", "boulons_principal"))),
+                    *([f"angle de {ANGLE_DES_BOULONS}°"] if ANGLE_DES_BOULONS else []),
+                ]),
+                texte_des_conditions(
+                    duree_des_boulons, (True, "milieu humide" if boulons_milieu_humide else "milieu sec"),
+                    (boulons_vert, "bois vert"), (boulons_bois_traite, "bois traité"), (boulons_bois_incise, "incisé"),
+                ),
+                "" if boulons_verifies is None else
+                f"{n_c_des_boulons * n_R_des_boulons} boulon{'s' if n_c_des_boulons * n_R_des_boulons > 1 else ''} de "
+                f"{st.session_state['boulons_diametre'].split(' (')[0]}",
+            )
             if boulons_verifies is not None:
                 N_f_MAXIMALE = next(e for e in boulons_verifies.etapes
                                     if e.description == art_12_4_4_2.DESCRIPTION_DE_N_F_MAXIMALE)
@@ -1656,21 +1813,87 @@ if "boulons" in ONGLETS:
                                 "," + note.split(" : ")[0].split(",")[1] if "," in note.split(" : ")[0] else "")
                             for note in espacements_par_defaut) + ".")
                     if boulons_bois_traite:
-                        st.warning(avec_les_symboles(art_12_4_4_2.NOTE_DU_BOIS_TRAITE), icon=":material/warning:")
+                        alerter("boulons", avec_les_symboles(art_12_4_4_2.NOTE_DU_BOIS_TRAITE))
                     if BOULONS_AVEC_ACIER:
-                        st.warning(art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE, icon=":material/warning:")
+                        alerter("boulons", art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE)
                     if ANGLE_DES_BOULONS:
-                        st.warning("Cisaillement de l'élément " + ("" if BOULONS_AVEC_ACIER else "principal ")
-                                   + "non vérifié près de l'assemblage : à calculer avec la hauteur $d_e$ de la figure "
-                                   "12.1 (12.2.1.6).", icon=":material/warning:")
+                        alerter("boulons", "Cisaillement de l'élément " + ("" if BOULONS_AVEC_ACIER else "principal ")
+                                + "non vérifié près de l'assemblage : à calculer avec la hauteur $d_e$ de la figure "
+                                "12.1 (12.2.1.6).")
                 apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
-                svg_des_boulons = figure(boulons_verifies, apparence.principale, apparence.accent, avec_section=False)
-                st.image(svg_des_boulons, width=round(440 / 360 * largeur_de_la_vue(svg_des_boulons)))
-                with st.expander("Voir plus :", width=650):
-                    afficher_voir_plus_des_boulons(boulons_verifies)
+                if parcours.calcul_choisi() == "boulons":  # sinon cachés : pas envoyés (rapidité)
+                    afficher_la_figure("boulons", (
+                        figure(boulons_verifies, apparence.principale, apparence.accent, avec_section=False), 440))
+                    with st.expander("Voir plus :", width=650):
+                        afficher_voir_plus_des_boulons(boulons_verifies)
 
 
-# --- résumé et note de calcul PDF ---
+# --- fin du parcours : résultat, même assemblage avec une autre attache, résumé et note de calcul PDF ---
+# Entrées qui décrivent l'assemblage et non l'attache : même fin de clé pour les clous et les vis (« clous_angle » et
+# « vis_angle »). Les boulons demandent des pièces avec leur classe : seules les conditions et la charge sont reprises.
+_FINS_DES_MATERIAUX = [fin for _, _, fin in MATERIAUX_COTE_TETE.values()]
+ENTREES_DES_ELEMENTS = [
+    "nombre_d_elements", "materiau_cote_tete", "t_principal", "t_central", "t_pointe", "bois_lateral", "bois_principal",
+    "bois_cote_pointe", "angle", "largeur_de_la_face", "largeur_continue", "chevauchement",
+    *(f"{champ}{fin}" for champ in ("t_tete", "nuance", "f_u") for fin in _FINS_DES_MATERIAUX),
+]
+ENTREES_DES_CONDITIONS = [
+    "duree_de_la_charge", "kd_charges", "kd_p_l", "kd_s", "kd_l", "milieu_humide", "vert", "bois_traite",
+]
+ENTREES_DE_LA_POSE = ["categorie_d_essences", "categorie_d_essences_defaut", "fil_de_bout", "biais", "pose_en_biais"]
+
+
+def reprendre_l_assemblage(source: str, cible: str, conditions_reelles: dict[str, bool]) -> None:
+    """
+    Rappel (on_click) : même assemblage avec une autre attache. Recopie les entrées de « source » dans les champs de
+    « cible », puis ouvre la première étape qui reste à faire. Le choix de l'attache et de son nombre n'est pas repris
+    (un clou n'est pas une vis).
+
+    Args:
+        source (str): Attache choisie (ex. « clous »).
+        cible (str): Attache à ouvrir (ex. « vis »).
+        conditions_reelles (dict[str, bool]): Conditions de « source » qui viennent d'ailleurs que de leur case (ex.
+            pièce boulonnée entrée « 4x6 vert » : bois vert), à cocher pour « cible ». Fin de la clé -> valeur.
+    """
+    avec_les_elements = "boulons" not in (source, cible)
+    etat = st.session_state
+    en_attente = etat.get(memoire_des_entrees.CLE_EN_ATTENTE, {})
+    for fin in [
+        *(ENTREES_DES_ELEMENTS + ENTREES_DE_LA_POSE if avec_les_elements else []), *ENTREES_DES_CONDITIONS, "nf",
+    ]:
+        # Champ caché par un autre choix (ex. f_u d'une plaque) : Streamlit l'a oublié, sa copie (champ_garde()) le remplace
+        cle, copie = f"{source}_{fin}", f"_{source}_garde_{source}_{fin}"
+        valeurs = [etat[cle] if cle in etat else etat.get(copie)] * 2
+        # Dimension ou force : avec sa valeur métrique, pour que « 5 » entré en kN ne soit pas relu en lb
+        valeurs += [etat.get(cle_du_champ) for cle_du_champ in iu.cles_d_un_champ(cle)[1:]]
+        cle_cible = f"{cible}_{fin}"
+        for cle_a_ecrire, valeur in zip(
+            (cle_cible, f"_{cible}_garde_{cible}_{fin}", *iu.cles_d_un_champ(cle_cible)[1:]), valeurs
+        ):
+            if valeur is None:
+                etat.pop(cle_a_ecrire, None)  # jamais l'ancienne entrée d'un autre assemblage
+            else:
+                etat[cle_a_ecrire] = valeur
+            # Entrée lue dans le navigateur et pas encore remise : elle remplacerait celle qui vient d'être reprise
+            en_attente.pop(cle_a_ecrire, None)
+    # Conditions du passage précédent : en ajouter seulement, car une case cochée en même temps que le clic est déjà
+    # recopiée plus haut (la décocher serait non conservateur)
+    for fin, valeur in conditions_reelles.items():
+        if valeur:
+            etat[f"{cible}_{fin}"] = True
+    if source == "boulons" and etat.get("boulons_bois_incise"):
+        etat[f"{cible}_bois_traite"] = True  # incisé : considéré comme traité (issue #210)
+    # Transmis d'une reprise à l'autre (vis, puis clous, puis boulons)
+    etat[f"assemblages_arrachement_laisse_{cible}"] = arrachement_laisse(source)
+    # Une étape est confirmée pour « cible » seulement si elle l'était pour « source » et si tous ses champs ont été
+    # repris. Conditions : vrai des clous vers les vis seulement (les clous ont aussi J_B et J_D ; les boulons, le bois
+    # incisé) ; sinon, l'étape s'ouvre, déjà remplie, pour voir les champs qui restent.
+    reprises = [parcours.PIECE] if avec_les_elements else []
+    if (source, cible) == ("clous", "vis"):
+        reprises.append(parcours.CONDITIONS)
+    parcours.choisir_le_calcul(cible, tuple(e for e in reprises if parcours.etape_faite(e, source)))
+
+
 # Vérifications de la page, dans l'ordre des onglets : (nom dans NOTE, onglet, vérification prévue)
 VERIFICATIONS_DE_LA_PAGE = [
     # Clous (12.9.3) : charge pondérée sur l'assemblage N_f (symbole de 12.4.4.2, choix de Gabriel du
@@ -1685,7 +1908,7 @@ VERIFICATIONS_DE_LA_PAGE = [
      VerificationPrevue("Résistance latérale des boulons", "12.4.4", "N_f", "", "kN", "force",
                         description_resistance=art_12_4_4_2.DESCRIPTION_DE_N_F_MAXIMALE)),
 ]
-if "vis" in ONGLETS and ARRACHEMENT_DEMANDE:
+if "vis" in OUVERTES and ARRACHEMENT_DEMANDE:
     # Arrachement : ligne ajoutée seulement s'il est demandé. La résistance affichée est la moindre des deux
     # (12.11.4.1), avec son symbole P_rw ou P_pt.
     VERIFICATIONS_DE_LA_PAGE.insert(2, (NOM_VIS_ARRACHEMENT, "vis", VerificationPrevue(
@@ -1693,7 +1916,50 @@ if "vis" in ONGLETS and ARRACHEMENT_DEMANDE:
         art_12_11_4.symbole_de_la_resistance(NOTE[NOM_VIS_ARRACHEMENT]) if NOM_VIS_ARRACHEMENT in NOTE else "P_{rw}",
         "kN", "force",
     )))
-interface_note.resume_et_note(
-    VERIFICATIONS_DE_LA_PAGE, NOTE, ONGLETS, EN_TETE_DE_LA_NOTE,
-    titre_par_defaut="Assemblage", prefixe="assemblages_",
-)
+VERIFICATIONS_OFFERTES = [v for v in VERIFICATIONS_DE_LA_PAGE if v[1] in ONGLETS]
+LIGNES_DU_RESUME = parcours.lignes_du_resume(VERIFICATIONS_OFFERTES, NOTE)
+CHOISIE = parcours.calcul_choisi()
+if CHOISIE:
+    elements, conditions, attaches = RESUMES[CHOISIE]
+    ETAPE_ELEMENTS.resumer(elements)
+    ETAPE_CONDITIONS.resumer(conditions)
+    ETAPE_CHARGE.resumer(" · ".join(filter(None, [parcours.charge_entree(LIGNES_DU_RESUME), attaches])))
+for etape in (ETAPE_ELEMENTS, ETAPE_CONDITIONS, ETAPE_CHARGE):
+    etape.boutons()
+ALERTES_A_RAPPELER = tuple(dict.fromkeys(ALERTES.get(CHOISIE, [])))
+parcours.barre_du_resultat(LIGNES_DU_RESUME, ONGLETS_POSSIBLES, ALERTES_A_RAPPELER)
+parcours.panneau_du_resultat(
+    RESULTAT_A_DROITE, LIGNES_DU_RESUME, ONGLETS_POSSIBLES, FIGURES.get(CHOISIE, []), ALERTES_A_RAPPELER)
+
+with ETAPES_A_GAUCHE.container(key="parcours_fin"):
+    # Une attache qui a déjà sa charge montre son propre résultat (ses entrées ne sont jamais écrasées) ; sinon, un
+    # bouton reprend l'assemblage, au lieu d'un résultat calculé avec d'autres éléments
+    CONDITIONS_REELLES = {}
+    if CHOISIE == "boulons":
+        # Bois vert écrit dans une pièce (ex. « 4x6 vert ») et bois incisé, considéré comme traité (issue #210)
+        CONDITIONS_REELLES = {
+            "vert": boulons_vert or any(piece is not None and piece[0].vert for piece in pieces_des_boulons),
+            "bois_traite": boulons_bois_traite,
+        }
+    LA_CHARGE = ("même charge latérale, sans l'arrachement" if CHOISIE and arrachement_laisse(CHOISIE)
+                 else "même charge")
+    parcours.autres_resistances(
+        LIGNES_DU_RESUME, ATTACHES, OFFERTS, titre="Avec une autre attache",
+        reprises={
+            cible: (
+                f"mêmes conditions et {LA_CHARGE}, pièces à choisir" if "boulons" in (CHOISIE, cible)
+                else f"mêmes éléments, mêmes conditions et {LA_CHARGE}",
+                reprendre_l_assemblage, (CHOISIE, cible, CONDITIONS_REELLES),
+            )
+            for cible in OFFERTS if CHOISIE and cible != CHOISIE and not a_sa_charge(cible)
+        },
+    )
+    PLACE_DU_RESUME = st.container()
+    interface_note.resume_et_note(
+        VERIFICATIONS_DE_LA_PAGE, NOTE, ONGLETS, interface_note.place_de_l_en_tete(),
+        titre_par_defaut="Assemblage", prefixe="assemblages_", place_du_resume=PLACE_DU_RESUME, onglet_affiche=CHOISIE,
+    )
+
+# À la toute fin, tous les champs créés : une dimension refusée rouvre son étape, pour que son message soit visible
+if ENTREES_REFUSEES.get(CHOISIE):
+    parcours.garder_ouverte(parcours.PIECE)
