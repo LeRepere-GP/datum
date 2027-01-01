@@ -370,9 +370,12 @@ def a_sa_charge(attache: str) -> bool:
     sans être encore remise dans son champ. Ses entrées ne sont alors jamais remplacées.
     """
     en_attente = st.session_state.get(memoire_des_entrees.CLE_EN_ATTENTE, {})
+    # Toutes les clés du champ : Streamlit oublie le texte d'un champ caché (ex. P_fw sous « Vissage en biais »), pas le
+    # texte lu par iu.champ()
     return any(
-        str(entrees.get(f"{attache}_{charge}") or "").strip()
+        str(entrees.get(cle) or "").strip()
         for entrees in (st.session_state, en_attente) for charge in ("nf", "pfw")
+        for cle in iu.cles_d_un_champ(f"{attache}_{charge}")
     )
 
 
@@ -423,9 +426,16 @@ def texte_des_elements(epaisseurs: list, materiau: str, bois: list[str], avec_pl
     return texte + (f" · angle de {angle}°" if angle else "")
 
 
+def arrachement_laisse(attache: str) -> bool:
+    """True si l'assemblage vient de vis tirées en arrachement (ou en est un) : P_fw n'est reprise par aucune attache."""
+    if not st.session_state.get("vis_arrachement"):
+        return False
+    return attache == "vis" or bool(st.session_state.get(f"assemblages_arrachement_laisse_{attache}"))
+
+
 def rappeler_l_arrachement(attache: str) -> None:
     """Assemblage repris de vis tirées en arrachement : cette charge n'est pas vérifiée pour les clous ni les boulons."""
-    if st.session_state.get(f"assemblages_arrachement_laisse_{attache}") and st.session_state.get("vis_arrachement"):
+    if arrachement_laisse(attache):
         alerter(attache, "La charge d'arrachement entrée pour les vis n'est pas vérifiée ici : seule la charge latérale "
                 "$N_f$ a été reprise.")
 
@@ -1864,11 +1874,17 @@ def reprendre_l_assemblage(source: str, cible: str, conditions_reelles: dict[str
                 etat.pop(cle_a_ecrire, None)  # jamais l'ancienne entrée d'un autre assemblage
             else:
                 etat[cle_a_ecrire] = valeur
-        # Entrée lue dans le navigateur et pas encore remise : elle remplacerait celle qui vient d'être reprise
-        en_attente.pop(cle_cible, None)
+            # Entrée lue dans le navigateur et pas encore remise : elle remplacerait celle qui vient d'être reprise
+            en_attente.pop(cle_a_ecrire, None)
+    # Conditions du passage précédent : en ajouter seulement, car une case cochée en même temps que le clic est déjà
+    # recopiée plus haut (la décocher serait non conservateur)
     for fin, valeur in conditions_reelles.items():
-        etat[f"{cible}_{fin}"] = valeur
-    etat[f"assemblages_arrachement_laisse_{cible}"] = source == "vis" and bool(etat.get("vis_arrachement"))
+        if valeur:
+            etat[f"{cible}_{fin}"] = True
+    if source == "boulons" and etat.get("boulons_bois_incise"):
+        etat[f"{cible}_bois_traite"] = True  # incisé : considéré comme traité (issue #210)
+    # Transmis d'une reprise à l'autre (vis, puis clous, puis boulons)
+    etat[f"assemblages_arrachement_laisse_{cible}"] = arrachement_laisse(source)
     # Une étape est confirmée pour « cible » seulement si elle l'était pour « source » et si tous ses champs ont été
     # repris. Conditions : vrai des clous vers les vis seulement (les clous ont aussi J_B et J_D ; les boulons, le bois
     # incisé) ; sinon, l'étape s'ouvre, déjà remplie, pour voir les champs qui restent.
@@ -1925,7 +1941,7 @@ with ETAPES_A_GAUCHE.container(key="parcours_fin"):
             "vert": boulons_vert or any(piece is not None and piece[0].vert for piece in pieces_des_boulons),
             "bois_traite": boulons_bois_traite,
         }
-    LA_CHARGE = ("même charge latérale, sans l'arrachement" if CHOISIE == "vis" and ARRACHEMENT_DEMANDE
+    LA_CHARGE = ("même charge latérale, sans l'arrachement" if CHOISIE and arrachement_laisse(CHOISIE)
                  else "même charge")
     parcours.autres_resistances(
         LIGNES_DU_RESUME, ATTACHES, OFFERTS, titre="Avec une autre attache",

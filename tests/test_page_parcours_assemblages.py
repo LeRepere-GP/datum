@@ -149,9 +149,13 @@ def test_reprise_apres_un_changement_d_unite():
     """« 5 » entré en kN reste 5 kN pour les vis, même si les charges sont affichées en lb au moment de la reprise."""
     at = _terminer("clous", clous_nf="5")
     at.session_state[iu.CHARGES] = iu.IMPERIAL
+    # Champ vide des vis, gardé dans le navigateur par une version précédente : il ne doit rien remplacer
+    at.session_state["memoire_des_entrees_en_attente"] = {
+        "vis_nf": "", "_vis_nf__metrique": None, "_vis_nf__texte_lu": ""}
     at.run()
     _cliquer(at, "bouton_ouvrir_vis")
     assert at.session_state["_vis_nf__metrique"] == 5
+    assert not [c for c in at.session_state["memoire_des_entrees_en_attente"] if "vis_nf" in c]
 
 
 def test_bois_vert_et_incise_des_boulons_repris():
@@ -181,7 +185,27 @@ def test_arrachement_des_vis_non_repris():
     bouton = next(b for b in at.button if b.key == "bouton_ouvrir_clous")
     assert "même charge latérale, sans l'arrachement" in bouton.label
     _cliquer(at, "bouton_ouvrir_clous")
-    assert any("charge d'arrachement entrée pour les vis n'est pas vérifiée" in w.value for w in at.warning)
+    rappel = "charge d'arrachement entrée pour les vis n'est pas vérifiée"
+    assert any(rappel in w.value for w in at.warning)
+    # Encore rappelé après une deuxième reprise, des clous vers les boulons
+    assert "sans l'arrachement" in next(b.label for b in at.button if b.key == "bouton_ouvrir_boulons")
+    _cliquer(at, "bouton_ouvrir_boulons")
+    assert any(rappel in w.value for w in at.warning)
+
+
+def test_vis_avec_seulement_un_arrachement_jamais_ecrasees():
+    """P_fw cachée par « Vissage en biais » : ces vis ont quand même leur charge, donc leurs entrées sont gardées."""
+    at = _terminer("vis", vis_arrachement=True, vis_pfw="3 kN", vis_biais=True)
+    _cliquer(_cliquer(at, "bouton_parcours_modifier_calcul"), "bouton_calcul_clous")
+    assert "ses propres entrées" in next(b.label for b in at.button if b.key == "bouton_ouvrir_vis")
+
+
+def test_condition_cochee_en_meme_temps_que_la_reprise():
+    """« Bois vert » coché et reprise cliquée dans le même passage : les clous sont en bois vert aussi."""
+    at = _terminer("boulons", boulons_nf="2 kN")
+    _champ(at, "boulons_vert").set_value(True)
+    _cliquer(at, "bouton_ouvrir_clous")
+    assert _champ(at, "clous_vert").value is True
 
 
 def test_attache_avec_sa_charge_jamais_ecrasee():
