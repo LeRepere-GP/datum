@@ -16,6 +16,7 @@ La portée ℓ (3.2, p. 37) est écrite `l_portee` dans le code (voir art_5_4_2_
 from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
+from moteur.commun.unites import dimension_sans_arrondi_au_mm
 from moteur.normes.csa_o86_19 import NORME
 from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_4_exigences_relatives_a_la_tenue_en_service.art_5_4_2_fleche_elastique import (  # noqa: E501
     verifier_fleche_contre_la_limite,
@@ -68,8 +69,8 @@ def verifier_deformation_permanente(l_portee: float, fleche: float | None = None
     r = Resultat(NORME, "5.4.3", "Déformation permanente")
     r.ajouter_donnee(Donnee(r"\ell", "Portée", l_portee, "mm", "longueur"))
     if fleche is not None:
-        r.ajouter_donnee(Donnee("", "Flèche élastique (charges de durée d'application continue)", fleche,
-                                "mm", "dimension"))  # pas de symbole à 5.4.3
+        r.ajouter_donnee(Donnee("", "Flèche élastique (charges de durée d'application continue)",
+                                dimension_sans_arrondi_au_mm(fleche)))  # pas de symbole à 5.4.3
     maximale = r.ajouter_etape(Etape(
         "5.4.3", DESCRIPTION_DE_LA_LIMITE, "", r"\ell / 360", rf"{cs(l_portee)} / 360",
         fleche_elastique_maximale_charges_continues(l_portee), "mm", "dimension",

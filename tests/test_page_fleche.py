@@ -130,3 +130,8 @@ def test_reinitialiser_seulement_cette_page():
     etat = {**de_la_fleche, "piece": "2x6", "clous_nf": "4 kN", "note_client": "Client A", "compte": "admin"}
     assert memoire.cles_a_reinitialiser(etat, memoire.OUTIL_TENUE_EN_SERVICE) == sorted(de_la_fleche)
     assert memoire.cles_a_reinitialiser(etat, memoire.OUTIL_BOIS_DE_SCIAGE) == ["piece"]
+
+
+def test_rappel_des_elements_attaches():
+    """3e phrase de 5.4.2, non vérifiée : rappelée dans la page, même sans flèche entrée."""
+    assert any("endommagement" in c for c in _textes(_page(), "caption"))

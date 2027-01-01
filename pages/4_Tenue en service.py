@@ -125,6 +125,8 @@ with SECTION_DE_LA_FLECHE, st.container(horizontal_alignment="center"):
                     l_portee, fleche_des_charges_continues
                 )
                 afficher_la_verification(NOTE[NOM_DEFORMATION_PERMANENTE])
+        # Exigence de 5.4.2 sans valeur chiffrée : rappelée ici et dans la note PDF
+        st.caption(art_5_4_2.NOTE_DES_ELEMENTS_ATTACHES)
         if portee_non_entree:
             for trace in NOTE.values():
                 # Écrite aussi dans la note PDF ; marque « † » dans le Résumé (issue #209)

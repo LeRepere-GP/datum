@@ -41,3 +41,9 @@ def test_sans_fleche_la_limite_seulement():
     r = verifier_deformation_permanente(3600)
     assert r.etapes[0].valeur == 10 and r.verification is None
     assert verifier_deformation_permanente(3600, 9).verification.symbole_resistance == r"\ell / 360"
+
+
+def test_egalite_et_affichage_de_la_fleche():
+    """33 pi x 12 / 360 = 1.1 po : respecté ; 10.5 mm / 25.4 mm/po = 0.413 po, sans arrondi au mm."""
+    assert verifier_deformation_permanente(33 * 304.8, 1.1 * 25.4).verification.respecte
+    assert verifier_deformation_permanente(3600, 10.5).donnees[1].valeur == "10.5 mm (0.413 po)"
