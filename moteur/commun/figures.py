@@ -2148,6 +2148,9 @@ _ICONES = {
     "6.5.9": "flexion_et_charge_axiale",
     "A.6.5.9": "flexion_et_charge_axiale",  # équation détaillée de l'annexe (issue #124)
     "12.9.3": "clous",  # résistance latérale des clous et des pointes
+    "12.11.3": "vis",  # résistance latérale des vis à bois
+    "12.11.4": "vis",  # arrachement des vis à bois
+    "12.4.4": "boulons",  # résistance latérale des boulons
 }
 
 

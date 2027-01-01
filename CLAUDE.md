@@ -214,6 +214,8 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
 - **Symbole de la charge pondérée des clous et des vis à bois (12.9, 12.11)** (issue #61, décisions de Gabriel, 17 et
   30 déc. 2026) : la norme n'en donne pas. Charge latérale : **N_f**, comparée à N_r (symbole de 12.4.4.2 a), p. 201).
   Charge d'arrachement : **P_fw**, comparée à P_rw ou à P_pt (P_f est déjà la charge parallèle au fil, 12.4.4.2 b)).
+- **Arrachement à deux éléments seulement (12.9.4, 12.11.4)** (issue #61, décision de Gabriel, 1er janv. 2027) :
+  l'arrachement ne se vérifie pas à trois éléments, même si 12.9.4 et 12.11.4.2 en parlent. L'application le dit.
 - **Déformation des clous (12.9.3.3, A.12.9.3.3)** (PR #187) : la formule ne vaut que pour P <= n_u / 3 ;
   au-delà, **calcul refusé** (ni estimation ni avertissement).
 - **K_T des assemblages (12.2.1.7.3)** (PR #190) : la norme ne donne pas de valeur ; K_T = 1,00 avec une

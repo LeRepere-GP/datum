@@ -641,10 +641,9 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   clous proposé selon N_f ; plaque d'acier ou panneau
   structural côté tête, sans vérifier la plaque elle-même ; à venir : arrachement et déformation dans l'onglet) ;
 - 12.11 Vis à bois (fonctions simples terminées et validées avec le manuel CWC ; vérifications
-  avec trace : arrachement à deux éléments (12.11.4) et résistance latérale à deux ou trois éléments, plaque d'acier
+  avec trace : arrachement à deux éléments seulement (12.11.4) et résistance latérale à deux ou trois éléments, plaque d'acier
   ou panneau côté tête (12.11.3), dont les étapes communes avec les clous sont écrites dans 12.9.3 ; figures et
-  onglet Vis de la page Assemblages, vis, nombre de vis et disposition proposés (12.11.2.2, même calcul que les clous) ;
-  à venir : arrachement à trois éléments) ;
+  onglet Vis de la page Assemblages, vis, nombre de vis et disposition proposés (12.11.2.2, même calcul que les clous)) ;
 - 12.4 Boulons et goujons (avec 12.2.2) ;
   fonctions simples terminées : 12.4.3 disposition et 12.4.4 exigences, rupture ductile et ruptures fragiles ;
   vérifications avec trace : élément en bois fixé à une ou deux plaques d'acier et bois sur bois à deux ou trois

@@ -11,7 +11,8 @@ CSA O86:19 - 12.11.4 Résistance à l'arrachement (p. 265 et 266).
               charges d'arrachement
 
 Fonctions simples, puis la vérification avec trace d'un assemblage à deux éléments
-(verifier_resistance_a_l_arrachement()). Les assemblages à trois éléments viendront ensuite.
+(verifier_resistance_a_l_arrachement()). L'arrachement se vérifie pour deux
+éléments seulement (décision de Gabriel, 1er janv. 2027).
 
 Différences avec les clous (12.9.4) : l'arrachement des vis n'est pas limité aux charges de durée
 d'application courte et Y_w contient K_D.
