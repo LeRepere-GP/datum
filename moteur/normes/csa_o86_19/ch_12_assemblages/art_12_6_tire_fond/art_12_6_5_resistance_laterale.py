@@ -905,7 +905,8 @@ def verifier_bois_sur_bois(
     - **Élément latéral** : épaisseur t_1 d'au moins 2 d_F (12.6.4.1) ; f_1 par les formules du bois (12.6.5.1.2).
     - **Disposition** (12.6.2.1 et 12.6.2.2) : vérifiée dans **chaque** élément. Tableau 12.19 : t = t_1 pour l'élément
       latéral et t_2 pour l'élément principal (Gabriel, 29 déc. 2026) ; S_Q = max(3 d_F ; S_P de l'élément attaché),
-      où ce S_P est l'espacement **minimum** de l'autre élément, tiré du même tableau.
+      où ce S_P est l'espacement **réel** (au moins le minimum de l'autre élément). Le tableau ne dit pas s'il s'agit de
+      l'espacement réel ou du minimum : le réel est le choix prudent, en attendant la décision de Gabriel (issue #61).
     - **Section nette** (12.6.1.4 et 5.3.8) : vérifiée dans chaque élément.
     - **J_G** (12.2.2.3.4) : tableau 12.2, plaques de jonction en bois. A_s = aire brute de l'élément latéral.
     - **K_SF** (tableau 12.1, p. 175) : détail B pour une file ou pour deux files à 127 mm au maximum, sinon détail C.
@@ -1024,10 +1025,11 @@ def verifier_bois_sur_bois(
         art_12_6_3.epaisseur_minimale_element_lateral_en_bois(d_F), r"2 \, d_F", rf"2 \times {cs(d_F)}",
     )
 
-    # --- 2. 12.6.2 : disposition dans chaque élément. S_P minimum de chacun au tableau 12.19 : celui de l'élément
-    # latéral sert au S_Q de l'élément principal et vice versa (« S_P de l'élément attaché »)
+    # --- 2. 12.6.2 : disposition dans chaque élément. Tableau 12.19 : le S_P de l'élément latéral sert au S_Q de
+    # l'élément principal et vice versa (« S_P de l'élément attaché »). C'est l'espacement réel, pareil dans les deux
+    # éléments ; avec un seul tire-fond par file (S_P à None), le minimum de l'autre élément est pris
     S_P_lateral, S_P_principal = (
-        art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t)["S_P"] for t in (t_1, t_2))
+        max(art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t)["S_P"], S_P or 0) for t in (t_1, t_2))
     for (nom, element), t, symbole_t, S_P_attache in zip(
             elements, (t_1, t_2), ("t_1", "t_2"), (S_P_principal, S_P_lateral), strict=True):
         _etapes_de_la_disposition(
@@ -1073,6 +1075,11 @@ def verifier_bois_sur_bois(
         "traction dans la section nette et au cisaillement près de l'assemblage (12.2.1.6) n'est pas vérifiée."
     )
     r.ajouter_note("Les deux éléments ont la même direction de fil.")
+    if perpendiculaire and S_Q:
+        r.ajouter_note(
+            "12.6.2.2 (tableau 12.19) : pour S_Q, le « S_P de l'élément attaché » est l'espacement réel. Le tableau ne "
+            "dit pas s'il s'agit de l'espacement réel ou du minimum ; le réel est le choix prudent."
+        )
     r.ajouter_note(
         "12.2.2.4.1 : une rondelle conforme au tableau 12.4 ou une pièce équivalente doit être insérée entre le bois "
         "et la tête du tire-fond. Ses dimensions ne sont pas vérifiées."

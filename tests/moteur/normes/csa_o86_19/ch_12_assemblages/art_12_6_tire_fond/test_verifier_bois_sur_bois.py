@@ -22,7 +22,7 @@ PRINCIPAL = art.ElementEnBois(140, 184, 0.42, 100)
 ENTREES = {
     "d_F": 12.7, "longueur_du_tire_fond": 152.4, "longueur_de_la_pointe": 7.9, "epaisseur_de_la_rondelle": 3,
     "element_lateral": LATERAL, "element_principal": PRINCIPAL, "theta": 0, "nombre_d_attaches_par_file": 2,
-    "nombre_de_files": 2, "S_P": 80, "S_Q": 70,
+    "nombre_de_files": 2, "S_P": 65, "S_Q": 70,
 }
 
 # t_2 = 152.4 - 7.9 - 3 - 38 = 103.5 mm > 8 d_F = 101.6 mm, donc J_PL = 1.0
@@ -157,8 +157,8 @@ def test_trois_files():
         ({}, ("S_Q", 25.4), "12.6.2.1"),  # 2 d_F
         # Tableau 12.19 : S_P = 5 d_F = 63.5 mm dans l'élément principal (t_2 = 103.5 mm > 6 d_F = 76.2 mm)
         ({"theta": 90}, ("S_P", 63.5), "12.6.2.2.*élément principal"),
-        # S_Q = S_P de l'élément attaché = 63.5 mm dans l'élément latéral
-        ({"theta": 90}, ("S_Q", 63.5), "12.6.2.2.*élément latéral"),
+        # S_Q = S_P réel de l'élément attaché = 65 mm
+        ({"theta": 90}, ("S_Q", 65), "12.6.2.2.*élément latéral"),
         # Pénétration de 5 d_F = 63.5 mm : longueur = 63.5 + 7.9 + 3 + 38 = 112.4 mm
         ({}, ("longueur_du_tire_fond", 112.4), "12.6.3.3"),
     ],
@@ -190,10 +190,17 @@ def test_minimums_de_chaque_element_a_la_limite(element, theta, changements, cha
         _verifier(**{element: {**changements, champ: minimum - 0.1}}, theta=theta)
 
 
-def test_S_Q_de_l_element_principal():
-    """Élément latéral : S_P = 2.5 x 12.7 + (38 - 25.4) x 2.5 / 4 = 39.625 mm, plus grand que 3 d_F = 38.1 mm."""
-    minimums = [e for e in _verifier(theta=90).etapes if "(S_Q), élément" in e.description]
-    assert [e.valeur for e in minimums] == [pytest.approx(63.5), pytest.approx(39.625)]
+def test_S_Q_selon_le_S_P_de_l_element_attache():
+    """Tableau 12.19 : S_P réel (choix prudent) ; un seul tire-fond par file : S_P minimum de l'autre élément."""
+    def minimums(**changements):
+        etapes = _verifier(theta=90, **changements).etapes
+        return [e.valeur for e in etapes if "(S_Q), élément" in e.description]
+
+    assert minimums() == [65, 65]
+    # Élément principal : 5 d_F = 63.5 mm. Élément latéral : 2.5 x 12.7 + (38 - 25.4) x 2.5 / 4 = 39.625 mm > 3 d_F
+    assert minimums(nombre_d_attaches_par_file=1) == [pytest.approx(63.5), pytest.approx(39.625)]
+    with pytest.raises(ValueError, match="12.6.2.2"):
+        _verifier(theta=90, S_P=80)  # S_Q = 70 mm < 80 mm
 
 
 def test_epaisseur_minimale_de_l_element_lateral():
