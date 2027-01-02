@@ -98,9 +98,9 @@ Gabriel révise chaque ligne : le code doit être facile à comprendre et à vé
 
 ## 7. Version et description de la PR
 
-- [ ] **Version** : `VERSION` dans `moteur/__init__.py` ajustée en 0.x.y (ex. 0.1.1 pour un correctif,
-      0.2.0 pour une nouvelle vérification ; `CLAUDE.md`, point 7) et les tests de version mis à jour (`tests/test_version.py`,
-      `tests/moteur/commun/test_projet.py`). Documentation seule : version inchangée, raison donnée.
+- [ ] **Version** : `VERSION` (`moteur/__init__.py`) **inchangée** dans une PR ordinaire ; la description dit ce que la
+      prochaine PR de version doit faire (correctif, mineure ou aucune ; `CLAUDE.md`, point 7). Une PR de version ne
+      change que ce numéro et nomme les PR qu'elle regroupe.
       Jamais de version majeure (1.0.0…) sans décision de Gabriel.
 - [ ] La description suit le modèle (`.github/pull_request_template.md`) : ce qui change, pourquoi, norme
       et interprétations (article, texte exact, page imprimée), où regarder, tests, revue de code.

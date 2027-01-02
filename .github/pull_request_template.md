@@ -41,12 +41,12 @@ Changement d'interface : vérifié aussi sur cellulaire (ex. Playwright, iPhone 
 ## Version de Datum
 
 <!--
-VERSION dans moteur/__init__.py (MAJEUR.MINEUR.CORRECTIF). Claude ajuste les versions mineures et
-les correctifs (ex. 0.1.1 pour un correctif, 0.2.0 pour une nouvelle vérification). Les versions
-majeures sont décidées par Gabriel seulement. Documentation seule : version inchangée.
+VERSION (moteur/__init__.py) ne change pas dans une PR ordinaire : une petite PR à part regroupe les
+changements (CLAUDE.md, Git et GitHub, point 7). Dire ici ce qu'elle devra faire : correctif (0.1.1), mineure
+(0.2.0, nouvelle vérification) ou aucune (documentation, tests). Version majeure : Gabriel seulement.
 -->
 
-Ancienne → nouvelle : `x.y.z` → `x.y.z` (ou « Inchangée », avec la raison)
+Pour la prochaine PR de version : **correctif**, **mineure** ou **aucune**
 
 ## Reboot de l'app Streamlit après le merge
 
