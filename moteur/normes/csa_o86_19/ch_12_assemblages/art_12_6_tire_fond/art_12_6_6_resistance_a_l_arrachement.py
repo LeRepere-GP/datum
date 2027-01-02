@@ -419,7 +419,8 @@ def verifier_resistance_a_l_arrachement(
 
     **K_SF** : détail réel A, B ou C du tableau 12.1, selon les files parallèles au fil de l'élément principal, où le
     filet s'arrache (K_SF_a_l_arrachement() ; Gabriel, 1er janv. 2027, issue #61). Dans le **bois de bout**, aucune file
-    n'est parallèle au fil : plus d'un tire-fond = détail C, « tout autre agencement » de la légende.
+    n'est parallèle au fil : plus d'un tire-fond = détail C, « tout autre agencement » de la légende
+    (Gabriel, 2 janv. 2027, issue #61).
 
     **P_fw** : la norme ne donne pas de symbole à la charge d'arrachement. Même symbole que les clous et les vis à bois
     (Gabriel, 30 déc. 2026).
