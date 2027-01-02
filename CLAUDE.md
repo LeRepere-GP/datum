@@ -398,6 +398,7 @@ et `general_design.py` sont retirés : les pages appellent directement le moteur
 - `interface_commune.py`, `interface_note.py` : affichages communs aux pages de calcul (Bois de sciage, Assemblages, Tenue en service) ; résumé et note PDF
 - `interface_feu.py` : case « Résistance au feu » d'un calcul (annexe B), réutilisable pour d'autres produits
 - `interface_parcours.py` : parcours guidé (étapes repliables, grille des calculs, résultat toujours visible), pages Bois de sciage et Assemblages ;
+  Tenue en service a la même disposition sans étapes (quelques champs, tous à l'écran) ;
   le même principe ira à **tous les outils** (Gabriel, 1er janv. 2027) ;
   rien d'important caché (pas d'onglets à faire défiler), calculs classés selon les chapitres de la norme (Gabriel, 1er janv. 2027).
   Des boutons pour les choix, peu de boîtes de texte, mais les **dimensions des pièces restent en saisie libre**
