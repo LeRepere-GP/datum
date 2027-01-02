@@ -80,10 +80,12 @@
   ],
 )
 
-// Marge du haut : l'en-tête commence à 1.2 cm du bord de la feuille
+// Marge du haut : l'en-tête commence à 1.2 cm du bord de la feuille. Les marges ont un nom, car la
+// répartition des étapes sur les pages (plus bas) en a besoin pour connaître la hauteur libre.
+#let marges = (top: 4.3cm, bottom: 3.3cm, x: 1.5cm)
 #set page(
   paper: "us-letter",
-  margin: (top: 4.3cm, bottom: 3.3cm, x: 1.5cm),
+  margin: marges,
   header: en-tete,
   header-ascent: 0.4cm,
   footer: pied,
@@ -122,8 +124,11 @@
     .flatten(),
 )
 
+// Espace entre deux éléments d'un calcul (étapes et notes)
+#let espace-entre-etapes = 0.1cm
+
 // Une étape : calcul à gauche, résultat justifié à droite
-#let etape(e) = block(breakable: false, above: 0.1cm, below: 0.1cm, width: 100%)[
+#let etape(e) = block(breakable: false, above: espace-entre-etapes, below: espace-entre-etapes, width: 100%)[
   #text(fill: accent, weight: "bold", size: 7.5pt)[#e.article] #h(0.15cm) #text(size: 7.5pt, texte-de-la-trace(e.description))
   #v(-0.2cm)
   #show math.equation.where(block: true): set align(left)
@@ -151,6 +156,55 @@
     ]
     Ratio : *#v.ratio* — #text(weight: "bold", fill: couleur)[#v.message]
   ])
+}
+
+// --- Calcul sur plusieurs pages : le résultat seulement sur la dernière (demande de Gabriel, 2 janv. 2027) ---
+//
+// L'encadré « Vérification » est ancré au bas d'une page et Typst doit savoir laquelle AVANT d'y placer les
+// étapes, pour réserver l'espace. Les hauteurs des étapes sont donc mesurées d'abord, pour trouver celles qui
+// vont sur chaque page. Une étape n'est jamais coupée : remplir deux colonnes de haut en bas suffit.
+
+// Indice du premier élément qui n'entre plus dans les deux colonnes d'une page, à partir de « debut »
+#let remplir-une-page(hauteurs, debut, hauteur-libre) = {
+  let i = debut
+  for colonne in range(2) {
+    let utilisee = 0pt
+    while i < hauteurs.len() {
+      // Pas d'espace au-dessus du premier élément d'une colonne
+      let ajout = hauteurs.at(i) + if utilisee > 0pt { espace-entre-etapes } else { 0pt }
+      if utilisee + ajout > hauteur-libre { break }
+      utilisee += ajout
+      i += 1
+    }
+  }
+  i
+}
+
+// Indices où commence une nouvelle page du calcul ; liste vide : le calcul tient sur une seule page.
+// hauteurs : hauteur de chaque élément ; premiere : hauteur libre sous la figure et les données ;
+// pleine : hauteur libre d'une page suivante ; resultat : hauteur à réserver sur la dernière page.
+#let debuts-des-pages(hauteurs, premiere, pleine, resultat) = {
+  let debuts = ()
+  let i = 0
+  let libre = premiere
+  // Tant que le reste du calcul ET le résultat n'entrent pas ensemble, il faut une autre page
+  while remplir-une-page(hauteurs, i, libre - resultat) < hauteurs.len() {
+    let entre = remplir-une-page(hauteurs, i, libre)
+    // Si tout le reste entre, mais pas avec le résultat, le dernier élément passe à la page suivante : le
+    // résultat n'est pas seul sur sa page
+    let fin = calc.min(entre, hauteurs.len() - 1)
+    if fin == i and debuts.len() > 0 {
+      // Page neuve où le dernier élément n'entre pas avec le résultat (ex. très long commentaire à côté) : le
+      // résultat va seul sur la page suivante
+      fin = entre
+      // Élément plus haut qu'une page entière : Typst le place lui-même (sinon, boucle sans fin)
+      if fin == i { break }
+    }
+    debuts.push(fin)
+    i = fin
+    libre = pleine
+  }
+  debuts
 }
 
 // Bloc de commentaires de l'ingénieur, lignes conservées : commentaires généraux (datum-retours #3)
@@ -275,18 +329,19 @@
 
   v(0.15cm)
   titre(9.5pt, principale, [Calcul])
-  // Vérification ancrée en bas à droite, juste au-dessus du sceau (revue de la PR #55). Placée avant
-  // les étapes pour réserver l'espace : les calculs ne passent jamais dessous.
-  // Commentaires de l'ingénieur en bas à gauche de la première page, à côté de la vérification et
-  // du sceau (datum-retours #3) : la note tient le plus possible sur une seule page.
+  // Vérification ancrée en bas à droite, juste au-dessus du sceau (revue de la PR #55), sur la dernière page
+  // du calcul seulement (demande de Gabriel, 2 janv. 2027).
+  // Commentaires de l'ingénieur en bas à gauche, à côté de la vérification et du sceau (datum-retours #3) :
+  // la note tient le plus possible sur une seule page.
   // S'il y a une page résumé, les commentaires y sont déjà (PR #93) : pas sur la page de vérification.
   let avec-commentaires = i == 0 and commentaires != "" and resume.len() == 0
-  // Commentaire de l'ingénieur sur ce calcul (datum-retours #21) : à la fin de la page de cette
-  // vérification, dans la même colonne que les commentaires généraux (sous ceux-ci s'il y en a).
+  // Commentaire de l'ingénieur sur ce calcul (datum-retours #21) : dans la même colonne que les
+  // commentaires généraux (sous ceux-ci s'il y en a).
   let commentaire = r.at("commentaire", default: "")
   let avec-commentaire = commentaire != ""
-  if r.verification != none or avec-commentaires or avec-commentaire {
-    place(bottom, float: true, clearance: 0.3cm, grid(
+  // Bas de la dernière page : commentaires à gauche, vérification à droite ; none : rien à y mettre
+  let bas-de-page = if r.verification != none or avec-commentaires or avec-commentaire {
+    grid(
       columns: (1fr, 1fr),
       column-gutter: 0.6cm,
       align: bottom,
@@ -300,18 +355,47 @@
         } else { () },
       ),
       if r.verification != none { verification(r.verification) },
-    ))
+    )
   }
-  // Notes de la norme, à la suite des étapes dans les mêmes colonnes (ex. exigences d'assemblage de
-  // 6.5.5.4 que Datum ne vérifie pas, issue #32) : une puce par note
+  // Éléments du calcul, dans l'ordre : les étapes, puis les notes de la norme dans les mêmes colonnes (ex.
+  // exigences d'assemblage de 6.5.5.4 que Datum ne vérifie pas, issue #32), une puce par note. Le titre
+  // « Notes » est dans le même bloc que la première note, pour ne jamais être seul au bas d'une colonne.
   let notes = r.at("notes", default: ())
-  columns(2, gutter: 0.6cm)[
-    #for e in r.etapes { etape(e) }
-    #if notes.len() > 0 {
+  let elements = r.etapes.map(etape) + notes.enumerate().map(((n, note)) => block(
+    breakable: false,
+    above: espace-entre-etapes,
+    below: espace-entre-etapes,
+    width: 100%,
+    inset: (bottom: 0.07cm),  // un peu plus d'espace entre deux notes qu'entre deux étapes
+  )[
+    #if n == 0 {
       v(0.1cm)
       titre(9.5pt, principale, [Notes])
-      set text(size: 7.5pt)
-      list(..notes.map(texte-de-la-trace))
     }
-  ]
+    #set text(size: 7.5pt)
+    #list(texte-de-la-trace(note))
+  ])
+  let gouttiere = 0.6cm  // entre les deux colonnes du calcul
+  let degagement = 0.3cm  // entre les étapes et le bas de page
+  context {
+    let largeur = page.width - 2 * marges.x
+    let pleine = page.height - marges.top - marges.bottom
+    // Hauteur libre de la première page : sous le titre « Calcul », moins l'espace de paragraphe qui le suit
+    let premiere = page.height - marges.bottom - here().position().y - par.spacing.to-absolute()
+    let hauteurs = elements.map(e => measure(e, width: (largeur - gouttiere) / 2).height)
+    let resultat = if bas-de-page == none { 0pt } else { measure(bas-de-page, width: largeur).height + degagement }
+    let debuts = debuts-des-pages(hauteurs, premiere, pleine, resultat)
+    // Pages intermédiaires : toute la hauteur sert au calcul, sans résultat
+    let debut = 0
+    for fin in debuts {
+      columns(2, gutter: gouttiere, elements.slice(debut, fin).join())
+      pagebreak()
+      debut = fin
+    }
+    // Dernière page : le bas de page est placé AVANT les étapes pour réserver son espace (les calculs ne
+    // passent jamais dessous)
+    if bas-de-page != none { place(bottom, float: true, clearance: degagement, bas-de-page) }
+    // Sans élément restant (résultat seul), pas de colonnes : elles ajouteraient une page vide
+    if debut < elements.len() { columns(2, gutter: gouttiere, elements.slice(debut).join()) }
+  }
 }

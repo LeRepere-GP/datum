@@ -298,7 +298,7 @@ def _afficher_la_note(
                 # Commentaires généraux : restent en bas, près du bouton (datum-retours #21)
                 commentaires = st.text_area(
                     "Commentaires généraux",
-                    help="En bas à gauche de la première page, à côté de la vérification et du sceau",
+                    help="En bas à gauche de la page résumé (2 vérifications ou plus), sinon à côté du résultat, sur la dernière page du calcul",
                     key=f"{prefixe}note_commentaires_generaux",
                 )
             with st.container(width=650):

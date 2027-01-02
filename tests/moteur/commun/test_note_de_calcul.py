@@ -1,8 +1,11 @@
 """Tests de la note de calcul PDF (moteur/commun/note_de_calcul, issue #50)."""
 
+import dataclasses
+import io
 import re
 
 import pytest
+from pypdf import PdfReader
 
 from moteur.commun.note_de_calcul import (
     Apparence,
@@ -16,6 +19,7 @@ from moteur.commun.note_de_calcul import (
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances import (
     art_6_5_3_resistance_au_moment_de_flexion as art_6_5_3,
     art_6_5_4_resistance_au_cisaillement as art_6_5_4,
+    art_6_5_5_resistance_a_la_compression_parallele_au_fil as art_6_5_5,
 )
 
 ENTETE = EnTete("Client", "Projet", "Adresse", "2026-001", "2026-11-19", "Ingénieur", "000000")
@@ -358,3 +362,80 @@ def test_nombre_entier_sans_decimales():
     """Un nombre de clous reste entier dans la note : « 11 », pas « 11.00 »."""
     assert formater_nombre(11) == "11"
     assert formater_nombre(11.0) == "11.00"
+
+
+# --- Calcul sur plusieurs pages : résultat seulement sur la dernière (demande de Gabriel, 2 janv. 2027) ---
+
+
+def compression_composee(nombre_d_etapes=None, avec_notes=True, P_f=40.0):
+    """
+    2-2x6 cloués en compression (6.5.5.4), le calcul de la demande de Gabriel : étapes et notes sur 2 pages.
+    nombre_d_etapes : garde seulement ce nombre d'étapes, répétées au besoin (mise en page seulement).
+    """
+    r = art_6_5_5.verifier_compression_parallele_element_compose(
+        largeur_d_un_pli=38, nombre_de_plis=2, d=140, L=2438, L_selon_b=1500, L_selon_d=2438,
+        f_c=11.5, E_05=6500, assemblage=art_6_5_5.CLOUS, P_f=P_f,
+    )
+    etapes = r.etapes if nombre_d_etapes is None else (r.etapes * 5)[:nombre_d_etapes]
+    return dataclasses.replace(r, etapes=etapes, notes=r.notes if avec_notes else [])
+
+
+def textes_des_pages(resultats, commentaires=""):
+    """Texte de chaque page de la note PDF."""
+    pdf = produire_pdf(resultats, ENTETE, commentaires=commentaires)
+    return [page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages]
+
+
+def resultats_par_page(pages):
+    """Nombre d'encadrés « Vérification (article) » sur chaque page."""
+    return [page.count("Vérification (") for page in pages]
+
+
+def test_resultat_sur_la_derniere_page_du_calcul():
+    pages = textes_des_pages([("2-2x6", compression_composee())])
+    assert resultats_par_page(pages) == [0, 1]
+    assert "Résistance pondérée (plus petite des deux)" in pages[1]  # dernière étape : P_r
+    # La case des initiales et du sceau reste sur chaque page
+    assert all("Initiales et sceau" in page for page in pages)
+
+
+def test_chaque_calcul_garde_son_resultat_sur_sa_derniere_page():
+    compose = compression_composee()
+    pages = textes_des_pages([("A", flexion()), ("B", compose), ("C", flexion()), ("D", compose)])
+    # Page résumé, flexion (1 page), compression (2 pages), flexion (1 page), compression (2 pages)
+    assert resultats_par_page(pages) == [0, 1, 0, 1, 1, 0, 1]
+
+
+@pytest.mark.parametrize("avec_notes", [True, False])
+@pytest.mark.parametrize("nombre_d_etapes", [0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 26, 27, 28, 29, 30, 50])
+def test_resultat_une_seule_fois_et_jamais_seul(nombre_d_etapes, avec_notes):
+    """Peu importe où le calcul s'arrête dans la page, le résultat suit la dernière étape ou la dernière note."""
+    r = compression_composee(nombre_d_etapes, avec_notes)
+    pages = textes_des_pages([("2-2x6", r)])
+    assert resultats_par_page(pages) == [0] * (len(pages) - 1) + [1]
+    # Rien n'est perdu ni répété : autant d'étapes et de notes imprimées que dans la trace (la première étape
+    # revient à chaque répétition du calcul)
+    if r.etapes:
+        description = r.etapes[0].description
+        attendu = sum(e.description == description for e in r.etapes)
+        assert sum(page.count(description) for page in pages) == attendu
+    assert sum(page.count("•") for page in pages) == len(r.notes)
+    # Dernière page d'un calcul de plusieurs pages : au moins une étape ou une note avec le résultat
+    if len(pages) > 1:
+        assert "•" in pages[-1] or any(e.description in pages[-1] for e in r.etapes)
+
+
+def test_commentaires_a_cote_du_resultat():
+    """Les commentaires suivent le résultat ; très longs, ils ne le séparent pas de la fin de la note."""
+    pages = textes_des_pages([("2-2x6", compression_composee(), False, "Voir détail 3.")], "Voir plan S-2.")
+    assert ["Voir détail 3." in page for page in pages] == [False, True]
+    assert ["Voir plan S-2." in page for page in pages] == [False, True]
+    pages = textes_des_pages([("2-2x6", compression_composee())], "Ligne\n" * 45)
+    assert resultats_par_page(pages) == [0] * (len(pages) - 1) + [1]
+
+
+def test_sans_charge_aucun_resultat():
+    # Charge pondérée absente : aucune vérification, le calcul est quand même imprimé au complet
+    pages = textes_des_pages([("2-2x6", compression_composee(P_f=None))])
+    assert resultats_par_page(pages) == [0, 0]
+    assert "Résistance pondérée (plus petite des deux)" in pages[1]
