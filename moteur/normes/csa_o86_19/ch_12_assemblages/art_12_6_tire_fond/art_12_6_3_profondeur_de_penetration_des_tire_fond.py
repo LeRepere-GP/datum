@@ -11,6 +11,9 @@ bois (p. 213).
 12.6.4.2 (plaques de jonction en acier) n'a pas de formule : la résistance de l'acier se vérifie selon les
 normes de l'acier.
 
+Exception à 12.6.4.1 (décision de Gabriel, 1er janv. 2027, issue #61) : 38 mm accepté pour un tire-fond de 3/4 po,
+voir trois_quarts_de_po_dans_38_mm().
+
 Deux profondeurs différentes, comme pour les vis à bois :
     - t_2 (12.6.5.1.2) = « profondeur de pénétration dans l'élément principal », filet ou non ;
     - L_t (12.6.6.1) = « profondeur de pénétration de la partie filetée de la tige dans l'élément principal ».
@@ -27,6 +30,10 @@ _PENETRATION_MAXIMALE = {
     EPINETTE_PIN_SAPIN: 11,
     ESSENCES_NORDIQUES: 11,
 }
+
+# Exception à 12.6.4.1 : tire-fond de 3/4 po (19,05 mm) dans un élément latéral de 38 mm (2 d_F = 38,1 mm)
+TROIS_QUARTS_DE_PO = 19.05  # mm
+EPAISSEUR_ACCEPTEE_TROIS_QUARTS_DE_PO = 38.0  # mm
 
 
 def _verifier_positif(**valeurs: float) -> None:
@@ -159,6 +166,8 @@ def epaisseur_minimale_element_lateral_en_bois(d_F: float) -> float:
     """
     12.6.4.1 Éléments latéraux en bois (p. 213) : épaisseur « au moins égale à 2 d_F ».
 
+    Une seule exception, à vérifier à part : trois_quarts_de_po_dans_38_mm().
+
     Args:
         d_F (float): Diamètre nominal du tire-fond, mm.
 
@@ -167,3 +176,25 @@ def epaisseur_minimale_element_lateral_en_bois(d_F: float) -> float:
     """
     _verifier_positif(d_F=d_F)
     return 2 * d_F
+
+
+def trois_quarts_de_po_dans_38_mm(d_F: float, epaisseur: float) -> bool:
+    """
+    Exception à 12.6.4.1 (p. 213) : tire-fond de 3/4 po dans un élément latéral en bois de 38 mm.
+
+    2 d_F = 2 x 19,05 mm = 38,1 mm : il manque 0,1 mm à une pièce de 38 mm. Décision de Gabriel (1er janv. 2027,
+    issue #61) : accepté, comme le manuel CWC 2021, qui donne des résistances pour ce cas (vol. 1, p. 501 et 502). Le
+    reste de la limite ne change pas : sous 38 mm ou pour un autre diamètre, 2 d_F s'applique.
+
+    Args:
+        d_F (float): Diamètre nominal du tire-fond, mm.
+        epaisseur (float): Épaisseur de l'élément latéral, mm.
+
+    Returns:
+        bool: True si l'épaisseur est sous 2 d_F, mais acceptée par cette exception.
+    """
+    _verifier_positif(d_F=d_F, epaisseur=epaisseur)
+    return (
+        abs(d_F - TROIS_QUARTS_DE_PO) < 1e-6  # égalité, malgré l'arrondi d'une conversion de po en mm
+        and EPAISSEUR_ACCEPTEE_TROIS_QUARTS_DE_PO - 1e-9 <= epaisseur < 2 * d_F - 1e-9
+    )

@@ -96,8 +96,8 @@ def test_manuel_cwc_p_502(ligne):
     """
     Un tire-fond, charge parallèle aux deux fils : P'_r du manuel, par la vérification complète.
 
-    Exception : 3/4 po dans 38 mm. 12.6.4.1 (p. 213) demande 2 d_F = 38.1 mm, donc le calcul est refusé, même si le
-    manuel donne des valeurs.
+    3/4 po dans 38 mm compris : 12.6.4.1 (p. 213) demande 2 d_F = 38.1 mm, mais 38 mm est accepté comme dans le manuel
+    (Gabriel, 1er janv. 2027), avec une note.
     """
     diametre, t_1, L_p, *valeurs = ligne
     d_F = D_F[diametre]
@@ -105,11 +105,8 @@ def test_manuel_cwc_p_502(ligne):
     for i, essence in enumerate(BOIS["essences"]):
         entrees = (d_F, t_2 + t_1 + 3 + 10, 10, 3, art.ElementEnBois(t_1, 292, G[essence], 150),
                    art.ElementEnBois(241, 292, G[essence], 150), 0, 1, 1)
-        if (diametre, t_1) == ("3/4", 38):
-            with pytest.raises(ValueError, match="12.6.4.1"):
-                art.verifier_bois_sur_bois(*entrees)
-            continue
         r = art.verifier_bois_sur_bois(*entrees)
+        assert any("3/4 po" in note for note in r.notes) == ((diametre, t_1) == ("3/4", 38))
         assert _concorde(_valeur(r, "P_r") / 1000, valeurs[3 * i]), essence
 
 
@@ -146,8 +143,43 @@ def test_trois_files():
     # Parallèle au fil : permis, détail C
     r = _verifier(grand, grand, nombre_de_files=3, bois_vert_a_la_fabrication=True)
     assert _donnee(r, "n_F") == [6] and _donnee(r, "K_{SF}") == [0.40]
-    with pytest.raises(ValueError, match="2 files au plus"):
-        _verifier(grand, grand, nombre_de_files=3, theta=1)
+
+
+def test_action_de_groupe_charge_perpendiculaire_au_fil():
+    """Plus de 2 files à 90° : aire = épaisseur x largeur du groupe (manuel CWC 2021, vol. 1, p. 543 et 544, note 2)."""
+    grand = {"hauteur": 292}
+    # 2 par file à 65 mm : A_m = 140 x 65 = 9100 mm², A_s = 38 x 65 = 2470 mm² (ligne « < 8000 »), rapport 0.27143
+    # Tableau 12.2, 3 attaches : 0.92 à 0.5 et 0.97 à 1.0, extrapolé : 0.92 - 0.05 x 0.22857 / 0.5 = 0.89714
+    r = _verifier(grand, grand, nombre_de_files=3, theta=90)
+    assert _valeur(r, "J_G") == pytest.approx(0.89714, abs=1e-5)
+    assert _valeur(r, "Q_r") == pytest.approx(0.6 * Q_U * 6 * 0.89714, abs=2)
+    assert [e.valeur for e in r.etapes if "charge perpendiculaire au fil" in e.description and e.unite == "mm²"] == [
+        pytest.approx(2470), pytest.approx(9100)]
+    assert art.NOTE_AIRES_CHARGE_PERPENDICULAIRE in r.notes
+    # 3 par file : largeur de 2 x 65 = 130 mm, A_s = 4940 mm², même ligne et même rapport, donc même J_G
+    r = _verifier(grand, grand, nombre_d_attaches_par_file=3, nombre_de_files=3, theta=90)
+    assert _valeur(r, "J_G") == pytest.approx(0.89714, abs=1e-5)
+    # Une seule rangée : la même largeur pour les deux aires, le plus grand des S_P minimums des deux éléments
+    # (39.625 mm et 63.5 mm). A_s = 38 x 63.5 = 2413 mm², A_m = 140 x 63.5 = 8890 mm², même rapport de 0.27143
+    r = _verifier(grand, grand, nombre_d_attaches_par_file=1, nombre_de_files=3, theta=90)
+    assert [e.valeur for e in r.etapes if "charge perpendiculaire au fil" in e.description and e.unite == "mm²"] == [
+        pytest.approx(2413), pytest.approx(8890)]
+    assert _valeur(r, "J_G") == pytest.approx(0.89714, abs=1e-5)
+    # Minimum de l'élément latéral de 89 mm (5 d_F = 63.5 mm) plus grand que celui de l'élément principal :
+    # t_2 = 163.9 - 7.9 - 3 - 89 = 64 mm, 31.75 + (64 - 25.4) x 2.5 / 4 = 55.875 mm
+    r = _verifier({**grand, "epaisseur": 89}, grand, nombre_d_attaches_par_file=1, nombre_de_files=3, theta=90,
+                  longueur_du_tire_fond=163.9)
+    largeur, = (e.valeur for e in r.etapes if e.description.startswith("Largeur du groupe"))
+    assert largeur == pytest.approx(63.5)
+
+
+def test_action_de_groupe_charge_oblique():
+    """Chaque direction a son J_G : 2 par file à 0° (1.00) et 3 files à 90° (0.89714, voir ci-dessus)."""
+    grand = {"hauteur": 292}
+    r = _verifier(grand, grand, nombre_de_files=3, theta=30)
+    assert [e.valeur for e in r.etapes if e.symbole == "J_G"] == [1.0, pytest.approx(0.89714, abs=1e-5)]
+    P, Q = 0.6 * P_U * 6, 0.6 * Q_U * 6 * 0.89714
+    assert _valeur(r, "N_r") == pytest.approx(P * Q / (0.25 * P + 0.75 * Q), rel=1e-4)
 
 
 @pytest.mark.parametrize(
@@ -157,8 +189,8 @@ def test_trois_files():
         ({}, ("S_Q", 25.4), "12.6.2.1"),  # 2 d_F
         # Tableau 12.19 : S_P = 5 d_F = 63.5 mm dans l'élément principal (t_2 = 103.5 mm > 6 d_F = 76.2 mm)
         ({"theta": 90}, ("S_P", 63.5), "12.6.2.2.*élément principal"),
-        # S_Q = S_P réel de l'élément attaché = 65 mm
-        ({"theta": 90}, ("S_Q", 65), "12.6.2.2.*élément latéral"),
+        # S_Q = S_P minimum de l'élément principal = 5 d_F = 63.5 mm, même si le S_P réel est de 65 mm
+        ({"theta": 90}, ("S_Q", 63.5), "12.6.2.2.*élément latéral"),
         # Pénétration de 5 d_F = 63.5 mm : longueur = 63.5 + 7.9 + 3 + 38 = 112.4 mm
         ({}, ("longueur_du_tire_fond", 112.4), "12.6.3.3"),
     ],
@@ -191,22 +223,40 @@ def test_minimums_de_chaque_element_a_la_limite(element, theta, changements, cha
 
 
 def test_S_Q_selon_le_S_P_de_l_element_attache():
-    """Tableau 12.19 : S_P réel (choix prudent) ; un seul tire-fond par file : S_P minimum de l'autre élément."""
-    def minimums(**changements):
-        etapes = _verifier(theta=90, **changements).etapes
-        return [e.valeur for e in etapes if "(S_Q), élément" in e.description]
+    """Tableau 12.19 : S_P minimum de l'autre élément, pas le réel (Gabriel, 1er janv. 2027)."""
+    def minimums(theta=90, **changements):
+        etapes = _verifier(theta=theta, **changements).etapes
+        return [e.valeur for e in etapes if "(S_Q), élément" in e.description and e.article == "12.6.2.2"]
 
-    assert minimums() == [65, 65]
     # Élément principal : 5 d_F = 63.5 mm. Élément latéral : 2.5 x 12.7 + (38 - 25.4) x 2.5 / 4 = 39.625 mm > 3 d_F
-    assert minimums(nombre_d_attaches_par_file=1) == [pytest.approx(63.5), pytest.approx(39.625)]
-    with pytest.raises(ValueError, match="12.6.2.2"):
-        _verifier(theta=90, S_P=80)  # S_Q = 70 mm < 80 mm
+    attendu = [pytest.approx(63.5), pytest.approx(39.625)]
+    assert minimums() == minimums(nombre_d_attaches_par_file=1) == attendu
+    assert minimums(S_P=80) == attendu  # le S_P réel de 80 mm ne compte pas : S_Q = 70 mm reste accepté
+    # Charge oblique : l'élément latéral est aussi chargé parallèlement au fil, S_P minimum = 4 d_F = 50.8 mm
+    assert minimums(theta=30) == [pytest.approx(63.5), pytest.approx(50.8)]
 
 
 def test_epaisseur_minimale_de_l_element_lateral():
     _verifier({"epaisseur": 25.4})  # 2 d_F
     with pytest.raises(ValueError, match="12.6.4.1"):
         _verifier({"epaisseur": 25.3})
+
+
+@pytest.mark.parametrize("theta", [0, 30, 90])
+def test_trois_quarts_de_po_dans_38_mm(theta):
+    """38 mm accepté malgré 2 d_F = 38.1 mm, avec une note, à tous les angles ; 37.9 mm toujours refusé."""
+    entrees = {"d_F": 19.05, "theta": theta, "nombre_d_attaches_par_file": 1, "nombre_de_files": 1,
+               "longueur_du_tire_fond": 200}
+    element = {"distance_d_extremite": 140, "hauteur": 292}
+    r = _verifier(element, element, **entrees)
+    assert [note for note in r.notes if note.startswith("12.6.4.1")]
+    etape, = (e for e in r.etapes if e.article == "12.6.4.1")
+    assert etape.valeur == pytest.approx(38.1) and "respecté" not in etape.description
+    with pytest.raises(ValueError, match="12.6.4.1"):
+        _verifier({**element, "epaisseur": 37.9}, element, **entrees)
+    # 38.1 mm : la limite de la norme est respectée, aucune note
+    assert not [note for note in _verifier({**element, "epaisseur": 38.1}, element, **entrees).notes
+                if note.startswith("12.6.4.1")]
 
 
 @pytest.mark.parametrize("element", ["lateral", "principal"])
