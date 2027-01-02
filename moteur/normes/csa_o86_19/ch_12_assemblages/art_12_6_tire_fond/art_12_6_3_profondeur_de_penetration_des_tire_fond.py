@@ -231,8 +231,11 @@ def longueur_proposee(d_F: float, longueur_de_la_pointe: float, epaisseur_latera
     dépasser l'élément principal.
 
     Si aucune ne convient : la plus longue qui ne ressort pas de l'élément principal, si elle a au moins la pénétration
-    minimale de 5 d_F (12.6.3.3) ; sinon, la plus courte qui a cette pénétration, même si sa pointe ressort ; sinon,
-    la plus longue (la vérification dira que la pénétration ne suffit pas).
+    minimale de 5 d_F (12.6.3.3) ; sinon, la plus courte qui a cette pénétration, même si sa pointe ressort.
+
+    Pièce trop mince pour 5 d_F : la charge latérale sera refusée, mais l'arrachement (12.6.6) reste permis. La longueur
+    est donc la plus longue qui ne ressort pas ou, à défaut, la plus courte qui atteint la pièce : beaucoup plus longue,
+    sa partie filetée serait au-delà de la pièce.
 
     Args:
         d_F (float): Diamètre nominal, mm.
@@ -260,4 +263,9 @@ def longueur_proposee(d_F: float, longueur_de_la_pointe: float, epaisseur_latera
             return l
     if dedans and penetration(dedans[-1]) >= minimum - 1e-9:
         return dedans[-1]
-    return next((l for l in longueurs if penetration(l) >= minimum - 1e-9), longueurs[-1])
+    suffisante = next((l for l in longueurs if penetration(l) >= minimum - 1e-9), None)
+    if suffisante is not None:
+        return suffisante
+    if dedans:
+        return dedans[-1]
+    return next((l for l in longueurs if l - longueur_de_la_pointe > epaisseur_laterale), longueurs[-1])

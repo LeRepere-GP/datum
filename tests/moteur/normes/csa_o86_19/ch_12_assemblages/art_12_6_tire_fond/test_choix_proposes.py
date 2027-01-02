@@ -30,8 +30,10 @@ def test_longueur_proposee(laterale, principale, pouces):
 def test_longueur_proposee_sans_J_PL_complet_et_penetration_impossible():
     # 140 mm et 3/4 po : 8 d_F = 152.4 mm impossible ; 5 po = 127 mm est la plus longue qui ne ressort pas (146 mm)
     assert art_12_6_3.longueur_proposee(19.05, 11.1, 6, 140) == pytest.approx(5 * 25.4)
-    # 38 mm < 5 d_F : aucune ne convient, la vérification refusera
-    assert art_12_6_3.longueur_proposee(D, 7.9, 6, 38) == pytest.approx(12 * 25.4)
+    # 38 mm < 5 d_F = 63.5 mm et même 3 po ressort (76.2 > 44 mm) : la plus courte, pour que le filet reste dans la pièce
+    assert art_12_6_3.longueur_proposee(D, 7.9, 6, 38) == pytest.approx(3 * 25.4)
+    # 3/4 po dans 89 mm < 5 d_F = 95.3 mm : 3 po ne ressort pas (95 mm), 4 po ressort
+    assert art_12_6_3.longueur_proposee(19.05, 11.1, 6, 89) == pytest.approx(3 * 25.4)
 
 
 def test_longueur_proposee_plus_longue_que_la_pointe():

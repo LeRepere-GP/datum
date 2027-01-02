@@ -197,3 +197,14 @@ def test_note_du_nombre_propose_sans_la_charge_refusee():
     assert "calcul refusé" in _erreurs(at)
     textes = " ".join(e.value for k in ("markdown", "caption", "warning") for e in getattr(at, k))
     assert "pas d'équation d'interaction" not in textes and "P_fw, avec ces espacements" not in textes
+
+
+def test_arrachement_dans_une_piece_trop_mince_pour_la_charge_laterale():
+    """
+    1/2 po dans 38 mm < 5 d_F : latéral refusé (12.6.3.3), arrachement donné avec 3 po. Filet de 38.1 + 12.7 = 50.8 mm,
+    de 25.4 à 76.2 mm sous la tête, donc dans tout le bois (6 à 44 mm) à partir de 25.4 mm : L_t = 44 - 25.4 = 18.6 mm.
+    P_rw d'un tire-fond = 0.6 x 102.2 x 18.6 = 1.14 kN.
+    """
+    at = _page(tirefond_principal_piece="2x6", tirefond_arrachement=True, tirefond_par_file=1, tirefond_files=1)
+    assert "12.6.3.3" in _erreurs(at)
+    assert _kN(at, "P_{rw}") == pytest.approx(1.14, rel=0.01)
