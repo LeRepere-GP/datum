@@ -85,16 +85,20 @@ $('effacer').onclick = () => {
   for (const champ of document.querySelectorAll('#entrees input')) champ.value = etat[champ.name];
 };
 
+/** Vrai si un texte n'a aucune unité : nombres et opérations seulement (x : multiplication ; 1e3 : notation scientifique ; « 50% de »). */
+const sansUnite = t => !/[a-wyz"'”’″′]/i.test(t.replace(/(\d)e([+-]?\d)/gi, '$1$2').replace(/\b(de|of)\b/gi, ''));
+/** « 7+3 » -> « (7+3) kN » : l'unité écrite s'applique à tout le calcul. */
+const avecUnite = (t, unite) => `${/^[\d\s.,/]+$/.test(t) ? t : `(${t})`} ${unite}`;
 /** Modifie les entrées, puis demande le calcul (après « delai » ms sans autre changement). */
 function changer(nouveau, delai = 0) {
-  if ('unite' in nouveau && nouveau.unite !== etat.unite && /^[\d\s.,]+$/.test(etat.N_f.trim())) {
+  if ('unite' in nouveau && nouveau.unite !== etat.unite && etat.N_f.trim() && sansUnite(etat.N_f)) {
     // Un nombre sans unité garde son sens : « 10 » entré en kN devient « 10 kN », jamais 10 lb
-    nouveau.N_f = $('N_f').value = `${etat.N_f.trim()} ${etat.unite === 'imperial' ? 'lb' : 'kN'}`;
+    nouveau.N_f = $('N_f').value = avecUnite(etat.N_f.trim(), etat.unite === 'imperial' ? 'lb' : 'kN');
   }
   if ('unite' in nouveau && nouveau.unite !== etat.unite) {
-    // De même pour les dimensions : « 90 » entré en mm reste 90 mm, jamais 90 po (x : multiplication, pas une unité)
+    // De même pour les dimensions : « 90 » entré en mm reste 90 mm, jamais 90 po
     for (const champ of ['chevauchement', 'cote_S_P', 'cote_S_Q', 'cote_a', 'cote_e', 'cote_e_continu'])
-      if (etat[champ].trim() && !/[a-wyz"'”’″′]/i.test(etat[champ])) nouveau[champ] = `${etat[champ].trim()} ${etat.unite === 'imperial' ? 'po' : 'mm'}`;
+      if (etat[champ].trim() && sansUnite(etat[champ])) nouveau[champ] = avecUnite(etat[champ].trim(), etat.unite === 'imperial' ? 'po' : 'mm');
     if ('chevauchement' in nouveau) $('chevauchement').value = nouveau.chevauchement;
   }
   if ('angle' in nouveau && $('angle').value !== nouveau.angle) $('angle').value = nouveau.angle;
@@ -126,7 +130,7 @@ function afficherLesEntrees() {
     for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.valeur === String(etat[champ]));
   for (const b of $('puces').children) b.setAttribute('aria-pressed', etat[b.dataset.champ]);
   for (const nom of ['laterale', 'principale']) remplir(document.querySelector(`[name=essence_${nom}]`), CHOIX.essences, etat[`essence_${nom}`]);
-  $('unite_N_f').hidden = /[a-z]/i.test(etat.N_f); // « 7 kN » écrit au complet : pas une deuxième unité à côté
+  $('unite_N_f').hidden = !sansUnite(etat.N_f); // « 7 kN » écrit au complet : pas une deuxième unité à côté
   $('unite_N_f').textContent = etat.unite === 'imperial' ? 'lb' : 'kN';
   const trois = etat.nombre_d_elements === 3, parallele = Number(String(etat.angle).replace(',', '.')) === 0;
   $('nom_laterale').textContent = trois ? 'Pièces 1 et 3 (identiques)' : 'Pièce 1';
@@ -175,8 +179,10 @@ $('reglages').innerHTML = `<div><label for="calibre">Calibre</label><select clas
     <button type="button" class="up" id="plus" aria-label="Une vis de plus">+</button></div></div>
   <button type="button" class="lien" id="proposer">Revenir à la proposition de Datum</button>`;
 for (const champ of ['calibre', 'longueur']) $(champ).onchange = () => changer({[champ]: $(champ).value === '' ? null : Number($(champ).value)});
-$('moins').onclick = () => changer({nombre_vis: Number($('nombre').value) - 1});
-$('plus').onclick = () => changer({nombre_vis: Number($('nombre').value) + 1});
+// Le nombre affiché change tout de suite : deux clics rapides, avant la réponse du moteur, comptent pour deux
+const ajouterDesVis = n => changer({nombre_vis: Number($('nombre').value = Math.max(1, Number($('nombre').value) + n))});
+$('moins').onclick = () => ajouterDesVis(-1);
+$('plus').onclick = () => ajouterDesVis(1);
 const CHOISIS = {calibre: null, longueur: null, nombre_vis: null, cote_S_P: '', cote_S_Q: '', cote_a: '', cote_e: '', cote_e_continu: ''};
 $('proposer').onclick = () => { fermerLaBulle(); changer(CHOISIS); };
 function regler(a) {
@@ -240,13 +246,15 @@ function decrireLaBulle() {
 }
 /** Une cote et celle dont elle dépend : la dernière entrée l'emporte (ex. e fixe S_Q, la largeur de la pièce étant donnée). */
 function changerLaCote(symbole, valeur, delai) {
-  const aAngle = Number(String(etat.angle).replace(',', '.')) > 0, nouveau = {[`cote_${symbole}`]: valeur};
+  const angle = Number(String(etat.angle).replace(',', '.')), nouveau = {[`cote_${symbole}`]: valeur};
   if (valeur.trim()) {
-    const auBord = aAngle && etat.bout_piece_1 === 'bord'; // a fixe alors la rive de la pièce 2
-    const liees = {e: ['S_Q'], e_continu: ['S_P', 'S_Q'], S_Q: ['e', 'e_continu'],
-      S_P: [...(aAngle ? ['e_continu'] : []), ...(auBord || (!aAngle && etat.chevauchement) ? ['a'] : [])],
-      a: auBord || (!aAngle && etat.chevauchement) ? ['S_P'] : []}[symbole];
-    for (const liee of liees) nouveau[`cote_${liee}`] = '';
+    const paires = [['e', 'S_Q']];
+    if (angle > 0) {
+      const lignes = angle > 30 ? 'S_P' : 'S_Q'; // espacement mesuré dans la pièce 2 (figure 12.16)
+      paires.push(['e_continu', lignes]);
+      if (etat.bout_piece_1 === 'bord') paires.push(['a', lignes]); // a fixe alors la rive de la pièce 2
+    } else if (etat.chevauchement) paires.push(['a', 'S_P']);
+    for (const paire of paires) if (paire.includes(symbole)) nouveau[`cote_${paire.find(s => s !== symbole)}`] = '';
   }
   changer(nouveau, delai);
 }

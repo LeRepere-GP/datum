@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from api.assemblages import calculer
+from api.assemblages import calculer, lire_la_charge
 
 BASE = {"piece_principale": "2x10", "angle": "90", "N_f": "7"}
 
@@ -98,3 +98,24 @@ def test_pieces_toujours_numerotees(nombre, angle, autres):
               *reponse.get("notes", []), *(etape["description"] for etape in reponse.get("etapes", []))]
     interdits = r"(élément|pièce)s? (latéral|principal|central|incliné|continu|côté)|côté (tête|pointe)"
     assert not [t for t in textes if t and re.search(interdits, t)]
+
+
+def test_solution_laisser_depasser_sans_vieille_cote():
+    """Revue de la PR #252 : une distance e de la pièce 2 gardée dans la page ne rend pas la solution impossible."""
+    entrees = dict(nombre_d_elements=3, piece_laterale="2x4", angle="45", nombre_vis=8, cote_S_P="90", cote_e_continu="15",
+                   bout_piece_1="bord")
+    solution = next(s for s in vis(**entrees)["solutions"] if "dépasser" in s["texte"])
+    assert not vis(**entrees | solution["champs"])["empechement"]
+
+
+@pytest.mark.parametrize("attache", ["clous", "boulons"])
+@pytest.mark.parametrize("autres", [{"bout_piece_1": "bord"}, {"cote_S_P": "10"}])
+def test_cotes_et_bord_refuses_pour_les_autres_attaches(attache, autres):
+    """Jamais ignorés en silence : 10 mm serait jugé conforme (revue de la PR #252)."""
+    assert "vis seulement" in vis(attache=attache, **autres)["refus"]
+
+
+@pytest.mark.parametrize("calcul, resultat", [("(7+3) kN", 10), ("(50% de 4) kN", 2), ("(2x3) kN", 6), ("(1e1) kN", 10)])
+def test_calcul_suivi_de_son_unite(calcul, resultat):
+    """Forme écrite par la page quand l'unité change : l'unité vaut pour tout le calcul."""
+    assert lire_la_charge({"N_f": calcul}, True) == pytest.approx(resultat)

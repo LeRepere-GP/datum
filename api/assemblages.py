@@ -457,7 +457,8 @@ def calculer_les_vis(e: dict) -> dict:
     descriptions = _descriptions_des_cotes(e)
     solutions = []
     if reponse["empechement"] and e["au_bord"] and art_12_11_3.les_vis_entrent(verifier(cotes, sans_depassement=False)):
-        solutions.append({"champs": {"bout_piece_1": "depasse"}, "texte": f"Laisser dépasser {_piece_1(e)}"})
+        # cote_e_continu, sans objet « au bord », a pu rester dans la page : vidée, comme dans l'essai
+        solutions.append({"champs": {"bout_piece_1": "depasse", "cote_e_continu": ""}, "texte": f"Laisser dépasser {_piece_1(e)}"})
     if reponse["empechement"] and cotes:
         solutions += _solutions(verifier, cotes, minimums, {s: nom for s, (nom, _) in descriptions.items()})
         if len(vis) > 1 and N_f and n_F is None:
@@ -706,6 +707,9 @@ def calculer(entrees: dict) -> dict:
     except EntreeRefusee as refus:
         return {"erreur": {"champ": refus.champ, "message": str(refus)}}
     try:
+        if nom != "vis" and (e["cotes"] or e["au_bord"]):
+            # Jamais ignorés en silence : un espacement trop petit serait jugé conforme
+            raise ValueError("Les cotes choisies et le bout de la pièce 1 « Au bord » sont offerts pour les vis seulement.")
         reponse = ATTACHES[nom](e)
     except ValueError as refus:  # refus du moteur (ex. vis trop courte) : jamais de valeur devinée
         reponse = {"refus": avec_les_numeros_des_pieces(str(refus), _trois(e))}
