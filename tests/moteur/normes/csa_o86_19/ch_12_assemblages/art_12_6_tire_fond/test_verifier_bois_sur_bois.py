@@ -159,10 +159,18 @@ def test_action_de_groupe_charge_perpendiculaire_au_fil():
     # 3 par file : largeur de 2 x 65 = 130 mm, A_s = 4940 mm², même ligne et même rapport, donc même J_G
     r = _verifier(grand, grand, nombre_d_attaches_par_file=3, nombre_de_files=3, theta=90)
     assert _valeur(r, "J_G") == pytest.approx(0.89714, abs=1e-5)
-    # Une seule rangée : S_P minimum de chaque élément, 39.625 mm et 63.5 mm. A_s = 1505.75 mm², A_m = 8890 mm²,
-    # rapport 0.16938 : 0.92 - 0.05 x 0.33062 / 0.5 = 0.88694
+    # Une seule rangée : la même largeur pour les deux aires, le plus grand des S_P minimums des deux éléments
+    # (39.625 mm et 63.5 mm). A_s = 38 x 63.5 = 2413 mm², A_m = 140 x 63.5 = 8890 mm², même rapport de 0.27143
     r = _verifier(grand, grand, nombre_d_attaches_par_file=1, nombre_de_files=3, theta=90)
-    assert _valeur(r, "J_G") == pytest.approx(0.88694, abs=1e-5)
+    assert [e.valeur for e in r.etapes if "charge perpendiculaire au fil" in e.description and e.unite == "mm²"] == [
+        pytest.approx(2413), pytest.approx(8890)]
+    assert _valeur(r, "J_G") == pytest.approx(0.89714, abs=1e-5)
+    # Minimum de l'élément latéral de 89 mm (5 d_F = 63.5 mm) plus grand que celui de l'élément principal :
+    # t_2 = 163.9 - 7.9 - 3 - 89 = 64 mm, 31.75 + (64 - 25.4) x 2.5 / 4 = 55.875 mm
+    r = _verifier({**grand, "epaisseur": 89}, grand, nombre_d_attaches_par_file=1, nombre_de_files=3, theta=90,
+                  longueur_du_tire_fond=163.9)
+    largeur, = (e.valeur for e in r.etapes if e.description.startswith("Largeur du groupe"))
+    assert largeur == pytest.approx(63.5)
 
 
 def test_action_de_groupe_charge_oblique():

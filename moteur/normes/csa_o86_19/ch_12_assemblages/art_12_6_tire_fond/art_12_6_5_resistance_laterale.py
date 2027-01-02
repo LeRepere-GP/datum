@@ -526,37 +526,44 @@ NOTE_AIRES_CHARGE_PERPENDICULAIRE = (
 )
 
 
-def _etapes_de_l_aire_charge_perpendiculaire(
-    r: Resultat, symbole: str, element: str, epaisseur: float, d_F: float, t: float, par_file: int, S_P: float | None,
-) -> tuple[float, float]:
+def _etape_de_la_largeur_du_groupe(r: Resultat, par_file: int, S_P: float | None, S_P_minimum: float) -> float:
     """
-    12.2.2.3.4 Aire d'un élément en bois chargé perpendiculairement au fil, pour J_G : (aire, mm² ; largeur du groupe, mm).
+    12.2.2.3.4 Largeur du groupe de tire-fond, pour les aires A_m et A_s sous une charge perpendiculaire au fil, mm.
 
-    La norme ne dit pas quelle section prendre dans cette direction. Décision de Gabriel (1er janv. 2027, issue
-    #61) : suivre le manuel CWC 2021 (vol. 1, p. 543 et 544, note 2), soit épaisseur x largeur du groupe d'attaches.
+    La norme ne dit pas quelle section prendre dans cette direction. Décisions de Gabriel (1er janv. 2027, issue
+    #61) : suivre le manuel CWC 2021 (vol. 1, p. 543 et 544, note 2), soit A_m = épaisseur x largeur du groupe
+    d'attaches, puis prendre la **même largeur** pour A_s.
 
     La largeur du groupe se mesure parallèlement au fil, donc perpendiculairement à la charge : (tire-fond par file - 1)
     x S_P. Un seul tire-fond par file forme une « file simple » dans la direction de la charge : la largeur est alors
-    l'espacement parallèle au fil **minimum** (S_P du tableau 12.19).
+    l'espacement parallèle au fil **minimum**.
 
-    symbole et element : A_m et « principal » ou A_s et « latéral ». t (mm) : t_1 ou t_2 de cet élément (tableau 12.19).
+    S_P_minimum (mm) : S_P du tableau 12.19. Avec deux éléments en bois, le plus grand des deux minimums, car
+    l'espacement du groupe doit respecter le tableau dans chaque élément.
     """
     if par_file == 1:
-        largeur = art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t)["S_P"]
-        formule, valeurs = r"S_P \text{ minimum}", cs(largeur)
+        largeur, formule, valeurs = S_P_minimum, r"S_P \text{ minimum}", cs(S_P_minimum)
     else:
         largeur = (par_file - 1) * S_P
         formule, valeurs = r"(\text{tire-fond par file} - 1) \, S_P", rf"{par_file - 1} \times {cs(S_P)}"
-    largeur = r.ajouter_etape(Etape(
-        "12.2.2.3.4", f"Largeur du groupe, parallèle au fil, élément {element}", "", formule, valeurs, largeur, "mm",
-        "dimension",
+    r.ajouter_note(NOTE_AIRES_CHARGE_PERPENDICULAIRE)
+    return r.ajouter_etape(Etape(
+        "12.2.2.3.4", "Largeur du groupe de tire-fond, parallèle au fil", "", formule, valeurs, largeur, "mm", "dimension",
     ))
-    aire = r.ajouter_etape(Etape(
-        "12.2.2.3.4", f"Aire de l'élément {element}, charge perpendiculaire au fil", symbole,
-        rf"{symbole} = \text{{épaisseur}} \times \text{{largeur du groupe}}", rf"{cs(epaisseur)} \times {cs(largeur)}",
-        epaisseur * largeur, "mm²", "aire",
+
+
+def _etape_de_l_aire_charge_perpendiculaire(r: Resultat, symbole: str, element: str, epaisseur: float,
+                                            largeur_du_groupe: float) -> float:
+    """
+    12.2.2.3.4 Aire d'un élément sous une charge perpendiculaire au fil = épaisseur x largeur du groupe, mm².
+
+    symbole et element (ex. A_m et « de l'élément principal ») ; voir _etape_de_la_largeur_du_groupe().
+    """
+    return r.ajouter_etape(Etape(
+        "12.2.2.3.4", f"Aire {element}, charge perpendiculaire au fil", symbole,
+        rf"{symbole} = \text{{épaisseur}} \times \text{{largeur du groupe}}",
+        rf"{cs(epaisseur)} \times {cs(largeur_du_groupe)}", epaisseur * largeur_du_groupe, "mm²", "aire",
     ))
-    return aire, largeur
 
 
 def _etapes_de_la_penetration(
@@ -701,8 +708,9 @@ def verifier_plaque_d_acier_sur_bois(
     **J_G** : une file est « alignée dans la direction de la charge » (12.2.2.3.2). P_r est la résistance à une charge
     parallèle au fil, donc ses files sont celles parallèles au fil ; pour Q_r, ce sont les rangées perpendiculaires au
     fil. Au-delà de 2 tire-fond dans une telle rangée, A_m = épaisseur x largeur du groupe, comme le manuel CWC 2021
-    (_etapes_de_l_aire_charge_perpendiculaire()). A_s suit la même règle : épaisseur de la plaque x **même largeur du
-    groupe** (Gabriel, 1er janv. 2027, issue #61), donc une plaque plus longue ne change pas J_G. Hors du tableau 12.3 (ex. A_m de moins de 16 000 mm²), le calcul est **refusé**
+    (_etape_de_la_largeur_du_groupe()). A_s suit la même règle : épaisseur de la plaque x **même largeur du
+    groupe** (Gabriel, 1er janv. 2027, issue #61), donc une plaque plus longue ne change pas J_G.
+    Hors du tableau 12.3 (ex. A_m de moins de 16 000 mm²), le calcul est **refusé**
     (Gabriel, 1er janv. 2027, issue #61).
 
     Non couvert : bois de bout (12.6.5.2), bois lamellé-croisé, plaque distincte pour chaque file, éléments
@@ -869,15 +877,12 @@ def verifier_plaque_d_acier_sur_bois(
         # Dans cette direction, les tire-fond alignés avec la charge sont ceux d'une rangée perpendiculaire au fil : un
         # par file. 1 ou 2 : J_G = 1,00 dans tout le tableau 12.3, sans calculer les aires
         if files > 2:
-            A_m_perpendiculaire, largeur_du_groupe = _etapes_de_l_aire_charge_perpendiculaire(
-                r, "A_m", "principal", epaisseur_de_l_element_principal, d_F, t_2, par_file, S_P)
-            A_s = r.ajouter_etape(Etape(
-                "12.2.2.3.4", "Aire de la plaque d'acier, charge perpendiculaire au fil", "A_s",
-                r"A_s = \text{épaisseur} \times \text{largeur du groupe}",
-                rf"{cs(epaisseur_de_la_plaque)} \times {cs(largeur_du_groupe)}",
-                epaisseur_de_la_plaque * largeur_du_groupe, "mm²", "aire",
-            ))
-            r.ajouter_note(NOTE_AIRES_CHARGE_PERPENDICULAIRE)
+            largeur_du_groupe = _etape_de_la_largeur_du_groupe(
+                r, par_file, S_P, art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t_2)["S_P"])
+            A_m_perpendiculaire = _etape_de_l_aire_charge_perpendiculaire(
+                r, "A_m", "de l'élément principal", epaisseur_de_l_element_principal, largeur_du_groupe)
+            A_s = _etape_de_l_aire_charge_perpendiculaire(
+                r, "A_s", "de la plaque d'acier", epaisseur_de_la_plaque, largeur_du_groupe)
             J_G = J_G_plaques_en_acier(files, A_m_perpendiculaire, A_s)
             valeurs = (rf"\text{{{files} dans la direction de la charge ; }} "
                        rf"A_m / A_s = {cs(A_m_perpendiculaire / A_s)}")
@@ -1130,10 +1135,13 @@ def verifier_bois_sur_bois(
     if perpendiculaire:
         # Un tire-fond par file est aligné avec la charge. 1 ou 2 files : J_G = 1,00 dans tout le tableau 12.2
         if files > 2:
+            largeur_du_groupe = _etape_de_la_largeur_du_groupe(
+                r, par_file, S_P,
+                max(art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t)["S_P"] for t in (t_1, t_2)))
             A_s_perpendiculaire, A_m_perpendiculaire = (
-                _etapes_de_l_aire_charge_perpendiculaire(r, symbole_A, nom, element.epaisseur, d_F, t, par_file, S_P)[0]
-                for (nom, element), symbole_A, t in zip(elements, ("A_s", "A_m"), (t_1, t_2), strict=True))
-            r.ajouter_note(NOTE_AIRES_CHARGE_PERPENDICULAIRE)
+                _etape_de_l_aire_charge_perpendiculaire(r, symbole_A, f"de l'élément {nom}", element.epaisseur,
+                                                        largeur_du_groupe)
+                for (nom, element), symbole_A in zip(elements, ("A_s", "A_m"), strict=True))
             J_G = J_G_plaques_en_bois(files, A_m_perpendiculaire, A_s_perpendiculaire)
             rapport = min(A_m_perpendiculaire / A_s_perpendiculaire, A_s_perpendiculaire / A_m_perpendiculaire)
             valeurs = rf"\text{{{files} dans la direction de la charge ; rapport des aires : }} {cs(rapport)}"

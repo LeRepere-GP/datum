@@ -284,6 +284,7 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   - A_m sous une charge perpendiculaire au fil : épaisseur x largeur du groupe (une seule file : S_P **minimum** comme
     largeur), manuel CWC 2021, vol. 1, p. 543 et 544. **A_s suit la même règle** (épaisseur de la plaque x largeur du
     groupe) : une plaque d'acier plus longue ne change pas J_G.
+    Deux éléments en bois, une seule file : le plus grand des deux S_P minimums, pour les deux aires.
   - « S_P de l'élément attaché » (tableau 12.19) : l'espacement **minimum**, pas le réel (4 d_F si l'élément attaché est
     chargé parallèlement au fil, sinon S_P du tableau 12.19, jusqu'à 5 d_F).
   - 3/4 po dans un élément latéral de 38 mm (2 d_F = 38,1 mm) : **accepté** avec une note, comme le manuel CWC 2021 ; le
