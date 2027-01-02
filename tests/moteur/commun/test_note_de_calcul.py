@@ -439,3 +439,17 @@ def test_sans_charge_aucun_resultat():
     pages = textes_des_pages([("2-2x6", compression_composee(P_f=None))])
     assert resultats_par_page(pages) == [0, 0]
     assert "Résistance pondérée (plus petite des deux)" in pages[1]
+
+
+@pytest.mark.parametrize("nombre_de_lignes, en_test", [(34, False), (32, True)])
+def test_resultat_suit_les_etapes_quand_la_premiere_page_est_pleine(nombre_de_lignes, en_test):
+    """Long commentaire : aucune étape n'entre avec le résultat sur la première page (revue de la PR #244)."""
+    commentaire = "\n".join(["Ligne"] * nombre_de_lignes)
+    pages = textes_des_pages([("2x10", flexion(), en_test, commentaire)])
+    assert resultats_par_page(pages) == [0] * (len(pages) - 1) + [1]
+
+
+def test_calcul_qui_remplit_presque_la_page_reste_sur_une_page():
+    """Un calcul qui entre tout juste avec son résultat n'est pas coupé en deux (revue de la PR #244)."""
+    assert len(textes_des_pages([("2x10", flexion(), False, "\n".join(["Ligne"] * 23))])) == 1
+    assert len(textes_des_pages([("2-2x6", compression_composee(8, avec_notes=False))])) == 1

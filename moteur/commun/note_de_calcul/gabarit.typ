@@ -328,7 +328,12 @@
   )
 
   v(0.15cm)
-  titre(9.5pt, principale, [Calcul])
+  // Repère dans le bloc du titre « Calcul » : sa position donne la hauteur libre dessous. La position des
+  // étapes ne convient pas, car Typst les envoie à la page suivante si la première n'entre pas ici.
+  let titre-du-calcul = titre(9.5pt, principale, [Calcul])
+  let repere-du-calcul = label("calcul-" + str(i))
+  let espace-sous-le-titre = 10.8pt  // espace entre deux paragraphes (1.2 fois le texte de 9 pt)
+  block(below: espace-sous-le-titre)[#metadata(i)#repere-du-calcul#titre-du-calcul]
   // Vérification ancrée en bas à droite, juste au-dessus du sceau (revue de la PR #55), sur la dernière page
   // du calcul seulement (demande de Gabriel, 2 janv. 2027).
   // Commentaires de l'ingénieur en bas à gauche, à côté de la vérification et du sceau (datum-retours #3) :
@@ -380,8 +385,9 @@
   context {
     let largeur = page.width - 2 * marges.x
     let pleine = page.height - marges.top - marges.bottom
-    // Hauteur libre de la première page : sous le titre « Calcul », moins l'espace de paragraphe qui le suit
-    let premiere = page.height - marges.bottom - here().position().y - par.spacing.to-absolute()
+    // Hauteur libre de la première page : du dessous du titre « Calcul » (et de son espace) à la marge du bas
+    let haut-des-etapes = locate(repere-du-calcul).position().y + measure(titre-du-calcul).height + espace-sous-le-titre
+    let premiere = page.height - marges.bottom - haut-des-etapes
     let hauteurs = elements.map(e => measure(e, width: (largeur - gouttiere) / 2).height)
     let resultat = if bas-de-page == none { 0pt } else { measure(bas-de-page, width: largeur).height + degagement }
     let debuts = debuts-des-pages(hauteurs, premiere, pleine, resultat)
