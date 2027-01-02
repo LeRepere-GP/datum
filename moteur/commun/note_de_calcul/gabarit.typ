@@ -38,6 +38,9 @@
 #set document(title: "Note de calcul — " + entete.projet, author: entete.ingenieur)
 #set text(lang: "fr", size: 9pt, fill: charbon, font: police-texte + ("Libertinus Serif",))
 #set par(justify: false)
+// Apostrophes et guillemets imprimés tels quels. Sinon, Typst les devine : dans une formule,
+// « \text{largeur d'un pli} » sortait avec un guillemet (« d‘un pli »). Le prime de Q'_r n'est pas touché.
+#set smartquote(enabled: false)
 
 #let champ(nom, valeur) = [#text(fill: gris, size: 6.5pt)[#upper(nom)] \ #text(size: 8pt)[#valeur]]
 
