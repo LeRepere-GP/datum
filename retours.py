@@ -65,6 +65,47 @@ def creer_issue(titre: str, corps: str, jeton: str, depot: str) -> str:
         return json.load(reponse)["html_url"]
 
 
+# Champs du formulaire dans st.session_state. Jamais gardés dans le navigateur, comme avant qu'ils aient une clé
+# (memoire_des_entrees.CLES_JAMAIS_GARDEES).
+CLE_FONCTION = "retour_fonction"
+CLE_COMMENTAIRE = "retour_commentaire"
+CLE_NOM = "retour_nom"
+# Message à afficher sous le bouton après un envoi : (genre, texte), genre = "warning", "error" ou "success"
+CLE_MESSAGE = "retour_message"
+GENERAL = "Général"  # choix par défaut du champ « Fonction »
+
+
+def _envoyer(page: str, compte: str, jeton: str, depot: str) -> None:
+    """
+    Envoie le commentaire (bouton « Envoyer »), puis vide le formulaire **seulement si l'envoi a réussi**.
+
+    Si l'envoi échoue (ex. panne de réseau), le texte reste dans le formulaire : l'utilisateur peut le renvoyer ou
+    le copier (décision de Gabriel, 1er janv. 2027, issue #180). Streamlit appelle cette fonction avant de
+    réafficher la page : c'est le seul moment où la valeur d'un champ peut être changée par le code.
+
+    Args:
+        page (str): Titre de la page ouverte.
+        compte (str): Compte connecté.
+        jeton (str): Jeton d'accès à GitHub (secrets).
+        depot (str): Dépôt des commentaires (secrets), ex. « organisation/depot ».
+    """
+    etat = st.session_state
+    fonction, commentaire, nom = etat[CLE_FONCTION], etat[CLE_COMMENTAIRE], etat[CLE_NOM]
+    if not commentaire.strip():
+        etat[CLE_MESSAGE] = ("warning", "Écrivez un commentaire avant d'envoyer.")
+        return
+    titre = f"[{fonction}] {commentaire.strip().splitlines()[0][:60]}"
+    try:
+        creer_issue(titre, corps_de_l_issue(page, fonction, commentaire, nom, compte), jeton, depot)
+    except OSError:  # panne de réseau, délai dépassé ou refus de GitHub (URLError et HTTPError sont des OSError)
+        etat[CLE_MESSAGE] = (
+            "error", "L'envoi a échoué. Votre commentaire est toujours dans le formulaire : réessayez plus tard.",
+        )
+        return
+    etat[CLE_FONCTION], etat[CLE_COMMENTAIRE], etat[CLE_NOM] = GENERAL, "", ""
+    etat[CLE_MESSAGE] = ("success", "Merci ! Votre commentaire a été envoyé.")
+
+
 def formulaire(page: str) -> None:
     """
     Formulaire « Commentaire » dans la barre latérale : l'utilisateur voit la page (et l'erreur) à
@@ -80,20 +121,15 @@ def formulaire(page: str) -> None:
     fonctions = [f.nom for cle, f in acces.FONCTIONS.items() if acces.permis(cle, compte)]
     st.sidebar.html(STYLE_DES_CHAMPS)
     with st.sidebar.expander("Commentaire", icon=":material/chat:"):
-        with st.form("commentaire", clear_on_submit=True, border=False):
-            fonction = st.selectbox("Fonction", ["Général"] + fonctions)
-            commentaire = st.text_area("Commentaire, erreur ou suggestion")
-            nom = st.text_input("Votre nom (facultatif)")
-            if st.form_submit_button("Envoyer", icon=":material/send:"):
-                if not commentaire.strip():
-                    st.warning("Écrivez un commentaire avant d'envoyer.")
-                    return
-                titre = f"[{fonction}] {commentaire.strip().splitlines()[0][:60]}"
-                try:
-                    creer_issue(
-                        titre, corps_de_l_issue(page, fonction, commentaire, nom, compte), jeton, depot
-                    )
-                except OSError:
-                    st.error("L'envoi a échoué. Réessayez plus tard.")
-                else:
-                    st.success("Merci ! Votre commentaire a été envoyé.")
+        # clear_on_submit=False : Streamlit viderait aussi le formulaire quand l'envoi échoue (voir _envoyer())
+        with st.form("commentaire", clear_on_submit=False, border=False):
+            st.selectbox("Fonction", [GENERAL] + fonctions, key=CLE_FONCTION)
+            st.text_area("Commentaire, erreur ou suggestion", key=CLE_COMMENTAIRE)
+            st.text_input("Votre nom (facultatif)", key=CLE_NOM)
+            st.form_submit_button(
+                "Envoyer", icon=":material/send:", on_click=_envoyer, args=(page, compte, jeton, depot)
+            )
+            # Affiché une seule fois, comme avant : pop() retire le message pour le prochain passage
+            genre, message = st.session_state.pop(CLE_MESSAGE, (None, ""))
+            if genre:
+                {"warning": st.warning, "error": st.error, "success": st.success}[genre](message)
