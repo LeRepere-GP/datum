@@ -1,0 +1,4 @@
+# Page web seulement (Dockerfile) : ni Streamlit ni Typst, pour démarrer vite. Aussi dans
+# requirements-dev.txt : les tests roulent avec ces versions exactes.
+starlette==1.11.2
+uvicorn==0.58.0

@@ -173,6 +173,13 @@ def test_textes():
 
 # --- Serveur ---
 
+@pytest.fixture(autouse=True)
+def sans_connexion(monkeypatch):
+    """Page ouverte sans mot de passe : la connexion a ses propres tests (test_connexion.py)."""
+    monkeypatch.setenv("DATUM_SANS_CONNEXION", "1")
+    monkeypatch.delenv("K_SERVICE", raising=False)
+
+
 def _donnees():
     _, page = requete("GET", "/")
     return re.search(r'id="donnees">(.*?)</script>', page, re.S).group(1)

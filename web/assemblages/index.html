@@ -90,7 +90,10 @@ document.documentElement.dataset.affichage = (() => {
   </section>
   <section id="droite" class="up carte" aria-live="polite" aria-label="Résultats"></section>
 </main>
-<footer>En test : vérifiez les résultats avant de les utiliser dans un dossier.</footer>
+<footer>
+  <p>En test : vérifiez les résultats avant de les utiliser dans un dossier.</p>
+  <form method="post" action="/deconnexion" id="deconnexion"><button class="up petit">Se déconnecter</button></form>
+</footer>
 <script type="application/json" id="donnees">__DONNEES__</script>
 <script src="/web/assemblages/page.js"></script>
 </body>

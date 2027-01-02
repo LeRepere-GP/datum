@@ -1,0 +1,10 @@
+# Seulement ce que le Dockerfile copie : la norme (pdf/), les tests et les secrets n'entrent jamais dans l'image
+*
+!requirements-web.txt
+!comptes.py
+!moteur
+!api
+!web
+**/__pycache__
+**/*.db
+**/*.db.tmp
