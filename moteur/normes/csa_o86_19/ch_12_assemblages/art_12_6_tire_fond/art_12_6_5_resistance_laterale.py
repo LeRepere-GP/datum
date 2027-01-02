@@ -515,12 +515,55 @@ def _verifier_le_groupe(theta: float, nombre_d_attaches_par_file: int, nombre_de
         S_Q = None
     elif S_Q is None:
         raise ValueError("12.6.2 : entrer S_Q (plus d'une file).")
-    if theta > 0 and files > 2:
-        raise ValueError(
-            "12.2.2.3.4 : avec une charge perpendiculaire au fil, J_G est calculé pour 2 files au plus. La norme ne "
-            f"donne pas l'aire A_m à prendre dans cette direction ({files} files demandées)."
-        )
     return par_file, files, S_P, S_Q
+
+
+# Plus de 2 files et une composante de charge perpendiculaire au fil (Gabriel, 1er janv. 2027, issue #61)
+NOTE_AIRES_CHARGE_PERPENDICULAIRE = (
+    "12.2.2.3.4 : pour J_G sous une charge perpendiculaire au fil, A_m et A_s sont calculées avec la largeur du groupe de "
+    "tire-fond, parallèle au fil. La norme ne précise pas ces aires dans cette direction ; la règle vient du Manuel de "
+    "calcul des charpentes en bois 2021 (CWC) pour A_m et est étendue à A_s."
+)
+
+
+def _etape_de_la_largeur_du_groupe(r: Resultat, par_file: int, S_P: float | None, S_P_minimum: float) -> float:
+    """
+    12.2.2.3.4 Largeur du groupe de tire-fond, pour les aires A_m et A_s sous une charge perpendiculaire au fil, mm.
+
+    La norme ne dit pas quelle section prendre dans cette direction. Décisions de Gabriel (1er janv. 2027, issue
+    #61) : suivre le manuel CWC 2021 (vol. 1, p. 543 et 544, note 2), soit A_m = épaisseur x largeur du groupe
+    d'attaches, puis prendre la **même largeur** pour A_s.
+
+    La largeur du groupe se mesure parallèlement au fil, donc perpendiculairement à la charge : (tire-fond par file - 1)
+    x S_P. Un seul tire-fond par file forme une « file simple » dans la direction de la charge : la largeur est alors
+    l'espacement parallèle au fil **minimum**.
+
+    S_P_minimum (mm) : S_P du tableau 12.19. Avec deux éléments en bois, le plus grand des deux minimums, car
+    l'espacement du groupe doit respecter le tableau dans chaque élément.
+    """
+    if par_file == 1:
+        largeur, formule, valeurs = S_P_minimum, r"S_P \text{ minimum}", cs(S_P_minimum)
+    else:
+        largeur = (par_file - 1) * S_P
+        formule, valeurs = r"(\text{tire-fond par file} - 1) \, S_P", rf"{par_file - 1} \times {cs(S_P)}"
+    r.ajouter_note(NOTE_AIRES_CHARGE_PERPENDICULAIRE)
+    return r.ajouter_etape(Etape(
+        "12.2.2.3.4", "Largeur du groupe de tire-fond, parallèle au fil", "", formule, valeurs, largeur, "mm", "dimension",
+    ))
+
+
+def _etape_de_l_aire_charge_perpendiculaire(r: Resultat, symbole: str, element: str, epaisseur: float,
+                                            largeur_du_groupe: float) -> float:
+    """
+    12.2.2.3.4 Aire d'un élément sous une charge perpendiculaire au fil = épaisseur x largeur du groupe, mm².
+
+    symbole et element (ex. A_m et « de l'élément principal ») ; voir _etape_de_la_largeur_du_groupe().
+    """
+    return r.ajouter_etape(Etape(
+        "12.2.2.3.4", f"Aire {element}, charge perpendiculaire au fil", symbole,
+        rf"{symbole} = \text{{épaisseur}} \times \text{{largeur du groupe}}",
+        rf"{cs(epaisseur)} \times {cs(largeur_du_groupe)}", epaisseur * largeur_du_groupe, "mm²", "aire",
+    ))
 
 
 def _etapes_de_la_penetration(
@@ -664,9 +707,11 @@ def verifier_plaque_d_acier_sur_bois(
 
     **J_G** : une file est « alignée dans la direction de la charge » (12.2.2.3.2). P_r est la résistance à une charge
     parallèle au fil, donc ses files sont celles parallèles au fil ; pour Q_r, ce sont les rangées perpendiculaires au
-    fil. Au-delà de 2 tire-fond dans une telle rangée, le calcul est **refusé** : la norme ne dit pas quelle aire A_m
-    prendre sous une charge perpendiculaire au fil (question posée à Gabriel, issue #61). Hors du tableau 12.3, le
-    calcul est aussi refusé.
+    fil. Au-delà de 2 tire-fond dans une telle rangée, A_m = épaisseur x largeur du groupe, comme le manuel CWC 2021
+    (_etape_de_la_largeur_du_groupe()). A_s suit la même règle : épaisseur de la plaque x **même largeur du
+    groupe** (Gabriel, 1er janv. 2027, issue #61), donc une plaque plus longue ne change pas J_G.
+    Hors du tableau 12.3 (ex. A_m de moins de 16 000 mm²), le calcul est **refusé**
+    (Gabriel, 1er janv. 2027, issue #61).
 
     Non couvert : bois de bout (12.6.5.2), bois lamellé-croisé, plaque distincte pour chaque file, éléments
     composés, files décalées, éléments latéraux en bois.
@@ -829,12 +874,25 @@ def verifier_plaque_d_acier_sur_bois(
         valeur_P_r = _etapes_d_une_direction(r, True, d_F, t_1, t_2, f_1, G, f_y, K_D, K_SF_parallele, n_F, J_G,
                                              valeur_J_PL)
     if perpendiculaire:
-        # 1 ou 2 tire-fond dans la direction de la charge (voir les entrées) : J_G = 1,00 dans tout le tableau 12.3
+        # Dans cette direction, les tire-fond alignés avec la charge sont ceux d'une rangée perpendiculaire au fil : un
+        # par file. 1 ou 2 : J_G = 1,00 dans tout le tableau 12.3, sans calculer les aires
+        if files > 2:
+            largeur_du_groupe = _etape_de_la_largeur_du_groupe(
+                r, par_file, S_P, art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t_2)["S_P"])
+            A_m_perpendiculaire = _etape_de_l_aire_charge_perpendiculaire(
+                r, "A_m", "de l'élément principal", epaisseur_de_l_element_principal, largeur_du_groupe)
+            A_s = _etape_de_l_aire_charge_perpendiculaire(
+                r, "A_s", "de la plaque d'acier", epaisseur_de_la_plaque, largeur_du_groupe)
+            J_G = J_G_plaques_en_acier(files, A_m_perpendiculaire, A_s)
+            valeurs = (rf"\text{{{files} dans la direction de la charge ; }} "
+                       rf"A_m / A_s = {cs(A_m_perpendiculaire / A_s)}")
+        else:
+            J_G, valeurs = 1.0, rf"\text{{{files} dans la direction de la charge (2 au plus)}}"
         r.ajouter_etape(Etape(
             "12.2.2.3.4", "Coefficient d'action de groupe, charge perpendiculaire au fil", "J_G",
-            r"J_G = \text{tableau 12.3}", rf"\text{{{files} dans la direction de la charge (2 au plus)}}", 1.0,
+            r"J_G = \text{tableau 12.3}", valeurs, J_G,
         ))
-        valeur_Q_r = _etapes_d_une_direction(r, False, d_F, t_1, t_2, f_1, G, f_y, K_D, K_SF_perpendiculaire, n_F, 1.0,
+        valeur_Q_r = _etapes_d_une_direction(r, False, d_F, t_1, t_2, f_1, G, f_y, K_D, K_SF_perpendiculaire, n_F, J_G,
                                              valeur_J_PL)
     symbole, resistance = _resistance_a_l_angle(r, valeur_P_r, valeur_Q_r, theta)
 
@@ -902,13 +960,17 @@ def verifier_bois_sur_bois(
 
     Mêmes étapes que verifier_plaque_d_acier_sur_bois(), avec ces différences :
 
-    - **Élément latéral** : épaisseur t_1 d'au moins 2 d_F (12.6.4.1) ; f_1 par les formules du bois (12.6.5.1.2).
+    - **Élément latéral** : épaisseur t_1 d'au moins 2 d_F (12.6.4.1), sauf 38 mm accepté pour un tire-fond de 3/4 po
+      (38,1 mm), avec une note dans la trace (Gabriel, 1er janv. 2027, issue #61) ; f_1 par les formules du bois
+      (12.6.5.1.2).
     - **Disposition** (12.6.2.1 et 12.6.2.2) : vérifiée dans **chaque** élément. Tableau 12.19 : t = t_1 pour l'élément
       latéral et t_2 pour l'élément principal (Gabriel, 29 déc. 2026) ; S_Q = max(3 d_F ; S_P de l'élément attaché),
-      où ce S_P est l'espacement **réel** (au moins le minimum de l'autre élément). Le tableau ne dit pas s'il s'agit de
-      l'espacement réel ou du minimum : le réel est le choix prudent, en attendant la décision de Gabriel (issue #61).
+      où ce S_P est l'espacement **minimum** de l'autre élément, pas l'espacement réel (Gabriel, 1er janv. 2027, issue
+      #61 ; S_P_minimum_de_l_element_attache()).
     - **Section nette** (12.6.1.4 et 5.3.8) : vérifiée dans chaque élément.
-    - **J_G** (12.2.2.3.4) : tableau 12.2, plaques de jonction en bois. A_s = aire brute de l'élément latéral.
+    - **J_G** (12.2.2.3.4) : tableau 12.2, plaques de jonction en bois. A_s = aire brute de l'élément latéral. Charge
+      perpendiculaire au fil et plus de 2 files : épaisseur x largeur du groupe pour A_m, comme le manuel CWC 2021, et
+      pour A_s, car l'élément latéral a le même fil et est donc chargé de la même façon.
     - **K_SF** (tableau 12.1, p. 175) : détail B pour une file ou pour deux files à 127 mm au maximum, sinon détail C.
       La légende est la même que pour les boulons (Gabriel, 27 déc. 2026).
     - **Rondelle** : exigée entre le bois et la tête (12.2.2.4.1, p. 177).
@@ -917,8 +979,7 @@ def verifier_bois_sur_bois(
     est centré dans la hauteur de chaque élément (règle de Gabriel, 24 déc. 2026).
 
     Non couvert : éléments à un angle l'un par rapport à l'autre, bois de bout (12.6.5.2), bois lamellé-croisé,
-    éléments composés, files décalées, élément latéral distinct pour chaque file, plus de 2 files avec une composante
-    perpendiculaire au fil (voir J_G dans verifier_plaque_d_acier_sur_bois()).
+    éléments composés, files décalées, élément latéral distinct pour chaque file.
 
     Args:
         d_F (float): Diamètre nominal du tire-fond, mm.
@@ -1020,16 +1081,29 @@ def verifier_bois_sur_bois(
         "12.6.5.1.2", "Épaisseur de l'élément latéral", "t_1", r"t_1 = \text{épaisseur}",
         cs(element_lateral.epaisseur), element_lateral.epaisseur, "mm", "dimension",
     ))
-    _verifier_un_minimum(
-        r, "12.6.4.1", "l'épaisseur de l'élément latéral (t_1)", t_1,
-        art_12_6_3.epaisseur_minimale_element_lateral_en_bois(d_F), r"2 \, d_F", rf"2 \times {cs(d_F)}",
-    )
+    epaisseur_minimale = art_12_6_3.epaisseur_minimale_element_lateral_en_bois(d_F)
+    if art_12_6_3.trois_quarts_de_po_dans_38_mm(d_F, t_1):
+        # Exception de Gabriel : la trace montre la limite de la norme et dit qu'elle n'est pas tout à fait atteinte
+        r.ajouter_etape(Etape(
+            "12.6.4.1", "Minimum pour l'épaisseur de l'élément latéral (t_1) ; 38 mm accepté pour 3/4 po, voir la note",
+            "", r"2 \, d_F", rf"2 \times {cs(d_F)}", epaisseur_minimale, "mm", "dimension",
+        ))
+        r.ajouter_note(
+            "12.6.4.1 : l'élément latéral doit avoir une épaisseur d'au moins 2 d_F = 38.1 mm (1.50 po) pour un tire-fond "
+            "de 3/4 po. Une épaisseur de 38 mm est acceptée, comme dans les tableaux de sélection du Manuel de calcul des "
+            "charpentes en bois 2021 (CWC)."
+        )
+    else:
+        _verifier_un_minimum(
+            r, "12.6.4.1", "l'épaisseur de l'élément latéral (t_1)", t_1, epaisseur_minimale, r"2 \, d_F",
+            rf"2 \times {cs(d_F)}",
+        )
 
-    # --- 2. 12.6.2 : disposition dans chaque élément. Tableau 12.19 : le S_P de l'élément latéral sert au S_Q de
-    # l'élément principal et vice versa (« S_P de l'élément attaché »). C'est l'espacement réel, pareil dans les deux
-    # éléments ; avec un seul tire-fond par file (S_P à None), le minimum de l'autre élément est pris
+    # --- 2. 12.6.2 : disposition dans chaque élément. Tableau 12.19 : le S_P minimum de l'élément latéral sert au S_Q de
+    # l'élément principal et vice versa (« S_P de l'élément attaché »). Les deux fils sont parallèles, donc la charge a
+    # les mêmes composantes dans les deux éléments
     S_P_lateral, S_P_principal = (
-        max(art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t)["S_P"], S_P or 0) for t in (t_1, t_2))
+        art_12_6_2.S_P_minimum_de_l_element_attache(d_F, t, parallele, perpendiculaire) for t in (t_1, t_2))
     for (nom, element), t, symbole_t, S_P_attache in zip(
             elements, (t_1, t_2), ("t_1", "t_2"), (S_P_principal, S_P_lateral), strict=True):
         _etapes_de_la_disposition(
@@ -1059,13 +1133,26 @@ def verifier_bois_sur_bois(
             r, True, d_F, t_1, t_2, None, element_principal.G, f_y, K_D, K_SF_parallele, n_F, J_G, valeur_J_PL,
             element_lateral.G)
     if perpendiculaire:
-        # 1 ou 2 tire-fond dans la direction de la charge (_verifier_le_groupe()) : J_G = 1,00 dans tout le tableau 12.2
+        # Un tire-fond par file est aligné avec la charge. 1 ou 2 files : J_G = 1,00 dans tout le tableau 12.2
+        if files > 2:
+            largeur_du_groupe = _etape_de_la_largeur_du_groupe(
+                r, par_file, S_P,
+                max(art_12_6_2.espacements_minimaux_charge_perpendiculaire(d_F, t)["S_P"] for t in (t_1, t_2)))
+            A_s_perpendiculaire, A_m_perpendiculaire = (
+                _etape_de_l_aire_charge_perpendiculaire(r, symbole_A, f"de l'élément {nom}", element.epaisseur,
+                                                        largeur_du_groupe)
+                for (nom, element), symbole_A in zip(elements, ("A_s", "A_m"), strict=True))
+            J_G = J_G_plaques_en_bois(files, A_m_perpendiculaire, A_s_perpendiculaire)
+            rapport = min(A_m_perpendiculaire / A_s_perpendiculaire, A_s_perpendiculaire / A_m_perpendiculaire)
+            valeurs = rf"\text{{{files} dans la direction de la charge ; rapport des aires : }} {cs(rapport)}"
+        else:
+            J_G, valeurs = 1.0, rf"\text{{{files} dans la direction de la charge (2 au plus)}}"
         r.ajouter_etape(Etape(
             "12.2.2.3.4", "Coefficient d'action de groupe, charge perpendiculaire au fil", "J_G",
-            r"J_G = \text{tableau 12.2}", rf"\text{{{files} dans la direction de la charge (2 au plus)}}", 1.0,
+            r"J_G = \text{tableau 12.2}", valeurs, J_G,
         ))
         valeur_Q_r = _etapes_d_une_direction(
-            r, False, d_F, t_1, t_2, None, element_principal.G, f_y, K_D, K_SF_perpendiculaire, n_F, 1.0, valeur_J_PL,
+            r, False, d_F, t_1, t_2, None, element_principal.G, f_y, K_D, K_SF_perpendiculaire, n_F, J_G, valeur_J_PL,
             element_lateral.G)
     symbole, resistance = _resistance_a_l_angle(r, valeur_P_r, valeur_Q_r, theta)
 
@@ -1077,8 +1164,8 @@ def verifier_bois_sur_bois(
     r.ajouter_note("Les deux éléments ont la même direction de fil.")
     if perpendiculaire and S_Q:
         r.ajouter_note(
-            "12.6.2.2 (tableau 12.19) : pour S_Q, le « S_P de l'élément attaché » est l'espacement réel. Le tableau ne "
-            "dit pas s'il s'agit de l'espacement réel ou du minimum ; le réel est le choix prudent."
+            "12.6.2.2 (tableau 12.19) : pour S_Q, le « S_P de l'élément attaché » est l'espacement minimum de "
+            "cet élément, pas l'espacement réel."
         )
     r.ajouter_note(
         "12.2.2.4.1 : une rondelle conforme au tableau 12.4 ou une pièce équivalente doit être insérée entre le bois "

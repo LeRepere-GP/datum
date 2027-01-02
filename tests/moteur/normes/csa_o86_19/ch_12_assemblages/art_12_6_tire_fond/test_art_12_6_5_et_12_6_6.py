@@ -7,6 +7,7 @@ manuel CWC est dans test_art_12_6_validation_manuel_cwc.py.
 
 import pytest
 
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_2_exigences_generales import DETAIL_A, DETAIL_B, DETAIL_C
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_6_tire_fond import (
     art_12_6_5_resistance_laterale as laterale,
     art_12_6_6_resistance_a_l_arrachement as arrachement,
@@ -122,3 +123,27 @@ def test_valeurs_refusees(nul):
     ):
         with pytest.raises(ValueError, match="plus grand que 0"):
             appel()
+
+
+@pytest.mark.parametrize(
+    ("detail", "position", "vert_sec", "vert_humide"),
+    [  # tableau 12.1 (p. 175) : arrachement à 90° du fil dans la face, à 0° dans le bois de bout
+        (DETAIL_A, arrachement.AUTRES_CAS, 1.00, 0.67),
+        (DETAIL_B, arrachement.AUTRES_CAS, 0.40, 0.27),
+        (DETAIL_B, arrachement.BOIS_DE_BOUT, 1.00, 0.67),
+        (DETAIL_C, arrachement.AUTRES_CAS, 0.40, 0.27),
+        (DETAIL_C, arrachement.BOIS_DE_BOUT, 0.40, 0.27),
+    ],
+)
+def test_K_SF_a_l_arrachement(detail, position, vert_sec, vert_humide):
+    K_SF = arrachement.K_SF_a_l_arrachement
+    assert K_SF(detail, position) == 1.00
+    assert K_SF(detail, position, milieu_humide=True) == 0.67
+    assert K_SF(detail, position, True) == vert_sec
+    assert K_SF(detail, position, True, True) == vert_humide
+
+
+def test_K_SF_a_l_arrachement_refuse():
+    for detail, position in (("D", arrachement.AUTRES_CAS), (DETAIL_A, arrachement.RIVE_DU_CLT), (DETAIL_A, "?")):
+        with pytest.raises(ValueError):
+            arrachement.K_SF_a_l_arrachement(detail, position)

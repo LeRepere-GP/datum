@@ -277,6 +277,18 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
   « t » du tableau 12.19 = t_1 pour l'élément latéral et t_2 (pénétration) pour l'élément principal, chacun
   pour lui-même. Tableau 12.3 : un rapport A_m/A_s à la limite de deux plages prend la **première** plage, comme le
   manuel CWC 2021. J_Y = 1,0 avec une plaque de jonction en bois (la norme donne seulement 1,5 pour l'acier).
+- **Tire-fond, suite (12.2.2.3.4, 12.6.2.2, 12.6.4.1, 12.6.6.1)** (issue #61, décisions de Gabriel, 1er janv. 2027) :
+  - K_SF à l'arrachement : **détail réel** A, B ou C du tableau 12.1, comme pour la charge latérale (90° dans la face,
+    0° dans le bois de bout) ; jamais la ligne « Charges d'arrachement » des clous et des vis.
+  - J_G hors du tableau 12.3 (ex. A_m < 16 000 mm² avec 3 attaches ou plus dans la file) : **calcul refusé**.
+  - A_m sous une charge perpendiculaire au fil : épaisseur x largeur du groupe (une seule file : S_P **minimum** comme
+    largeur), manuel CWC 2021, vol. 1, p. 543 et 544. **A_s suit la même règle** (épaisseur de la plaque x largeur du
+    groupe) : une plaque d'acier plus longue ne change pas J_G.
+    Deux éléments en bois, une seule file : le plus grand des deux S_P minimums, pour les deux aires.
+  - « S_P de l'élément attaché » (tableau 12.19) : l'espacement **minimum**, pas le réel (4 d_F si l'élément attaché est
+    chargé parallèlement au fil, sinon S_P du tableau 12.19, jusqu'à 5 d_F).
+  - 3/4 po dans un élément latéral de 38 mm (2 d_F = 38,1 mm) : **accepté** avec une note, comme le manuel CWC 2021 ; le
+    reste de la limite de 2 d_F ne change pas.
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 

@@ -116,10 +116,35 @@ def test_plaque_plus_etroite_que_le_groupe():
             _verifier(largeur_de_la_plaque=largeur)
 
 
-def test_trois_files_avec_une_composante_perpendiculaire_refusees():
-    for theta in (1, 90):
-        with pytest.raises(ValueError, match="2 files au plus"):
-            _verifier(theta=theta, nombre_de_files=3)
+def test_action_de_groupe_charge_perpendiculaire_au_fil():
+    """A_m et A_s avec la même largeur, celle du groupe (Gabriel, 1er janv. 2027) : le rapport est celui des épaisseurs."""
+    # 3 par file à 80 mm : largeur du groupe = 160 mm, A_m = 140 x 160 = 22 400 mm² ; plaque de 12.7 mm :
+    # A_s = 12.7 x 160 = 2032 mm², rapport 11.02 : « 2 à 12 », « 16 000 à 26 000 », 3 attaches : J_G = 0.94 (p. 179)
+    groupe = {"theta": 90, "nombre_d_attaches_par_file": 3, "nombre_de_files": 3, "hauteur_de_l_element_principal": 292,
+              "epaisseur_de_la_plaque": 12.7}
+    r = _verifier(**groupe)
+    assert _valeur(r, "A_s") == pytest.approx(2032)
+    assert _valeur(r, "J_G") == 0.94
+    # Pénétration : 101.6 - 7.9 - 12.7 = 81 mm, J_PL = 0.625 + 0.375 x (81 / 12.7 - 5) / 3 = 0.79724
+    assert _valeur(r, "Q_r") == pytest.approx(0.6 * Q_U * 9 * 0.94 * 0.79724, abs=2)
+    assert art.NOTE_AIRES_CHARGE_PERPENDICULAIRE in r.notes
+    # La largeur de la plaque, perpendiculaire au fil, ne sert pas dans cette direction
+    assert _valeur(_verifier(**groupe, largeur_de_la_plaque=250), "J_G") == 0.94
+    # 5 par file, plaque de 6.35 mm : A_m = 140 x 320 = 44 800 mm², rapport 22.05 : « 18 à 24 »,
+    # « 42 001 à 76 000 », 4 files : J_G = 0.97 (p. 179)
+    r = _verifier(**{**groupe, "nombre_d_attaches_par_file": 5, "nombre_de_files": 4, "epaisseur_de_la_plaque": 6.35})
+    assert _valeur(r, "J_G") == 0.97
+    # Hors du tableau 12.3, calcul refusé (Gabriel, 1er janv. 2027) : 2 par file, A_m = 140 x 80 = 11 200 mm² ;
+    # 1 par file, largeur = S_P minimum = 5 d_F = 63.5 mm, A_m = 8890 mm² (rapport 11.02 dans les deux cas)
+    for par_file in (1, 2):
+        with pytest.raises(ValueError, match="Tableau 12.3"):
+            _verifier(**{**groupe, "nombre_d_attaches_par_file": par_file})
+    # 2 files : J_G = 1.00 sans calculer les aires, donc sans note
+    r = _verifier(**{**groupe, "nombre_de_files": 2})
+    assert _valeur(r, "J_G") == 1.0 and art.NOTE_AIRES_CHARGE_PERPENDICULAIRE not in r.notes
+
+
+def test_trois_files_charge_parallele_au_fil():
     assert _donnee(_verifier(nombre_de_files=3), "n_F") == [6]  # parallèle au fil : aucune limite
 
 
