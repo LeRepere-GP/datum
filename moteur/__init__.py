@@ -10,4 +10,4 @@ ARCHITECTURE.md pour l'organisation (commun/, normes/<norme_edition>/).
 # une fonction ajoutée, MAJEUR pour une étape majeure. Le numéro change seulement dans une petite PR à part,
 # jamais dans une PR ordinaire (CLAUDE.md, Git et GitHub, point 7) ; les versions majeures (1.0.0, 2.0.0…)
 # sont décidées par l'utilisateur seulement (PR #109).
-VERSION = "0.48.0"
+VERSION = "0.49.0"
