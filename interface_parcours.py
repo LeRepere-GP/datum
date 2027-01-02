@@ -207,6 +207,14 @@ def commencer(calculs_offerts: list[str], page: str = PAGE_BOIS_DE_SCIAGE) -> No
         st.html(_SCRIPT_DEFILEMENT % (etat[_cle(CLE_DU_CALCUL)], ouverte), unsafe_allow_javascript=True)
 
 
+def commencer_sans_etapes() -> None:
+    """
+    Page de quelques champs seulement (ex. Tenue en service) : même disposition que le parcours guidé (colonnes(), résultat
+    toujours visible), sans étapes à replier. Tout tient à l'écran : des « Continuer » ajouteraient des clics pour rien.
+    """
+    st.html(f"<style>{_CSS}</style>")
+
+
 def calcul_choisi() -> str:
     """Identifiant du calcul choisi (ex. « flexion »), "" si aucun."""
     return st.session_state[_cle(CLE_DU_CALCUL)]
@@ -622,6 +630,41 @@ def panneau_du_resultat(
         _ecrire_le_resultat(lignes, separateur="  \n", detail=True, alertes=alertes)
         for svg, largeur in figures:
             st.image(svg, width=largeur)
+
+
+def resultat_sans_etapes(
+    dans, titre: str, calcul: str, lignes: list[tuple[str, LigneDuResume]], noms: list[str], figures: list[tuple[str, int]],
+) -> None:
+    """
+    Page sans étapes (commencer_sans_etapes()) : toutes ses vérifications, dans la colonne de droite sur un ordinateur et
+    au bas de l'écran sur un cellulaire.
+
+    Args:
+        dans: Conteneur du résultat (colonnes()).
+        titre (str): Titre du panneau (ex. « Flèche »).
+        calcul (str): Identifiant du calcul (acces.py), pour l'avertissement « en test ».
+        lignes (list[tuple[str, LigneDuResume]]): Voir lignes_du_resume().
+        noms (list[str]): Nom affiché de chaque ligne, dans le même ordre.
+        figures (list[tuple[str, int]]): Figures : (SVG, largeur en pixels).
+    """
+    par_defaut = list(dict.fromkeys(note for _, ligne in lignes for note in ligne.valeurs_par_defaut))
+    en_test = acces.en_test(calcul)
+    with dans:
+        st.subheader(titre, anchor=False)
+        for nom, (_, ligne) in zip(noms, lignes, strict=True):
+            st.markdown(f"**{nom}**  \n{_resultat(ligne, separateur='  \n')}")
+        if par_defaut:
+            st.caption("† " + "  \n".join(par_defaut))
+        if en_test:
+            st.caption("En test : vérifiez les résultats avant de les utiliser.")
+        for svg, largeur in figures:
+            st.image(svg, width=largeur)
+    with st.bottom, st.container(key="parcours_barre", gap="xxsmall"):
+        for nom, (_, ligne) in zip(noms, lignes, strict=True):
+            st.markdown(f"**{nom}** : {_resultat(ligne)}")
+        rappels = ["† valeurs par défaut"] * bool(par_defaut) + ["en test"] * en_test
+        if rappels:
+            st.caption(f"À vérifier : {' · '.join(rappels)}")
 
 
 def autres_resistances(

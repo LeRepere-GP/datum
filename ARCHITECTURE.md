@@ -436,6 +436,8 @@ la charge P_f, la longueur L et la section b × d.
   réserve déjà l'adresse `/Accueil` au point d'entrée.
 - **Page Tenue en service** (demande de Gabriel du 1er janv. 2027) : `pages/4_Tenue en service.py`, la flèche (5.4.2
   et 5.4.3). À part de la page Bois de sciage, réservée au chapitre 6 ; aucune entrée en commun avec elle.
+  Même disposition que le parcours guidé (résultat toujours visible), mais sans étapes à replier : quelques champs
+  seulement, tous à l'écran (`commencer_sans_etapes()` et `resultat_sans_etapes()`).
 - **Résistance au feu** (décisions de Gabriel du 1er janv. 2027) : une case à cocher dans les calculs de la page Bois de
   sciage (`interface_feu.py`), pas une page. Le moteur cherche la durée, minute par minute
   (`art_B_7.degre_de_resistance_au_feu()`) ; rien n'est calculé si la case n'est pas cochée. Le module ne connaît que la
