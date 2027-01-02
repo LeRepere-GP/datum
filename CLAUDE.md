@@ -333,9 +333,12 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
 6. **Issues** : créer des issues pour les bogues, les écarts avec la norme et les améliorations repérés,
    avec une **solution proposée**. Ne pas les régler sans accord quand elles touchent une interprétation
    de la norme.
-7. **Version de Datum** (`VERSION` dans `moteur/__init__.py`, format MAJEUR.MINEUR.CORRECTIF) : Claude
-   l'ajuste lui-même dans ses PR au fil des avancements (ex. 0.1.1 pour un correctif, 0.2.0 pour une
-   nouvelle vérification) ; l'utilisateur commente au besoin. Les versions **majeures** (1.0.0, 2.0.0…)
+7. **Version de Datum** (`VERSION` dans `moteur/__init__.py`, format MAJEUR.MINEUR.CORRECTIF) : changée
+   **seulement dans une petite PR à part**, jamais dans une PR ordinaire (décision de Gabriel, 2 janv. 2027 : 27 des
+   34 conflits entre PR venaient de ce numéro). Une PR ordinaire dit dans sa description ce qu'elle demande : correctif
+   (ex. 0.1.1), mineure (ex. 0.2.0, nouvelle vérification) ou aucune. La PR de version regroupe les PR mergées
+   depuis la dernière version, les nomme et suit **le jour même** un merge qui change un résultat, car le numéro est
+   imprimé dans la note PDF. Claude l'ouvre et la merge (point 4). Les versions **majeures** (1.0.0, 2.0.0…)
    sont décidées par l'utilisateur seulement : Claude peut proposer le moment où elles seraient
    pertinentes (PR #109).
 8. **Revue de code** : après avoir ouvert une PR (et après chaque push important, c'est-à-dire qui
