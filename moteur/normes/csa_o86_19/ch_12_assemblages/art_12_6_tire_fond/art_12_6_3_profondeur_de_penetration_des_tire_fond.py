@@ -35,6 +35,13 @@ _PENETRATION_MAXIMALE = {
 TROIS_QUARTS_DE_PO = 19.05  # mm
 EPAISSEUR_ACCEPTEE_TROIS_QUARTS_DE_PO = 38.0  # mm
 
+# Dimensions courantes des tire-fond (ASME B18.2.1), manuel CWC 2021, vol. 1, tableau 7.16 (p. 499) : la norme n'en donne
+# pas. Diamètre nominal (po) -> longueur de la pointe effilée (mm)
+POINTES_COURANTES = {0.25: 4.8, 0.375: 6.4, 0.5: 7.9, 0.625: 9.5, 0.75: 11.1}
+DIAMETRES_COURANTS_PO = tuple(POINTES_COURANTES)
+LONGUEURS_COURANTES_PO = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+MM_PAR_PO = 25.4
+
 
 def _verifier_positif(**valeurs: float) -> None:
     """Refuse une valeur nulle ou négative (calculs de base : valeurs positives seulement)."""
@@ -198,3 +205,54 @@ def trois_quarts_de_po_dans_38_mm(d_F: float, epaisseur: float) -> bool:
         abs(d_F - TROIS_QUARTS_DE_PO) < 1e-6  # égalité, malgré l'arrondi d'une conversion de po en mm
         and EPAISSEUR_ACCEPTEE_TROIS_QUARTS_DE_PO - 1e-9 <= epaisseur < 2 * d_F - 1e-9
     )
+
+
+# --- Dimensions courantes, proposées par Datum tant que l'utilisateur n'entre pas celles de son tire-fond
+
+def longueur_filetee_courante(longueur_du_tire_fond: float) -> float:
+    """
+    Longueur filetée courante, pointe comprise : la moindre de L / 2 + 12,7 mm et de 152 mm (manuel CWC 2021, vol. 1,
+    tableau 7.16, p. 499, L = longueur du tire-fond). La norme n'en donne pas.
+
+    Args:
+        longueur_du_tire_fond (float): Longueur sous la tête, pointe comprise, mm.
+
+    Returns:
+        float: Longueur filetée, mm, jamais plus que le tire-fond lui-même.
+    """
+    _verifier_positif(longueur_du_tire_fond=longueur_du_tire_fond)
+    return min(longueur_du_tire_fond / 2 + 12.7, 152.0, longueur_du_tire_fond)
+
+
+def longueur_proposee(d_F: float, longueur_de_la_pointe: float, epaisseur_laterale: float,
+                      epaisseur_principale: float) -> float:
+    """
+    Longueur courante proposée : la plus courte qui donne t_2 >= 8 d_F, où J_PL = 1,0 (12.6.5.1.1, p. 214), sans
+    dépasser l'élément principal.
+
+    Si aucune ne convient : la plus longue qui ne ressort pas de l'élément principal, si elle a au moins la pénétration
+    minimale de 5 d_F (12.6.3.3) ; sinon, la plus courte qui a cette pénétration, même si sa pointe ressort ; sinon,
+    la plus longue (la vérification dira que la pénétration ne suffit pas).
+
+    Args:
+        d_F (float): Diamètre nominal, mm.
+        longueur_de_la_pointe (float): Longueur de la pointe effilée, mm.
+        epaisseur_laterale (float): Épaisseur traversée avant l'élément principal, rondelle comprise, mm.
+        epaisseur_principale (float): Épaisseur de l'élément principal, mm.
+
+    Returns:
+        float: Longueur du tire-fond, mm.
+    """
+    longueurs = [po * MM_PAR_PO for po in LONGUEURS_COURANTES_PO]
+
+    def penetration(longueur: float) -> float:
+        return t_2(longueur, longueur_de_la_pointe, epaisseur_laterale, epaisseur_principale)
+
+    dedans = [l for l in longueurs if l <= epaisseur_laterale + epaisseur_principale + 1e-9]
+    minimum = profondeur_minimale_de_penetration(d_F)
+    for l in dedans:
+        if penetration(l) >= 8 * d_F - 1e-9:
+            return l
+    if dedans and penetration(dedans[-1]) >= minimum - 1e-9:
+        return dedans[-1]
+    return next((l for l in longueurs if penetration(l) >= minimum - 1e-9), longueurs[-1])

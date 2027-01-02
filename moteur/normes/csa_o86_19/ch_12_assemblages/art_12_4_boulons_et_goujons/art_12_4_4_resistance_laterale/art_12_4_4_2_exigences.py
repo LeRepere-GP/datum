@@ -16,6 +16,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from moteur.commun.disposition_proposee import disposition_proposee as _disposition_proposee
 from moteur.commun.nombres import cs
 from moteur.commun.registre import enregistrer
 from moteur.commun.resultat import Donnee, Etape, Resultat
@@ -1592,13 +1593,6 @@ def element_en_bois_de_sciage(
     )
 
 
-# Boulons essayés par disposition_proposee() : au plus 4 files de 8 boulons
-NOMBRE_MAXIMAL_DE_FILES_PROPOSEES = 4
-NOMBRE_MAXIMAL_DE_BOULONS_PAR_FILE_PROPOSES = 8
-# Sans charge N_f : 2 files de 2 boulons, sinon la disposition permise la plus proche
-_BOULONS_PAR_FILE_COURANTS = _FILES_COURANTES = 2
-
-
 def disposition_proposee(
     verifier: Callable[[int, int], Resultat], N_f: float | None,
     nombre_d_attaches_par_file: int | None = None, nombre_de_files: int | None = None,
@@ -1619,30 +1613,6 @@ def disposition_proposee(
         tuple[int, int, Resultat] | None: Attaches par file, files et trace. Si aucune disposition essayée ne
             suffit, la plus résistante (vérification non conforme). None si aucune n'est permise.
     """
-    par_file = ([nombre_d_attaches_par_file] if nombre_d_attaches_par_file
-                else range(1, NOMBRE_MAXIMAL_DE_BOULONS_PAR_FILE_PROPOSES + 1))
-    files = [nombre_de_files] if nombre_de_files else range(1, NOMBRE_MAXIMAL_DE_FILES_PROPOSEES + 1)
-    choix = [(n_c, n_R) for n_R in files for n_c in par_file]
-    if not N_f:
-        # La plus proche de 2 files de 2 boulons d'abord ; à distance égale, le moins de boulons
-        choix.sort(key=lambda c: (abs(c[0] - _BOULONS_PAR_FILE_COURANTS) + abs(c[1] - _FILES_COURANTES),
-                                  c[0] * c[1]))
-        for n_c, n_R in choix:
-            try:
-                return n_c, n_R, verifier(n_c, n_R)
-            except ValueError:
-                continue
-        return None
-    meilleure = None
-    choix.sort(key=lambda c: c[0] * c[1])
-    for n_c, n_R in choix:
-        if (meilleure is not None and meilleure[2].verification.respecte
-                and n_c * n_R > meilleure[0] * meilleure[1]):
-            break  # un nombre de boulons plus petit suffit déjà
-        try:
-            trace = verifier(n_c, n_R)
-        except ValueError:
-            continue
-        if meilleure is None or trace.verification.ratio < meilleure[2].verification.ratio:
-            meilleure = (n_c, n_R, trace)
-    return meilleure
+    proposition = _disposition_proposee(
+        lambda n_c, n_R: (verifier(n_c, n_R),), bool(N_f), nombre_d_attaches_par_file, nombre_de_files)
+    return proposition and (*proposition[:2], proposition[2][0])

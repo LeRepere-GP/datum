@@ -185,7 +185,7 @@ def test_arrachement_des_vis_non_repris():
     bouton = next(b for b in at.button if b.key == "bouton_ouvrir_clous")
     assert "même charge latérale, sans l'arrachement" in bouton.label
     _cliquer(at, "bouton_ouvrir_clous")
-    rappel = "charge d'arrachement entrée pour les vis n'est pas vérifiée"
+    rappel = "charge d'arrachement entrée pour une autre attache n'est pas vérifiée"
     assert any(rappel in w.value for w in at.warning)
     # Encore rappelé après une deuxième reprise, des clous vers les boulons
     assert "sans l'arrachement" in next(b.label for b in at.button if b.key == "bouton_ouvrir_boulons")
@@ -231,3 +231,25 @@ def test_resistance_des_boulons_sans_charge():
     """Proactif : la charge maximale des boulons est affichée à côté, avant d'entrer N_f (voir test_page_boulons.py)."""
     at = _connecte_aux_assemblages(attache="boulons")
     assert any(t.startswith("$N_f$ maximale = 19.4 kN") for t in _textes(at))
+
+
+def test_arrachement_repris_entre_les_vis_et_les_tire_fond():
+    """Les deux vérifient l'arrachement : P_fw suit ; les pièces restent à choisir."""
+    at = _terminer("vis", vis_arrachement=True, vis_nf="1 kN", vis_pfw="1.5 kN", vis_milieu_humide=True)
+    assert "sans l'arrachement" not in next(b.label for b in at.button if b.key == "bouton_ouvrir_tirefond")
+    _cliquer(at, "bouton_ouvrir_tirefond")
+    assert _ouverte(at) == "piece"
+    for fin, valeur in (("arrachement", True), ("nf", "1 kN"), ("pfw", "1.5 kN"), ("milieu_humide", True)):
+        assert _champ(at, f"tirefond_{fin}").value == valeur, fin
+    assert not any("n'est pas vérifiée ici" in w.value for w in at.warning)
+    # Les boulons n'ont pas d'arrachement : dit sur le bouton, puis dans leur étape
+    assert "sans l'arrachement" in next(b.label for b in at.button if b.key == "bouton_ouvrir_boulons")
+    _cliquer(at, "bouton_ouvrir_boulons")
+    assert any("n'est pas vérifiée ici" in w.value for w in at.warning)
+
+
+def test_bois_vert_et_incise_des_tire_fond_repris():
+    at = _terminer("tirefond", tirefond_principal_piece="6x6 vert", tirefond_bois_incise=True, tirefond_nf="2 kN")
+    _cliquer(at, "bouton_ouvrir_boulons")
+    for fin in ("vert", "bois_traite", "bois_incise"):
+        assert _champ(at, f"boulons_{fin}").value is True, fin
