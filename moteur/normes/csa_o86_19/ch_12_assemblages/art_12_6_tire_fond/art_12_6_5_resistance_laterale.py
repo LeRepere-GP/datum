@@ -518,11 +518,19 @@ def _verifier_le_groupe(theta: float, nombre_d_attaches_par_file: int, nombre_de
     return par_file, files, S_P, S_Q
 
 
+# Plus de 2 files et une composante de charge perpendiculaire au fil (Gabriel, 1er janv. 2027, issue #61)
+NOTE_AIRES_CHARGE_PERPENDICULAIRE = (
+    "12.2.2.3.4 : pour J_G sous une charge perpendiculaire au fil, A_m et A_s sont calculées avec la largeur du groupe de "
+    "tire-fond, parallèle au fil. La norme ne précise pas ces aires dans cette direction ; la règle vient du Manuel de "
+    "calcul des charpentes en bois 2021 (CWC) pour A_m et est étendue à A_s."
+)
+
+
 def _etapes_de_l_aire_charge_perpendiculaire(
     r: Resultat, symbole: str, element: str, epaisseur: float, d_F: float, t: float, par_file: int, S_P: float | None,
-) -> float:
+) -> tuple[float, float]:
     """
-    12.2.2.3.4 Aire d'un élément en bois chargé perpendiculairement au fil, pour J_G, mm².
+    12.2.2.3.4 Aire d'un élément en bois chargé perpendiculairement au fil, pour J_G : (aire, mm² ; largeur du groupe, mm).
 
     La norme ne dit pas quelle section prendre dans cette direction. Décision de Gabriel (1er janv. 2027, issue
     #61) : suivre le manuel CWC 2021 (vol. 1, p. 543 et 544, note 2), soit épaisseur x largeur du groupe d'attaches.
@@ -543,11 +551,12 @@ def _etapes_de_l_aire_charge_perpendiculaire(
         "12.2.2.3.4", f"Largeur du groupe, parallèle au fil, élément {element}", "", formule, valeurs, largeur, "mm",
         "dimension",
     ))
-    return r.ajouter_etape(Etape(
+    aire = r.ajouter_etape(Etape(
         "12.2.2.3.4", f"Aire de l'élément {element}, charge perpendiculaire au fil", symbole,
         rf"{symbole} = \text{{épaisseur}} \times \text{{largeur du groupe}}", rf"{cs(epaisseur)} \times {cs(largeur)}",
         epaisseur * largeur, "mm²", "aire",
     ))
+    return aire, largeur
 
 
 def _etapes_de_la_penetration(
@@ -662,7 +671,6 @@ def verifier_plaque_d_acier_sur_bois(
     S_Q: float | None = None,
     element_en_traction: bool = True,
     largeur_de_la_plaque: float | None = None,
-    longueur_de_la_plaque: float | None = None,
     epaisseur_de_la_rondelle: float = 0,
     acier: str = ACIER_DOUX_CSA_S16,
     f_y: float = F_Y_SAE_J429_NUANCE_1,
@@ -693,8 +701,8 @@ def verifier_plaque_d_acier_sur_bois(
     **J_G** : une file est « alignée dans la direction de la charge » (12.2.2.3.2). P_r est la résistance à une charge
     parallèle au fil, donc ses files sont celles parallèles au fil ; pour Q_r, ce sont les rangées perpendiculaires au
     fil. Au-delà de 2 tire-fond dans une telle rangée, A_m = épaisseur x largeur du groupe, comme le manuel CWC 2021
-    (_etapes_de_l_aire_charge_perpendiculaire()) et A_s = épaisseur x longueur de la plaque : dans les deux cas, la
-    section perpendiculaire à la charge. Hors du tableau 12.3 (ex. A_m de moins de 16 000 mm²), le calcul est **refusé**
+    (_etapes_de_l_aire_charge_perpendiculaire()). A_s suit la même règle : épaisseur de la plaque x **même largeur du
+    groupe** (Gabriel, 1er janv. 2027, issue #61), donc une plaque plus longue ne change pas J_G. Hors du tableau 12.3 (ex. A_m de moins de 16 000 mm²), le calcul est **refusé**
     (Gabriel, 1er janv. 2027, issue #61).
 
     Non couvert : bois de bout (12.6.5.2), bois lamellé-croisé, plaque distincte pour chaque file, éléments
@@ -719,8 +727,6 @@ def verifier_plaque_d_acier_sur_bois(
         element_en_traction (bool, optional): La composante parallèle met l'élément en traction. Default to True.
         largeur_de_la_plaque (float | None, optional): Largeur de la plaque, perpendiculaire au fil, mm : A_s =
             épaisseur x largeur. Exigée à partir de 3 tire-fond par file (J_G < 1,00 possible). Default to None.
-        longueur_de_la_plaque (float | None, optional): Longueur de la plaque, parallèle au fil, mm : A_s = épaisseur x
-            longueur sous une charge perpendiculaire au fil. Exigée à partir de 3 files si theta > 0°. Default to None.
         epaisseur_de_la_rondelle (float, optional): Rondelle sous la tête, mm ; elle peut être omise sur une plaque
             d'acier (12.2.2.4.2). Default to 0.
         acier (str, optional): ACIER_DOUX_CSA_S16 ou ACIER_FORME_A_FROID_CSA_S136. Default to l'acier doux.
@@ -750,11 +756,6 @@ def verifier_plaque_d_acier_sur_bois(
     en_traction = element_en_traction and parallele  # à 90°, aucune extrémité n'est chargée
     if parallele and par_file > 2 and largeur_de_la_plaque is None:
         raise ValueError("12.2.2.3.4 : entrer la largeur de la plaque d'acier (A_s, plus de 2 tire-fond par file).")
-    if perpendiculaire and files > 2 and longueur_de_la_plaque is None:
-        raise ValueError(
-            "12.2.2.3.4 : entrer la longueur de la plaque d'acier, parallèle au fil (A_s, plus de 2 files avec une "
-            "composante de charge perpendiculaire au fil)."
-        )
     n_F = par_file * files
 
     # K_SF (tableau 12.1, légende, p. 175) : une seule file avec plaque d'acier = détail A ; plusieurs files dans une
@@ -773,12 +774,6 @@ def verifier_plaque_d_acier_sur_bois(
             f"12.6.5 : la plaque d'acier doit être assez large pour toutes les files, soit au moins "
             f"{entre_les_files_exterieures + d_F:.1f} mm (largeur : {largeur_de_la_plaque:.1f} mm)."
         )
-    longueur_du_groupe = (par_file - 1) * (S_P or 0)
-    if longueur_de_la_plaque is not None and longueur_de_la_plaque < longueur_du_groupe + d_F - 1e-9:
-        raise ValueError(
-            f"12.6.5 : la plaque d'acier doit être assez longue pour tous les tire-fond d'une file, soit au moins "
-            f"{longueur_du_groupe + d_F:.1f} mm (longueur : {longueur_de_la_plaque:.1f} mm)."
-        )
 
     r = Resultat(NORME, "12.6.5", "Résistance latérale des tire-fond")
     for donnee in (
@@ -790,8 +785,6 @@ def verifier_plaque_d_acier_sur_bois(
         Donnee("", "Épaisseur de la plaque d'acier", dimension_sans_arrondi_au_mm(epaisseur_de_la_plaque)),
         *([Donnee("", "Largeur de la plaque d'acier", largeur_de_la_plaque, "mm", "dimension")]
           if largeur_de_la_plaque is not None else []),
-        *([Donnee("", "Longueur de la plaque d'acier, parallèle au fil", longueur_de_la_plaque, "mm", "dimension")]
-          if longueur_de_la_plaque is not None else []),
         *([Donnee("", "Épaisseur de la rondelle", dimension_sans_arrondi_au_mm(epaisseur_de_la_rondelle))]
           if epaisseur_de_la_rondelle else []),
         Donnee("f_u", "Résistance ultime en traction de l'acier", f_u, "MPa", "contrainte"),
@@ -876,14 +869,15 @@ def verifier_plaque_d_acier_sur_bois(
         # Dans cette direction, les tire-fond alignés avec la charge sont ceux d'une rangée perpendiculaire au fil : un
         # par file. 1 ou 2 : J_G = 1,00 dans tout le tableau 12.3, sans calculer les aires
         if files > 2:
-            A_m_perpendiculaire = _etapes_de_l_aire_charge_perpendiculaire(
+            A_m_perpendiculaire, largeur_du_groupe = _etapes_de_l_aire_charge_perpendiculaire(
                 r, "A_m", "principal", epaisseur_de_l_element_principal, d_F, t_2, par_file, S_P)
             A_s = r.ajouter_etape(Etape(
                 "12.2.2.3.4", "Aire de la plaque d'acier, charge perpendiculaire au fil", "A_s",
-                r"A_s = \text{épaisseur} \times \text{longueur}",
-                rf"{cs(epaisseur_de_la_plaque)} \times {cs(longueur_de_la_plaque)}",
-                epaisseur_de_la_plaque * longueur_de_la_plaque, "mm²", "aire",
+                r"A_s = \text{épaisseur} \times \text{largeur du groupe}",
+                rf"{cs(epaisseur_de_la_plaque)} \times {cs(largeur_du_groupe)}",
+                epaisseur_de_la_plaque * largeur_du_groupe, "mm²", "aire",
             ))
+            r.ajouter_note(NOTE_AIRES_CHARGE_PERPENDICULAIRE)
             J_G = J_G_plaques_en_acier(files, A_m_perpendiculaire, A_s)
             valeurs = (rf"\text{{{files} dans la direction de la charge ; }} "
                        rf"A_m / A_s = {cs(A_m_perpendiculaire / A_s)}")
@@ -1137,8 +1131,9 @@ def verifier_bois_sur_bois(
         # Un tire-fond par file est aligné avec la charge. 1 ou 2 files : J_G = 1,00 dans tout le tableau 12.2
         if files > 2:
             A_s_perpendiculaire, A_m_perpendiculaire = (
-                _etapes_de_l_aire_charge_perpendiculaire(r, symbole_A, nom, element.epaisseur, d_F, t, par_file, S_P)
+                _etapes_de_l_aire_charge_perpendiculaire(r, symbole_A, nom, element.epaisseur, d_F, t, par_file, S_P)[0]
                 for (nom, element), symbole_A, t in zip(elements, ("A_s", "A_m"), (t_1, t_2), strict=True))
+            r.ajouter_note(NOTE_AIRES_CHARGE_PERPENDICULAIRE)
             J_G = J_G_plaques_en_bois(files, A_m_perpendiculaire, A_s_perpendiculaire)
             rapport = min(A_m_perpendiculaire / A_s_perpendiculaire, A_s_perpendiculaire / A_m_perpendiculaire)
             valeurs = rf"\text{{{files} dans la direction de la charge ; rapport des aires : }} {cs(rapport)}"

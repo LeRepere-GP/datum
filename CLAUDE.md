@@ -282,7 +282,8 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
     0° dans le bois de bout) ; jamais la ligne « Charges d'arrachement » des clous et des vis.
   - J_G hors du tableau 12.3 (ex. A_m < 16 000 mm² avec 3 attaches ou plus dans la file) : **calcul refusé**.
   - A_m sous une charge perpendiculaire au fil : épaisseur x largeur du groupe (une seule file : S_P **minimum** comme
-    largeur), manuel CWC 2021, vol. 1, p. 543 et 544.
+    largeur), manuel CWC 2021, vol. 1, p. 543 et 544. **A_s suit la même règle** (épaisseur de la plaque x largeur du
+    groupe) : une plaque d'acier plus longue ne change pas J_G.
   - « S_P de l'élément attaché » (tableau 12.19) : l'espacement **minimum**, pas le réel (4 d_F si l'élément attaché est
     chargé parallèlement au fil, sinon S_P du tableau 12.19, jusqu'à 5 d_F).
   - 3/4 po dans un élément latéral de 38 mm (2 d_F = 38,1 mm) : **accepté** avec une note, comme le manuel CWC 2021 ; le

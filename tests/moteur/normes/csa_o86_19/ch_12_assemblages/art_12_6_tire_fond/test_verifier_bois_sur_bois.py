@@ -155,6 +155,7 @@ def test_action_de_groupe_charge_perpendiculaire_au_fil():
     assert _valeur(r, "Q_r") == pytest.approx(0.6 * Q_U * 6 * 0.89714, abs=2)
     assert [e.valeur for e in r.etapes if "charge perpendiculaire au fil" in e.description and e.unite == "mm²"] == [
         pytest.approx(2470), pytest.approx(9100)]
+    assert art.NOTE_AIRES_CHARGE_PERPENDICULAIRE in r.notes
     # 3 par file : largeur de 2 x 65 = 130 mm, A_s = 4940 mm², même ligne et même rapport, donc même J_G
     r = _verifier(grand, grand, nombre_d_attaches_par_file=3, nombre_de_files=3, theta=90)
     assert _valeur(r, "J_G") == pytest.approx(0.89714, abs=1e-5)
