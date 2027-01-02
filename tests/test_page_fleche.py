@@ -39,11 +39,21 @@ def _lignes(at):
     return [ligne for ligne in tableau.splitlines() if ligne.strip("|* ").startswith("5.4.")]
 
 
+def _panneau(at):
+    """Résultat à droite (ordinateur) : un texte par vérification, 5.4.2 puis 5.4.3."""
+    return [m for m in _textes(at, "markdown") if m.startswith(("**Flèche élastique**  \n", "**Déformation permanente**  \n"))]
+
+
+def _barre(at):
+    """Résultat au bas de l'écran (cellulaire) : une ligne par vérification."""
+    return [m for m in _textes(at, "markdown") if m.startswith(("**Flèche élastique** :", "**Déformation permanente** :"))]
+
+
 def test_limites_affichees_des_l_ouverture():
     """Rien d'entré : les deux limites pour 8 pi, aucune flèche devinée, portée par défaut signalée."""
     at = _page()
-    maximums = [m for m in _textes(at, "markdown") if m.startswith("Maximum")]
-    assert len(maximums) == 2
+    maximums = _panneau(at)
+    assert len(maximums) == 2 and all("Flèche à entrer †" in m for m in maximums)
     assert r"\ell / 180" in maximums[0] and "13.5" in maximums[0]
     assert r"\ell / 360" in maximums[1] and "6.77" in maximums[1]
     assert not _textes(at, "success") and not _textes(at, "error")
@@ -60,6 +70,10 @@ def test_ratios_et_resume():
     assert _textes(at, "success") == ["État limite respecté : 75.00%"]
     assert _textes(at, "error") == ["État limite dépassé : 105.00%"]
     assert not any("Portée par défaut" in w for w in _textes(at, "warning"))
+    # Mêmes valeurs à droite (ordinateur), au bas de l'écran (cellulaire) et au Résumé
+    for elastique, permanente in (_panneau(at), _barre(at)):
+        assert "20.0 mm" in elastique and "**75.00 %**" in elastique and ":green[**Conforme**]" in elastique
+        assert "10.0 mm" in permanente and "**105.00 %**" in permanente and "Non conforme" in permanente
     elastique, permanente = _lignes(at)
     assert "Flèche = 15.0 mm" in elastique and r"$\ell / 180$ = 20.0 mm" in elastique and "75.00 %" in elastique
     assert "Flèche = 10.5 mm" in permanente and r"$\ell / 360$ = 10.0 mm" in permanente
@@ -87,7 +101,7 @@ def test_contrefleche_ne_reprend_pas_la_fleche_totale():
 def test_portee_refusee(portee):
     """Jamais la portée par défaut à la place d'une portée entrée mais refusée."""
     at = _page(fleche_portee=portee, fleche_elastique="5 mm")
-    assert not [m for m in _textes(at, "markdown") if m.startswith("Maximum")]
+    assert all("Données à entrer" in m and "ell" not in m for m in _panneau(at)) and not _textes(at, "success")
     assert all("Non calculé" in ligne for ligne in _lignes(at))
 
 
