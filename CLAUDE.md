@@ -338,7 +338,7 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
    34 conflits entre PR venaient de ce numéro). Une PR ordinaire dit dans sa description ce qu'elle demande : correctif
    (ex. 0.1.1), mineure (ex. 0.2.0, nouvelle vérification) ou aucune. La PR de version regroupe les PR mergées
    depuis la dernière version, les nomme et suit **le jour même** un merge qui change un résultat, car le numéro est
-   imprimé dans la note PDF. Claude l'ouvre et la merge (point 4). Les versions **majeures** (1.0.0, 2.0.0…)
+   imprimé dans la note PDF. Claude l'ouvre ; le point 4 dit qui la merge. Les versions **majeures** (1.0.0, 2.0.0…)
    sont décidées par l'utilisateur seulement : Claude peut proposer le moment où elles seraient
    pertinentes (PR #109).
 8. **Revue de code** : après avoir ouvert une PR (et après chaque push important, c'est-à-dire qui
