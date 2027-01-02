@@ -30,7 +30,7 @@ def verifier(**changements):
         "d_F": 12.7, "longueur_du_tire_fond": 152.4, "longueur_filetee": 88.9, "longueur_de_la_pointe": 7.9,
         "element_lateral": art.PlaqueDAcier(6), "epaisseur_de_l_element_principal": 140,
         "hauteur_de_l_element_principal": 140, "essence": penetration.EPINETTE_PIN_SAPIN, "G": 0.42,
-        "nombre_d_attaches_par_file": 2, "nombre_de_files": 1,
+        "nombre_d_attaches_par_file": 2, "nombre_de_files": 1, "S_P": 100,
     }
     return art.verifier_resistance_a_l_arrachement(**(entrees | changements))
 
@@ -147,8 +147,15 @@ def test_trois_quarts_de_po_dans_38_mm():
         ({"nombre_de_files": 2}, "S_Q"),
         ({"nombre_de_files": 2, "S_Q": 0}, "plus grand que 0"),
         ({"nombre_de_files": 2, "S_Q": 126}, "12.6.2.4"),  # plaque d'acier : 125 mm au plus
-        ({"nombre_de_files": 2, "S_Q": 130}, "dépassent"),  # 130 + 12,7 mm > 140 mm
+        ({"nombre_de_files": 2, "S_Q": 130}, "dépassent la hauteur de l'élément principal"),  # 130 + 12,7 mm > 140 mm
         ({"nombre_de_files": 3, "S_Q": 40, "hauteur_de_l_element_principal": 100}, "75"),  # 38,1 mm de trous sur 100 mm
+        ({"S_P": None}, "S_P"),
+        ({"rondelle": art.Rondelle(65, 2)}, "1/10"),  # rondelle trop mince, aussi sur une plaque d'acier
+        ({"rondelle": art.Rondelle(10, 2)}, "plus large"),
+        ({"position": art.BOIS_DE_BOUT, "S_P": 126}, "12.6.2.4"),  # en bout, tout espacement est perpendiculaire au fil
+        ({"element_lateral": BOIS, "rondelle": art.Rondelle(101, 11)}, "chevauchent"),  # S_P = 100 mm
+        ({"element_lateral": BOIS, "rondelle": RONDELLE, "nombre_de_files": 2, "S_Q": 49}, "chevauchent"),
+        ({"element_lateral": BOIS, "rondelle": art.Rondelle(141, 15), "S_P": 200}, "rondelles de 141 mm dépassent"),
         ({"nombre_d_attaches_par_file": 1.5}, "entier"),
         ({"nombre_d_attaches_par_file": 0}, "entier"),
         ({"essence": "Chêne"}, "12.6.3.2"),  # essence plus dense : aucune profondeur maximale
@@ -164,6 +171,29 @@ def test_trois_quarts_de_po_dans_38_mm():
 def test_refus(changements, message):
     with pytest.raises(ValueError, match=message):
         verifier(**changements)
+
+
+def test_place_exacte_des_rondelles():
+    # S_P = 100 mm et rondelles de 100 mm : elles se touchent sans se chevaucher ; 2 files à 90 mm : 90 + 50 = 140 mm
+    assert en_bois(rondelle=art.Rondelle(100, 10)).etape("A_b").valeur > 0
+    assert en_bois(nombre_de_files=2, S_Q=90).etape("A_b").valeur > 0
+    with pytest.raises(ValueError, match="dépassent la hauteur de l'élément latéral"):
+        en_bois(nombre_de_files=2, S_Q=91)
+
+
+def test_element_lateral_en_travers():
+    """Fil de l'élément latéral perpendiculaire aux files : sa section est coupée par les tire-fond d'une file."""
+    def travers(hauteur, n):
+        lateral = art.ElementLateralEnBois(38, hauteur, 5.3, fil_perpendiculaire_aux_files=True)
+        return en_bois(element_lateral=lateral, nombre_d_attaches_par_file=n, S_P=50)
+
+    # 2 trous de 12,7 mm dans 140 mm : 1 - 25,4 / 140 = 0,819 ; en long, 1 trou : 1 - 12,7 / 140 = 0,909
+    nette = [e.valeur for e in travers(140, 2).etapes if e.article == "5.3.8.2"]
+    assert nette[0] == pytest.approx(0.819, abs=0.001)
+    assert [e.valeur for e in en_bois().etapes if e.article == "5.3.8.2"][0] == pytest.approx(0.909, abs=0.001)
+    # 4 trous dans 200 mm : 1 - 50,8 / 200 = 0,746 < 0,75
+    with pytest.raises(ValueError, match="75"):
+        travers(200, 4)
 
 
 @pytest.mark.parametrize("essence", CWC["penetration_maximale_mm"])

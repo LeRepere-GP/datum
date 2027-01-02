@@ -47,6 +47,9 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_11_vis_a_bois.art_12_11_4
     Y_w as _Y_w_12_11_4_2,
     y_w,
 )
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_3_disposition_des_boulons_et_des_goujons import (  # noqa: E501
+    ESPACEMENT_MAXIMAL_DES_FILES_EXTERIEURES,  # 125 mm : même limite en 12.6.2.4 (p. 211)
+)
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_6_tire_fond import (
     art_12_6_2_disposition_des_tire_fond_dans_les_assemblages as art_12_6_2,
     art_12_6_3_profondeur_de_penetration_des_tire_fond as art_12_6_3,
@@ -252,6 +255,9 @@ class ElementLateralEnBois:
         hauteur (float): Dimension perpendiculaire au fil et aux tire-fond, mm.
         f_cp (float): Résistance prévue en compression perpendiculaire au fil, MPa (tableaux 6.4 à 6.9), pour l'appui
             de la rondelle.
+        fil_perpendiculaire_aux_files (bool, optional): True si son fil est perpendiculaire aux files de tire-fond (ex.
+            pièce posée en travers de l'élément principal) : sa section est alors coupée par les tire-fond d'une même
+            file. Default to False (fil parallèle aux files).
         K_T (float, optional): Coefficient de traitement de f_cp (tableau 6.11, autres propriétés). Default to 1.
         source_f_cp (str, optional): Source de f_cp pour la note. Default to "Tableaux 6.4 à 6.9".
     """
@@ -259,6 +265,7 @@ class ElementLateralEnBois:
     epaisseur: float
     hauteur: float
     f_cp: float
+    fil_perpendiculaire_aux_files: bool = False
     K_T: float = 1.0
     source_f_cp: str = "Tableaux 6.4 à 6.9"
 
@@ -305,6 +312,36 @@ def _etapes_de_la_penetration_filetee(
     ))
 
 
+def _etape_de_l_epaisseur_de_la_rondelle(r: Resultat, d_F: float, rondelle: Rondelle) -> None:
+    """
+    12.2.2.4.3 (p. 177) Épaisseur minimale de la rondelle en acier, sur le bois comme sur une plaque d'acier. Trop mince :
+    calcul refusé, même si elle est dans le tableau 12.4 (Gabriel, 2 janv. 2027, issue #61).
+    """
+    surface_d_appui_de_la_rondelle(rondelle, d_F)  # refuse une rondelle plus étroite que le tire-fond
+    minimum = epaisseur_minimale_de_la_rondelle(rondelle.dimension_exterieure)
+    if rondelle.epaisseur < minimum - 1e-9:  # 1e-9 mm : égalité acceptée malgré l'arrondi
+        raise ValueError(
+            f"12.2.2.4.3 : une rondelle en acier de {rondelle.dimension_exterieure:g} mm doit avoir une épaisseur d'au "
+            f"moins 1/10 de cette dimension, soit {minimum:.1f} mm (épaisseur : {rondelle.epaisseur:g} mm)."
+        )
+    r.ajouter_etape(Etape(
+        "12.2.2.4.3", "Minimum pour l'épaisseur de la rondelle, respecté", "",
+        r"\text{dimension extérieure} / 10", rf"{cs(rondelle.dimension_exterieure)} / 10", minimum, "mm", "dimension",
+    ))
+
+
+def _verifier_la_place_des_rondelles(dimension: float, hauteur_laterale: float, groupe_selon_la_hauteur: float,
+                                     *espacements: float | None) -> None:
+    """
+    Refuse des rondelles qui se chevauchent ou qui dépassent l'élément latéral en bois : leur surface d'appui au complet
+    (12.2.2.4.3) surestimerait Q_r. Toutes les dimensions en mm ; espacement à None : sans objet.
+    """
+    if any(espacement is not None and dimension > espacement + 1e-9 for espacement in espacements):
+        raise ValueError(f"12.2.2.4.3 : les rondelles de {dimension:g} mm se chevauchent, augmenter l'espacement.")
+    if groupe_selon_la_hauteur + dimension > hauteur_laterale + 1e-9:
+        raise ValueError(f"12.2.2.4.3 : les rondelles de {dimension:g} mm dépassent la hauteur de l'élément latéral.")
+
+
 def _etapes_de_la_rondelle(
     r: Resultat, d_F: float, rondelle: Rondelle, element: ElementLateralEnBois, n_F: int, K_D: float,
     milieu_humide: bool,
@@ -317,16 +354,6 @@ def _etapes_de_la_rondelle(
     surface d'appui, cette limite est Q_r. K_B et K_Zcp, qui « peuvent » augmenter la résistance (6.5.6.4 et 6.5.6.5),
     sont pris égaux à 1,00 (conservateur).
     """
-    minimum = epaisseur_minimale_de_la_rondelle(rondelle.dimension_exterieure)
-    if rondelle.epaisseur < minimum - 1e-9:  # 1e-9 mm : égalité acceptée malgré l'arrondi
-        raise ValueError(
-            f"12.2.2.4.3 : une rondelle en acier de {rondelle.dimension_exterieure:g} mm doit avoir une épaisseur d'au "
-            f"moins 1/10 de cette dimension, soit {minimum:.1f} mm (épaisseur : {rondelle.epaisseur:g} mm)."
-        )
-    r.ajouter_etape(Etape(
-        "12.2.2.4.3", "Minimum pour l'épaisseur de la rondelle, respecté", "",
-        r"\text{dimension extérieure} / 10", rf"{cs(rondelle.dimension_exterieure)} / 10", minimum, "mm", "dimension",
-    ))
     carre = rondelle.carree
     A_b = r.ajouter_etape(Etape(
         "12.2.2.4.3", "Surface d'appui des rondelles sur l'élément latéral, trous déduits", "A_b",
@@ -364,6 +391,7 @@ def verifier_resistance_a_l_arrachement(
     G: float,
     nombre_d_attaches_par_file: int,
     nombre_de_files: int,
+    S_P: float | None = None,
     S_Q: float | None = None,
     rondelle: Rondelle | None = None,
     position: str = AUTRES_CAS,
@@ -380,7 +408,7 @@ def verifier_resistance_a_l_arrachement(
 
     Étapes :
 
-    1. Élément latéral en bois : épaisseur d'au moins 2 d_F (12.6.4.1), avec l'exception de 38 mm pour 3/4 po.
+    1. Rondelle : épaisseur d'au moins 1/10 de sa dimension (12.2.2.4.3). Élément latéral en bois : épaisseur d'au moins 2 d_F (12.6.4.1), avec l'exception de 38 mm pour 3/4 po.
     2. Section nette d'au moins 75 % de la section brute (12.6.1.4 et 5.3.8), dans chaque élément en bois. Dans le bois
        de bout, les trous sont parallèles au fil : non vérifiée dans l'élément principal (note).
     3. Pénétration L_t (12.6.3.1), limitée à la profondeur maximale (12.6.3.2).
@@ -411,8 +439,10 @@ def verifier_resistance_a_l_arrachement(
         essence (str): Essence de l'élément principal, pour 12.6.3.2 (constantes de art_12_6_3_...py).
         G (float): Densité relative moyenne de l'élément principal (tableau A.11).
         nombre_d_attaches_par_file (int): Tire-fond dans une file parallèle au fil.
-        nombre_de_files (int): Files parallèles au fil.
-        S_Q (float | None, optional): Espacement perpendiculaire au fil, mm. Exigé à partir de 2 files.
+        nombre_de_files (int): Files parallèles au fil. Dans le bois de bout, aucune file n'est parallèle au fil : les
+            files sont alors les rangées perpendiculaires à la hauteur de l'élément principal.
+        S_P (float | None, optional): Espacement dans une file, mm. Exigé à partir de 2 tire-fond par file.
+        S_Q (float | None, optional): Espacement entre les files, mm. Exigé à partir de 2 files.
         rondelle (Rondelle | None, optional): Rondelle sous la tête. Exigée sur un élément latéral en bois
             (12.2.2.4.1). Default to None.
         position (str, optional): AUTRES_CAS (face de l'élément principal) ou BOIS_DE_BOUT. Default to AUTRES_CAS.
@@ -445,17 +475,12 @@ def verifier_resistance_a_l_arrachement(
     if rondelle is not None:
         _verifier_positif(epaisseur_de_la_rondelle=rondelle.epaisseur,
                           dimension_de_la_rondelle=rondelle.dimension_exterieure)
-    for nom, nombre in (("de tire-fond par file", nombre_d_attaches_par_file), ("de files", nombre_de_files)):
-        if nombre < 1 or nombre != int(nombre):
-            raise ValueError(f"12.6.6 : le nombre {nom} doit être un entier de 1 ou plus (valeur reçue : {nombre:g}).")
-    files = int(nombre_de_files)
-    n_F = int(nombre_d_attaches_par_file) * files
-    if files == 1:
-        S_Q = None  # une file unique n'a pas de S_Q : une valeur reçue est ignorée
-    elif S_Q is None:
-        raise ValueError("12.6.2 : entrer S_Q (plus d'une file).")
-    else:
-        _verifier_positif(S_Q=S_Q)
+    # Même contrôle du groupe que pour la charge latérale ; theta n'entre pas dans ce calcul
+    par_file, files, S_P, S_Q = art_12_6_5._verifier_le_groupe(0, nombre_d_attaches_par_file, nombre_de_files, S_P, S_Q)
+    n_F = par_file * files
+    for nom, espacement in (("S_P", S_P), ("S_Q", S_Q)):
+        if espacement is not None:
+            _verifier_positif(**{nom: espacement})
     en_bout = position == BOIS_DE_BOUT
 
     # K_SF : tableau 12.1. La légende parle de files « parallèle[s] au fil » : il n'y en a pas dans le bois de bout
@@ -464,18 +489,28 @@ def verifier_resistance_a_l_arrachement(
               art_12_6_5.detail_d_assemblage(files, S_Q, plaque_d_acier=acier))
     K_SF = K_SF_a_l_arrachement(detail, position, bois_vert_a_la_fabrication, milieu_humide)
 
+    # Distances entre les tire-fond extérieurs : d'une file à l'autre, puis dans une file
+    entre_les_files, dans_une_file = (files - 1) * (S_Q or 0), (par_file - 1) * (S_P or 0)
+    # Élément latéral en travers : ce sont les tire-fond d'une file qui se suivent dans sa hauteur
+    if not acier and element_lateral.fil_perpendiculaire_aux_files:
+        trous_lateraux, groupe_lateral = par_file, dans_une_file
+    else:
+        trous_lateraux, groupe_lateral = files, entre_les_files
     # Le groupe doit tenir dans chaque élément en bois, sinon la section nette n'a pas de sens
-    entre_les_files_exterieures = (files - 1) * (S_Q or 0)
-    for nom, hauteur in (("principal", hauteur_de_l_element_principal),
-                         *([] if acier else [("latéral", element_lateral.hauteur)])):
-        if entre_les_files_exterieures + d_F > hauteur + 1e-9:
-            raise ValueError(f"12.6.2 : les files de tire-fond dépassent la hauteur de l'élément {nom}.")
-    if acier and not en_bout and not art_12_6_2.une_seule_plaque_d_acier_permise(round(entre_les_files_exterieures, 9)):
-        raise ValueError(
-            f"12.6.2.4 : une même plaque d'acier ne peut pas recevoir des files extérieures espacées de plus de "
-            f"{art_12_6_5.ESPACEMENT_MAXIMAL_DES_FILES_EXTERIEURES:g} mm (espacement : "
-            f"{entre_les_files_exterieures:.1f} mm)."
-        )
+    for nom, groupe, hauteur in (("principal", entre_les_files, hauteur_de_l_element_principal),
+                                 *([] if acier else [("latéral", groupe_lateral, element_lateral.hauteur)])):
+        if groupe + d_F > hauteur + 1e-9:
+            raise ValueError(f"12.6.2 : les tire-fond dépassent la hauteur de l'élément {nom}.")
+    if not acier:
+        _verifier_la_place_des_rondelles(rondelle.dimension_exterieure, element_lateral.hauteur, groupe_lateral, S_P, S_Q)
+    if acier:
+        # 12.6.2.4 : distance perpendiculaire au fil. Dans le bois de bout, les deux directions le sont
+        for distance in (entre_les_files, dans_une_file if en_bout else 0):
+            if not art_12_6_2.une_seule_plaque_d_acier_permise(round(distance, 9)):
+                raise ValueError(
+                    f"12.6.2.4 : une même plaque d'acier ne peut pas recevoir des files extérieures espacées de plus de "
+                    f"{ESPACEMENT_MAXIMAL_DES_FILES_EXTERIEURES:g} mm (espacement : {distance:.1f} mm)."
+                )
 
     r = Resultat(NORME, "12.6.6", "Résistance à l'arrachement des tire-fond")
     for donnee in (
@@ -489,6 +524,8 @@ def verifier_resistance_a_l_arrachement(
         Donnee("", "Épaisseur de l'élément latéral", element_lateral.epaisseur, "mm", "dimension"),
         *([] if acier else [
             Donnee("", "Hauteur de l'élément latéral", element_lateral.hauteur, "mm", "dimension"),
+            Donnee("", "Fil de l'élément latéral par rapport aux files",
+                   "Perpendiculaire" if element_lateral.fil_perpendiculaire_aux_files else "Parallèle"),
             Donnee("f_{cp}", "Résistance prévue en compression perpendiculaire au fil, élément latéral",
                    element_lateral.f_cp, "MPa", "contrainte", element_lateral.source_f_cp),
         ]),
@@ -503,8 +540,11 @@ def verifier_resistance_a_l_arrachement(
         Donnee("G", "Densité relative moyenne de l'élément principal", G, source=source_G),
         Donnee("", "Position des tire-fond", "Bois de bout" if en_bout else "Face de l'élément principal"),
         Donnee("n_F", "Nombre d'attaches dans l'assemblage", n_F),
+        Donnee("", "Nombre de tire-fond par file", par_file),
         Donnee("", "Nombre de files", files),
-        *([Donnee("S_Q", "Espacement perpendiculaire au fil", S_Q, "mm", "dimension")] if S_Q else []),
+        # Dans le bois de bout, S_P et S_Q (parallèle et perpendiculaire au fil) n'ont pas de sens : pas de symbole
+        *([Donnee("" if en_bout else "S_P", "Espacement dans une file", S_P, "mm", "dimension")] if S_P else []),
+        *([Donnee("" if en_bout else "S_Q", "Espacement entre les files", S_Q, "mm", "dimension")] if S_Q else []),
         Donnee("K_D", "Coefficient de durée d'application de la charge", K_D, source=source_K_D),
         Donnee("", "Détail d'assemblage", detail, source="Tableau 12.1"),
         Donnee("K_{SF}", f"Coefficient de conditions d'utilisation, à {0 if en_bout else 90}°", K_SF,
@@ -514,7 +554,9 @@ def verifier_resistance_a_l_arrachement(
     ):
         r.ajouter_donnee(donnee)
 
-    # --- 1. 12.6.4.1 : épaisseur de l'élément latéral en bois
+    # --- 1. 12.2.2.4.3 et 12.6.4.1 : épaisseurs de la rondelle et de l'élément latéral en bois
+    if rondelle is not None:
+        _etape_de_l_epaisseur_de_la_rondelle(r, d_F, rondelle)
     if not acier:
         art_12_6_5._etape_de_l_epaisseur_laterale(r, d_F, element_lateral.epaisseur)
 
@@ -522,7 +564,7 @@ def verifier_resistance_a_l_arrachement(
     epaisseur_traversee = element_lateral.epaisseur + (rondelle.epaisseur if rondelle else 0)
     if not acier:
         art_12_6_5._etapes_de_la_section_nette(
-            r, d_F, files, "A_s", "latéral", element_lateral.epaisseur, element_lateral.hauteur,
+            r, d_F, trous_lateraux, "A_s", "latéral", element_lateral.epaisseur, element_lateral.hauteur,
             element_lateral.epaisseur, ", élément latéral")
     if not en_bout:
         art_12_6_5._etapes_de_la_section_nette(
@@ -568,7 +610,10 @@ def verifier_resistance_a_l_arrachement(
         f"12.6.6.2 : la résistance à la traction prescrite du tire-fond doit être d'au moins {F_U_MINIMALE:g} MPa. Sa "
         "résistance à la section nette n'est pas calculée : L_t est limitée à la profondeur maximale de 12.6.3.2."
     )
-    r.ajouter_note("12.6.2 : les espacements et les distances (tableaux 12.18 et 12.19) ne sont pas vérifiés par ce calcul.")
+    r.ajouter_note(
+        "12.6.2 : les espacements et les distances (tableaux 12.18 et 12.19) ne sont pas vérifiés par ce calcul."
+        + ("" if acier else " La rondelle doit porter au complet sur l'élément latéral, aussi près de son extrémité.")
+    )
     r.ajouter_note(
         "La charge est centrée sur le groupe et répartie également entre les tire-fond. L'effet de levier d'une plaque "
         "qui fléchit et la charge latérale appliquée en même temps ne sont pas vérifiés."

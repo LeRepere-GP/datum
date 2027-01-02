@@ -643,7 +643,8 @@ def _etapes_de_la_section_nette(
     12.6.1.4 et 5.3.8 (p. 210) Section nette d'un élément en bois, au moins 75 % de la section brute.
 
     symbole et element : A_m et « principal » ou A_s et « latéral ». precision complète les descriptions quand les
-    deux éléments sont en bois. Retourne l'aire brute, mm².
+    deux éléments sont en bois. files : trous dans la section, soit une file chacun, ou les tire-fond d'une file pour une
+    pièce posée en travers (12.6.6). Retourne l'aire brute, mm².
     """
     aire = r.ajouter_etape(Etape(
         "12.2.2.3.4", f"Aire de la section transversale brute de l'élément {element}", symbole,
@@ -655,7 +656,7 @@ def _etapes_de_la_section_nette(
     verifier_section_nette(A_n, aire)
     r.ajouter_etape(Etape(
         "5.3.8.1", "Aire de la section transversale nette" + precision, "A_n",
-        rf"A_n = {symbole} - \text{{nombre de files}} \times d_F \times \text{{profondeur du trou}}",
+        rf"A_n = {symbole} - \text{{trous dans la section}} \times d_F \times \text{{profondeur du trou}}",
         rf"{cs(aire)} - {files} \times {cs(d_F)} \times {cs(profondeur_du_trou)}", A_n, "mm²", "aire",
     ))
     r.ajouter_etape(Etape(
