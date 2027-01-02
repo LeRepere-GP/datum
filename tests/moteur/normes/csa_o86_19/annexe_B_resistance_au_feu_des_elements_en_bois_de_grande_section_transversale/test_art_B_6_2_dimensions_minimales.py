@@ -79,3 +79,8 @@ def test_dimensions_minimales_acceptees_a_toutes_les_durees(t):
     assert b6.section_initiale_suffisante(BOIS, minimum, minimum, t, 2, 2)
     if t >= 20:  # x_t = 7 mm : le minimum tombe juste au dixième de mm
         assert b6.section_initiale_suffisante(BOIS, round(minimum, 1), round(minimum, 1), t, 2, 2)
+
+
+def test_piece_nominale_hauteur_exactement_egale():
+    # Hauteur minimale de 38 mm « à dépasser » : 2x2 (38 mm x 38 mm) ne suffit pas, 2x3 (38 mm x 64 mm) oui
+    assert b6.plus_petite_piece_nominale(0.0, 38.0) == "2x3"

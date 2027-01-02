@@ -248,3 +248,9 @@ def test_source_de_f_cp_differente_de_celle_de_f_c():
     assert sources(avec) == {"f_c": "Tableau 6.8", "f_{cp}": "Tableau 6.4 (Essences nordiques)"}
     sans = verifier_compression_oblique_embrevement(**entrees)  # une seule source : la même pour les deux
     assert sources(sans) == {"f_c": "Tableau 6.8", "f_{cp}": "Tableau 6.8"}
+
+
+@pytest.mark.parametrize("nom", ["b", "d", "L", "profondeur_de_l_entaille", "L_b"])
+def test_embrevement_dimension_nulle_refusee(nom):
+    with pytest.raises(ValueError, match=r"doivent être positives \(6\.5\.7\)"):
+        verifier_compression_oblique_embrevement(**{**CAS, nom: 0})

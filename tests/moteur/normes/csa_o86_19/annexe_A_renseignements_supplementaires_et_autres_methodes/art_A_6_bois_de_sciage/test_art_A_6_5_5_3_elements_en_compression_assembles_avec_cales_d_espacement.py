@@ -265,3 +265,37 @@ def test_K_H_pour_les_pieces_seules_seulement():
     # L'élément assemblé (A.6.5.5.3.5.2) n'a pas de K_H : F_c = 11,5 MPa, P_r(b) inchangé (14 822 N)
     assert r.etape("F_c").valeur == 11.5
     assert r.etape("P_{r(b)}").valeur == pytest.approx(14_822, rel=1e-3)
+
+
+def test_K_C_aux_limites_de_C_C():
+    # C_C = 80 exactement, permis : 6500 MPa x 2,5 / (1,8 x 80² x 11,5 MPa) = 16 250 / 132 480 = 0,12266
+    assert art.K_C(80, 32.771, F_C, E_05, 2.5) == pytest.approx(0.12266, abs=1e-5)
+    with pytest.raises(ValueError, match="A.6.5.5.3.5.3"):
+        art.K_C(0, 32.771, F_C, E_05, 2.5)
+
+
+def test_formule_de_K_C_affichee_a_la_limite():
+    # C_C(b) = 380 mm / 38 mm = 10 exactement : la trace montre la branche a), comme le calcul (K_C = 1,00)
+    etape = _cales(L_selon_b=380, distance_des_connecteurs=15).etape("K_{C(b)}")
+    assert etape.valeur == 1.00
+    assert etape.formule.startswith(r"C_{C(b)} \leq 10")
+
+
+def test_cales_de_la_meme_epaisseur_que_les_pieces():
+    # A.6.5.5.3.2 c) : cales de 38 mm = pièces de 38 mm, le minimum est respecté sans allonger les cales
+    texte = " ".join(_cales(epaisseur_des_cales=38).notes)
+    assert "l'épaisseur entrée respecte ce minimum" in texte
+    assert "doit être augmentée" not in texte
+
+
+@pytest.mark.parametrize(
+    "appel",
+    [
+        lambda: art.condition_de_retenue(150, 0),
+        lambda: art.dimension_hors_tout(2, 0, 38),
+        lambda: art.C_C(3000, 0),
+    ],
+)
+def test_dimension_nulle_refusee(appel):
+    with pytest.raises(ValueError, match="A.6.5.5.3"):
+        appel()

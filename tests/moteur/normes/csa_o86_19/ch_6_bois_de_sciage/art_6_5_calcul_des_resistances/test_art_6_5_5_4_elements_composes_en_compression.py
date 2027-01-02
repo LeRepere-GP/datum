@@ -203,3 +203,14 @@ def test_registre_et_figure():
     r = _compose(3, 3000, 1500, 3000, art.BOULONS)
     assert figure(r) is not None
     assert figure_avant_le_calcul("6.5.5.4", 3) is not None
+
+
+def test_pli_seul_a_C_C_de_50_exactement():
+    # 6.5.5.2.2 : C_C <= 50. L_e(b) = 1900 mm : 1900 mm / 38 mm = 50 exactement, donc le pli seul est permis
+    r = _compose(2, 1900, 1900, 1900, art.CLOUS)
+    etape, = [e for e in r.etapes if e.description.startswith("Élancement d'un pli")]
+    assert etape.valeur == 50
+    # 1901 mm / 38 mm = 50,03 > 50 : pli seul refusé, l'élément composé est retenu et une note le dit
+    r = _compose(2, 1901, 1901, 1901, art.CLOUS)
+    assert not any(e.description.startswith("Élancement d'un pli") for e in r.etapes)
+    assert any("> 50" in note for note in r.notes)

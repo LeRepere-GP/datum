@@ -131,3 +131,8 @@ def test_autres_entrees_refusees():
         disposition.avant_trou_de_la_partie_filetee(20, "Balsa")
     with pytest.raises(ValueError, match="epaisseur_laterale"):
         penetration.t_2(150, 10, 0, 140)
+
+
+def test_L_t_tire_fond_filete_sur_toute_sa_longueur():
+    # Filet de 150 mm sur un tire-fond de 150 mm, permis : 150 mm - 10 mm (pointe) - 38 mm (latéral) = 102 mm
+    assert penetration.L_t(150, 150, 10, 38, 140) == pytest.approx(102)

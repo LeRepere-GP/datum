@@ -203,3 +203,10 @@ def test_axe_faible_au_seuil():
 def test_axe_inconnu():
     with pytest.raises(ValueError, match="Axe de flexion inconnu"):
         verifier_flexion(38, 235, 11.8, axe="x")
+
+
+def test_axe_faible_element_simple_sans_texte_des_plis():
+    # Un seul pli : la trace ne parle pas de plis (texte réservé aux éléments composés)
+    r = verifier_flexion(38, 235, 11.8, axe="faible")
+    assert not any("pli" in note for note in r.notes)
+    assert "pli" not in r.etape("S").description

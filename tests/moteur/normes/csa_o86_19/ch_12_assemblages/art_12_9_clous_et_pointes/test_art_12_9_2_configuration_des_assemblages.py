@@ -304,3 +304,8 @@ def test_angle_largeurs_differentes_et_face_trop_etroite():
 def test_angle_entrees_refusees(n_F, incline, continu, angle):
     with pytest.raises(ValueError, match="12.9.2.1"):
         disposition_des_clous_a_angle(n_F, incline, continu, angle, 3.66, EPS)
+
+
+def test_longueur_de_chevauchement_nulle_acceptee():
+    # 0 mm n'est pas négatif : pas d'erreur, mais aucun clou n'entre dans la longueur
+    assert not disposition_des_clous(4, 140, 3.66, EPS, 0).possible

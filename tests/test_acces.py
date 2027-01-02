@@ -1,5 +1,7 @@
 """Tests des comptes et de la connexion (acces.py, issue #56)."""
 
+import io
+import json
 from unittest import mock
 
 import pytest
@@ -99,6 +101,44 @@ def test_formulaire_de_commentaire():
     assert "Groupe Lantier" in corps
     assert (jeton, depot) == ("faux-jeton", "LeRepere-GP/datum-retours")
     assert any("Merci" in s.value for s in at.success)
+
+
+def _envoyer_un_commentaire(commentaire, **envoi_simule):
+    """Envoie le formulaire de commentaire (GitHub est simulé) et retourne la page et l'envoi simulé."""
+    at = _accueil(MOTS_DE_PASSE)
+    at.secrets["retours"] = {"jeton": "faux-jeton", "depot": "LeRepere-GP/datum-retours"}
+    at.text_input[0].input("mot-lantier")
+    at.button[0].click().run()
+    with mock.patch.object(retours, "creer_issue", **envoi_simule) as envoi:
+        [t for t in at.text_area if t.label == "Commentaire, erreur ou suggestion"][0].input(commentaire)
+        [b for b in at.button if b.label == "Envoyer"][0].click().run()
+    assert not at.exception
+    return at, envoi
+
+
+def test_commentaire_vide_non_envoye():
+    at, envoi = _envoyer_un_commentaire("   ")
+    envoi.assert_not_called()
+    assert any("Écrivez un commentaire" in w.value for w in at.warning)
+
+
+def test_envoi_du_commentaire_en_echec():
+    # Panne du réseau ou refus de GitHub (URLError est une OSError) : message clair, sans « Merci »
+    at, _ = _envoyer_un_commentaire("Bravo", side_effect=OSError("panne"))
+    assert any("L'envoi a échoué" in e.value for e in at.error)
+    assert not any("Merci" in s.value for s in at.success)
+
+
+def test_requete_de_creer_issue():
+    # Requête envoyée à GitHub, sans réseau : urlopen est remplacé
+    reponse = mock.MagicMock()
+    reponse.__enter__.return_value = io.BytesIO(b'{"html_url": "https://exemple/1"}')
+    with mock.patch.object(retours.urllib.request, "urlopen", return_value=reponse) as urlopen:
+        assert retours.creer_issue("Titre", "Corps", "faux-jeton", "a/b") == "https://exemple/1"
+    requete = urlopen.call_args.args[0]
+    assert requete.full_url == "https://api.github.com/repos/a/b/issues" and requete.method == "POST"
+    assert requete.get_header("Authorization") == "Bearer faux-jeton"
+    assert json.loads(requete.data) == {"title": "Titre", "body": "Corps", "labels": ["retour"]}
 
 
 def test_page_bois_de_sciage_protegee():

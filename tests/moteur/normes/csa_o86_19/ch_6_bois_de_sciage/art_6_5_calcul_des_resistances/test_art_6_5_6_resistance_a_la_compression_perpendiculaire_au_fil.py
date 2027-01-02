@@ -267,3 +267,15 @@ def test_nombre_de_plis_dans_les_donnees_seulement_s_il_y_en_a_plusieurs():
     assert nombre_de_plis(pres_seul) == []
     assert nombre_de_plis(pres_trois) == [3]
     assert pres_trois.etape("Q'_r").valeur == pytest.approx(pres_seul.etape("Q'_r").valeur)
+
+
+@pytest.mark.parametrize("b, L_b1, L_b2", [(0, 89, 140), (38, 0, 140), (38, 89, 0)])  # mm
+def test_A_b_prime_dimension_nulle(b, L_b1, L_b2):
+    with pytest.raises(ValueError, match="6.5.6.3.2"):
+        art.A_b_prime(b, L_b1, L_b2)
+
+
+@pytest.mark.parametrize("largeur, hauteur", [(0, 89), (89, 0)])  # mm
+def test_K_Zcp_dimension_nulle(largeur, hauteur):
+    with pytest.raises(ValueError, match="6.5.6.4"):
+        art.K_Zcp(largeur, hauteur)

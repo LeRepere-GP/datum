@@ -141,3 +141,9 @@ def test_verification_elancement_trop_grand():
 
 def test_registre():
     assert registre.calcul("csa_o86_19", "6.5.5").fonction is art.verifier_compression_parallele_au_fil
+
+
+@pytest.mark.parametrize("d, L", [(0, 3000), (140, 0)])  # mm
+def test_K_Zc_dimension_ou_longueur_nulle(d, L):
+    with pytest.raises(ValueError, match="6.5.5.2.4"):
+        art.K_Zc(d, L)

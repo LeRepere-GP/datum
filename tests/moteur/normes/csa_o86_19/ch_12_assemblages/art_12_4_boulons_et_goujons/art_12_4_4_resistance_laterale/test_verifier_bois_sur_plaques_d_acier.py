@@ -312,3 +312,10 @@ def test_goujons_trou_du_diametre_du_goujon():
 
 def test_inscrit_au_registre():
     assert "12.4.4" in [calcul.article for calcul in calculs("csa_o86_19")]
+
+
+def test_f_v_nulle_et_trou_de_goujon_nul_refuses():
+    with pytest.raises(ValueError, match="entrer f_v"):
+        calculer(f_v=0)
+    with pytest.raises(ValueError, match="12.2.2.2.1"):
+        calculer(goujons=True, diametre_du_trou=0)

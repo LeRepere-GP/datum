@@ -222,3 +222,47 @@ def test_lire_reutilise_la_connexion_du_fil():
     lire("SELECT 1")
     assert base_de_donnees._base_verifiee
     assert base_de_donnees._connexion() is base_de_donnees._connexion()
+
+
+def test_ecrire_csv_aller_retour(tmp_path, monkeypatch):
+    # Les tables écrites par ecrire_csv() redonnent une base identique (mêmes valeurs, mêmes types, même
+    # ordre). Le texte du CSV peut différer : « 1,00 » est réécrit « 1 ».
+    connexion = _base_neuve(tmp_path)
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    tables = {}
+    for fichier in sorted(construction.DOSSIER_DES_TABLEAUX.glob("*.csv")):
+        colonnes = [(nom, type_declare) for _, nom, type_declare, *_ in
+                    connexion.execute(f'PRAGMA table_info("{fichier.stem}")')]
+        tables[fichier.stem] = connexion.execute(f'SELECT * FROM "{fichier.stem}" ORDER BY rowid').fetchall()
+        construction.ecrire_csv(tables[fichier.stem], colonnes, copies / fichier.name)
+    monkeypatch.setattr(construction, "DOSSIER_DES_TABLEAUX", copies)
+    relue = sqlite3.connect(construction.construire(tmp_path / "relue.db"))
+    for table, lignes in tables.items():
+        assert relue.execute(f'SELECT * FROM "{table}" ORDER BY rowid').fetchall() == lignes
+
+
+def test_type_de_colonne_inconnu_refuse():
+    with pytest.raises(construction.ErreurDeTableau, match="type de colonne inconnu"):
+        construction._convertir("38", "BLOB", ",", "essai.csv, ligne 2")
+
+
+def test_base_occupee_reessayee_puis_abandonnee(tmp_path, monkeypatch):
+    # Windows : os.replace refusé tant que l'ancien fichier est ouvert. Deux refus, puis la réussite
+    temporaire, base = tmp_path / "neuve.tmp", tmp_path / "essai.db"
+    temporaire.write_text("neuve")
+    vrai_remplacement, refus = os.replace, [PermissionError, PermissionError]
+
+    def remplacer(source, destination):
+        if refus:
+            raise refus.pop()
+        vrai_remplacement(source, destination)
+
+    monkeypatch.setattr(construction.os, "replace", remplacer)
+    monkeypatch.setattr(construction.time, "sleep", lambda secondes: None)  # test sans attente
+    construction._remplacer(temporaire, base)
+    assert base.read_text() == "neuve"
+    # Toujours occupée : l'erreur est levée après le dernier essai
+    refus.extend([PermissionError] * 3)
+    with pytest.raises(PermissionError):
+        construction._remplacer(temporaire, base, essais=3)

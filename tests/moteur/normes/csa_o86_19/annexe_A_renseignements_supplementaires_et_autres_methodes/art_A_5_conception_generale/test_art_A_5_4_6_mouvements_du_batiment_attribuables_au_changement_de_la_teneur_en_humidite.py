@@ -83,3 +83,9 @@ def test_S_autre_coefficient():
 def test_S_valeurs_invalides(D, M_i_, M_f, c_):
     with pytest.raises(ValueError, match="A.5.4.6"):
         S(D, M_i_, M_f, c_)
+
+
+@pytest.mark.parametrize("D, M_i_, M_f, c_", [(0, 19, 8, 0.002), (235, 0, 0, 0.002), (235, 19, 8, 0)])
+def test_S_valeurs_nulles_permises(D, M_i_, M_f, c_):
+    # « positifs ou nuls » : une dimension (mm), une teneur en humidité (%) ou un coefficient nul donne 0 mm
+    assert S(D, M_i_, M_f, c_) == 0
