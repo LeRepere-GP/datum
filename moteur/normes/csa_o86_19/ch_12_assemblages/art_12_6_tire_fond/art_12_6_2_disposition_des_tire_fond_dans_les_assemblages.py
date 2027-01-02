@@ -19,6 +19,9 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_
     espacements_minimaux_dans_la_rive_du_clt,  # 12.6.2.3
     une_seule_plaque_d_acier_permise,  # 12.6.2.4 (p. 211) : même texte que 12.4.3.4 (p. 199)
 )
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_6_tire_fond.art_12_6_3_profondeur_de_penetration_des_tire_fond import (  # noqa: E501
+    trois_quarts_de_po_dans_38_mm,
+)
 
 # Tableaux 12.18 et 12.19 : distance d'extrémité minimale, peu importe le diamètre (« Maximum {4 d_F, 50 mm} »)
 DISTANCE_D_EXTREMITE_MINIMALE = 50.0  # mm
@@ -34,7 +37,7 @@ _AVANT_TROUS = {  # diamètre / d_F : (minimum, maximum)
 }
 
 __all__ = [
-    "BOIS_DE_FEUILLUS_DENSES", "ESSENCES_MOINS_DENSES", "SAPIN_DE_DOUGLAS_MELEZE",
+    "BOIS_DE_FEUILLUS_DENSES", "ESSENCES_MOINS_DENSES", "SAPIN_DE_DOUGLAS_MELEZE", "S_P_minimum_de_l_element_attache",
     "avant_trou_de_la_partie_filetee", "espacements_minimaux_charge_parallele",
     "espacements_minimaux_charge_perpendiculaire", "espacements_minimaux_dans_la_rive_du_clt",
     "une_seule_plaque_d_acier_permise",
@@ -102,9 +105,11 @@ def espacements_minimaux_charge_perpendiculaire(
     Args:
         d_F (float): Diamètre nominal du tire-fond, mm.
         t (float): t_1 (élément latéral) ou t_2 (élément principal), mm (voir ci-dessus). Au moins 2 d_F : le tableau ne donne rien
-            en dessous (2 d_F est aussi l'épaisseur minimale d'un élément latéral en bois, 12.6.4.1).
-        S_P_de_l_element_attache (float | None, optional): S_P de l'autre élément de l'assemblage, mm. None
-            si l'autre élément n'est pas en bois (plaque d'acier) : S_Q = 3 d_F. Default to None.
+            en dessous (2 d_F est aussi l'épaisseur minimale d'un élément latéral en bois, 12.6.4.1). Exception :
+            38 mm pour un tire-fond de 3/4 po (trois_quarts_de_po_dans_38_mm()), calculé comme t = 2 d_F = 38,1 mm.
+        S_P_de_l_element_attache (float | None, optional): S_P **minimum** de l'autre élément de l'assemblage, mm, et
+            non son espacement réel (S_P_minimum_de_l_element_attache()). None si l'autre élément n'est pas en bois
+            (plaque d'acier) : S_Q = 3 d_F. Default to None.
 
     Returns:
         dict[str, float]: "S_P", "S_Q", "a", "e_P" et "e_Q" -> espacement ou distance minimum, mm.
@@ -115,6 +120,8 @@ def espacements_minimaux_charge_perpendiculaire(
     _verifier_positif(d_F=d_F, t=t)
     if S_P_de_l_element_attache is not None:
         _verifier_positif(S_P_de_l_element_attache=S_P_de_l_element_attache)
+    if trois_quarts_de_po_dans_38_mm(d_F, t):
+        t = 2 * d_F  # 38 mm accepté pour 3/4 po : S_P = 2,5 d_F, jamais moins que la première valeur du tableau
     if t < 2 * d_F - 1e-9:  # 1e-9 mm : t = 2 d_F est accepté malgré l'arrondi des nombres à virgule
         raise ValueError(
             f"12.6.2.2 (tableau 12.19) : t = {t:g} mm est plus petit que 2 d_F = {2 * d_F:g} mm, le tableau ne "
@@ -129,6 +136,40 @@ def espacements_minimaux_charge_perpendiculaire(
         "e_P": 1.5 * d_F,
         "e_Q": 4 * d_F,
     }
+
+
+def S_P_minimum_de_l_element_attache(d_F: float, t: float, parallele: bool, perpendiculaire: bool) -> float:
+    """
+    Tableau 12.19 (p. 210) « S_P de l'élément attaché », qui fixe S_Q sous une charge perpendiculaire au fil.
+
+    Le tableau ne dit pas s'il s'agit de l'espacement réel ou du minimum. Décision de Gabriel (1er janv. 2027,
+    issue #61) : l'espacement **minimum**, comme la figure 7.10 du manuel CWC 2021 (vol. 1, p. 500).
+
+    - Élément attaché chargé parallèlement à son fil : 4 d_F (tableau 12.18).
+    - Élément attaché chargé perpendiculairement à son fil : S_P du tableau 12.19, 2,5 d_F à 5 d_F selon t. La
+      figure du manuel prend 3 d_F dans ce cas ; la valeur de la norme, jusqu'à 5 d_F, est gardée (même décision).
+    - Charge oblique : le plus grand des deux, car les minimums des deux tableaux s'appliquent à cet élément.
+
+    Args:
+        d_F (float): Diamètre nominal du tire-fond, mm.
+        t (float): t_1 ou t_2 de l'élément attaché, mm (voir espacements_minimaux_charge_perpendiculaire()).
+        parallele (bool): La charge a une composante parallèle au fil de l'élément attaché.
+        perpendiculaire (bool): La charge a une composante perpendiculaire au fil de l'élément attaché.
+
+    Returns:
+        float: S_P minimum de l'élément attaché, mm.
+
+    Raises:
+        ValueError: Si la charge n'a aucune composante, si une valeur est nulle ou négative ou si t < 2 d_F.
+    """
+    if not (parallele or perpendiculaire):
+        raise ValueError("12.6.2.2 : la charge doit avoir au moins une composante dans l'élément attaché.")
+    minimums = []
+    if parallele:
+        minimums.append(espacements_minimaux_charge_parallele(d_F)["S_P"])
+    if perpendiculaire:
+        minimums.append(espacements_minimaux_charge_perpendiculaire(d_F, t)["S_P"])
+    return max(minimums)
 
 
 def avant_trou_de_la_partie_filetee(d_F: float, bois: str) -> tuple[float, float]:
