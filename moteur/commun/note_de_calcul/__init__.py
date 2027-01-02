@@ -234,14 +234,14 @@ def donnees_de_la_note(
         resultats (list[tuple]): (nom de l'élément, trace), (nom de l'élément, trace, en test) ou
             (nom de l'élément, trace, en test, commentaire), dans l'ordre de la note. « en test » (bool) :
             affiche l'avertissement de la fonction en test (acces.py, issue #56). « commentaire » (str) :
-            commentaire de l'ingénieur sur ce calcul (datum-retours #21), imprimé en bas de la page de
+            commentaire de l'ingénieur sur ce calcul (datum-retours #21), imprimé en bas de la dernière page de
             cette vérification sous le titre « Commentaires » ; "" : aucun. Ce n'est pas une donnée du
             calcul : il n'entre pas dans la trace.
         entete (EnTete): Champs de l'en-tête.
         apparence (Apparence, optional): Logo et couleurs. Default to ceux de la marque.
         commentaires (str, optional): Commentaires de l'ingénieur, en bas à gauche, à côté du sceau
             (datum-retours #3) : sur la page résumé seulement s'il y en a une (PR #93), sinon sur la
-            page de la vérification, à côté de la vérification. Default to "" (aucun).
+            dernière page de la première vérification, à côté du résultat. Default to "" (aucun).
         verifications_offertes (list[tuple] | None, optional): Lignes de la page résumé
             (datum-retours #22) : (nom de l'élément, VerificationPrevue, trace ou None) pour toutes les
             vérifications offertes au compte, comme pour resume.resume_des_verifications_offertes().
