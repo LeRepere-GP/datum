@@ -136,3 +136,28 @@ def test_autres_entrees_refusees():
 def test_L_t_tire_fond_filete_sur_toute_sa_longueur():
     # Filet de 150 mm sur un tire-fond de 150 mm, permis : 150 mm - 10 mm (pointe) - 38 mm (latéral) = 102 mm
     assert penetration.L_t(150, 150, 10, 38, 140) == pytest.approx(102)
+
+
+def test_trois_quarts_de_po_dans_38_mm():
+    accepte = penetration.trois_quarts_de_po_dans_38_mm
+    assert accepte(19.05, 38)
+    # 38.1 mm : la limite de la norme est respectée, l'exception ne sert pas
+    assert not any(accepte(d_F, t) for d_F, t in ((19.05, 37.9), (19.05, 38.1), (19.05, 89), (20, 38), (19.5, 38)))
+    # Tableau 12.19 : calculé comme t = 2 d_F, donc S_P = 2.5 x 19.05 = 47.625 mm
+    assert disposition.espacements_minimaux_charge_perpendiculaire(19.05, 38)["S_P"] == pytest.approx(47.625)
+    with pytest.raises(ValueError, match="12.19"):
+        disposition.espacements_minimaux_charge_perpendiculaire(19.05, 37.9)
+
+
+@pytest.mark.parametrize(
+    ("t", "parallele", "perpendiculaire", "attendu"),
+    [(40, True, False, 80), (40, False, True, 50), (40, True, True, 80),  # d_F = 20 mm : 4 d_F = 80, 2.5 d_F = 50 mm
+     (120, False, True, 100), (120, True, True, 100), (120, True, False, 80)],  # 5 d_F = 100 mm
+)
+def test_S_P_minimum_de_l_element_attache(t, parallele, perpendiculaire, attendu):
+    assert disposition.S_P_minimum_de_l_element_attache(20, t, parallele, perpendiculaire) == pytest.approx(attendu)
+
+
+def test_S_P_minimum_de_l_element_attache_sans_composante():
+    with pytest.raises(ValueError, match="composante"):
+        disposition.S_P_minimum_de_l_element_attache(20, 40, False, False)

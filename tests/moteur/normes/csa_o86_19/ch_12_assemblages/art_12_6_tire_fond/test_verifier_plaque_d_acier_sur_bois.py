@@ -116,10 +116,26 @@ def test_plaque_plus_etroite_que_le_groupe():
             _verifier(largeur_de_la_plaque=largeur)
 
 
-def test_trois_files_avec_une_composante_perpendiculaire_refusees():
+def test_action_de_groupe_charge_perpendiculaire_au_fil():
+    # 3 par file à 80 mm : largeur du groupe = 160 mm, A_m = 140 x 160 = 22 400 mm² ; plaque de 300 mm de long :
+    # A_s = 6.35 x 300 = 1905 mm², rapport 11.76 : « 2 à 12 », « 16 000 à 26 000 », 3 attaches : J_G = 0.94 (p. 179)
+    groupe = {"theta": 90, "nombre_d_attaches_par_file": 3, "nombre_de_files": 3, "hauteur_de_l_element_principal": 292}
+    r = _verifier(**groupe, longueur_de_la_plaque=300)
+    assert _valeur(r, "J_G") == 0.94
+    assert _valeur(r, "Q_r") == pytest.approx(0.6 * Q_U * 9 * 0.94 * 0.85974, abs=2)
     for theta in (1, 90):
-        with pytest.raises(ValueError, match="2 files au plus"):
-            _verifier(theta=theta, nombre_de_files=3)
+        with pytest.raises(ValueError, match="longueur de la plaque"):
+            _verifier(**{**groupe, "theta": theta}, largeur_de_la_plaque=200)
+    # 2 par file : A_m = 140 x 80 = 11 200 mm², hors du tableau 12.3 : calcul refusé (Gabriel, 1er janv. 2027)
+    with pytest.raises(ValueError, match="Tableau 12.3"):
+        _verifier(**{**groupe, "nombre_d_attaches_par_file": 2}, longueur_de_la_plaque=300)
+    # Plaque plus courte que le groupe : au moins 160 + 12.7 = 172.7 mm
+    _verifier(nombre_d_attaches_par_file=3, largeur_de_la_plaque=400, longueur_de_la_plaque=172.7)
+    with pytest.raises(ValueError, match="assez longue"):
+        _verifier(**groupe, longueur_de_la_plaque=172.6)
+
+
+def test_trois_files_charge_parallele_au_fil():
     assert _donnee(_verifier(nombre_de_files=3), "n_F") == [6]  # parallèle au fil : aucune limite
 
 
