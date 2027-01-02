@@ -68,7 +68,8 @@ problèmes trouvés, corrigés ou non retenus (avec la raison).
 ## Qui merge
 
 <!--
-CLAUDE.md, Git et GitHub, point 4. « Gabriel » si la PR touche un résultat ou la norme, ou dans le doute.
+CLAUDE.md, Git et GitHub, point 4. « Gabriel » pour tous les cas « Gabriel seulement » : résultat ou norme, cases
+d'ACCES_GROUPE_LANTIER.md, Dependabot, reboot nécessaire, règle de merge changée, ou dans le doute.
 « Claude » pour le reste : tests verts, revue sans commentaire ouvert, aucune question en attente et
 captures approuvées par Gabriel si l'interface change.
 -->
