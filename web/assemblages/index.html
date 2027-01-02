@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<title>Assemblages - Datum</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#252220">
+<script>
+// Avant le premier affichage, pour ne jamais voir passer l'autre couleur : choix gardé, sinon réglage de l'appareil
+document.documentElement.dataset.affichage = (() => {
+  try { const garde = localStorage.getItem('datum_affichage'); if (garde) return garde; } catch { /* stockage refusé */ }
+  return matchMedia('(prefers-color-scheme: light)').matches ? 'clair' : 'sombre';
+})();
+</script>
+<link rel="stylesheet" href="/web/assemblages/style.css">
+</head>
+<body>
+<header>
+  <h1>Assemblage en</h1>
+  <div class="seg in" id="attache" role="radiogroup" aria-label="Attache"></div>
+  <div class="seg in" id="affichage" role="radiogroup" aria-label="Affichage"></div>
+  <div class="seg in" id="unite" role="radiogroup" aria-label="Unités"></div>
+  <button class="up petit" id="effacer">Réinitialiser</button>
+</header>
+<main>
+  <!-- Gauche : ce qui change peu pendant la séance. Centre : ce qu'on fait varier. Droite : les résultats (Gabriel, 2 janv. 2027) -->
+  <form id="entrees" autocomplete="off" onsubmit="return false">
+    <section class="up carte">
+      <h2><label for="N_f">Charge pondérée N<sub>f</sub></label></h2>
+      <div class="ligne">
+        <span class="avec_unite in grand"><input id="N_f" name="N_f" placeholder="À entrer"><span id="unite_N_f">kN</span></span>
+        <div class="seg in" id="sens" role="radiogroup" aria-label="Sens de la charge"></div>
+      </div>
+      <p class="sous" data-sous="N_f">Charge totale, dans l'axe de la pièce 1.</p>
+    </section>
+    <section class="up carte">
+      <h2>Pièces</h2>
+      <div class="seg in" id="nombre_d_elements" role="radiogroup" aria-label="Nombre d'éléments"></div>
+      <div class="deux">
+        <div class="piece">
+          <label for="piece_laterale" id="nom_laterale">Pièce 1</label>
+          <input class="in" id="piece_laterale" name="piece_laterale">
+          <p class="sous" data-sous="piece_laterale"></p>
+          <select class="up" name="essence_laterale" aria-label="Essence, pièce 1"></select>
+          <select class="up" name="classe_laterale" aria-label="Classe, pièce 1"></select>
+        </div>
+        <div class="piece">
+          <label for="piece_principale" >Pièce 2</label>
+          <input class="in" id="piece_principale" name="piece_principale">
+          <p class="sous" data-sous="piece_principale"></p>
+          <select class="up" name="essence_principale" aria-label="Essence, pièce 2"></select>
+          <select class="up" name="classe_principale" aria-label="Classe, pièce 2"></select>
+        </div>
+      </div>
+      <div class="ligne">
+        <label for="angle">Angle</label>
+        <div class="seg in" id="angles" role="group" aria-label="Angles courants entre les pièces"></div>
+        <span class="avec_unite in"><input id="angle" name="angle" inputmode="decimal"><span>°</span></span>
+      </div>
+      <p class="sous" data-sous="angle"></p>
+      <div id="bloc_bout">
+        <p class="titre" id="nom_bout">Bout de la pièce 1</p>
+        <div class="seg in" id="bout" role="radiogroup" aria-labelledby="nom_bout"></div>
+      </div>
+      <div class="ligne" id="bloc_chevauchement">
+        <label for="chevauchement">Chevauchement disponible</label>
+        <input class="in" id="chevauchement" name="chevauchement" placeholder="Libre">
+      </div>
+      <p class="sous" data-sous="chevauchement"></p>
+    </section>
+    <section class="up carte">
+      <h2>Conditions</h2>
+      <div class="seg in" id="duree" role="radiogroup" aria-label="Durée de la charge"></div>
+      <div class="puces" id="puces"></div>
+    </section>
+  </form>
+  <section id="centre" class="up carte" aria-label="Conception">
+    <div id="reglages"></div>
+    <div id="cadre">
+      <div id="figure"></div>
+      <div id="bulle" class="carte" role="dialog" aria-labelledby="nom_bulle" hidden>
+        <label id="nom_bulle" for="valeur_bulle"></label>
+        <input class="in" id="valeur_bulle" autocomplete="off">
+        <p class="sous" id="aide_bulle"></p>
+        <div class="ligne"><button type="button" class="lien" id="proposer_bulle">Valeur proposée</button>
+        <button type="button" class="up petit" id="fermer_bulle">Fermer</button></div>
+      </div>
+    </div>
+    <p class="sous" id="aide_figure">Dimensions en mm. À l'échelle.</p>
+  </section>
+  <section id="droite" class="up carte" aria-live="polite" aria-label="Résultats"></section>
+</main>
+<footer>En test : vérifiez les résultats avant de les utiliser dans un dossier.</footer>
+<script type="application/json" id="donnees">__DONNEES__</script>
+<script src="/web/assemblages/page.js"></script>
+</body>
+</html>

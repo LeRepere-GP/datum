@@ -54,7 +54,7 @@ moteur/                     ← moteur de calcul Python (aucune dépendance à l
     csa_s16_19/             ← acier (plus tard)
     csa_a23_3_19/           ← béton (plus tard)
     cnb_2020/               ← CNB : charges et combinaisons (plus tard)
-api/                        ← API web (FastAPI) qui expose le moteur
+api/                        ← API web (Starlette) qui expose le moteur
 web/                        ← interface web (section 10)
 tests/                      ← pytest, même arborescence que moteur/ et api/
   donnees/cwc/              ← tableaux du manuel CWC transcrits à la main (valeurs attendues des tests)
@@ -507,16 +507,28 @@ la charge P_f, la longueur L et la section b × d.
 
 ## 10. Interface web
 
-**Technologie (proposée)** : API **FastAPI** (Python) qui expose le moteur et interface web en
-**TypeScript** avec **React**.
+**Technologie** : API en Python (`api/`, avec **Starlette**, déjà installé avec Streamlit : aucune dépendance de plus) et
+pages en **HTML, CSS et JavaScript simples** (`web/`), sans React ni étape de construction (décision de Gabriel, 24 déc.
+2026 : « notre méthode plus rapide et plus adaptable »). Première page : assemblages (`web/assemblages/`,
+`api/assemblages.py`). En local : `uvicorn api.application:application`. Pas de mise en ligne avant que la connexion soit exigée.
+
+**Disposition des pages de calcul** (Gabriel, 2 janv. 2027) : une seule attache à la fois (vis, puis clous, puis boulons) et trois
+colonnes : à gauche, les intrants qui changent peu pendant la séance (charge, pièces, conditions) ; au centre, ce qu'on fait
+varier pour concevoir (calibre, longueur, nombre) et la figure **à l'échelle** (`moteur/commun/figure_a_l_echelle.py`), dont
+les cotes se modifient directement ; à droite, les résultats et le calcul. Un espacement choisi change la disposition, jamais la
+résistance des vis. Affichage clair ou sombre, au choix.
+Dans la figure, les cotes sont des nombres sans unité (une seule note donne l'unité) et les pièces s'appellent **pièce 1**,
+**pièce 2** (et **pièce 3**), partout dans la page, comme t_1 et t_2 ; à un angle, le numéro de la pièce est entre parenthèses
+dans l'indice, ex. e_(2). Bout de la pièce 1 : elle dépasse la pièce 2 ou s'arrête à son bord (à 90°, a de la pièce 1 et e de
+la pièce 2 sont alors une seule cote, qui respecte le plus grand des deux minimums).
 
 | Besoin | Outil |
 |---|---|
-| Pages et formulaires, ordinateur et mobile (responsive) | React + Tailwind CSS |
+| Pages et formulaires, ordinateur et mobile (responsive) | HTML et CSS simples, allure de la maquette « Clous, allure Neu » |
 | Installation sur l'écran d'accueil de l'iPhone | application web progressive (PWA) |
 | Formules | KaTeX |
 | Figures 2D en temps réel | SVG |
-| Modèles 3D interactifs en temps réel | three.js (React Three Fiber), sur ordinateur d'abord |
+| Modèles 3D interactifs en temps réel | three.js, sur ordinateur d'abord |
 
 - La géométrie (2D ou 3D) est dessinée **instantanément dans le navigateur** à chaque changement. Les
   calculs sont faits par l'API.
@@ -650,7 +662,7 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   etc.) pour continuer sur ces bonnes bases.
 
 **Phase 2 : API**
-8. FastAPI : catalogue des calculs par édition et un appel par vérification. Tests.
+8. API (`api/`) : catalogue des calculs par édition et un appel par vérification. Tests.
 
 **Phase 3 : nouvelle interface web**
 9. Interface web : les assemblages d'abord, puis le bois de sciage, avec au moins les fonctions de

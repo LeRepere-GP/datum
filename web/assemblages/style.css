@@ -1,0 +1,104 @@
+/* Apparence de la maquette « Clous, allure Neu » (approuvée par Gabriel, 24 déc. 2026), affichage sombre ou clair, au choix
+   (demande de Gabriel, 2 janv. 2027) : seules les couleurs changent, jamais la disposition.
+   Toutes les couleurs découlent de --bg. Ordinateur d'abord : entrées à gauche, résultat toujours visible à droite. */
+:root{color-scheme:dark;--bg:oklch(.255 .006 62);
+ --ink:oklch(from var(--bg) .91 c h);--sub:oklch(from var(--bg) .76 c h);
+ --acc:oklch(from var(--bg) .6 .17 h);--act:oklch(from var(--bg) .74 .16 h);--bad:oklch(from var(--bg) .7 .19 25);
+ --lo:oklch(from var(--bg) .1 c h/.5);--hi:oklch(from var(--bg) .41 c h/.15);--hi2:oklch(from var(--bg) .41 c h/.4);
+ --f1:oklch(from var(--bg) calc(l + .03) c h);--f2:oklch(from var(--bg) calc(l - .03) c h);--edge:oklch(from var(--bg) .38 c h);
+ --cap:oklch(from var(--bg) .84 .003 h);--capt:oklch(from var(--bg) .36 .12 h);
+ --t:.2s;--c:cubic-bezier(.2,.8,.3,1)}
+:root[data-affichage=clair]{color-scheme:light;--bg:oklch(.925 .008 80);
+ --ink:oklch(from var(--bg) .25 c h);--sub:oklch(from var(--bg) .44 c h);
+ --acc:oklch(from var(--bg) .62 .16 58);--act:oklch(from var(--bg) .5 .125 55);--bad:oklch(from var(--bg) .48 .19 25);
+ --lo:oklch(from var(--bg) .5 .02 h/.3);--hi:oklch(1 0 0/.75);--hi2:oklch(1 0 0/.8);
+ --f1:oklch(from var(--bg) calc(l + .025) c h);--f2:oklch(from var(--bg) calc(l - .025) c h);--edge:oklch(from var(--bg) .72 c h);
+ --cap:oklch(.36 .012 62);--capt:oklch(.97 .01 80)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+header,main,footer{max-width:1320px;margin:auto;padding:0 24px}
+header{display:flex;align-items:center;gap:16px;padding-top:12px;padding-bottom:12px}
+#attache{margin-right:auto}header .seg{flex:none}header .seg button{flex:1 0 auto;padding:4px 14px}
+h1{font-size:25px;margin:0}h2{font-size:16px;margin:0}
+main{display:grid;grid-template-columns:330px minmax(0,1fr) 360px;gap:18px;align-items:start}
+#entrees{display:grid;gap:14px}
+#entrees .carte{padding:12px 14px;gap:8px}
+footer{color:var(--sub);padding-top:20px;padding-bottom:28px;font-size:14px}
+.up{background:linear-gradient(135deg,var(--f1),var(--f2));border:0;border-radius:14px;box-shadow:4px 4px 12px var(--lo),-4px -4px 12px var(--hi)}
+.carte{background:var(--bg);padding:16px;display:grid;gap:10px;border-radius:16px;box-shadow:6px 6px 18px var(--lo),-6px -6px 18px var(--hi)}
+.in{background:linear-gradient(135deg,var(--f2),var(--f1));border:1px solid var(--edge);border-radius:12px;box-shadow:inset 2px 2px 6px var(--lo),inset -2px -2px 6px var(--hi2)}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer;touch-action:manipulation}
+button.up:active:not(:disabled){box-shadow:inset 3px 3px 8px var(--lo),inset -3px -3px 8px var(--hi2)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+input{height:42px;padding:0 12px;width:100%;font-weight:600}
+input::placeholder{color:var(--sub);font-weight:400;opacity:1}
+select{height:38px;padding:0 8px;width:100%}
+option{background:var(--bg);color:var(--ink)}
+.petit{padding:8px 14px;color:var(--sub)}
+.deux{display:grid;gap:12px}
+.piece{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px 7px}.piece label,.piece .sous{grid-column:1/-1}.piece .sous{order:9}.piece select{height:42px}
+label,.titre{font-weight:600}.titre{margin:0}
+#bloc_bout{display:grid;gap:6px}
+.sous{margin:0;color:var(--sub);font-size:13px}.sous:empty{display:none}
+.sous.refus{color:var(--bad);font-weight:600}
+.ligne{display:flex;align-items:center;gap:10px}.ligne>label{margin-right:auto}
+.ligne>#chevauchement{width:110px}.ligne>.seg{flex:none}
+.avec_unite{display:flex;align-items:center;padding-right:12px;width:74px}
+.avec_unite input{background:none;border:0;outline:0;padding-right:4px;text-align:right}
+.avec_unite:focus-within{outline:2px solid var(--act)}
+.grand{flex:1;width:auto}.grand input{font-size:20px;height:46px}
+/* sélecteurs à boutons */
+.seg{display:flex;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:none;border-radius:9px;min-height:36px;padding:4px 10px;color:var(--sub);font-weight:600;white-space:nowrap;transition:background-color var(--t),color var(--t)}
+.seg button[aria-checked=true],.seg button[aria-pressed=true]{background:var(--cap);color:var(--capt);box-shadow:1px 2px 6px var(--lo)}
+.puces{display:flex;flex-wrap:wrap;gap:10px}
+.puces button{padding:8px 13px;font-weight:600;color:var(--sub)}
+.puces button[aria-pressed=true]{color:var(--act);box-shadow:inset 2px 2px 6px var(--lo),inset -2px -2px 6px var(--hi2)}
+/* centre : réglages, puis figure à l'échelle */
+#reglages{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 16px;align-items:end}
+#reglages>div{display:grid;gap:6px}#reglages select{height:42px}
+#proposer{grid-column:1/-1;justify-self:start}
+.pas{display:grid;grid-template-columns:42px 1fr 42px;gap:8px;align-items:center;text-align:center}
+.pas button{height:42px;font-size:22px;line-height:1}
+.pas output{height:42px;display:grid;place-items:center;font-size:19px;font-weight:700}
+#cadre{position:relative;min-height:330px}
+#figure svg{display:block;width:100%;height:min(500px,calc(100vh - 262px));min-height:330px}
+#figure [data-cote]{cursor:pointer;outline:0}
+#figure [data-cote] text{font-weight:600;text-decoration:underline dotted;text-underline-offset:3px}
+#figure [data-cote]:is(:hover,:focus-visible,.ouverte) rect{fill:var(--edge);fill-opacity:.55}
+#bulle{position:absolute;z-index:2;width:230px;border:1px solid var(--edge);gap:6px;padding:10px 12px;font-size:14px}
+#bulle .ligne{justify-content:space-between}
+#aide_figure{text-align:center}
+/* Le moteur dessine en noir sur blanc avec des cotes en couleur : ces couleurs suivent l'affichage (ACCENT_DES_FIGURES) */
+#figure :is([fill="#000000" i],[fill="#333333" i]){fill:var(--ink)}#figure :is([stroke="#000000" i],[stroke="#333333" i]){stroke:var(--ink)}
+#figure [fill="#FFFFFF" i]{fill:var(--bg)}#figure [stroke="#FFFFFF" i]{stroke:var(--bg)}
+#figure [fill="#9E5A00" i]{fill:var(--act)}#figure [stroke="#9E5A00" i]{stroke:var(--act)}
+#figure [fill="#C00000" i]{fill:var(--bad)}#figure [stroke="#C00000" i]{stroke:var(--bad)}
+/* droite : la résistance reste visible pendant que le reste défile */
+#droite{position:sticky;top:12px;max-height:calc(100vh - 24px);grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.tete{display:grid;gap:6px}.tete small{color:var(--sub);font-size:13.5px}
+.R{font-size:30px;font-weight:700;line-height:1.15}.verdict{font-size:19px;font-weight:700;margin:0}
+.barre{height:9px;border-radius:5px;overflow:hidden;border:0}
+.barre i{display:block;height:100%;border-radius:5px;background:var(--acc);transform-origin:left;transition:transform var(--t) var(--c)}
+.non .barre i{background:var(--bad)}
+.suite{overflow:auto;display:grid;gap:10px;align-content:start;padding-right:4px;scrollbar-width:thin}
+.suite p{margin:0}.suite h2{font-size:15px}.alerte{border-left:3px solid var(--act);padding-left:10px}.mauvais{font-weight:600;color:var(--bad)!important}
+.suite .petit{color:var(--act);font-weight:600}
+.lien{border:0;background:none;color:var(--act);padding:4px 0;font-weight:600;text-align:left}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0;padding:8px 0;border:solid var(--edge);border-width:1px 0}dt{color:var(--sub)}dd{margin:0;font-weight:600}
+dd small{display:block;color:var(--act)}
+summary{cursor:pointer;font-weight:600;padding:4px 0}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px 8px 5px 0;border-top:1px solid var(--edge);vertical-align:top}
+td:first-child{color:var(--sub);white-space:nowrap}td:last-child{text-align:right;font-weight:600;padding-right:0}
+@media(max-width:1180px){main{grid-template-columns:320px minmax(0,1fr)}#droite{position:static;max-height:none;grid-column:2}}
+@media(max-width:860px){
+ header,main,footer{padding-left:14px;padding-right:14px}header{flex-wrap:wrap;gap:10px}#attache{margin-right:0}
+ main{grid-template-columns:1fr}#droite{grid-column:1}input,select{font-size:16px}
+ #reglages{grid-template-columns:1fr 1fr}#reglages>div:nth-child(3){grid-column:1/-1}
+ #figure svg{height:auto;min-height:0}
+ #bulle{position:static;width:auto;margin-top:8px} /* sous la figure : la cote modifiée reste visible */
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

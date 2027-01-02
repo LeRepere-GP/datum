@@ -219,6 +219,8 @@ def verifier_resistance_laterale(
     longueur_de_chevauchement: float | None = None,
     angle_entre_les_pieces: float = 0,
     largeur_de_l_element_continu: float | None = None,
+    espacements_choisis: dict[str, float] | None = None,
+    sans_depassement: bool = False,
 ) -> Resultat:
     """
     12.11.3 Résistance latérale pondérée d'un assemblage réalisé au moyen de vis à bois (p. 263 à 265), avec
@@ -289,6 +291,11 @@ def verifier_resistance_laterale(
             Plus de 0° : largeur_de_la_face est celle de l'élément incliné. Default to 0 (pièces alignées).
         largeur_de_l_element_continu (float | None, optional): Avec un angle seulement : largeur de l'élément qui
             passe tout droit, mm. Default to None (même largeur que l'élément incliné).
+        espacements_choisis (dict[str, float] | None, optional): "S_P", "S_Q", "a", "e" ou, avec un angle,
+            "e_continu" (voir espacements_retenus()) -> valeur voulue par l'utilisateur, mm, au lieu du minimum du tableau 12.25. Change seulement la disposition, jamais N_r ; une
+            valeur plus petite que le minimum est notée dans la trace (les_vis_entrent() : False). Default to None.
+        sans_depassement (bool, optional): Avec un angle seulement : l'élément incliné s'arrête à la rive de l'autre, au
+            lieu de le dépasser (disposition_des_clous_a_angle()). Change seulement la disposition. Default to False.
 
     Returns:
         Resultat: Trace du calcul. Forces en N ; vérification en kN.
@@ -411,6 +418,7 @@ def verifier_resistance_laterale(
     etapes_de_la_disposition(
         r, VIS_A_BOIS, n_F, d_F, categorie_d_essences, largeur_de_la_face, longueur_de_chevauchement,
         angle_entre_les_pieces, largeur_de_l_element_continu, vis_posees_dans_le_bois_de_bout, biais_au_bout,
+        espacements_choisis, sans_depassement,
     )
 
     # --- Notes de la norme, sans valeur calculée

@@ -19,7 +19,7 @@ disposition_des_clous_a_angle() fait de même pour des pièces qui se croisent �
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 # --- Les deux catégories d'essences du tableau 12.25 (p. 253), une par colonne
 # Décision de Gabriel (PR #186, 17 déc. 2026) : l'espacement minimum des clous dépend de la densité du
@@ -262,6 +262,8 @@ class Disposition:
         possible (bool): True si les n_F clous entrent dans la face (et dans la longueur entrée).
         centree (bool): True si la disposition, centrée sur l'axe des éléments, entre dans la longueur entrée.
             False avec possible=True : les n_F clous entrent, mais pas centrés ; un clou de plus règle le cas.
+        espacements (dict): Espacements et distances de la disposition, mm : "S_P", "S_Q", "a" et "e" (distance de
+            rive réelle). Vide si aucune rangée n'entre.
     """
 
     rangees: int
@@ -274,6 +276,7 @@ class Disposition:
     nombre_maximal: int | None
     possible: bool
     centree: bool
+    espacements: dict[str, float] = field(default_factory=dict, compare=False)
 
 
 def nombre_maximal_de_clous_decales(rangees: int, clous_par_rangee: int) -> int:
@@ -293,6 +296,76 @@ def nombre_maximal_de_clous_decales(rangees: int, clous_par_rangee: int) -> int:
         int: Nombre maximal de clous décalés (0 s'il y a moins de 2 rangées ou de 2 clous par rangée).
     """
     return max(rangees - 1, 0) * max(clous_par_rangee - 1, 0)
+
+
+def _minimums_par_piece(d_F: float, categorie_d_essences: str) -> dict[str, float]:
+    """Minimums du tableau 12.25, avec « e_continu » : la distance de rive e, dans l'élément continu (même minimum)."""
+    minimums = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
+    return minimums | {"e_continu": minimums["e"]}
+
+
+def espacements_retenus(
+    d_F: float, categorie_d_essences: str, espacements_choisis: dict[str, float] | None = None,
+) -> dict[str, float]:
+    """
+    12.9.2.1, tableau 12.25 (p. 253) : espacements de la disposition, c'est-à-dire ceux choisis par l'utilisateur et,
+    pour les autres, les minimums du tableau.
+
+    Un espacement choisi sert à concevoir un assemblage réalisable avec les pièces disponibles (Gabriel, 2 janv. 2027) :
+    il n'entre jamais dans la résistance (12.9.3, 12.11.3). Un espacement plus petit que le minimum n'est pas refusé
+    ici : voir espacements_trop_petits().
+
+    Args:
+        d_F (float): Diamètre nominal de l'attache, mm.
+        categorie_d_essences (str): Colonne du tableau 12.25.
+        espacements_choisis (dict[str, float] | None, optional): "S_P", "S_Q", "a" ou "e" -> valeur, mm. Pièces à un
+            angle : "e" est la distance de rive dans l'élément incliné et "e_continu", celle dans l'élément continu.
+            Default to None (minimums du tableau).
+
+    Returns:
+        dict[str, float]: "S_P", "S_Q", "a", "e" et "e_continu" (même minimum que e), mm.
+
+    Raises:
+        ValueError: Si un symbole est inconnu ou si une valeur est nulle ou négative.
+    """
+    retenus = _minimums_par_piece(d_F, categorie_d_essences)
+    for symbole, valeur in (espacements_choisis or {}).items():
+        if symbole not in retenus:
+            raise ValueError(f"Tableau 12.25 : espacement inconnu ({symbole!r}).")
+        if not valeur > 0:
+            raise ValueError(f"12.9.2.1 : {symbole} doit être plus grand que 0 (valeur reçue : {valeur:g} mm).")
+        retenus[symbole] = valeur
+    return retenus
+
+
+def espacements_trop_petits(
+    d_F: float, categorie_d_essences: str, espacements_choisis: dict[str, float] | None,
+) -> dict[str, float]:
+    """
+    12.9.2.1, tableau 12.25 (p. 253) : espacements choisis plus petits que le minimum « conformes au tableau 12.25 ».
+
+    Args:
+        d_F (float): Diamètre nominal de l'attache, mm.
+        categorie_d_essences (str): Colonne du tableau 12.25.
+        espacements_choisis (dict[str, float] | None): Voir espacements_retenus().
+
+    Returns:
+        dict[str, float]: Symbole -> minimum exigé, mm, pour chaque espacement trop petit (vide : tous permis).
+    """
+    minimums = _minimums_par_piece(d_F, categorie_d_essences)
+    return {symbole: minimums[symbole] for symbole, valeur in (espacements_choisis or {}).items()
+            if valeur < minimums[symbole] - 1e-9}
+
+
+def _repartir(longueur: float, lignes: int, bord: float, espacement: float) -> float:
+    """
+    Espacement (mm) qui place les lignes extérieures exactement à « bord » des deux rives : (longueur - 2 bord) /
+    (lignes - 1). Sert quand l'utilisateur choisit la distance au bord, pas l'espacement. Une seule ligne, ou des
+    lignes qui n'entrent pas : l'espacement reçu, sans changement.
+    """
+    if lignes < 2:
+        return espacement
+    return max((longueur - 2 * bord) / (lignes - 1), espacement)
 
 
 def _nombre_de_lignes(largeur: float, rive: float, espacement: float) -> int:
@@ -359,6 +432,7 @@ def disposition_des_clous(
     d_F: float,
     categorie_d_essences: str,
     longueur_de_chevauchement: float | None = None,
+    espacements_choisis: dict[str, float] | None = None,
 ) -> Disposition:
     """
     12.9.2.1, tableau 12.25 et figure 12.16 (p. 253-254) : disposition proposée des n_F clous sur la face
@@ -396,6 +470,9 @@ def disposition_des_clous(
         categorie_d_essences (str): Colonne du tableau 12.25 (voir espacements_minimaux_sur_la_face()).
         longueur_de_chevauchement (float | None, optional): Longueur où les éléments se chevauchent, mm.
             Default to None (aucune : seule la longueur minimale est proposée).
+        espacements_choisis (dict[str, float] | None, optional): Espacements voulus par l'utilisateur, au lieu des
+            minimums (espacements_retenus()). e choisie sans S_Q : les rangées extérieures sont à e des rives et S_Q
+            s'ajuste ; de même pour a sans S_P si la longueur de chevauchement est donnée. Default to None.
 
     Returns:
         Disposition: Disposition proposée et vérification.
@@ -411,8 +488,9 @@ def disposition_des_clous(
         raise ValueError(
             f"12.9.2.1 : la longueur de chevauchement ne peut pas être négative ({longueur_de_chevauchement:g} mm)."
         )
-    minimums = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
-    S_P, S_Q, a, e = minimums["S_P"], minimums["S_Q"], minimums["a"], minimums["e"]
+    choisis = espacements_choisis or {}
+    retenus = espacements_retenus(d_F, categorie_d_essences, choisis)
+    S_P, S_Q, a, e = retenus["S_P"], retenus["S_Q"], retenus["a"], retenus["e"]
     rangees_maximales = _nombre_de_lignes(largeur_de_la_face, e, S_Q)
     if rangees_maximales == 0:
         # Face trop étroite pour une seule rangée (largeur < 2 e) : aucun clou ne peut être posé
@@ -435,11 +513,18 @@ def disposition_des_clous(
             if decalee is not None:
                 rangees, clous_par_rangee, clous_decales = decalee
         centree = clous_par_rangee <= clous_par_rangee_maximal
+    if "e" in choisis and "S_Q" not in choisis:
+        S_Q = _repartir(largeur_de_la_face, rangees, e, S_Q)
+    if "a" in choisis and "S_P" not in choisis and longueur_de_chevauchement is not None and centree:
+        S_P = _repartir(longueur_de_chevauchement, clous_par_rangee, a, S_P)
     # Rangées centrées sur la face, espacées de S_Q : il reste au moins e de chaque côté
     distance_de_rive = (largeur_de_la_face - (rangees - 1) * S_Q) / 2
     longueur_minimale = 2 * a + (clous_par_rangee - 1) * S_P
+    # Chevauchement plus long que nécessaire : le groupe y est centré, donc a est plus grande que demandé
+    a_reelle = (max(longueur_de_chevauchement or 0, longueur_minimale) - (clous_par_rangee - 1) * S_P) / 2
     return Disposition(rangees, clous_par_rangee, clous_decales, rangees_maximales, distance_de_rive, longueur_minimale,
-                       longueur_de_chevauchement, nombre_maximal, possible, centree)
+                       longueur_de_chevauchement, nombre_maximal, possible, centree,
+                       {"S_P": S_P, "S_Q": S_Q, "a": a_reelle, "e": distance_de_rive})
 
 
 # --- Pièces qui se croisent à un angle (figure 12.16, p. 254)
@@ -469,6 +554,9 @@ class DispositionAAngle:
         centree (bool): True si la disposition est celle des n_F clous, centrée sur l'axe des deux pièces. False
             avec possible=True : les n_F clous entrent, mais pas centrés ; la disposition est alors celle
             de n_F + 1 clous, qui l'est.
+        espacements (dict): Espacements et distances de la disposition, mm : "S_Q" et "e" (distance de rive réelle)
+            dans l'élément incliné, "lignes" (S_P ou S_Q, selon l'angle) et "e_continu" dans l'élément continu, "a"
+            (distance d'extrémité réelle, le long du fil de l'élément incliné). Vide si aucun clou n'entre.
     """
 
     rangees: int
@@ -481,6 +569,7 @@ class DispositionAAngle:
     nombre_maximal: int
     possible: bool
     centree: bool
+    espacements: dict[str, float] = field(default_factory=dict, compare=False)
 
 
 def _grille_centree(nombre: int, rangees_maximales: int, par_rangee_maximal: int) -> tuple[int, int, int] | None:
@@ -523,6 +612,8 @@ def disposition_des_clous_a_angle(
     angle: float,
     d_F: float,
     categorie_d_essences: str,
+    espacements_choisis: dict[str, float] | None = None,
+    sans_depassement: bool = False,
 ) -> DispositionAAngle:
     """
     12.9.2.1, tableau 12.25 et figure 12.16 (p. 253-254) : disposition proposée des n_F clous de pièces qui se
@@ -550,6 +641,12 @@ def disposition_des_clous_a_angle(
     demande donc un clou au centre : rangées et clous par rangée tous deux impairs (clou aligné) ou tous deux
     pairs (clou décalé).
 
+    Bout de l'élément incliné (demande de Gabriel, 2 janv. 2027) : il dépasse l'élément continu de ce qu'il faut pour
+    garder a (par défaut), ou il s'arrête à sa rive (sans_depassement). Dans ce deuxième cas, la même longueur est la
+    distance d'extrémité de l'un et la distance de rive de l'autre : la rive de l'élément continu doit respecter le
+    plus grand des deux minimums, e et a sin(angle) (a est mesurée le long du fil de l'élément incliné, e
+    perpendiculairement à la rive). Le groupe étant centré, l'autre rive a la même distance.
+
     N_r ne change pas avec l'angle : f_1, f_2 et f_3 de 12.9.3.2 n'en dépendent pas (p. 258).
 
     Args:
@@ -559,6 +656,12 @@ def disposition_des_clous_a_angle(
         angle (float): Angle entre les fils des deux pièces, degrés (plus de 0, jusqu'à 90).
         d_F (float): Diamètre de l'attache, mm.
         categorie_d_essences (str): Colonne du tableau 12.25 (voir espacements_minimaux_sur_la_face()).
+        espacements_choisis (dict[str, float] | None, optional): Espacements voulus par l'utilisateur, au lieu des
+            minimums (espacements_retenus()). "e" (élément incliné) ou "e_continu" choisie : les lignes extérieures
+            sont à cette distance des rives de la pièce et l'espacement entre elles s'ajuste, s'il n'est pas choisi. De
+            même pour "a" avec sans_depassement. Default to None.
+        sans_depassement (bool, optional): True : l'élément incliné s'arrête à la rive de l'élément continu. Default
+            to False.
 
     Returns:
         DispositionAAngle: Disposition proposée et vérification.
@@ -573,12 +676,16 @@ def disposition_des_clous_a_angle(
             raise ValueError(f"12.9.2.1 : la largeur de la face doit être positive ({largeur:g} mm).")
     if not 0 < angle <= 90:
         raise ValueError(f"12.9.2.1 : l'angle entre les pièces doit être de plus de 0° à 90° ({angle:g}°).")
-    minimums = espacements_minimaux_sur_la_face(d_F, categorie_d_essences)
-    a, e = minimums["a"], minimums["e"]
+    choisis = espacements_choisis or {}
+    retenus = espacements_retenus(d_F, categorie_d_essences, choisis)
+    a, e, e_continu = retenus["a"], retenus["e"], retenus["e_continu"]
+    sinus = math.sin(math.radians(angle))
+    if sans_depassement:
+        e_continu = max(e_continu, a * sinus)  # une seule longueur, deux exigences : la plus grande
     symbole = "S_P" if angle > ANGLE_LIMITE else "S_Q"
-    espacement = minimums[symbole]
-    rangees_maximales = _nombre_de_lignes(largeur_de_l_element_incline, e, minimums["S_Q"])
-    par_rangee_maximal = _nombre_de_lignes(largeur_de_l_element_continu, e, espacement)
+    espacement, S_Q = retenus[symbole], retenus["S_Q"]
+    rangees_maximales = _nombre_de_lignes(largeur_de_l_element_incline, e, S_Q)
+    par_rangee_maximal = _nombre_de_lignes(largeur_de_l_element_continu, e_continu, espacement)
     nombre_aligne = rangees_maximales * par_rangee_maximal
     if nombre_aligne == 0:
         return DispositionAAngle(0, 0, 0, rangees_maximales, par_rangee_maximal, symbole, 0.0, 0, False, False)
@@ -592,10 +699,18 @@ def disposition_des_clous_a_angle(
         # les clous décalés (le nombre maximal), pour la figure
         grille = _grille_centree(n_F + 1 if possible else nombre_maximal, rangees_maximales, par_rangee_maximal)
     rangees, par_rangee, clous_decales = grille
+    if "e" in choisis and "S_Q" not in choisis:
+        S_Q = _repartir(largeur_de_l_element_incline, rangees, e, S_Q)
+    if ("e_continu" in choisis or (sans_depassement and "a" in choisis)) and symbole not in choisis:
+        espacement = _repartir(largeur_de_l_element_continu, par_rangee, e_continu, espacement)
 
     # Lignes centrées dans l'élément continu : distance du dernier clou à la rive, perpendiculaire au fil de
     # l'élément continu, puis le long du fil de l'élément incliné
     rive = (largeur_de_l_element_continu - (par_rangee - 1) * espacement) / 2
-    depassement = max(a - rive / math.sin(math.radians(angle)), 0.0)
+    rive_dans_le_fil = rive / sinus
+    # Sans dépassement : la rive suffit déjà (e_continu), sauf l'arrondi du calcul
+    depassement = 0.0 if sans_depassement else max(a - rive_dans_le_fil, 0.0)
     return DispositionAAngle(rangees, par_rangee, clous_decales, rangees_maximales, par_rangee_maximal, symbole,
-                             depassement, nombre_maximal, possible, centree)
+                             depassement, nombre_maximal, possible, centree,
+                             {"S_Q": S_Q, "e": (largeur_de_l_element_incline - (rangees - 1) * S_Q) / 2,
+                              "lignes": espacement, "e_continu": rive, "a": rive_dans_le_fil + depassement})
