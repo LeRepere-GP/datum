@@ -16,13 +16,14 @@ document.documentElement.dataset.affichage = (() => {
 </head>
 <body>
 <header>
-  <h1>Assemblages</h1>
-  <p>Bois sur bois, CSA O86:19, chapitre 12</p>
+  <h1>Assemblage en</h1>
+  <div class="seg in" id="attache" role="radiogroup" aria-label="Attache"></div>
   <div class="seg in" id="affichage" role="radiogroup" aria-label="Affichage"></div>
   <div class="seg in" id="unite" role="radiogroup" aria-label="Unité des charges"></div>
   <button class="up petit" id="effacer">Réinitialiser</button>
 </header>
 <main>
+  <!-- Gauche : ce qui change peu pendant la séance. Centre : ce qu'on fait varier. Droite : les résultats (Gabriel, 2 janv. 2027) -->
   <form id="entrees" autocomplete="off" onsubmit="return false">
     <section class="up carte">
       <h2><label for="N_f">Charge pondérée N<sub>f</sub></label></h2>
@@ -30,7 +31,7 @@ document.documentElement.dataset.affichage = (() => {
         <span class="avec_unite in grand"><input id="N_f" name="N_f" placeholder="À entrer"><span id="unite_N_f">kN</span></span>
         <div class="seg in" id="sens" role="radiogroup" aria-label="Sens de la charge"></div>
       </div>
-      <p class="sous" data-sous="N_f">Charge sur l'assemblage au complet, dans l'axe de la pièce latérale.</p>
+      <p class="sous" data-sous="N_f">Charge totale, dans l'axe de la pièce latérale.</p>
     </section>
     <section class="up carte">
       <h2>Pièces</h2>
@@ -52,14 +53,14 @@ document.documentElement.dataset.affichage = (() => {
         </div>
       </div>
       <div class="ligne">
-        <label for="angle">Angle entre les pièces</label>
-        <div class="seg in" id="angles" role="group" aria-label="Angles courants"></div>
+        <label for="angle">Angle</label>
+        <div class="seg in" id="angles" role="group" aria-label="Angles courants entre les pièces"></div>
         <span class="avec_unite in"><input id="angle" name="angle" inputmode="decimal"><span>°</span></span>
       </div>
       <p class="sous" data-sous="angle"></p>
       <div class="ligne" id="bloc_chevauchement">
-        <label for="chevauchement">Chevauchement</label>
-        <input class="in" id="chevauchement" name="chevauchement" placeholder="Minimum proposé">
+        <label for="chevauchement">Chevauchement disponible</label>
+        <input class="in" id="chevauchement" name="chevauchement" placeholder="Libre">
       </div>
       <p class="sous" data-sous="chevauchement"></p>
     </section>
@@ -69,11 +70,21 @@ document.documentElement.dataset.affichage = (() => {
       <div class="puces" id="puces"></div>
     </section>
   </form>
-  <section id="resultat" aria-live="polite">
-    <div id="message" class="up carte" role="alert" hidden></div>
-    <div id="attaches" role="radiogroup" aria-label="Attache"></div>
-    <article id="detail" class="up carte"></article>
+  <section id="centre" class="up carte" aria-label="Conception">
+    <div id="reglages"></div>
+    <div id="cadre">
+      <div id="figure"></div>
+      <div id="bulle" class="carte" role="dialog" aria-labelledby="nom_bulle" hidden>
+        <label id="nom_bulle" for="valeur_bulle"></label>
+        <input class="in" id="valeur_bulle" autocomplete="off">
+        <p class="sous" id="aide_bulle"></p>
+        <div class="ligne"><button type="button" class="lien" id="proposer_bulle">Valeur proposée</button>
+        <button type="button" class="up petit" id="fermer_bulle">Fermer</button></div>
+      </div>
+    </div>
+    <p class="sous" id="aide_figure">À l'échelle. Touchez une cote pour la changer.</p>
   </section>
+  <section id="droite" class="up carte" aria-live="polite" aria-label="Résultats"></section>
 </main>
 <footer>En test : vérifiez les résultats avant de les utiliser dans un dossier.</footer>
 <script type="application/json" id="donnees">__DONNEES__</script>

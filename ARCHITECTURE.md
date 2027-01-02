@@ -512,6 +512,12 @@ pages en **HTML, CSS et JavaScript simples** (`web/`), sans React ni étape de c
 2026 : « notre méthode plus rapide et plus adaptable »). Première page : assemblages (`web/assemblages/`,
 `api/assemblages.py`). En local : `uvicorn api.application:application`. Pas de mise en ligne avant que la connexion soit exigée.
 
+**Disposition des pages de calcul** (Gabriel, 2 janv. 2027) : une seule attache à la fois (vis, puis clous, puis boulons) et trois
+colonnes : à gauche, les intrants qui changent peu pendant la séance (charge, pièces, conditions) ; au centre, ce qu'on fait
+varier pour concevoir (calibre, longueur, nombre) et la figure **à l'échelle** (`moteur/commun/figure_a_l_echelle.py`), dont
+les cotes se modifient directement ; à droite, les résultats et le calcul. Un espacement choisi change la disposition, jamais la
+résistance des vis. Affichage clair ou sombre, au choix.
+
 | Besoin | Outil |
 |---|---|
 | Pages et formulaires, ordinateur et mobile (responsive) | HTML et CSS simples, allure de la maquette « Clous, allure Neu » |

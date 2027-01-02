@@ -1,0 +1,59 @@
+"""Cotes modifiables de la page des vis : elles changent la disposition, jamais la résistance (Gabriel, 2 janv. 2027)."""
+
+import re
+
+import pytest
+
+from api.assemblages import calculer
+
+BASE = {"piece_principale": "2x10", "angle": "90", "N_f": "7"}
+
+
+def vis(**entrees):
+    return calculer(BASE | entrees)["attache"]
+
+
+def test_la_resistance_ne_change_pas():
+    """S_P passe du minimum à 90 mm : mêmes vis, même N_r, toujours conforme."""
+    propose, choisi = vis(), vis(cote_S_P="90")
+    assert choisi["resistance"] == propose["resistance"] and choisi["nombre"] == propose["nombre"]
+    assert choisi["conforme"] is True
+    assert re.search(r"data-cote='S_P'.*? = 90 mm", choisi["figure"])
+
+
+def test_cote_sous_le_minimum_jamais_conforme():
+    """Vis de calibre 10 en É-P-S : S_P >= 16 d_F = 16 x 4.82 mm = 77.1 mm."""
+    reponse = vis(cote_S_P="77")
+    assert reponse["conforme"] is False and reponse["ratio"] < 1
+    assert reponse["empechement"].startswith("Espacement trop petit")
+    assert next(s for s in reponse["espacements"] if s["symbole"] == "S_P")["trop_petit"]
+    assert vis(cote_S_P="78")["conforme"] is True
+    assert vis(cote_S_P="3 1/16 po")["conforme"] is True  # 77.8 mm
+
+
+@pytest.mark.parametrize("cotes", [
+    {"cote_S_P": "60"}, {"cote_S_Q": "120"}, {"cote_e": "75"}, {"cote_a": "20"}, {"cote_S_P": "60", "cote_S_Q": "120"},
+    {"cote_S_P": "300", "angle": "0", "chevauchement": "350"}, {"cote_S_P": "200", "nombre_vis": 9},
+])
+def test_chaque_solution_offerte_fonctionne(cotes):
+    reponse = vis(**cotes)
+    assert reponse["empechement"] and reponse["solutions"]
+    for solution in reponse["solutions"]:
+        assert not vis(**cotes | solution["champs"])["empechement"], solution
+
+
+def test_la_plus_grande_valeur_est_offerte():
+    """Face de 140 mm et e >= 4 d_F = 19.3 mm : deux rangées entrent jusqu'à S_Q = 140 - 2 x 19.3 = 101 mm."""
+    assert vis(cote_S_Q="120")["solutions"][0]["champs"] == {"cote_S_Q": "101 mm"}
+
+
+def test_s_p_sans_effet_a_30_degres_ou_moins():
+    """Figure 12.16 : à 30° ou moins, seul S_Q est coté ; une valeur de S_P gardée de 90° ne compte plus."""
+    assert not vis(angle="30", cote_S_P="10")["empechement"]
+    assert vis(angle="31", cote_S_P="10")["empechement"]
+
+
+@pytest.mark.parametrize("valeur", ["abc", "0", "-5", "9000", "5 kN"])
+def test_cote_refusee(valeur):
+    reponse = calculer(BASE | {"cote_a": valeur})
+    assert reponse["erreur"]["champ"] == "cote_a" and "attache" not in reponse

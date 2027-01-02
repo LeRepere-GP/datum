@@ -1,5 +1,5 @@
 // Page des assemblages. Aucun calcul de la norme ici : chaque changement est envoyé au moteur (POST /api/assemblages),
-// qui répond en environ 10 ms avec les résultats de toutes les attaches et leurs textes déjà écrits.
+// qui répond en quelques ms avec le résultat de l'attache choisie, sa figure à l'échelle et leurs textes déjà écrits.
 'use strict';
 const $ = id => document.getElementById(id);
 const DONNEES = JSON.parse($('donnees').textContent), CHOIX = DONNEES.choix;
@@ -7,12 +7,16 @@ const CLE = 'datum_assemblages'; // entrées gardées dans ce navigateur seuleme
 const DEFAUT = {
   unite: 'metrique', nombre_d_elements: 2, piece_laterale: '2x6', piece_principale: '2x6', essence_laterale: 'spf',
   essence_principale: 'spf', classe_laterale: '', classe_principale: '', angle: '0', chevauchement: '', duree: 'normale',
-  humide: false, vert: false, traite: false, incise: false, thuya: false, N_f: '', sens: 'traction', ouverte: 'clous',
-  clou: null, calibre: null, longueur: null, diametre: 0.5, nombre_clous: null, nombre_vis: null, par_file: null, files: null,
+  humide: false, vert: false, traite: false, incise: false, thuya: false, N_f: '', sens: 'traction', attache: 'vis',
+  calibre: null, longueur: null, nombre_vis: null, cote_S_P: '', cote_S_Q: '', cote_a: '', cote_e: '',
 };
-const NOMS = {clous: 'Clous', vis: 'Vis', boulons: 'Boulons'};
+const COTES = ['S_P', 'S_Q', 'a', 'e'];
+const NOMS_DES_COTES = {S_P: 'espacement parallèle au fil', S_Q: 'espacement perpendiculaire au fil', a: 'distance d’extrémité', e: 'distance de rive'};
 let etat = {...DEFAUT}, derniere = DONNEES.resultat, attente = null, envoi = 0;
-try { etat = {...DEFAUT, ...JSON.parse(localStorage.getItem(CLE) || '{}')}; } catch { /* stockage refusé : valeurs par défaut */ }
+try { // seulement les champs connus : un travail gardé par une version précédente de la page reste lisible
+  const garde = JSON.parse(localStorage.getItem(CLE) || '{}');
+  for (const champ in DEFAUT) if (champ in garde) etat[champ] = garde[champ];
+} catch { /* stockage refusé : valeurs par défaut */ }
 
 // --- Textes ---
 const propre = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -51,6 +55,9 @@ function remplir(select, options, valeur) {
   if (select.dataset.html !== html) { select.innerHTML = html; select.dataset.html = html; }
   select.value = String(valeur ?? '');
 }
+// Les clous suivront, puis les boulons (ordre de Gabriel, 2 janv. 2027)
+segments('attache', 'attache', [['clous', 'Clous'], ['vis', 'Vis'], ['boulons', 'Boulons']]);
+for (const b of $('attache').children) if (b.dataset.valeur !== 'vis') { b.disabled = true; b.title = 'À venir'; }
 segments('unite', 'unite', [['metrique', 'kN'], ['imperial', 'lb']]);
 segments('nombre_d_elements', 'nombre_d_elements', [[2, '2 éléments'], [3, '3 éléments']]);
 segments('angles', 'angle', [['0', '0°'], ['45', '45°'], ['90', '90°']]);
@@ -70,8 +77,9 @@ for (const champ of document.querySelectorAll('#entrees [name]')) {
   } else champ.onchange = () => changer({[champ.name]: champ.value});
 }
 $('effacer').onclick = () => {
-  const {unite, ouverte} = etat; // l'unité et l'attache regardée ne sont pas des données de l'assemblage
-  changer({...DEFAUT, unite, ouverte});
+  const {unite, attache} = etat; // l'unité et l'attache ne sont pas des données de l'assemblage
+  fermerLaBulle();
+  changer({...DEFAUT, unite, attache});
   for (const champ of document.querySelectorAll('#entrees input')) champ.value = etat[champ.name];
 };
 
@@ -85,7 +93,7 @@ function changer(nouveau, delai = 0) {
   Object.assign(etat, nouveau);
   try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch { /* stockage refusé */ }
   afficherLesEntrees();
-  $('resultat').setAttribute('aria-busy', 'true');
+  $('droite').setAttribute('aria-busy', 'true');
   clearTimeout(attente);
   attente = setTimeout(calculer, delai);
 }
@@ -106,7 +114,7 @@ async function calculer() {
 
 // --- Affichage ---
 function afficherLesEntrees() {
-  for (const [id, champ] of [['unite', 'unite'], ['nombre_d_elements', 'nombre_d_elements'], ['angles', 'angle'], ['duree', 'duree'], ['sens', 'sens']])
+  for (const [id, champ] of [['attache', 'attache'], ['unite', 'unite'], ['nombre_d_elements', 'nombre_d_elements'], ['angles', 'angle'], ['duree', 'duree'], ['sens', 'sens']])
     for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.valeur === String(etat[champ]));
   for (const b of $('puces').children) b.setAttribute('aria-pressed', etat[b.dataset.champ]);
   for (const nom of ['laterale', 'principale']) remplir(document.querySelector(`[name=essence_${nom}]`), CHOIX.essences, etat[`essence_${nom}`]);
@@ -118,7 +126,7 @@ function afficherLesEntrees() {
 }
 const AIDES = {N_f: document.querySelector('[data-sous=N_f]').textContent};
 function afficher() {
-  $('resultat').removeAttribute('aria-busy');
+  $('droite').removeAttribute('aria-busy');
   const erreur = derniere.erreur;
   for (const p of document.querySelectorAll('[data-sous]')) {
     const champ = p.dataset.sous, refuse = erreur && erreur.champ === champ;
@@ -127,81 +135,139 @@ function afficher() {
     p.textContent = refuse ? erreur.message : piece && champ.startsWith('piece_') ? piece.compris : AIDES[champ] || '';
   }
   // Entrée refusée : les anciens résultats ne correspondent plus, ils sont retirés (jamais laissés à l'écran)
-  $('message').hidden = !erreur;
-  $('attaches').hidden = $('detail').hidden = !!erreur;
-  if (erreur) { $('message').textContent = erreur.champ ? 'Corrigez l’entrée en rouge pour voir les résultats.' : erreur.message; return; }
+  $('figure').style.visibility = $('aide_figure').style.visibility = erreur ? 'hidden' : ''; // la place reste : rien ne saute
+  $('droite').className = 'up carte';
+  if (erreur) {
+    $('droite').innerHTML = `<p class="verdict" role="alert">${propre(erreur.champ ? 'Corrigez l’entrée en rouge pour voir les résultats.' : erreur.message)}</p>`;
+    if (erreur.champ.startsWith('cote_') && $('bulle').hidden) ouvrirLaBulle(erreur.champ.slice(5)); // travail gardé
+    decrireLaBulle();
+    return;
+  }
   for (const [nom, piece] of Object.entries(derniere.pieces))
     remplir(document.querySelector(`[name=classe_${nom}]`), piece.classes.length ? piece.classes.map(c => [c, c]) : [['', 'Aucune classe']], piece.classe);
-  comparer();
-  detailler();
+  const a = derniere.attache;
+  regler(a);
+  dessiner(a);
+  ecrireLesResultats(a);
+  decrireLaBulle();
 }
-const classeEtat = a => a.refus ? 'refuse' : a.conforme === false ? 'non' : '';
-const verdict = a => a.refus ? 'Impossible' : a.empechement ? 'N’entre pas' : a.conforme === null ? `${a.resistance}` : a.conforme ? 'Conforme' : 'Non conforme';
+const verdict = a => a.empechement ? 'Assemblage impossible' : a.conforme ? 'Conforme' : 'Non conforme';
 const pourcent = a => a.ratio === null ? '' : `${(a.ratio * 100).toFixed(2)}%`;
-function comparer() {
-  const boite = $('attaches');
-  if (!boite.childElementCount) for (const nom in NOMS) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.nom = nom;
-    b.onclick = () => changer({ouverte: nom});
-    boite.append(b);
-  }
-  for (const b of boite.children) {
-    const a = derniere.attaches[b.dataset.nom];
-    b.className = `up ${classeEtat(a)}`;
-    b.setAttribute('aria-checked', b.dataset.nom === etat.ouverte);
-    b.innerHTML = a.refus ? `<strong>${NOMS[b.dataset.nom]}</strong><span class="etat">Impossible</span><span>${avecSymboles(a.refus)}</span>`
-      : `<strong>${propre(a.titre)}</strong><span>${propre(a.attache)}</span>`
-        + `<div class="barre in"><i style="transform:scaleX(${a.ratio === null ? 0 : Math.min(a.ratio, 1)})"></i></div>`
-        + `<span class="etat">${propre(verdict(a))} ${a.conforme === null ? '' : pourcent(a)}</span>`;
-  }
+
+// --- Centre : ce qu'on fait varier ---
+$('reglages').innerHTML = `<div><label for="calibre">Calibre</label><select class="up" id="calibre"></select></div>
+  <div><label for="longueur">Longueur</label><select class="up" id="longueur"></select></div>
+  <div><label id="nom_nombre">Nombre de vis</label><div class="pas" role="group" aria-labelledby="nom_nombre">
+    <button type="button" class="up" id="moins" aria-label="Une vis de moins">−</button><output class="in" id="nombre"></output>
+    <button type="button" class="up" id="plus" aria-label="Une vis de plus">+</button></div></div>
+  <button type="button" class="lien" id="proposer">Revenir à la proposition de Datum</button>`;
+for (const champ of ['calibre', 'longueur']) $(champ).onchange = () => changer({[champ]: $(champ).value === '' ? null : Number($(champ).value)});
+$('moins').onclick = () => changer({nombre_vis: Number($('nombre').value) - 1});
+$('plus').onclick = () => changer({nombre_vis: Number($('nombre').value) + 1});
+const CHOISIS = {calibre: null, longueur: null, nombre_vis: null, cote_S_P: '', cote_S_Q: '', cote_a: '', cote_e: ''};
+$('proposer').onclick = () => { fermerLaBulle(); changer(CHOISIS); };
+function regler(a) {
+  const [calibre, po] = a.choisi || [], longueur = CHOIX.longueurs.find(l => l[0] === po);
+  remplir($('calibre'), [['', etat.calibre === null && calibre ? `${calibre} (proposé)` : 'Proposé'], ...CHOIX.calibres.map(c => [c, c])], etat.calibre);
+  remplir($('longueur'), [['', etat.longueur === null && longueur ? `${longueur[1].split(' (')[0]} (proposé)` : 'Proposée'], ...CHOIX.longueurs], etat.longueur);
+  $('nombre').value = a.refus ? etat.nombre_vis ?? '' : a.nombre;
+  $('moins').disabled = !(Number($('nombre').value) > 1);
+  $('plus').disabled = !$('nombre').value;
+  $('proposer').style.visibility = Object.keys(CHOISIS).some(champ => etat[champ] !== CHOISIS[champ]) ? 'visible' : 'hidden';
 }
-const pas = (champ, nom, valeur) => `<div><label>${nom}</label><div class="pas"><button type="button" class="up" data-pas="${champ}" data-valeur="${valeur - 1}"
-  ${valeur <= 1 ? 'disabled' : ''} aria-label="${nom} : un de moins">−</button><output class="in">${valeur}</output><button type="button" class="up" data-pas="${champ}"
-  data-valeur="${valeur + 1}" aria-label="${nom} : un de plus">+</button></div></div>`;
-const MANUELS = {clous: ['nombre_clous', 'clou'], vis: ['nombre_vis', 'calibre', 'longueur'], boulons: ['par_file', 'files']};
-function reglages(nom, a) {
-  const manuel = MANUELS[nom].some(champ => etat[champ] !== null);
-  const choix = nom === 'clous' ? '<div><label for="clou">Clou</label><select class="up" id="clou"></select></div>'
-    : nom === 'vis' ? '<div><label>Vis</label><div class="deux"><select class="up" id="calibre" aria-label="Calibre"></select><select class="up" id="longueur" aria-label="Longueur"></select></div></div>'
-    : '<div><label for="diametre">Diamètre</label><select class="up" id="diametre"></select></div>';
-  const nombres = a.refus ? '' : nom === 'boulons' ? `<div class="deux">${pas('par_file', 'Par file', a.par_file)}${pas('files', 'Files', a.files)}</div>`
-    : pas(`nombre_${nom}`, `Nombre de ${nom}`, a.nombre);
-  return `<div class="reglages">${choix}${nombres}${manuel ? '<button type="button" class="lien" id="proposer">Revenir à la proposition de Datum</button>' : ''}
-    ${a.refus ? '' : `<dl>${a.espacements.map(e => `<dt>${avecSymboles(e.symbole)}</dt><dd>≥ ${propre(e.valeur)}</dd>`).join('')}</dl>`}</div>`;
+
+// --- Figure : le SVG vient du moteur (aucun texte entré par l'utilisateur) ; chaque cote ouvre une petite bulle ---
+let coteOuverte = '';
+function dessiner(a) {
+  const active = document.activeElement?.closest?.('[data-cote]')?.dataset.cote;
+  $('figure').innerHTML = a.figure || '';
+  $('aide_figure').hidden = !a.figure;
+  for (const g of $('figure').querySelectorAll('[data-cote]')) {
+    const symbole = g.dataset.cote;
+    g.setAttribute('tabindex', '0');
+    g.setAttribute('role', 'button');
+    g.setAttribute('aria-label', `Changer ${symbole.replace('_', ' ')}, ${NOMS_DES_COTES[symbole]}`);
+    g.classList.toggle('ouverte', symbole === coteOuverte);
+    g.onclick = () => ouvrirLaBulle(symbole, g);
+    g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrirLaBulle(symbole, g); } };
+  }
+  if (active) $('figure').querySelector(`[data-cote="${active}"]`)?.focus();
 }
-function detailler() {
-  const nom = etat.ouverte, a = derniere.attaches[nom], d = $('detail'), ouvert = d.querySelector('details')?.open;
-  const actif = document.activeElement, repere = d.contains(actif) ? (actif.id ? `#${actif.id}` : actif.dataset.pas
-    ? `[data-pas=${actif.dataset.pas}][aria-label="${actif.getAttribute('aria-label')}"]` : '') : '';
-  d.className = `up carte ${classeEtat(a)}`;
-  const tete = a.refus ? `<div class="tete"><span class="verdict mauvais">${avecSymboles(a.refus)}</span></div>`
-    : `<div class="tete"><span class="R">${avecSymboles(a.symbole)} = ${propre(a.resistance)}</span>
-       <span class="verdict ${a.conforme === false ? 'mauvais' : ''}">${a.conforme === null ? 'Entrez N<sub>f</sub> pour dimensionner' : `${propre(verdict(a))} ${pourcent(a)}`}</span>
-       <small>${propre(a.gouverne)}</small></div>`;
-  const notes = a.refus ? '' : `<div class="notes">${a.empechement ? `<p class="mauvais">${avecSymboles(a.empechement)}</p>` : ''}
-    ${a.disposition ? `<p><b>Disposition :</b> ${propre(a.disposition)}.</p>` : ''}
-    ${a.avertissements.map(t => `<p class="alerte">${avecSymboles(t)}</p>`).join('')}</div>`;
-  const calcul = a.refus ? '' : `<details ${ouvert ? 'open' : ''}><summary>Voir le calcul</summary><table>${(a.etapes || []).map(e =>
+function ouvrirLaBulle(symbole, g) {
+  coteOuverte = symbole;
+  $('bulle').hidden = false;
+  $('nom_bulle').innerHTML = `${avecSymboles(symbole)}, ${NOMS_DES_COTES[symbole]}`;
+  $('valeur_bulle').value = etat[`cote_${symbole}`];
+  // Sous la cote touchée, sans sortir du cadre ; la bulle ne bouge plus quand la figure se redessine
+  const cadre = $('cadre').getBoundingClientRect(), b = $('bulle'), r = g?.querySelector('rect').getBoundingClientRect();
+  b.style.left = `${r && r.left + r.right > cadre.left + cadre.right ? cadre.width - b.offsetWidth : 0}px`; // cache peu la figure
+  const dessous = r ? r.bottom - cadre.top + 8 : 0;
+  b.style.top = `${r && dessous + b.offsetHeight > cadre.height ? Math.max(0, r.top - cadre.top - b.offsetHeight - 8) : dessous}px`;
+  for (const autre of $('figure').querySelectorAll('[data-cote]')) autre.classList.toggle('ouverte', autre.dataset.cote === symbole);
+  decrireLaBulle();
+  $('valeur_bulle').focus();
+  $('valeur_bulle').select();
+}
+function fermerLaBulle() {
+  if ($('bulle').hidden) return;
+  $('bulle').hidden = true;
+  const g = $('figure').querySelector(`[data-cote="${coteOuverte}"]`);
+  coteOuverte = '';
+  for (const ouverte of $('figure').querySelectorAll('.ouverte')) ouverte.classList.remove('ouverte');
+  g?.focus();
+}
+/** Minimum de la norme, ou raison du refus, sous le champ de la bulle. */
+function decrireLaBulle() {
+  if ($('bulle').hidden) return;
+  const refus = derniere.erreur?.champ === `cote_${coteOuverte}` ? derniere.erreur.message : '';
+  const cote = derniere.attache?.espacements?.find(c => c.symbole === coteOuverte);
+  $('aide_bulle').textContent = refus || (cote ? `Minimum : ${cote.valeur}` : '');
+  $('aide_bulle').classList.toggle('refus', !!refus || !!cote?.trop_petit);
+  $('valeur_bulle').placeholder = cote ? cote.valeur.split(' (')[0] : '';
+}
+/** Une cote et celle dont elle dépend : la dernière entrée l'emporte (ex. e fixe S_Q, la largeur de la pièce étant donnée). */
+function changerLaCote(symbole, valeur, delai) {
+  const aAngle = Number(String(etat.angle).replace(',', '.')) > 0, nouveau = {[`cote_${symbole}`]: valeur};
+  if (valeur.trim()) {
+    const liees = {e: aAngle ? ['S_P', 'S_Q'] : ['S_Q'], S_Q: ['e'], S_P: aAngle ? ['e'] : etat.chevauchement ? ['a'] : [],
+      a: !aAngle && etat.chevauchement ? ['S_P'] : []}[symbole];
+    for (const liee of liees) nouveau[`cote_${liee}`] = '';
+  }
+  changer(nouveau, delai);
+}
+$('valeur_bulle').oninput = () => changerLaCote(coteOuverte, $('valeur_bulle').value, 90);
+$('valeur_bulle').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); fermerLaBulle(); } };
+$('proposer_bulle').onclick = () => { $('valeur_bulle').value = ''; changerLaCote(coteOuverte, '', 0); };
+$('fermer_bulle').onclick = fermerLaBulle;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fermerLaBulle(); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#bulle, [data-cote]')) fermerLaBulle(); });
+
+// --- Droite : résultats ---
+function ecrireLesResultats(a) {
+  const d = $('droite'), ouvert = d.querySelector('details')?.open;
+  if (a.refus) {
+    d.classList.add('non');
+    d.innerHTML = `<div class="tete"><span class="verdict mauvais">Calcul impossible</span><small>${avecSymboles(a.refus)}</small></div>`;
+    return;
+  }
+  d.classList.toggle('non', a.conforme === false || !!a.empechement);
+  const solutions = a.solutions.map((s, i) => `<button type="button" class="up petit" data-solution="${i}">${avecSymboles(s.texte)}</button>`).join('');
+  d.innerHTML = `<div class="tete"><span class="R">${avecSymboles(a.symbole)} = ${propre(a.resistance)}</span>
+      <span class="verdict ${a.conforme === false || a.empechement ? 'mauvais' : ''}">${a.conforme === null && !a.empechement ? 'Entrez N<sub>f</sub> pour dimensionner' : `${verdict(a)} ${a.empechement ? '' : pourcent(a)}`}</span>
+      <div class="barre in"><i style="transform:scaleX(${a.ratio === null ? 0 : Math.min(a.ratio, 1)})"></i></div>
+      <small>${propre(a.attache)}. ${propre(a.gouverne)}</small></div>
+    <div class="suite">${a.empechement ? `<p class="mauvais">${avecSymboles(a.empechement)}</p>` : ''}
+    ${solutions ? `<p>Ce qui fonctionne :</p><div class="puces">${solutions}</div>` : ''}
+    ${a.raison ? `<p class="alerte">${avecSymboles(a.raison)}</p>` : ''}
+    ${a.disposition && !a.empechement ? `<p><b>Disposition :</b> ${propre(a.disposition)}.</p>` : ''}
+    <h2>Espacements minimaux</h2>
+    <dl>${a.espacements.map(e => `<dt>${avecSymboles(e.symbole)}</dt><dd>≥ ${propre(e.valeur)}${
+      e.choisi ? `<small class="${e.trop_petit ? 'mauvais' : ''}">Choisi : ${propre(e.choisi)}</small>` : ''}</dd>`).join('')}</dl>
+    ${a.avertissements.map(t => `<p class="alerte">${avecSymboles(t)}</p>`).join('')}
+    <details ${ouvert ? 'open' : ''}><summary>Voir le calcul</summary><table>${a.etapes.map(e =>
     `<tr><td>${propre(e.article)}</td><td>${avecSymboles(e.description)}${e.symbole ? `, ${avecSymboles(e.symbole)}` : ''}</td><td>${propre(e.valeur)}</td></tr>`).join('')}</table>
-    ${(a.notes || []).map(t => `<p class="sous">${avecSymboles(t)}</p>`).join('')}</details>`;
-  // La figure est un SVG fait par le moteur (aucun texte entré par l'utilisateur)
-  d.innerHTML = `${tete}<div class="figure">${a.figure || ''}</div>${reglages(nom, a)}${notes}${calcul}`;
-  const propose = etat.ouverte === 'vis' && !a.refus ? a.choisi : [];
-  if (nom === 'clous') brancher('clou', [['', etat.clou === null && !a.refus ? `Proposé : ${a.attache}` : 'Proposé par Datum'], ...CHOIX.clous]);
-  if (nom === 'vis') {
-    const longueur = CHOIX.longueurs.find(l => l[0] === propose[1]);
-    brancher('calibre', [['', etat.calibre === null && propose[0] ? `Proposé : calibre ${propose[0]}` : 'Calibre proposé'], ...CHOIX.calibres.map(c => [c, `Calibre ${c}`])]);
-    brancher('longueur', [['', etat.longueur === null && longueur ? `Proposé : ${longueur[1]}` : 'Longueur proposée'], ...CHOIX.longueurs]);
-  }
-  if (nom === 'boulons') brancher('diametre', CHOIX.diametres);
-  for (const b of d.querySelectorAll('[data-pas]')) b.onclick = () => changer({[b.dataset.pas]: Number(b.dataset.valeur)});
-  if ($('proposer')) $('proposer').onclick = () => changer(Object.fromEntries(MANUELS[nom].map(champ => [champ, null])));
-  if (repere) d.querySelector(repere)?.focus(); // le clavier garde sa place après un nouveau résultat
-}
-function brancher(id, options) {
-  remplir($(id), options, etat[id]);
-  $(id).onchange = () => changer({[id]: $(id).value === '' ? null : Number($(id).value)});
+    ${a.notes.map(t => `<p class="sous">${avecSymboles(t)}</p>`).join('')}</details></div>`;
+  for (const b of d.querySelectorAll('[data-solution]')) b.onclick = () => changer(a.solutions[b.dataset.solution].champs);
 }
 
 afficherLesEntrees();

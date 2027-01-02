@@ -42,7 +42,7 @@ def requete(methode: str, chemin: str, corps: bytes = b"") -> tuple[int, str]:
 
 
 def attache(nom, **entrees):
-    return calculer({"ouverte": nom} | entrees)["attaches"][nom]
+    return calculer({"attache": nom} | entrees)["attache"]
 
 
 def kN(reponse) -> float:
@@ -115,7 +115,8 @@ def test_charge_au_dela_de_toutes_les_dispositions():
 
 
 def test_sans_charge_rien_n_est_conforme():
-    for reponse in calculer({})["attaches"].values():
+    for nom in ATTACHES:
+        reponse = attache(nom)
         assert reponse["conforme"] is None and reponse["ratio"] is None
 
 
@@ -139,20 +140,20 @@ def test_clou_trop_court_refuse():
     ({"clou": 9999}, "clou"),
     ({"nombre_clous": 0}, "nombre_clous"),
     ({"nombre_vis": "4"}, "nombre_vis"),
-    ({"ouverte": "rivets"}, "ouverte"),
+    ({"attache": "rivets"}, "attache"),
     ({"essence_laterale": ["spf"]}, "essence_laterale"),
 ])
 def test_entree_refusee(entrees, champ):
     """Une entrée refusée donne son champ et aucun résultat (jamais la valeur par défaut à sa place)."""
     reponse = calculer(entrees)
-    assert reponse["erreur"]["champ"] == champ and "attaches" not in reponse
+    assert reponse["erreur"]["champ"] == champ and "attache" not in reponse
 
 
 def test_unite_de_la_charge():
     """2000 lb x 4.4482 N/lb = 8896 N = 8.90 kN ; une unité écrite l'emporte sur l'unité choisie."""
     assert calculer({"N_f": "2000", "unite": "imperial"})["N_f"] == "2 000 lb"
     assert calculer({"N_f": "2000 lb"})["N_f"] == "8.90 kN"
-    assert calculer({"N_f": "8.9 kN", "unite": "imperial"})["attaches"]["clous"]["nombre"] == attache("clous", N_f="8.9")["nombre"]
+    assert attache("vis", N_f="8.9 kN", unite="imperial")["nombre"] == attache("vis", N_f="8.9")["nombre"]
 
 
 def test_bois_vert_de_la_piece():
@@ -179,13 +180,13 @@ def _donnees():
 
 def test_page_avec_le_resultat_par_defaut():
     donnees = json.loads(_donnees())
-    assert set(donnees["resultat"]["attaches"]) == set(ATTACHES)
+    assert donnees["resultat"]["attache"]["titre"] == "4 vis"
     assert requete("GET", "/web/assemblages/page.js")[0] == 200
 
 
 def test_requetes():
     statut, reponse = requete("POST", "/api/assemblages", b'{"N_f": "10"}')
-    assert statut == 200 and json.loads(reponse)["attaches"]["clous"]["conforme"] is True
+    assert statut == 200 and json.loads(reponse)["attache"]["conforme"] is True
     assert requete("POST", "/api/assemblages", b"pas du json")[0] == 400
     assert requete("POST", "/api/assemblages", b"[1]")[0] == 400
     assert requete("POST", "/api/assemblages", b"x" * 20_000)[0] == 413

@@ -43,6 +43,8 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes.art_12
     DispositionAAngle,
     disposition_des_clous,
     disposition_des_clous_a_angle,
+    espacements_retenus,
+    espacements_trop_petits,
     epaisseur_minimale_element_central,
     epaisseur_minimale_element_cote_tete,
     espacements_minimaux_sur_la_face,
@@ -1522,6 +1524,8 @@ NOTE_ESPACEMENTS_AVEC_UNE_PLAQUE = (
 DEBUT_NOTE_IMPOSSIBLE = "Disposition impossible"
 # Début de la note quand les n_F clous entrent, mais pas centrés sur l'axe des éléments (règle de Gabriel)
 DEBUT_NOTE_NON_CENTREE = "Groupe non centré"
+# Début de la note d'un espacement choisi par l'utilisateur, plus petit que le minimum du tableau 12.25
+DEBUT_NOTE_TROP_PETIT = "Espacement trop petit"
 NOTE_SANS_DISPOSITION = note_sans_disposition(CLOU)
 
 
@@ -1568,13 +1572,29 @@ def etapes_de_la_disposition(
     r: Resultat, attache: SorteDAttache, n_F: int, d_F: float, categorie_d_essences: str,
     largeur_de_la_face: float | None, longueur_de_chevauchement: float | None, angle_entre_les_pieces: float,
     largeur_de_l_element_continu: float | None, fil_de_bout: bool, biais_au_bout: bool,
+    espacements_choisis: dict[str, float] | None = None,
 ) -> None:
     """
     Disposition proposée des attaches sur la face (12.9.2.1 ; 12.11.2.2 y renvoie pour les vis à bois), ajoutée à
     la trace après les espacements minimaux : pièces alignées, pièces à un angle, ou note qui dit pourquoi aucune
     disposition n'est proposée. Paramètres : ceux de verifier_resistance_laterale() ; largeur_de_la_face à None :
     rien n'est ajouté.
+
+    espacements_choisis (mm) remplace les minimums du tableau 12.25 dans la disposition, jamais dans N_r : chaque valeur
+    est notée dans les données et une valeur plus petite que le minimum ajoute une note (DEBUT_NOTE_TROP_PETIT), qui
+    empêche l'assemblage d'être jugé possible (les_clous_entrent()).
     """
+    if espacements_choisis:
+        if biais_au_bout or largeur_de_la_face is None or not disposition_applicable(fil_de_bout):
+            raise ValueError(f"{attache.article_disposition} : des espacements choisis demandent une disposition sur la face.")
+        for symbole, valeur in espacements_choisis.items():
+            r.ajouter_donnee(Donnee(symbole, "Espacement choisi" if symbole.startswith("S") else "Distance choisie", valeur,
+                                    "mm", "dimension", "Choix de l'utilisateur"))
+        for symbole, minimum in espacements_trop_petits(d_F, categorie_d_essences, espacements_choisis).items():
+            r.ajouter_note(
+                f"{DEBUT_NOTE_TROP_PETIT} ({attache.article_disposition}) : {symbole} = "
+                f"{espacements_choisis[symbole]:.1f} mm est plus petit que le minimum de {minimum:.1f} mm du tableau 12.25."
+            )
     if biais_au_bout:
         r.ajouter_note(note_sans_disposition(attache, au_bout=True))
     elif largeur_de_la_face is None:
@@ -1584,15 +1604,16 @@ def etapes_de_la_disposition(
     elif angle_entre_les_pieces > 0:
         _ajouter_la_disposition_a_angle(
             r, attache, n_F, largeur_de_la_face, largeur_de_l_element_continu or largeur_de_la_face,
-            angle_entre_les_pieces, d_F, categorie_d_essences,
+            angle_entre_les_pieces, d_F, categorie_d_essences, espacements_choisis,
         )
     else:
         _ajouter_la_disposition(r, attache, n_F, largeur_de_la_face, d_F, categorie_d_essences,
-                                longueur_de_chevauchement)
+                                longueur_de_chevauchement, espacements_choisis)
 
 
 def _ajouter_la_disposition(r: Resultat, attache: SorteDAttache, n_F: int, largeur_de_la_face: float, d_F: float,
-                            categorie_d_essences: str, longueur_de_chevauchement: float | None) -> None:
+                            categorie_d_essences: str, longueur_de_chevauchement: float | None,
+                            espacements_choisis: dict[str, float] | None = None) -> None:
     """
     Disposition proposée des clous ou des vis sur la face (12.9.2.1 ou 12.11.2.2, tableau 12.25, figure 12.16), ajoutée à la trace :
     données (largeur de la face, longueur de chevauchement), étapes (rangées, clous par rangée, distance
@@ -1600,21 +1621,27 @@ def _ajouter_la_disposition(r: Resultat, attache: SorteDAttache, n_F: int, large
     symbole dans la norme : colonne Symbole vide. La figure de l'assemblage lit ces étapes.
     """
     disposition = disposition_des_clous(n_F, largeur_de_la_face, d_F, categorie_d_essences,
-                                        longueur_de_chevauchement)
+                                        longueur_de_chevauchement, espacements_choisis)
+    # Espacements écrits dans les formules : ceux retenus, puis ceux de la disposition (S_Q et S_P ajustés si e ou a est
+    # choisie). Sans choix de l'utilisateur : les minimums du tableau 12.25
+    retenus = espacements_retenus(d_F, categorie_d_essences, espacements_choisis)
+    places = retenus | {s: disposition.espacements[s] for s in ("S_P", "S_Q") if s in disposition.espacements}
+    exigence = "avec les espacements choisis" if espacements_choisis else "en respectant le tableau 12.25"
     r.ajouter_donnee(Donnee("", "Largeur de la face" if attache is not CLOU else "Largeur de la face clouée", largeur_de_la_face, "mm", "dimension"))
     if longueur_de_chevauchement is not None:
         r.ajouter_donnee(Donnee("", "Longueur de chevauchement", longueur_de_chevauchement, "mm", "dimension"))
     if disposition.rangees_maximales == 0:
         r.ajouter_note(
             f"{DEBUT_NOTE_IMPOSSIBLE} ({attache.article_disposition}) : la face de {largeur_de_la_face:g} mm est plus "
-            f"étroite que 2 e : aucune rangée de {attache.pluriel} ne respecte la distance de rive du tableau 12.25."
+            f"étroite que 2 e : aucune rangée de {attache.pluriel} ne respecte la distance de rive "
+            f"{'choisie' if 'e' in (espacements_choisis or {}) else 'du tableau 12.25'}."
         )
         return
     r.ajouter_etape(Etape(
         attache.article_disposition, "Nombre maximal de rangées dans la face", "",
         r"\left\lfloor \frac{\text{largeur} - 2 e}{S_Q} \right\rfloor + 1",
-        rf"\left\lfloor \frac{{{cs(largeur_de_la_face)} - 2 \times {cs(r.etape('e').valeur)}}}"
-        rf"{{{cs(r.etape('S_Q').valeur)}}} \right\rfloor + 1",
+        rf"\left\lfloor \frac{{{cs(largeur_de_la_face)} - 2 \times {cs(retenus['e'])}}}"
+        rf"{{{cs(retenus['S_Q'])}}} \right\rfloor + 1",
         disposition.rangees_maximales,
     ))
     maximales = disposition.rangees_maximales
@@ -1629,13 +1656,13 @@ def _ajouter_la_disposition(r: Resultat, attache: SorteDAttache, n_F: int, large
     r.ajouter_etape(Etape(
         attache.article_disposition, "Distance de rive des rangées centrées sur la face", "",
         r"\frac{\text{largeur} - (\text{rangées} - 1) \, S_Q}{2}",
-        rf"\frac{{{cs(largeur_de_la_face)} - {disposition.rangees - 1} \times {cs(r.etape('S_Q').valeur)}}}{{2}}",
+        rf"\frac{{{cs(largeur_de_la_face)} - {disposition.rangees - 1} \times {cs(places['S_Q'])}}}{{2}}",
         disposition.distance_de_rive, "mm", "dimension",
     ))
     r.ajouter_etape(Etape(
         attache.article_disposition, "Longueur de chevauchement minimale", "",
         rf"2 \, a + (\text{{{attache.pluriel} par rangée}} - 1) \, S_P",
-        rf"2 \times {cs(r.etape('a').valeur)} + {disposition.clous_par_rangee - 1} \times {cs(r.etape('S_P').valeur)}",
+        rf"2 \times {cs(retenus['a'])} + {disposition.clous_par_rangee - 1} \times {cs(places['S_P'])}",
         disposition.longueur_minimale, "mm", "dimension",
     ))
     if disposition.nombre_maximal is not None:
@@ -1646,8 +1673,8 @@ def _ajouter_la_disposition(r: Resultat, attache: SorteDAttache, n_F: int, large
         r.ajouter_etape(Etape(
             attache.article_disposition, f"{attache.pluriel.capitalize()} par rangée, maximum dans la longueur de chevauchement", "",
             r"\left\lfloor \frac{\text{longueur} - 2 a}{S_P} \right\rfloor + 1",
-            rf"\left\lfloor \frac{{{cs(longueur_de_chevauchement)} - 2 \times {cs(r.etape('a').valeur)}}}"
-            rf"{{{cs(r.etape('S_P').valeur)}}} \right\rfloor + 1",
+            rf"\left\lfloor \frac{{{cs(longueur_de_chevauchement)} - 2 \times {cs(retenus['a'])}}}"
+            rf"{{{cs(retenus['S_P'])}}} \right\rfloor + 1",
             par_rangee_maximal,
         ))
         _ajouter_le_nombre_maximal(r, attache, maximales, par_rangee_maximal, disposition.nombre_maximal,
@@ -1655,7 +1682,7 @@ def _ajouter_la_disposition(r: Resultat, attache: SorteDAttache, n_F: int, large
     if not disposition.possible:
         r.ajouter_note(
             f"{DEBUT_NOTE_IMPOSSIBLE} ({attache.article_disposition}) : {n_F} {attache.pluriel} n'entrent pas dans "
-            f"l'assemblage en respectant le tableau 12.25 (au plus {disposition.nombre_maximal} {attache.pluriel} dans "
+            f"l'assemblage {exigence} (au plus {disposition.nombre_maximal} {attache.pluriel} dans "
             f"{longueur_de_chevauchement:g} mm de chevauchement)."
         )
     elif not disposition.centree:
@@ -1706,26 +1733,30 @@ def _ajouter_le_nombre_maximal(r: Resultat, attache: SorteDAttache, rangees: int
 
 
 def _ajouter_la_disposition_a_angle(r: Resultat, attache: SorteDAttache, n_F: int, largeur_incline: float,
-                                    largeur_continu: float, angle: float, d_F: float, categorie_d_essences: str) -> None:
+                                    largeur_continu: float, angle: float, d_F: float, categorie_d_essences: str,
+                                    espacements_choisis: dict[str, float] | None = None) -> None:
     """
     Disposition proposée des clous de pièces qui se croisent à un angle (12.9.2.1, tableau 12.25, figure
     12.16 : disposition_des_clous_a_angle()), ajoutée à la trace, comme _ajouter_la_disposition().
     """
     disposition = disposition_des_clous_a_angle(n_F, largeur_incline, largeur_continu, angle, d_F,
-                                                categorie_d_essences)
+                                                categorie_d_essences, espacements_choisis)
+    retenus = espacements_retenus(d_F, categorie_d_essences, espacements_choisis)
+    exigence = "avec les espacements choisis" if espacements_choisis else "en respectant le tableau 12.25"
     r.ajouter_donnee(Donnee("", "Angle entre les pièces", f"{angle:g}°"))
     r.ajouter_donnee(Donnee("", "Largeur de la face de l'élément incliné", largeur_incline, "mm", "dimension"))
     r.ajouter_donnee(Donnee("", "Largeur de la face de l'élément continu", largeur_continu, "mm", "dimension"))
     symbole = disposition.symbole_dans_l_element_continu
-    e, espacement = r.etape("e").valeur, r.etape(symbole).valeur
+    e, espacement = retenus["e"], retenus[symbole]
     if disposition.nombre_maximal == 0:
         r.ajouter_note(
             f"{DEBUT_NOTE_IMPOSSIBLE} ({attache.article_disposition}) : une des deux faces est plus étroite que 2 e : "
-            f"aucun{attache.accord} {attache.nom} ne respecte la distance de rive du tableau 12.25."
+            f"aucun{attache.accord} {attache.nom} ne respecte la distance de rive "
+            f"{'choisie' if 'e' in (espacements_choisis or {}) else 'du tableau 12.25'}."
         )
         return
     for description, largeur, S, valeur_de_S, valeur in (
-        ("Nombre maximal de rangées dans l'élément incliné", largeur_incline, "S_Q", r.etape("S_Q").valeur,
+        ("Nombre maximal de rangées dans l'élément incliné", largeur_incline, "S_Q", retenus["S_Q"],
          disposition.rangees_maximales),
         (f"{attache.pluriel.capitalize()} par rangée, maximum dans l'élément continu (angle {'>' if angle > ANGLE_LIMITE else '<='} "
          f"{ANGLE_LIMITE}°)", largeur_continu, symbole, espacement, disposition.clous_par_rangee_maximal),
@@ -1745,14 +1776,14 @@ def _ajouter_la_disposition_a_angle(r: Resultat, attache: SorteDAttache, n_F: in
         attache.article_disposition, "Dépassement minimal de l'élément incliné, le long de son fil", "",
         rf"\max\left(a - \frac{{\text{{largeur continue}} - (\text{{{attache.pluriel} par rangée}} - 1) \, {symbole}}}"
         r"{2 \sin(\text{angle})} ; 0\right)",
-        rf"\max\left({cs(r.etape('a').valeur)} - \frac{{{cs(largeur_continu)} - {lignes} \times {cs(espacement)}}}"
+        rf"\max\left({cs(retenus['a'])} - \frac{{{cs(largeur_continu)} - {lignes} \times {cs(disposition.espacements['lignes'])}}}"
         rf"{{2 \sin({angle:g}°)}} ; 0\right)",
         disposition.depassement, "mm", "dimension",
     ))
     if not disposition.possible:
         r.ajouter_note(
             f"{DEBUT_NOTE_IMPOSSIBLE} ({attache.article_disposition}) : {n_F} {attache.pluriel} n'entrent pas dans "
-            f"l'assemblage en respectant le tableau 12.25 (au plus {disposition.nombre_maximal} {attache.pluriel} à la "
+            f"l'assemblage {exigence} (au plus {disposition.nombre_maximal} {attache.pluriel} à la "
             "rencontre des deux pièces)."
         )
     elif not disposition.centree:
@@ -1774,7 +1805,8 @@ def les_clous_entrent(resultat: Resultat) -> bool:
         bool: True s'ils entrent, ou si aucune disposition n'est à vérifier (largeur non donnée, clouage en fil
             de bout ou en biais).
     """
-    return not any(note.startswith((DEBUT_NOTE_IMPOSSIBLE, DEBUT_NOTE_NON_CENTREE)) for note in resultat.notes)
+    return not any(note.startswith((DEBUT_NOTE_IMPOSSIBLE, DEBUT_NOTE_NON_CENTREE, DEBUT_NOTE_TROP_PETIT))
+                   for note in resultat.notes)
 
 
 def premier_clou_accepte(clous: list[Clou], **entrees) -> tuple[Clou, Resultat] | None:
