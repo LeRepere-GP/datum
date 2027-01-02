@@ -183,6 +183,8 @@
     text(size: 7.5pt, weight: "bold", fill: principale)[✔ #l.statut]
   } else if l.respecte == false {
     text(size: 7.5pt, weight: "bold", fill: rouge)[✖ #l.statut]
+  } else if l.at("duree_au_feu", default: false) {
+    text(size: 7.5pt, weight: "bold")[#l.statut au feu]  // durée de résistance au feu (B.7)
   } else {
     text(size: 7.5pt, fill: gris)[#l.statut]
   }

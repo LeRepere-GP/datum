@@ -153,7 +153,8 @@ def _afficher_le_resume(offertes: list[tuple[str, VerificationPrevue]], traces: 
                 else f"${l['symbole_resistance']}$ = {l['resistance']}",
                 l["ratio"],
                 # « † » : valeurs par défaut non entrées (issue #209), expliqué sous le tableau
-                STATUT_AFFICHE[l["statut"]] + (" †" if l["valeurs_par_defaut"] else ""),
+                # Résistance au feu (B.7) : le statut est la durée trouvée (ex. « 1 h 12 min »)
+                (f"{l['statut']} au feu" if l["duree_au_feu"] else STATUT_AFFICHE[l["statut"]]) + (" †" if l["valeurs_par_defaut"] else ""),
             ]
             tableau.append("| " + " | ".join(f"{gras}{c}{gras}" for c in cellules) + " |")
         st.markdown("\n".join(tableau), width=900)
@@ -316,7 +317,10 @@ def _afficher_la_note(
                             "" if onglet in onglets_deja_commentes else commentaires_des_onglets.get(onglet, "")
                         )
                         onglets_deja_commentes.add(onglet)
-                        resultats_de_la_note.append((titre, faites[nom], acces.en_test(onglet), commentaire))
+                        en_test = acces.en_test(onglet) or (
+                            faites[nom].duree_de_resistance_au_feu is not None and acces.en_test("feu")
+                        )
+                        resultats_de_la_note.append((titre, faites[nom], en_test, commentaire))
                     # Page résumé de la note (datum-retours #22) : mêmes lignes que le tableau « Résumé »
                     # (vérifications offertes, « Charge manquante », « Non calculé »), sauf une
                     # vérification faite mais décochée ci-dessus : elle n'est pas dans la note, donc

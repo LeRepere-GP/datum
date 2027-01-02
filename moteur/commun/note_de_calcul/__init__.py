@@ -213,6 +213,8 @@ def formater_ligne_du_resume(ligne: LigneDuResume) -> dict:
         # « Conforme », « Non conforme », « Charge manquante » ou « Non calculé » (resume.py)
         "statut": ligne.statut,
         "gouverne": ligne.gouverne,
+        # Résistance au feu (B.7) : le statut est la durée trouvée, en gras, sans crochet de conformité
+        "duree_au_feu": ligne.duree_de_resistance_au_feu is not None,
         # Notes des valeurs par défaut non entrées : « † » à côté du statut (issue #209)
         "valeurs_par_defaut": list(ligne.valeurs_par_defaut),
     }
