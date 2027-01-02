@@ -316,10 +316,19 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
    correctif à appliquer, décision à faire valider). Sinon, pousser la branche et en parler à l'utilisateur.
 3. **Abonnement à l'activité des PR** : laisser GitHub abonner Claude automatiquement à la PR qu'il crée
    (ne pas se désabonner). Les résultats des tests automatiques et les commentaires arrivent alors dans la
-   conversation : corriger un test qui échoue et répondre aux commentaires. Les merges restent faits par
-   l'utilisateur.
-4. **Ne jamais merger soi-même.** Le merge dans `main` se fait seulement quand l'utilisateur confirme
-   que tout fonctionne.
+   conversation : corriger un test qui échoue et répondre aux commentaires. Qui merge : voir le point 4.
+4. **Qui merge** (décision de Gabriel, 2 janv. 2027 : « Tout, sauf nouveaux calculs » ; dans ce dépôt seulement).
+   - **Gabriel seulement** : toute PR qui touche un résultat ou la norme : `moteur/normes/` (formules, tableaux,
+     interprétations), une valeur attendue dans un test, la lecture des entrées et des unités (une valeur mal
+     lue donne un résultat faux), une valeur par défaut d'un calcul, les règles de calcul de ce fichier.
+     Aussi : les cases d'`ACCES_GROUPE_LANTIER.md`, les PR de Dependabot, celles qui demandent un reboot et celles qui
+     changent cette règle.
+   - **Claude** : le reste (documentation, tests ajoutés, conflits, petits correctifs, interface une fois les captures
+     approuvées par Gabriel), si **toutes** ces conditions sont remplies : tests automatiques verts sur la dernière
+     version, revue de code faite sans commentaire ouvert, aucune question en attente pour Gabriel.
+   - **Dans le doute, Gabriel merge.** La description de la PR dit qui merge et pourquoi. Après un merge fait par Claude :
+     le dire à Gabriel, avec le lien. Si un problème apparaît, annuler par une PR « Revert », jamais en
+     réécrivant `main`.
 5. **Assigner l'utilisateur (`GabPoulin`)** à chaque issue et PR créée, pour qu'il soit notifié.
 6. **Issues** : créer des issues pour les bogues, les écarts avec la norme et les améliorations repérés,
    avec une **solution proposée**. Ne pas les régler sans accord quand elles touchent une interprétation
@@ -350,7 +359,7 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
 - **Plusieurs PR à la fois sont permises** si ce sont de **petits avancements qui ne se chevauchent
   pas** (fichiers ou parties de fichiers différents, sans dépendance entre elles). Chaque branche part
   de `main` à jour. Si un nouveau travail dépend d'une PR ouverte ou touche les mêmes lignes, attendre
-  son merge. Rappeler à l'utilisateur les PR à merger.
+  son merge. Rappeler à l'utilisateur les PR qu'il doit merger lui-même (Git et GitHub, point 4).
 - Les décisions d'interprétation de la norme et les changements de structure restent **toujours
   soumis à l'utilisateur** avant d'être appliqués.
 - **Image de marque** : seul le nom du logiciel, **Datum - Calculatrice Structurale**, est affiché (application et note PDF), jamais
