@@ -2035,6 +2035,193 @@ def resistance_au_feu(
 
 
 # Figure de chaque vérification, selon l'article de la trace
+def _tire_fond_dessine(x: float, y_face: float, y_filet: float, y_pointe: float) -> str:
+    """
+    Tire-fond vertical : tête hexagonale et rondelle sur la face y_face, tige lisse jusqu'à y_filet, puis filet jusqu'à la
+    pointe effilée en y_pointe.
+    """
+    filets = " ".join(f"M{x - 5:g} {y + 3:.1f} L{x + 5:g} {y:.1f}"
+                      for y in range(math.ceil(y_filet), int(y_pointe - 9), 5))
+    contour = f"stroke='{NOIR}' stroke-width='1.5' fill='#FFFFFF'"
+    return (f"<path d='M{x - 3:g} {y_face:g} V{y_pointe - 9:g} L{x:g} {y_pointe:g} L{x + 3:g} {y_pointe - 9:g} "
+            f"V{y_face:g} Z' stroke='{NOIR}' stroke-width='1.2' fill='#FFFFFF'/>"
+            f"<path d='{filets}' stroke='{NOIR}' stroke-width='1.3'/>"
+            f"<rect x='{x - 10:g}' y='{y_face - 3:g}' width='20' height='3' {contour}/>"
+            f"<path d='M{x - 7:g} {y_face - 3:g} V{y_face - 10:g} H{x + 7:g} V{y_face - 3:g} Z "
+            f"M{x - 3:g} {y_face - 3:g} V{y_face - 10:g} M{x + 3:g} {y_face - 3:g} V{y_face - 10:g}' {contour}/>")
+
+
+def tire_fond(resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT) -> str:
+    """
+    Figure de 12.6.5 (résistance latérale des tire-fond), sur le modèle des boulons : élévation, avec t_1 et la pénétration
+    t_2 (sans la pointe effilée, 12.6.3.1), puis vue en plan, avec la disposition (figure 12.11).
+
+    Une plaque d'acier est hachurée. Charge parallèle au fil : N_f dans les deux vues ; sinon, N_f et son angle theta avec
+    le fil sont dans la vue en plan seulement. Au plus 3 files de 3 tire-fond sont dessinées.
+
+    Args:
+        resultat (Resultat): Trace de verifier_plaque_d_acier_sur_bois() ou de verifier_bois_sur_bois() (12.6.5).
+        principale (str, optional): Non utilisée : les traits sont noirs (CLAUDE.md).
+        accent (str, optional): Couleur de la charge et des cotes. Default to celle de la marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    acier = any(d.description == "Épaisseur de la plaque d'acier" for d in resultat.donnees)
+    theta = _donnee(resultat, r"\theta") or 0
+    # Sens entré (absent à 90°, où aucune extrémité n'est chargée)
+    traction = next((d.valeur == "Traction" for d in resultat.donnees if d.description.startswith("Sens de la charge")),
+                    False)
+    n_c = min(int(next(d.valeur for d in resultat.donnees if d.description.startswith("Nombre de tire-fond par file"))),
+              MAXIMUM_DESSINE)
+    n_R = min(int(_sans_symbole(resultat, "Nombre de files")), MAXIMUM_DESSINE)
+    extremite = "a_L" if traction else "a"
+    rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+    colonnes = [110 + 55 * i for i in range(n_c)]
+    x_lateral, x_bout = colonnes[-1] + 50, colonnes[-1] + 135  # fin de l'élément latéral et de la figure
+
+    # --- Élévation : élément latéral sur l'élément principal
+    y_1, t_1, t_2 = 40, 10 if acier else 24, 72
+    y_2 = y_1 + t_1
+    y_3 = y_2 + t_2
+    y_pointe = y_2 + 60
+    dessin = [f"<path d='M{x_bout} {y_2} H60 V{y_3} H{x_bout}' {_TRAIT}/>", _bout_casse(x_bout, y_2, y_3)]
+    # Plaque d'acier sous une charge à un angle : dessinée autour du groupe, pour ne pas suggérer sa direction, que le
+    # calcul ne connaît pas
+    x_plaque, largeur_plaque = ((colonnes[0] - 22, colonnes[-1] - colonnes[0] + 44) if acier and theta else
+                                (0, x_lateral))
+    if acier:
+        dessin.append(_hachures(x_plaque, y_1, largeur_plaque, t_1, NOIR))
+    else:
+        dessin += [f"<path d='M0 {y_1} H{x_lateral} V{y_2} H0' {_TRAIT}/>", _bout_casse(0, y_1, y_2)]
+    dessin += [_tire_fond_dessine(x, y_1, y_2 + 12, y_pointe) for x in colonnes]
+    x_t_2 = x_bout + 18
+    dessin += [
+        _cote_verticale(x_plaque - 14, y_1, y_2, accent), 
+        # Plaque autour du groupe : étiquette au-dessus de la face du bois
+        _etiquette(x_plaque - 20, y_2 - 6 if acier and theta else y_1 + t_1 / 2 + 6, "t_1", "end"),
+        # t_2 s'arrête au début de la pointe effilée
+        f"<path d='M{colonnes[-1] + 6} {y_pointe - 9} H{x_t_2 + 4} M{x_bout + 4} {y_2} H{x_t_2 + 4}' {rappel}/>",
+        _cote_verticale(x_t_2, y_2, y_pointe - 9, accent), _etiquette(x_t_2 + 8, (y_2 + y_pointe - 9) / 2 + 6, "t_2", "start"),
+    ]
+    if theta == 0:
+        milieu, y_bois = y_1 + t_1 / 2, (y_2 + y_3) / 2
+        dessin += [
+            _fleche_horizontale(-44, milieu, -30, accent) if traction else _fleche_horizontale(-74, milieu, 30, accent),
+            _etiquette(-60, milieu - 14, "N_f"),
+            _fleche_horizontale(x_bout + 50, y_bois, 30, accent) if traction
+            else _fleche_horizontale(x_bout + 80, y_bois, -30, accent),
+            _etiquette(x_bout + 66, y_bois - 14, "N_f"),
+        ]
+
+    # --- Vue en plan : l'élément latéral est sur le dessus, le bout de l'élément principal est caché dessous
+    y, hauteur = y_3 + 62, 44 + 40 * (n_R - 1)
+    files = [y + 22 + 40 * j for j in range(n_R)]
+    if acier and theta:
+        dessin += [f"<path d='M{x_bout} {y} H60 V{y + hauteur} H{x_bout}' {_TRAIT}/>",
+                   f"<rect x='{x_plaque}' y='{y + 6}' width='{largeur_plaque}' height='{hauteur - 12}' {_TRAIT}/>"]
+    elif acier:
+        dessin += [f"<path d='M{x_lateral} {y} H{x_bout} M{x_lateral} {y + hauteur} H{x_bout} M60 {y} H{x_lateral} "
+                   f"M60 {y + hauteur} H{x_lateral} M60 {y} V{y + 8} M60 {y + hauteur - 8} V{y + hauteur}' {_TRAIT}/>"
+                   f"<rect x='0' y='{y + 8}' width='{x_lateral}' height='{hauteur - 16}' {_TRAIT}/>"
+                   f"<path d='M60 {y + 8} V{y + hauteur - 8}' {_TRAIT_CACHE}/>"]
+    else:
+        dessin += [f"<path d='M0 {y} H{x_bout} M0 {y + hauteur} H{x_bout} M{x_lateral} {y} V{y + hauteur}' {_TRAIT}/>",
+                   f"<path d='M60 {y} V{y + hauteur}' {_TRAIT_CACHE}/>", _bout_casse(0, y, y + hauteur)]
+    dessin.append(_bout_casse(x_bout, y, y + hauteur))
+    dessin += [_boulon_vu_de_face(x, j) for x in colonnes for j in files]
+    # Cotes parallèles au fil : distance d'extrémité de l'élément principal, S_P, puis celle de l'élément latéral en bois
+    reperes = {60, *colonnes[:2]} | (set() if acier else {x_lateral, colonnes[-1]})
+    intervalles = [(60, colonnes[0], extremite)]
+    if n_c > 1:
+        intervalles.append((colonnes[0], colonnes[1], "S_P"))
+    if not acier:
+        intervalles.append((colonnes[-1], x_lateral, extremite))
+    dessin.append("<path d='" + " ".join(
+        f"M{x} {y + 12 if x in colonnes else y - 2} V{y - 20}" for x in sorted(reperes)) + f"' {rappel}/>")
+    for x1, x2, symbole in intervalles:
+        dessin += [_cote_horizontale(x1, x2, y - 16, accent), _etiquette((x1 + x2) / 2, y - 23, symbole)]
+    # Cotes perpendiculaires au fil. Distance de rive : e sous une charge parallèle au fil (tableau 12.18) ; sinon, e_Q du
+    # côté où pousse la charge et e_P de l'autre (tableau 12.19)
+    dessin.append("<path d='" + " ".join(f"M{colonnes[0] - 8} {j} H-18" for j in files) + f"' {rappel}/>")
+    if acier or theta:
+        dessin.append(f"<path d='M{56 if acier else -4} {y} H-18 M{56 if acier else -4} {y + hauteur} H-18' {rappel}/>")
+    limites = [y, *files, y + hauteur]
+    symboles = ["e_P" if theta else "e", *["S_Q"] * (n_R - 1), "e_Q" if theta else "e"]
+    for y1, y2, symbole in zip(limites, limites[1:], symboles):
+        dessin += [_cote_verticale(-14, y1, y2, accent), _etiquette(-20, (y1 + y2) / 2 + 6, symbole, "end")]
+    bas = y + hauteur
+    if theta:
+        # Charge dans l'axe du groupe, vers le bas, à l'angle theta du fil (au moins 35° dans le dessin). Traction :
+        # l'élément latéral est tiré vers la gauche, comme dans l'élévation des autres figures
+        alpha = math.radians(max(theta, 35))
+        sens = 0 if theta == 90 else (-1 if traction else 1)
+        cos, sin = sens * math.cos(alpha), math.sin(alpha)
+        x_c, y_c = (colonnes[0] + colonnes[-1]) / 2, y + hauteur / 2
+        # La charge passe par le centre du groupe ; son angle est coté au-dessous de la rive, qui est parallèle au fil
+        x_r, y_r = x_c + hauteur / 2 * cos / sin, y + hauteur
+        x1, y1, x2, y2 = x_r + 28 * cos, y_r + 28 * sin, x_r + 64 * cos, y_r + 64 * sin
+        ailes = [(x2 - 7 * cos + 5 * s * sin, y2 - 7 * sin - 5 * s * cos) for s in (-1, 1)]
+        cote = sens or 1
+        rayon_du_theta = max(36, 14 / math.sin(alpha / 2))
+        dessin.append(
+            f"<path d='M{x_c:.1f} {y_c:.1f} L{x1:.1f} {y1:.1f}' {rappel}/>"
+            f"<path d='M{x1:.1f} {y1:.1f} L{x2:.1f} {y2:.1f} M{ailes[0][0]:.1f} {ailes[0][1]:.1f} L{x2:.1f} {y2:.1f} "
+            f"L{ailes[1][0]:.1f} {ailes[1][1]:.1f}' stroke='{accent}' stroke-width='2' stroke-linecap='round' "
+            f"stroke-linejoin='round'/>"
+            f"<path d='M{x_r + cote * 24:.1f} {y_r} A24 24 0 0 {1 if cote > 0 else 0} {x_r + 24 * cos:.1f} "
+            f"{y_r + 24 * sin:.1f}' stroke='{accent}' stroke-width='1.2'/>"
+            + _etiquette(round(x_r + cote * rayon_du_theta * math.cos(alpha / 2)),
+                         round(y_r + rayon_du_theta * math.sin(alpha / 2) + 7), "θ")
+            + _etiquette(round(x2 - cote * 12), round(y2 + 2), "N_f", "end" if cote > 0 else "start"))
+        bas = y2
+    return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-90 12 {x_bout + 190} {bas + 14 - 12:.0f}' fill='none'>"
+            + "".join(dessin) + "</svg>")
+
+
+def tire_fond_en_arrachement(
+    resultat: Resultat, principale: str = COULEUR_PRINCIPALE, accent: str = COULEUR_ACCENT
+) -> str:
+    """
+    Figure de 12.6.6 (arrachement des tire-fond), sur le modèle des vis à bois : un tire-fond tiré dans son axe par P_fw.
+    Cote : L_t, la partie filetée dans l'élément principal, sans la pointe effilée (12.6.3.1 et 12.6.6.1).
+
+    Args:
+        resultat (Resultat): Trace de verifier_resistance_a_l_arrachement() (12.6.6).
+        principale (str, optional): Non utilisée : les traits sont noirs (CLAUDE.md).
+        accent (str, optional): Couleur de la charge et de la cote. Default to celle de la marque.
+
+    Returns:
+        str: SVG de la figure.
+    """
+    acier = _sans_symbole(resultat, "Élément latéral") == "Plaque d'acier"
+    longueur, filet = (_sans_symbole(resultat, f"Longueur {nom}, pointe comprise")
+                       for nom in ("du tire-fond", "de la partie filetée"))
+    # Ces épaisseurs peuvent être un texte qui commence par les mm (dimension_sans_arrondi_au_mm(), ex. « 6.35 mm »)
+    traversee = sum(float(str(_sans_symbole(resultat, f"Épaisseur de {nom}") or 0).split()[0])
+                    for nom in ("l'élément latéral", "la rondelle"))
+    # Sous le joint, la tige est lisse jusqu'au filet, sauf si le filet commence dans l'élément latéral
+    filet_sous_le_joint = longueur - filet > traversee + 1e-9
+    haut, epaisseur_1, epaisseur_2, x = 62, 10 if acier else 24, 84, 120
+    joint = haut + epaisseur_1
+    y_pointe = joint + 70
+    y_filet = joint + 18 if filet_sous_le_joint else haut + 0.5 * epaisseur_1
+    y_cote = y_filet if filet_sous_le_joint else joint
+    rappel = f"stroke='{accent}' stroke-width='0.8' stroke-dasharray='3 3'"
+    lateral = (_hachures(40, haut, 160, epaisseur_1, NOIR) if acier
+               else f"<rect x='40' y='{haut}' width='160' height='{epaisseur_1}' {_TRAIT}/>")
+    return (
+        f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 0 280 {joint + epaisseur_2 + 12}' fill='none'>"
+        f"{lateral}<rect x='0' y='{joint}' width='240' height='{epaisseur_2}' {_TRAIT}/>"
+        + _tire_fond_dessine(x, haut, y_filet, y_pointe)
+        + _fleche_verticale(x, haut - 14, -36, accent) + _etiquette(x + 12, haut - 28, "P_fw", "start")
+        + f"<path d='M{x + 7} {y_cote:g} H{x + 68} M{x + 6} {y_pointe - 9} H{x + 68}' {rappel}/>"
+        + _cote_verticale(x + 64, y_cote, y_pointe - 9, accent)
+        + _etiquette(x + 72, (y_cote + y_pointe - 9) / 2 + 6, "L_t", "start")
+        + "</svg>"
+    )
+
+
 _FIGURES = {
     "5.4.2": fleche,  # tenue en service : flèche élastique
     "5.4.3": fleche,  # tenue en service : déformation permanente (même figure)
@@ -2056,6 +2243,8 @@ _FIGURES = {
     "12.9.3": clous,  # résistance latérale des clous et des pointes (disposition et épaisseurs)
     "12.11.3": clous,  # résistance latérale des vis à bois : même figure, avec des vis
     "12.11.4": vis_en_arrachement,
+    "12.6.5": tire_fond,  # résistance latérale des tire-fond (plaque d'acier ou bois sur bois)
+    "12.6.6": tire_fond_en_arrachement,
 }
 
 
@@ -2188,6 +2377,8 @@ _ICONES = {
     "12.11.3": "vis",  # résistance latérale des vis à bois
     "12.11.4": "vis",  # arrachement des vis à bois
     "12.4.4": "boulons",  # résistance latérale des boulons
+    "12.6.5": "tire_fond",  # résistance latérale des tire-fond
+    "12.6.6": "tire_fond",  # arrachement des tire-fond
 }
 
 

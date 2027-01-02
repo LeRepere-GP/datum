@@ -344,6 +344,8 @@ def test_icone_par_defaut():
         ("12.11.3", "vis"),  # résistance latérale des vis à bois
         ("12.11.4", "vis"),  # arrachement des vis à bois
         ("12.4.4", "boulons"),
+        ("12.6.5", "tire_fond"),
+        ("12.6.6", "tire_fond"),
     ],
 )
 def test_icone_de_l_article(article, nom):
