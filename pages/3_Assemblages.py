@@ -1,13 +1,15 @@
 """
 Page Streamlit : calcul des assemblages (CSA O86:19, chapitre 12), datum-retours #30.
 
-Parcours guidé (interface_parcours.py, demande de Gabriel du 1er janv. 2027) : l'attache (clous, vis ou boulons), les
+Parcours guidé (interface_parcours.py, demande de Gabriel du 1er janv. 2027) : l'attache (clous, vis, boulons ou tire-fond), les
 éléments assemblés, les conditions, puis la charge et le nombre d'attaches. Le résultat est toujours visible. Chaque
 attache a ses propres entrées ; à la fin, le même assemblage peut être repris avec une autre attache. Chaque élément de l'assemblage a ses propres entrées (épaisseur et bois), sans passer par la
 pièce de la page Bois de sciage. Aucune logique de calcul ici : le moteur (moteur/) fait tous les calculs.
 """
 
 # IMPORTS
+import math
+
 import streamlit as st
 
 import acces
@@ -25,6 +27,7 @@ from interface_commune import (
     choisir_les_charges_de_K_D,
     valeur_de_l_etape,
 )
+from moteur.commun.disposition_proposee import disposition_proposee
 from moteur.commun.figures import figure, largeur_de_la_vue, modes_de_rupture_des_clous
 from moteur.commun.nombres import cs
 from moteur.commun.piece import lire_piece
@@ -43,6 +46,12 @@ from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons impo
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_4_boulons_et_goujons.art_12_4_4_resistance_laterale import (
     art_12_4_4_2_exigences as art_12_4_4_2,
+)
+from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_6_tire_fond import (
+    art_12_6_2_disposition_des_tire_fond_dans_les_assemblages as art_12_6_2,
+    art_12_6_3_profondeur_de_penetration_des_tire_fond as art_12_6_3,
+    art_12_6_5_resistance_laterale as art_12_6_5,
+    art_12_6_6_resistance_a_l_arrachement as art_12_6_6,
 )
 from moteur.normes.csa_o86_19.ch_12_assemblages.art_12_9_clous_et_pointes import (
     art_12_9_2_configuration_des_assemblages as art_12_9_2,
@@ -337,7 +346,8 @@ def etapes_des_modes(resultat) -> list:
 # ---- en-tête ----
 config.configurer_page("Assemblages")
 # Attaches offertes au compte connecté (acces.py, ACCES_GROUPE_LANTIER.md)
-ATTACHES = {"clous": ("Clous", "12.9.3"), "vis": ("Vis", "12.11.3"), "boulons": ("Boulons", "12.4.4")}  # nom, icône
+ATTACHES = {"clous": ("Clous", "12.9.3"), "vis": ("Vis", "12.11.3"), "boulons": ("Boulons", "12.4.4"),
+            "tirefond": ("Tire-fond", "12.6.5")}  # nom, icône
 ONGLETS_POSSIBLES = {cle: nom for cle, (nom, _) in ATTACHES.items()}
 OFFERTS = [cle for cle in ONGLETS_POSSIBLES if acces.permis(cle)]
 if not OFFERTS:
@@ -400,7 +410,7 @@ def afficher_la_figure(attache: str, *figures: tuple[str, float]) -> None:
     cachées (interface_parcours.py).
 
     Args:
-        attache (str): « clous », « vis » ou « boulons ».
+        attache (str): « clous », « vis », « boulons » ou « tirefond ».
         *figures (tuple[str, float]): (SVG, largeur en unités du SVG pour une échelle de 360).
     """
     FIGURES[attache] = [(svg, round(largeur / 360 * largeur_de_la_vue(svg))) for svg, largeur in figures]
@@ -426,18 +436,25 @@ def texte_des_elements(epaisseurs: list, materiau: str, bois: list[str], avec_pl
     return texte + (f" · angle de {angle}°" if angle else "")
 
 
+ATTACHES_AVEC_ARRACHEMENT = ("vis", "tirefond")  # « Vérifier aussi l'arrachement » et sa charge P_fw
+
+
 def arrachement_laisse(attache: str) -> bool:
-    """True si l'assemblage vient de vis tirées en arrachement (ou en est un) : P_fw n'est reprise par aucune attache."""
-    if not st.session_state.get("vis_arrachement"):
+    """
+    True si l'assemblage vient d'attaches tirées en arrachement, mais que « attache » ne vérifie pas cette charge, ou si
+    « attache » la vérifie elle-même : P_fw ne suit alors pas vers une attache sans arrachement.
+    """
+    if not any(st.session_state.get(f"{autre}_arrachement") for autre in ATTACHES_AVEC_ARRACHEMENT):
         return False
-    return attache == "vis" or bool(st.session_state.get(f"assemblages_arrachement_laisse_{attache}"))
+    return bool((attache in ATTACHES_AVEC_ARRACHEMENT and st.session_state.get(f"{attache}_arrachement"))
+                or st.session_state.get(f"assemblages_arrachement_laisse_{attache}"))
 
 
 def rappeler_l_arrachement(attache: str) -> None:
-    """Assemblage repris de vis tirées en arrachement : cette charge n'est pas vérifiée pour les clous ni les boulons."""
-    if arrachement_laisse(attache):
-        alerter(attache, "La charge d'arrachement entrée pour les vis n'est pas vérifiée ici : seule la charge latérale "
-                "$N_f$ a été reprise.")
+    """Assemblage repris d'attaches tirées en arrachement : cette charge n'est pas vérifiée pour celles-ci."""
+    if arrachement_laisse(attache) and not st.session_state.get(f"{attache}_arrachement"):
+        alerter(attache, "La charge d'arrachement entrée pour une autre attache n'est pas vérifiée ici : seule la charge "
+                "latérale $N_f$ a été reprise.")
 
 
 def texte_des_conditions(duree: str, *autres: tuple[bool, str]) -> str:
@@ -1001,6 +1018,7 @@ if "vis" in OUVERTES:
         if parcours.calcul_choisi() == "vis":  # les autres titres sont cachés (rapidité)
             afficher_titre_de_l_onglet("Vis à bois : résistance latérale (12.11.3) et arrachement (12.11.4)", "12.11.3")
         acces.avertir_si_en_test("vis")
+        rappeler_l_arrachement("vis")  # ex. tire-fond, puis boulons, puis vis : la charge n'a pas suivi
         with st.container(horizontal_alignment="center"):
             # Étape « Charge et nombre » : places des charges, à côté des résistances
             PLACE_DE_L_ARRACHEMENT = st.container(width=550)
@@ -1828,6 +1846,480 @@ if "boulons" in OUVERTES:
                         afficher_voir_plus_des_boulons(boulons_verifies)
 
 
+# Tire-fond (12.6, issue #61) : même principe proactif. Dès l'ouverture, une plaque d'acier de 6 mm fixée à la face d'un
+# 6x6 S-P-F par 4 tire-fond de 1/2 po est calculée. Latéral (12.6.5) et arrachement (12.6.6) en option.
+NOM_TIREFOND = "Tire-fond : résistance latérale (12.6.5)"
+NOM_TIREFOND_ARRACHEMENT = "Tire-fond : arrachement (12.6.6)"
+LATERAL_EN_ACIER = "Plaque d'acier sur bois"
+ASSEMBLAGES_A_TIRE_FOND = (LATERAL_EN_ACIER, "Bois sur bois")
+# Texte affiché -> diamètre en po ; longueur affichée -> longueur en mm
+_NOMS_DES_TIRE_FOND = {0.25: "1/4 po", 0.375: "3/8 po", 0.5: "1/2 po", 0.625: "5/8 po", 0.75: "3/4 po"}
+DIAMETRES_DES_TIRE_FOND = {
+    f"{_NOMS_DES_TIRE_FOND[po]} ({po * 25.4:.1f} mm)": po for po in art_12_6_3.DIAMETRES_COURANTS_PO}
+DIAMETRE_PAR_DEFAUT_DU_TIRE_FOND = list(DIAMETRES_DES_TIRE_FOND)[2]  # 1/2 po
+LONGUEUR_PROPOSEE, AUTRE_LONGUEUR = "Proposée", "Autre longueur"
+LONGUEURS_DES_TIRE_FOND = {
+    f"{po} po ({po * 25.4:.0f} mm)": po * 25.4 for po in art_12_6_3.LONGUEURS_COURANTES_PO}
+LARGEUR_DE_PLAQUE_PAR_DEFAUT = 100.0  # mm
+
+
+def choisir_la_piece_des_tire_fond(nom: str, cle: str, colonne, par_defaut: str):
+    """
+    Pièce et essence d'un élément assemblé par des tire-fond. Sans classe : 12.6 demande seulement G (tableau A.11) et,
+    sous les rondelles, f_cp (tableau 6.4), qui dépendent de l'essence.
+
+    Returns:
+        tuple | None: (dimensions de la pièce, groupe d'essences) ; None si la pièce est refusée (message affiché).
+    """
+    texte = champ_garde(
+        colonne.text_input, nom, f"{cle}_piece", par_defaut, icon=":material/straighten:",
+        help="Épaisseur (dans le sens du tire-fond) x hauteur. Ex. : 6x6 ; 4x6 vert ; 89 x 140 mm. Même écriture que la "
+        "page Bois de sciage.",
+    )
+    essence = GROUPES_D_ESSENCES[champ_garde(
+        colonne.selectbox, "Essence", f"{cle}_bois", BOIS_PAR_DEFAUT, options=list(GROUPES_D_ESSENCES),
+        help="Bois MSR ou MEL : choisir son essence. G et f_cp sont alors ceux du bois classé visuellement.",
+    )]
+    try:
+        piece = tableau_A_3.dimensions_de_la_piece(lire_piece(texte))
+        if piece.nombre_de_plis != 1:
+            raise ValueError("éléments composés non offerts pour les tire-fond : entrer un seul pli")
+    except ValueError as error:
+        colonne.error(f"« {texte} » : {str(error).rstrip('.')}.", icon=":material/error:")
+        return None
+    colonne.caption(f"Épaisseur {iu.texte(piece.b, 'dimension')}, hauteur {iu.texte(piece.d, 'dimension')}")
+    return piece, essence
+
+
+def afficher_voir_plus_des_tire_fond(*traces) -> None:
+    """« Voir plus » de l'onglet Tire-fond : les étapes des résistances. Le détail complet est dans la note PDF."""
+    symboles = ("p_u", "P_u", "q_u", "Q_u", "J_{PL}", "J_G", "P_r", "N_r", "L_t", "y_w", "Y_w", "P_{rw}", "Q_r")
+    for trace in traces:
+        for etape in trace.etapes:
+            if etape.symbole in symboles:
+                afficher_une_etape(etape)
+
+
+if "tirefond" in OUVERTES:
+    with ONGLETS["tirefond"]:
+        if parcours.calcul_choisi() == "tirefond":  # les autres titres sont cachés (rapidité)
+            afficher_titre_de_l_onglet("Tire-fond : résistance latérale (12.6.5) et arrachement (12.6.6)", "12.6.5")
+        acces.avertir_si_en_test("tirefond")
+        rappeler_l_arrachement("tirefond")
+        with st.container(horizontal_alignment="center"):
+            # Étape « Charge et nombre » : les charges à côté des résistances, puis les tire-fond
+            with st.container(width=550):
+                TF_ARRACHEMENT = st.toggle(
+                    "Vérifier aussi l'arrachement (12.6.6)", key="tirefond_arrachement",
+                    help="Charge dans l'axe des tire-fond, posés dans la face de l'élément principal.",
+                )
+            COL_N_F_TF, COL_N_R_TF = st.columns(2, width=550)
+            PLACE_DE_P_FW_TF = st.container(width=550)
+            with st.container(width=550):
+                # Champs créés plus bas dans leur place : ils dépendent des éléments et du diamètre
+                COL_DIAMETRE_TF, COL_LONGUEUR_TF = st.columns(2)
+                po = DIAMETRES_DES_TIRE_FOND[COL_DIAMETRE_TF.selectbox(
+                    "Diamètre du tire-fond, $d_F$", options=list(DIAMETRES_DES_TIRE_FOND), key="tirefond_diametre",
+                    index=list(DIAMETRES_DES_TIRE_FOND).index(DIAMETRE_PAR_DEFAUT_DU_TIRE_FOND),
+                    help="Tire-fond ASME B18.2.1 en acier ASTM A307 nuance A ou SAE J429 nuance 1, f_y = 310 MPa "
+                    "(12.6.1.1 et 12.6.5.1.2).",
+                )]
+                d_F_TF, pointe_courante = po * 25.4, art_12_6_3.POINTES_COURANTES[po]
+                PLACE_DE_LA_LONGUEUR_TF = COL_LONGUEUR_TF.container()
+                PLACE_DU_NOMBRE_TF = st.empty()
+                PLACE_DU_SENS_TF = st.empty()
+                PLACE_DES_OPTIONS_TF = st.container()
+
+            # --- 1. Étape « Éléments »
+            with ELEMENTS["tirefond"]:
+                TF_ACIER = (st.segmented_control(
+                    "Assemblage", options=ASSEMBLAGES_A_TIRE_FOND, default=LATERAL_EN_ACIER, key="tirefond_assemblage",
+                    width="stretch", help="12.6.1.1 : deux éléments. Le tire-fond traverse l'élément latéral (côté tête) et "
+                    "se visse dans l'élément principal.",
+                ) or LATERAL_EN_ACIER) == LATERAL_EN_ACIER
+                COL_1, COL_2 = st.columns(2)
+                plaque_TF = piece_laterale_TF = epaisseur_plaque_TF = largeur_plaque_TF = None
+                if TF_ACIER:
+                    materiau_TF, epaisseur_courante, fin_de_cle = ACIERS_DES_PLAQUES[champ_garde(
+                        COL_1.selectbox, "Acier", "tirefond_acier", next(iter(ACIERS_DES_PLAQUES)),
+                        options=list(ACIERS_DES_PLAQUES),
+                    )]
+                    epaisseur_plaque_TF = dimension_ou_defaut(
+                        "Épaisseur de la plaque", f"tirefond_t_plaque{fin_de_cle}", COL_1, epaisseur_courante,
+                        "Épaisseur de la plaque d'acier.")
+                    largeur_plaque_TF = dimension_ou_defaut(
+                        "Largeur de la plaque", "tirefond_largeur_plaque", COL_1, LARGEUR_DE_PLAQUE_PAR_DEFAUT,
+                        "Perpendiculairement au fil du bois. Sert à J_G (tableau 12.3), à partir de 3 tire-fond par file. "
+                        "Champ vide : plus large au besoin, pour toutes les files.")
+                    LARGEUR_ENTREE_TF = bool(str(st.session_state.get("tirefond_largeur_plaque") or "").strip())
+                    plaque_TF = choisir_l_acier(materiau_TF, fin_de_cle, COL_1, "tirefond")
+                else:
+                    piece_laterale_TF = choisir_la_piece_des_tire_fond(
+                        "Élément latéral (côté tête)", "tirefond_lateral", COL_1, "2x8")
+                piece_principale_TF = choisir_la_piece_des_tire_fond(
+                    "Élément principal (côté pointe)", "tirefond_principal" if TF_ACIER else "tirefond_principal_bois",
+                    COL_2, "6x6" if TF_ACIER else "6x8")
+                if not TF_ACIER:
+                    st.caption("Les deux éléments ont la même direction de fil.")
+                ANGLE_TF = st.number_input(
+                    "Angle entre la charge et le fil, $\\theta$ (°)", min_value=0, max_value=90, value=0, step=15,
+                    key="tirefond_angle", help="0° : charge parallèle au fil. 90° : perpendiculaire (ex. lambourde fixée à une "
+                    "poutre). Entre les deux : N_r de 12.6.5.1.1.",
+                )
+                elements_valides("tirefond", piece_principale_TF is not None and (
+                    None not in (epaisseur_plaque_TF, largeur_plaque_TF) if TF_ACIER else piece_laterale_TF is not None))
+
+            # --- 2. Étape « Conditions »
+            with CONDITIONS["tirefond"]:
+                duree_TF = DUREES[st.radio(
+                    "Durée d'application de la charge", options=DUREES, index=1, key="tirefond_duree_de_la_charge",
+                    horizontal=True)]
+                charges_TF, SOURCE_KD_TF = (
+                    choisir_les_charges_de_K_D("tirefond_") if duree_TF == "continue" else (None, "Tableau 5.1"))
+                K_D_TF = art_5_3.K_D_selon_les_charges(duree_TF, **(charges_TF or {}))
+                TF_HUMIDE = st.checkbox("Utilisation en milieu humide", key="tirefond_milieu_humide",
+                                        help="Tableaux 12.1 (K_SF) et 6.10 (K_Scp, sous les rondelles).")
+                TF_VERT = st.checkbox(
+                    "Bois vert à la fabrication de l'assemblage (> 19 %)", key="tirefond_vert",
+                    help="Tableau 12.1 (K_SF). Pris d'office si une pièce est entrée « vert ».")
+                TF_TRAITE_COCHE = st.checkbox(
+                    "Bois traité", key="tirefond_bois_traite",
+                    help="12.2.1.7.3 : aucune valeur de K_T pour les assemblages.")
+                TF_INCISE = st.checkbox(
+                    "Bois incisé", key="tirefond_bois_incise",
+                    help="Tableau 6.11 : K_T de f_cp sous les rondelles, pour une épaisseur d'au plus 89 mm. Sans « Bois "
+                    "traité », le bois est considéré comme traité.")
+                TF_TRAITE = TF_TRAITE_COCHE or TF_INCISE
+
+            # --- 3. Les charges
+            N_f_TF = iu.champ(
+                "$N_f$ ({unite})", "force", key="tirefond_nf", conteneur=COL_N_F_TF, min_value=0.0,
+                placeholder="Charge latérale pondérée", icon=":material/input:",
+                help="Charge latérale pondérée totale sur l'assemblage (symbole de 12.4.4.2).",
+            )
+            P_fw_TF = None
+            if TF_ARRACHEMENT:
+                COL_P_FW_TF, COL_P_R_TF = PLACE_DE_P_FW_TF.columns(2)
+                P_fw_TF = iu.champ(
+                    "$P_{fw}$ ({unite})", "force", key="tirefond_pfw", conteneur=COL_P_FW_TF, min_value=0.0,
+                    placeholder="Charge d'arrachement pondérée", icon=":material/input:",
+                    help="Charge d'arrachement pondérée totale sur l'assemblage (12.6.6).",
+                )
+
+            # --- 4. Le tire-fond et la disposition : valeurs courantes proposées, à ajuster au besoin
+            TF_VALIDE = not ENTREES_REFUSEES["tirefond"]
+            tirefond_verifie = arrachement_TF = None
+            defauts_TF, defauts_arrachement_TF = [], []  # (nom du champ, source de sa valeur par défaut)
+            longueur_TF = longueur_proposee_TF = None
+            if TF_VALIDE:
+                principale_TF, essence_TF = piece_principale_TF
+                epaisseur_laterale_TF = epaisseur_plaque_TF if TF_ACIER else piece_laterale_TF[0].b
+            # Le tableau 12.4 commence à 1/2 po : la rondelle d'un tire-fond plus petit est demandée
+            RONDELLE_A_ENTRER_TF = not TF_ACIER and d_F_TF < 12.7 - 1e-9
+            with PLACE_DES_OPTIONS_TF.expander(
+                    "Filet, pointe" + ("" if TF_ACIER else ", rondelle") + " et espacements", icon=":material/grid_on:",
+                    expanded=RONDELLE_A_ENTRER_TF and not st.session_state.get("tirefond_rondelle")):
+                st.caption("Champs vides : dimensions courantes et espacements minimaux de 12.6.2. Le groupe est centré dans "
+                           "la hauteur du bois. Une file est une rangée de tire-fond parallèle au fil."
+                           + (" Calcul sans rondelle (12.2.2.4.2)." if TF_ACIER else ""))
+                COLS_TIGE, COLS_RONDELLE = st.columns(2), st.columns(2)
+                COLS_ESPACEMENTS, COLS_EXTREMITES = st.columns(2), st.columns(2)
+
+            def option_TF(nom: str, cle: str, colonne, par_defaut: float, aide: str, source: str,
+                          defauts: list[tuple[str, str]]):
+                """Champ facultatif : sa valeur courante s'il est vide, notée « par défaut » dans la trace."""
+                valeur, defaut = iu.champ_avec_defaut(
+                    f"{nom} ({{unite}})", "dimension", f"tirefond_{cle}", par_defaut, colonne, min_value=0.0, help=aide)
+                if defaut:
+                    defauts.append((nom, source))
+                return valeur or None
+
+            pointe_TF = option_TF(
+                "Pointe effilée", "pointe", COLS_TIGE[0], pointe_courante,
+                "Longueur de la pointe, qui ne compte pas dans la pénétration (12.6.3.1).",
+                "valeur courante du manuel CWC 2021, vol. 1, p. 499", defauts_TF)
+            rondelle_TF = None
+            if not TF_ACIER:
+                aide_rondelle = "Rondelle ronde en acier, exigée entre le bois et la tête (12.2.2.4.1)."
+                if RONDELLE_A_ENTRER_TF:  # aucune valeur par défaut : une trop grande rondelle serait non conservatrice
+                    epaisseur_courante_rondelle = 0
+                    diametre_rondelle = iu.champ(
+                        "Diamètre de la rondelle ({unite})", "dimension", key="tirefond_rondelle",
+                        conteneur=COLS_RONDELLE[0], min_value=0.0, placeholder="À entrer", help=aide_rondelle)
+                else:
+                    courante = art_12_6_6.rondelle_courante(d_F_TF)
+                    epaisseur_courante_rondelle = courante.epaisseur
+                    diametre_rondelle = option_TF(
+                        "Diamètre de la rondelle", "rondelle", COLS_RONDELLE[0], courante.dimension_exterieure,
+                        aide_rondelle, "tableau 12.4", defauts_TF)
+                # L'épaisseur courante suit le diamètre entré : au moins le dixième (12.2.2.4.3)
+                epaisseur_rondelle = option_TF(
+                    "Épaisseur de la rondelle", "epaisseur_rondelle", COLS_RONDELLE[1],
+                    max(epaisseur_courante_rondelle, art_12_6_6.epaisseur_minimale_de_la_rondelle(diametre_rondelle or 0)),
+                    "À l'arrachement, au moins le dixième du diamètre (12.2.2.4.3).",
+                    "minimum de 12.2.2.4.3" + ("" if RONDELLE_A_ENTRER_TF else " et du tableau 12.4"),
+                    defauts_TF)
+                if diametre_rondelle and epaisseur_rondelle:
+                    rondelle_TF = art_12_6_6.Rondelle(diametre_rondelle, epaisseur_rondelle)
+            TF_VALIDE = TF_VALIDE and bool(pointe_TF) and (TF_ACIER or rondelle_TF is not None)
+
+            if TF_VALIDE:
+                traversee_TF = epaisseur_laterale_TF + (rondelle_TF.epaisseur if rondelle_TF else 0)
+                longueur_proposee_TF = art_12_6_3.longueur_proposee(d_F_TF, pointe_TF, traversee_TF, principale_TF.b)
+            with PLACE_DE_LA_LONGUEUR_TF:
+                nom_des_longueurs_TF = {valeur: nom for nom, valeur in LONGUEURS_DES_TIRE_FOND.items()}
+                choix_TF = st.selectbox(
+                    "Longueur", options=[LONGUEUR_PROPOSEE, *LONGUEURS_DES_TIRE_FOND, AUTRE_LONGUEUR], key="tirefond_longueur",
+                    format_func=lambda l: f"{l} : {nom_des_longueurs_TF[longueur_proposee_TF]}"
+                    if l == LONGUEUR_PROPOSEE and longueur_proposee_TF else l,
+                    help="Sous la tête, pointe comprise. « Proposée » : la plus courte qui pénètre de 8 d_F (J_PL = 1.0, "
+                    "12.6.5.1.1) sans ressortir de l'élément principal, sinon la plus longue qui n'en ressort pas.",
+                )
+                longueur_TF = (
+                    longueur_proposee_TF if choix_TF == LONGUEUR_PROPOSEE else
+                    iu.champ("Longueur entrée ({unite})", "dimension", key="tirefond_longueur_entree", min_value=0.0,
+                             placeholder="Longueur") if choix_TF == AUTRE_LONGUEUR
+                    else LONGUEURS_DES_TIRE_FOND[choix_TF])
+            filet_TF = None
+            if TF_ARRACHEMENT and longueur_TF:
+                filet_TF = option_TF(
+                    "Partie filetée", "filet", COLS_TIGE[1], art_12_6_3.longueur_filetee_courante(longueur_TF),
+                    "Longueur filetée, pointe comprise.",
+                    "moindre de L / 2 + 12.7 mm et de 152 mm (manuel CWC 2021, vol. 1, p. 499)",
+                    defauts_arrachement_TF)
+
+            # Sens de la charge, sans objet à 90° : aucune extrémité n'est chargée (tableau 12.19)
+            TF_TRACTION = True
+            if ANGLE_TF < 90:
+                TF_TRACTION = (champ_garde(
+                    PLACE_DU_SENS_TF.segmented_control, "Charge latérale", "tirefond_sens", "Traction",
+                    options=SENS_DE_LA_CHARGE, width="stretch",
+                    help="Traction : la charge tire l'élément vers son extrémité assemblée, distance $a_L$ du tableau "
+                    "12.18. Compression : distance $a$.",
+                ) or "Traction") == "Traction"
+
+            # Espacements : les minimums de la norme, ou la rondelle si elle est plus large (bois sur bois, 12.2.2.4.1)
+            S_P_TF = S_Q_TF = extremite_TF = extremite_laterale_TF = None
+            if TF_VALIDE and longueur_TF and pointe_TF < longueur_TF:
+                t_2_TF = art_12_6_3.t_2(longueur_TF, pointe_TF, traversee_TF, principale_TF.b)
+                try:
+                    minimums_TF = art_12_6_2.espacements_minimaux_de_l_assemblage(
+                        d_F_TF, ANGLE_TF, t_2_TF, None if TF_ACIER else epaisseur_laterale_TF, TF_TRACTION)
+                except ValueError:
+                    # Élément trop mince ou pénétration trop courte : la vérification refuse plus bas, avec sa raison
+                    minimums_TF = art_12_6_2.espacements_minimaux_charge_parallele(d_F_TF)
+                plancher = rondelle_TF.dimension_exterieure if rondelle_TF else 0
+                source_espacement = "minimums de 12.6.2" + (" ou largeur de la rondelle" if plancher else "")
+                symbole_extremite = "a_L" if TF_TRACTION and ANGLE_TF < 90 else "a"
+                S_P_TF = option_TF("$S_P$", "S_P", COLS_ESPACEMENTS[0], max(minimums_TF["S_P"], plancher),
+                                   "Espacement parallèle au fil, entre les tire-fond d'une file.", source_espacement, defauts_TF)
+                S_Q_TF = option_TF("$S_Q$", "S_Q", COLS_ESPACEMENTS[1], max(minimums_TF["S_Q"], plancher),
+                                   "Espacement perpendiculaire au fil, entre les files.", source_espacement, defauts_TF)
+                extremite_TF = option_TF(
+                    f"${symbole_extremite}$" + ("" if TF_ACIER else ", élément principal"),
+                    f"{symbole_extremite}_principal", COLS_EXTREMITES[0], minimums_TF[symbole_extremite],
+                    "Du bout de l'élément au tire-fond le plus près, parallèlement au fil.", "minimums de 12.6.2", defauts_TF)
+                if not TF_ACIER:
+                    extremite_laterale_TF = option_TF(
+                        f"${symbole_extremite}$, élément latéral", f"{symbole_extremite}_lateral", COLS_EXTREMITES[1],
+                        minimums_TF[symbole_extremite],
+                        "Du bout de l'élément au tire-fond le plus près, parallèlement au fil.", "minimums de 12.6.2", defauts_TF)
+
+            # --- 5. Le calcul
+            n_c_TF, n_R_TF = (st.session_state.get(f"tirefond_{cle}") for cle in ("par_file", "files"))
+            proposition_TF, calculs_TF, nombre_entre_TF = None, {}, None not in (n_c_TF, n_R_TF)
+            with st.container(width=550):
+                if longueur_TF is None and TF_VALIDE:
+                    st.info("Entrez la longueur du tire-fond.", icon=":material/info:")
+                elif TF_VALIDE and pointe_TF >= longueur_TF:
+                    st.error("12.6.3.1 : la pointe effilée doit être plus courte que le tire-fond.", icon=":material/error:")
+                elif RONDELLE_A_ENTRER_TF and not st.session_state.get("tirefond_rondelle"):
+                    st.info("Entrez le diamètre de la rondelle : le tableau 12.4 n'en donne pas sous 1/2 po.",
+                            icon=":material/info:")
+                elif not TF_VALIDE or None in (S_P_TF, S_Q_TF, extremite_TF) or (
+                        not TF_ACIER and extremite_laterale_TF is None) or (TF_ARRACHEMENT and filet_TF is None):
+                    st.info("Corrigez l'entrée refusée pour calculer l'assemblage.", icon=":material/info:")
+                elif TF_ACIER and plaque_TF is None:
+                    st.info("Entrez $f_u$ de l'acier pour calculer l'assemblage.", icon=":material/info:")
+                else:
+                    conditions_TF = dict(
+                        bois_vert_a_la_fabrication=TF_VERT or principale_TF.vert or (
+                            not TF_ACIER and piece_laterale_TF[0].vert),
+                        milieu_humide=TF_HUMIDE, K_D=K_D_TF, source_K_D=SOURCE_KD_TF, S_P=S_P_TF, S_Q=S_Q_TF)
+                    G_TF = tableau_A_11.G(essence_TF)
+
+                    def largeur_de_la_plaque_TF(n_R: int) -> float:
+                        """
+                        Largeur entrée, sinon 100 mm ou, si le groupe en demande plus, la largeur des files plus 1.5 d_F de
+                        chaque côté, aux 10 mm supérieurs : une valeur que l'utilisateur n'a pas entrée n'écarte jamais une
+                        disposition.
+                        """
+                        if LARGEUR_ENTREE_TF:
+                            return largeur_plaque_TF
+                        return max(LARGEUR_DE_PLAQUE_PAR_DEFAUT, math.ceil(((n_R - 1) * S_Q_TF + 3 * d_F_TF) / 10) * 10)
+
+                    def lateral_TF(n_c: int, n_R: int):
+                        """12.6.5 : charge latérale, pour une disposition."""
+                        if TF_ACIER:
+                            return art_12_6_5.verifier_plaque_d_acier_sur_bois(
+                                d_F_TF, longueur_TF, pointe_TF, epaisseur_plaque_TF, plaque_TF.f_u, principale_TF.b,
+                                principale_TF.d, G_TF, ANGLE_TF, n_c, n_R, extremite_TF, element_en_traction=TF_TRACTION,
+                                largeur_de_la_plaque=largeur_de_la_plaque_TF(n_R), acier=plaque_TF.materiau, N_f=N_f_TF or None,
+                                **conditions_TF)
+                        laterale, essence_laterale = piece_laterale_TF
+                        return art_12_6_5.verifier_bois_sur_bois(
+                            d_F_TF, longueur_TF, pointe_TF, rondelle_TF.epaisseur,
+                            art_12_6_5.ElementEnBois(laterale.b, laterale.d, tableau_A_11.G(essence_laterale),
+                                                     extremite_laterale_TF, TF_TRACTION),
+                            art_12_6_5.ElementEnBois(principale_TF.b, principale_TF.d, G_TF, extremite_TF, TF_TRACTION),
+                            ANGLE_TF, n_c, n_R, N_f=N_f_TF or None, **conditions_TF)
+
+                    def en_arrachement_TF(n_c: int, n_R: int):
+                        """12.6.6 : arrachement, pour une disposition."""
+                        return art_12_6_6.verifier_resistance_a_l_arrachement(
+                            d_F_TF, longueur_TF, filet_TF, pointe_TF,
+                            art_12_6_6.PlaqueDAcier(epaisseur_plaque_TF) if TF_ACIER else
+                            art_12_6_6.element_lateral_en_bois_de_sciage(
+                                piece_laterale_TF[0].b, piece_laterale_TF[0].d, piece_laterale_TF[1], TF_HUMIDE, TF_TRAITE,
+                                TF_INCISE),
+                            principale_TF.b, principale_TF.d, art_12_6_6.ESSENCES_DE_12_6_3_2[essence_TF], G_TF, n_c, n_R,
+                            rondelle=rondelle_TF, P_fw=P_fw_TF or None, **conditions_TF)
+
+                    # Les deux calculs avec la même disposition ; si l'un est refusé partout, l'autre est donné seul et la
+                    # raison du refus est affichée (jamais ignoré en silence)
+                    calculs_TF = {NOM_TIREFOND: (lateral_TF, N_f_TF)}
+                    if TF_ARRACHEMENT:
+                        calculs_TF[NOM_TIREFOND_ARRACHEMENT] = (en_arrachement_TF, P_fw_TF)
+                    essais = [tuple(calculs_TF)]
+                    if TF_ARRACHEMENT:
+                        # Seul : d'abord celui qui a une charge
+                        essais += [(nom,) for nom in sorted(calculs_TF, key=lambda nom: not calculs_TF[nom][1])]
+                    for noms in essais:
+                        proposition_TF = disposition_proposee(
+                            lambda n_c, n_R, noms=noms: [calculs_TF[nom][0](n_c, n_R) for nom in noms],
+                            any(calculs_TF[nom][1] for nom in noms), n_c_TF, n_R_TF)
+                        if proposition_TF:
+                            break
+                    if proposition_TF:
+                        n_c_TF, n_R_TF, traces_TF = proposition_TF
+                        NOTE.update(zip(noms, traces_TF))
+                        tirefond_verifie = NOTE.get(NOM_TIREFOND)
+                        arrachement_TF = NOTE.get(NOM_TIREFOND_ARRACHEMENT)
+                    for nom, (calculer, _) in calculs_TF.items():
+                        if nom in NOTE:
+                            continue
+                        try:  # la raison du refus : celle de la disposition affichée, sinon du plus petit groupe
+                            calculer(n_c_TF or 1, n_R_TF or 1)
+                        except ValueError as error:
+                            st.error(f"{nom.split(' : ')[1].capitalize()} : calcul refusé. {error}", icon=":material/error:")
+                            ALERTES["tirefond"].append(f"Calcul refusé : {nom.split(' : ')[1]}.")
+
+                    # Seulement les charges vraiment vérifiées : jamais celle d'un calcul refusé
+                    CHARGES_VERIFIEES_TF = [
+                        symbole for symbole, trace in (("N_f", tirefond_verifie), ("P_fw", arrachement_TF))
+                        if trace is not None and trace.verification is not None]
+
+                    def sert(nom: str) -> bool:
+                        """S_P et S_Q sont sans objet avec un seul tire-fond par file ou une seule file."""
+                        return not (nom == "$S_P$" and n_c_TF == 1 or nom == "$S_Q$" and n_R_TF == 1)
+
+                    for trace, defauts in (
+                        (tirefond_verifie, [d for d in defauts_TF if d[0] != "Diamètre de la rondelle"]),
+                        # L'arrachement ne vérifie pas les distances d'extrémité
+                        (arrachement_TF, [d for d in defauts_TF if not d[0].startswith("$a")] + defauts_arrachement_TF),
+                    ):
+                        if trace is None:
+                            continue
+                        # Une note par source, ex. « S_P, S_Q, a_L : minimums de 12.6.2. »
+                        for source in dict.fromkeys(source for _, source in defauts):
+                            noms_par_defaut = [nom.replace("$", "") for nom, s in defauts if s == source and sert(nom)]
+                            if noms_par_defaut:
+                                trace.ajouter_valeur_par_defaut(f"{' ; '.join(noms_par_defaut)} : {source}.")
+                        if trace is tirefond_verifie and TF_ACIER and n_c_TF > 2 and not LARGEUR_ENTREE_TF:
+                            trace.ajouter_valeur_par_defaut(
+                                f"Largeur de la plaque d'acier : {iu.texte(largeur_de_la_plaque_TF(n_R_TF), 'dimension')}.")
+                        if CHARGES_VERIFIEES_TF and not nombre_entre_TF:
+                            trace.ajouter_note(
+                                f"Nombre de tire-fond proposé par Datum : le plus petit qui suffit pour "
+                                f"{' et '.join(CHARGES_VERIFIEES_TF)}, avec ces espacements." if all(
+                                    t.verification.respecte for t in traces_TF if t.verification) else
+                                "Aucune disposition essayée par Datum ne suffit : la plus résistante est donnée.")
+                        if len(CHARGES_VERIFIEES_TF) == 2:
+                            trace.ajouter_note(art_12_6_6.NOTE_SANS_INTERACTION)
+
+            with PLACE_DU_NOMBRE_TF.container():
+                for colonne, nom, cle, nombre in zip(
+                        st.columns(2), ("Tire-fond par file", "Nombre de files"), ("par_file", "files"), (n_c_TF, n_R_TF)):
+                    colonne.number_input(
+                        nom, min_value=1, step=1, value=None, key=f"tirefond_{cle}", icon=":material/tag:",
+                        placeholder=f"Proposé : {nombre}" if proposition_TF else "Proposé",
+                        help="Une file est parallèle au fil. Vide : Datum propose le plus petit nombre qui suffit pour les "
+                        "charges entrées.",
+                    )
+
+            # --- 6. Le résultat
+            n_F_TF = n_c_TF * n_R_TF if proposition_TF else 0
+            texte_du_tire_fond = (
+                f"{st.session_state['tirefond_diametre'].split(' (')[0]} x "
+                f"{(nom_des_longueurs_TF.get(longueur_TF) or iu.texte(longueur_TF, 'dimension')).split(' (')[0]}"
+                if longueur_TF else "")
+            RESUMES["tirefond"] = (
+                " + ".join([
+                    f"{iu.texte(epaisseur_plaque_TF, 'dimension') if epaisseur_plaque_TF else ''} acier".strip()
+                    if TF_ACIER else st.session_state.get("tirefond_lateral_piece", ""),
+                    st.session_state.get("tirefond_principal_piece" if TF_ACIER else "tirefond_principal_bois_piece", ""),
+                ]) + (f" · charge à {ANGLE_TF}° du fil" if ANGLE_TF else ""),
+                texte_des_conditions(
+                    duree_TF, (True, "milieu humide" if TF_HUMIDE else "milieu sec"), (TF_VERT, "bois vert"),
+                    (TF_TRAITE, "bois traité"), (TF_INCISE, "incisé")),
+                f"{n_F_TF} tire-fond de {texte_du_tire_fond}" if proposition_TF else "",
+            )
+            if tirefond_verifie is not None:
+                with COL_N_R_TF:
+                    afficher_resistance_et_verification(
+                        tirefond_verifie, art_12_6_5.symbole_de_la_resistance(tirefond_verifie))
+            if arrachement_TF is not None:
+                with COL_P_R_TF:
+                    afficher_resistance_et_verification(
+                        arrachement_TF, art_12_6_6.symbole_de_la_resistance(arrachement_TF))
+            if proposition_TF:
+                with st.container(width=550):
+                    texte_de_la_disposition = (f"{n_F_TF} tire-fond de {texte_du_tire_fond} : {n_R_TF} "
+                                               f"file{'s' if n_R_TF > 1 else ''} de {n_c_TF}")
+                    if not nombre_entre_TF and any(t.verification and not t.verification.respecte for t in traces_TF):
+                        st.error("Aucune disposition essayée ne suffit. La plus résistante est calculée "
+                                 f"({texte_de_la_disposition}). Essayez un plus gros tire-fond, une plus grande pièce"
+                                 + (" ou une autre plaque (épaisseur, largeur)." if TF_ACIER else "."),
+                                 icon=":material/error:")
+                    else:
+                        st.markdown(f"**{texte_de_la_disposition}**")
+                    par_defaut_TF = [nom for nom, _ in defauts_TF + defauts_arrachement_TF if sert(nom)]
+                    st.caption(f"$K_D = {cs(K_D_TF)}$."
+                               + (f" Par défaut : {' ; '.join(par_defaut_TF)}." if par_defaut_TF else ""))
+                    # Entré à la main. À l'arrachement, le calcul est refusé (surface d'appui) ; en latéral, c'est signalé
+                    if rondelle_TF and any(
+                            nombre > 1 and espacement < rondelle_TF.dimension_exterieure - 1e-9
+                            for nombre, espacement in ((n_c_TF, S_P_TF), (n_R_TF, S_Q_TF))):
+                        alerter("tirefond", "Les rondelles se chevauchent : augmentez $S_P$ ou $S_Q$, ou choisissez une "
+                                "rondelle plus petite.")
+                    if TF_TRAITE:
+                        alerter("tirefond", avec_les_symboles(art_12_4_4_2.NOTE_DU_BOIS_TRAITE))
+                    if TF_ACIER:
+                        alerter("tirefond", art_12_9_3.NOTE_PLAQUE_NON_VERIFIEE)
+                    if ANGLE_TF and tirefond_verifie is not None:
+                        alerter("tirefond", "Cisaillement du bois non vérifié près de l'assemblage : à calculer avec la "
+                                "hauteur $d_e$ de la figure 12.1 (12.2.1.6).")
+                    if len(CHARGES_VERIFIEES_TF) == 2:
+                        alerter("tirefond", art_12_6_6.NOTE_SANS_INTERACTION)
+                apparence = config.apparence_du_compte(st.session_state.get("compte", ""))
+                if parcours.calcul_choisi() == "tirefond":  # sinon cachés : pas envoyés (rapidité)
+                    afficher_la_figure("tirefond", *(
+                        (figure(trace, apparence.principale, apparence.accent, avec_section=False),
+                         440 if trace is tirefond_verifie else 330) for trace in traces_TF))
+                    with st.expander("Voir plus :", width=650):
+                        afficher_voir_plus_des_tire_fond(*traces_TF)
+
+
 # --- fin du parcours : résultat, même assemblage avec une autre attache, résumé et note de calcul PDF ---
 # Entrées qui décrivent l'assemblage et non l'attache : même fin de clé pour les clous et les vis (« clous_angle » et
 # « vis_angle »). Les boulons demandent des pièces avec leur classe : seules les conditions et la charge sont reprises.
@@ -1840,6 +2332,7 @@ ENTREES_DES_ELEMENTS = [
 ENTREES_DES_CONDITIONS = [
     "duree_de_la_charge", "kd_charges", "kd_p_l", "kd_s", "kd_l", "milieu_humide", "vert", "bois_traite",
 ]
+ATTACHES_AVEC_LEURS_PIECES = {"boulons", "tirefond"}  # leurs pièces (b x d) ne viennent pas des clous ni des vis
 ENTREES_DE_LA_POSE = ["categorie_d_essences", "categorie_d_essences_defaut", "fil_de_bout", "biais", "pose_en_biais"]
 
 
@@ -1855,11 +2348,15 @@ def reprendre_l_assemblage(source: str, cible: str, conditions_reelles: dict[str
         conditions_reelles (dict[str, bool]): Conditions de « source » qui viennent d'ailleurs que de leur case (ex.
             pièce boulonnée entrée « 4x6 vert » : bois vert), à cocher pour « cible ». Fin de la clé -> valeur.
     """
-    avec_les_elements = "boulons" not in (source, cible)
+    avec_les_elements = not ATTACHES_AVEC_LEURS_PIECES & {source, cible}
+    # Arrachement : repris avec sa charge entre deux attaches qui le vérifient
+    avec_l_arrachement = {source, cible} <= set(ATTACHES_AVEC_ARRACHEMENT)
     etat = st.session_state
     en_attente = etat.get(memoire_des_entrees.CLE_EN_ATTENTE, {})
     for fin in [
         *(ENTREES_DES_ELEMENTS + ENTREES_DE_LA_POSE if avec_les_elements else []), *ENTREES_DES_CONDITIONS, "nf",
+        *(("arrachement", "pfw") if avec_l_arrachement else ()), *(("bois_incise",) if ATTACHES_AVEC_LEURS_PIECES == {source, cible}
+                                                              else ()),
     ]:
         # Champ caché par un autre choix (ex. f_u d'une plaque) : Streamlit l'a oublié, sa copie (champ_garde()) le remplace
         cle, copie = f"{source}_{fin}", f"_{source}_garde_{source}_{fin}"
@@ -1881,10 +2378,10 @@ def reprendre_l_assemblage(source: str, cible: str, conditions_reelles: dict[str
     for fin, valeur in conditions_reelles.items():
         if valeur:
             etat[f"{cible}_{fin}"] = True
-    if source == "boulons" and etat.get("boulons_bois_incise"):
+    if etat.get(f"{source}_bois_incise"):
         etat[f"{cible}_bois_traite"] = True  # incisé : considéré comme traité (issue #210)
     # Transmis d'une reprise à l'autre (vis, puis clous, puis boulons)
-    etat[f"assemblages_arrachement_laisse_{cible}"] = arrachement_laisse(source)
+    etat[f"assemblages_arrachement_laisse_{cible}"] = not avec_l_arrachement and arrachement_laisse(source)
     # Une étape est confirmée pour « cible » seulement si elle l'était pour « source » et si tous ses champs ont été
     # repris. Conditions : vrai des clous vers les vis seulement (les clous ont aussi J_B et J_D ; les boulons, le bois
     # incisé) ; sinon, l'étape s'ouvre, déjà remplie, pour voir les champs qui restent.
@@ -1907,7 +2404,16 @@ VERIFICATIONS_DE_LA_PAGE = [
     (NOM_BOULONS, "boulons",
      VerificationPrevue("Résistance latérale des boulons", "12.4.4", "N_f", "", "kN", "force",
                         description_resistance=art_12_4_4_2.DESCRIPTION_DE_N_F_MAXIMALE)),
+    # Tire-fond (12.6.5.1.1) : P_r, Q_r ou N_r selon l'angle de la charge
+    (NOM_TIREFOND, "tirefond", VerificationPrevue(
+        "Résistance latérale des tire-fond", "12.6.5", "N_f",
+        art_12_6_5.symbole_de_la_resistance(NOTE[NOM_TIREFOND]) if NOM_TIREFOND in NOTE else "N_r", "kN", "force")),
 ]
+if "tirefond" in OUVERTES and TF_ARRACHEMENT:
+    VERIFICATIONS_DE_LA_PAGE.append((NOM_TIREFOND_ARRACHEMENT, "tirefond", VerificationPrevue(
+        "Résistance à l'arrachement des tire-fond", "12.6.6", "P_{fw}",
+        art_12_6_6.symbole_de_la_resistance(NOTE[NOM_TIREFOND_ARRACHEMENT]) if NOM_TIREFOND_ARRACHEMENT in NOTE else "P_{rw}",
+        "kN", "force")))
 if "vis" in OUVERTES and ARRACHEMENT_DEMANDE:
     # Arrachement : ligne ajoutée seulement s'il est demandé. La résistance affichée est la moindre des deux
     # (12.11.4.1), avec son symbole P_rw ou P_pt.
@@ -1941,14 +2447,25 @@ with ETAPES_A_GAUCHE.container(key="parcours_fin"):
             "vert": boulons_vert or any(piece is not None and piece[0].vert for piece in pieces_des_boulons),
             "bois_traite": boulons_bois_traite,
         }
-    LA_CHARGE = ("même charge latérale, sans l'arrachement" if CHOISIE and arrachement_laisse(CHOISIE)
-                 else "même charge")
+    elif CHOISIE == "tirefond":
+        CONDITIONS_REELLES = {
+            "vert": TF_VERT or any(p is not None and p[0].vert for p in (piece_principale_TF, piece_laterale_TF)),
+            "bois_traite": TF_TRAITE,
+        }
+
+    def la_charge_reprise(cible: str) -> str:
+        """L'arrachement suit seulement entre deux attaches qui le vérifient (les vis et les tire-fond)."""
+        if {CHOISIE, cible} <= set(ATTACHES_AVEC_ARRACHEMENT) or not arrachement_laisse(CHOISIE):
+            return "même charge"
+        return "même charge latérale, sans l'arrachement"
+
     parcours.autres_resistances(
         LIGNES_DU_RESUME, ATTACHES, OFFERTS, titre="Avec une autre attache",
         reprises={
             cible: (
-                f"mêmes conditions et {LA_CHARGE}, pièces à choisir" if "boulons" in (CHOISIE, cible)
-                else f"mêmes éléments, mêmes conditions et {LA_CHARGE}",
+                f"mêmes conditions et {la_charge_reprise(cible)}, pièces à choisir"
+                if ATTACHES_AVEC_LEURS_PIECES & {CHOISIE, cible}
+                else f"mêmes éléments, mêmes conditions et {la_charge_reprise(cible)}",
                 reprendre_l_assemblage, (CHOISIE, cible, CONDITIONS_REELLES),
             )
             for cible in OFFERTS if CHOISIE and cible != CHOISIE and not a_sa_charge(cible)

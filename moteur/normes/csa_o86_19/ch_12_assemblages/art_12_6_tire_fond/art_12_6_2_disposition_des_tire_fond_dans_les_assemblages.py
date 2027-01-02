@@ -40,7 +40,7 @@ __all__ = [
     "BOIS_DE_FEUILLUS_DENSES", "ESSENCES_MOINS_DENSES", "SAPIN_DE_DOUGLAS_MELEZE", "S_P_minimum_de_l_element_attache",
     "avant_trou_de_la_partie_filetee", "espacements_minimaux_charge_parallele",
     "espacements_minimaux_charge_perpendiculaire", "espacements_minimaux_dans_la_rive_du_clt",
-    "une_seule_plaque_d_acier_permise",
+    "espacements_minimaux_de_l_assemblage", "une_seule_plaque_d_acier_permise",
 ]
 
 
@@ -170,6 +170,47 @@ def S_P_minimum_de_l_element_attache(d_F: float, t: float, parallele: bool, perp
     if perpendiculaire:
         minimums.append(espacements_minimaux_charge_perpendiculaire(d_F, t)["S_P"])
     return max(minimums)
+
+
+def espacements_minimaux_de_l_assemblage(
+    d_F: float, theta: float, t_2: float, t_1_en_bois: float | None = None, en_traction: bool = True
+) -> dict[str, float]:
+    """
+    12.6.2.1 et 12.6.2.2 Plus petits espacements permis dans tous les éléments en bois de l'assemblage à la fois,
+    proposés par Datum tant que l'utilisateur n'entre pas les siens.
+
+    Une charge oblique a les deux composantes : les minimums des deux tableaux s'appliquent (issue #61, 25 déc. 2026).
+    Avec un élément latéral en bois (même fil que l'élément principal), le S_P minimum de chaque élément fixe le S_Q de
+    l'autre (S_P_minimum_de_l_element_attache()).
+
+    Args:
+        d_F (float): Diamètre nominal du tire-fond, mm.
+        theta (float): Angle entre la charge et le fil, degrés (0 à 90).
+        t_2 (float): Pénétration dans l'élément principal, mm.
+        t_1_en_bois (float | None, optional): Épaisseur de l'élément latéral en bois, mm. None pour une plaque d'acier.
+        en_traction (bool, optional): La composante parallèle met les éléments en traction. Default to True.
+
+    Returns:
+        dict[str, float]: "S_P", "S_Q" et la distance d'extrémité, "a_L" (extrémité chargée) ou "a", mm.
+
+    Raises:
+        ValueError: Si theta est hors de 0° à 90°, si une valeur est nulle ou négative ou si une épaisseur est plus
+            petite que 2 d_F.
+    """
+    if not 0 <= theta <= 90:
+        raise ValueError(f"12.6.2 : theta doit être entre 0° et 90° (valeur reçue : {theta:g}°).")
+    parallele, perpendiculaire = theta < 90, theta > 0
+    extremite = "a_L" if en_traction and parallele else "a"
+    minimums = []
+    if parallele:
+        minimums.append(espacements_minimaux_charge_parallele(d_F))
+    if perpendiculaire:
+        epaisseurs = [t_2] if t_1_en_bois is None else [t_1_en_bois, t_2]
+        S_P_attaches = [None] if t_1_en_bois is None else [
+            S_P_minimum_de_l_element_attache(d_F, t, parallele, perpendiculaire) for t in reversed(epaisseurs)]
+        minimums += [espacements_minimaux_charge_perpendiculaire(d_F, t, S_P)
+                     for t, S_P in zip(epaisseurs, S_P_attaches, strict=True)]
+    return {symbole: max(m[symbole] for m in minimums if symbole in m) for symbole in ("S_P", "S_Q", extremite)}
 
 
 def avant_trou_de_la_partie_filetee(d_F: float, bois: str) -> tuple[float, float]:

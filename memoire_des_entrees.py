@@ -156,13 +156,13 @@ OUTIL_ASSEMBLAGES = "assemblages"
 OUTIL_TENUE_EN_SERVICE = "tenue_en_service"
 OUTIL_CALCULATRICE_UNITES = "calculatrice_unites"
 PREFIXES_DES_OUTILS = {
-    # pages/3_Assemblages.py : champs des clous, des vis et des boulons, valeurs retenues par
+    # pages/3_Assemblages.py : champs des clous, des vis, des boulons et des tire-fond, valeurs retenues par
     # interface_unites.champ() (« _clous_… », « _vis_… », « _boulons_… »), titre et commentaires généraux de la
     # note, commentaire et case à cocher de chaque onglet
     OUTIL_ASSEMBLAGES: (
-        "clous_", "_clous_", "vis_", "_vis_", "boulons_", "_boulons_", "assemblages_",
-        "note_commentaire_clous", "note_commentaire_vis", "note_commentaire_boulons",
-        "note_Clous", "note_Vis", "note_Boulons",
+        "clous_", "_clous_", "vis_", "_vis_", "boulons_", "_boulons_", "tirefond_", "_tirefond_", "assemblages_",
+        "note_commentaire_clous", "note_commentaire_vis", "note_commentaire_boulons", "note_commentaire_tirefond",
+        "note_Clous", "note_Vis", "note_Boulons", "note_Tire-fond",
     ),
     # pages/4_Tenue en service.py : mêmes sortes de clés ; les cases à cocher de la note portent le nom des
     # vérifications (« note_Flèche élastique… » et « note_Déformation permanente… »)

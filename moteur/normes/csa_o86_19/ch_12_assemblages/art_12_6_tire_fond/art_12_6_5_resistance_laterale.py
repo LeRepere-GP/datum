@@ -685,6 +685,12 @@ def _resistance_a_l_angle(r: Resultat, valeur_P_r: float | None, valeur_Q_r: flo
     return symbole, resistance
 
 
+def symbole_de_la_resistance(resultat: Resultat) -> str:
+    """12.6.5.1.1 (p. 213) Symbole de la résistance comparée à N_f : P_r à 0°, Q_r à 90°, N_r entre les deux."""
+    symboles = {etape.symbole for etape in resultat.etapes}
+    return next(symbole for symbole in ("N_r", "P_r", "Q_r") if symbole in symboles)
+
+
 def _notes_communes(r: Resultat, position_dans_la_face: bool = True) -> None:
     """
     Exigences de la norme sans valeur calculée, pareilles pour une plaque d'acier et pour un élément latéral en bois.

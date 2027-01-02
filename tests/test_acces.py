@@ -269,7 +269,7 @@ PAGE_ASSEMBLAGES = "pages/3_Assemblages.py"
 
 def _connecte_aux_assemblages(mot="mot-admin", attache=None):
     """
-    Connexion, puis ouverture de la page Assemblages (chapitre 12). « attache » (« clous », « vis » ou « boulons ») : sa
+    Connexion, puis ouverture de la page Assemblages (chapitre 12). « attache » (« clous », « vis », « boulons » ou « tirefond ») : sa
     tuile est choisie ; les champs d'une attache jamais ouverte ne sont pas dans la page (rapidité).
     """
     at = _connecte_a_l_accueil(mot)
