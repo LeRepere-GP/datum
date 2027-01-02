@@ -28,6 +28,7 @@ automatiques de GitHub (aucun test sauté).
 | `vis-a-bois-arrachement-vol1-p401.json` | Vis à bois (vol. 1, p. 401) : phi y_w et P_pt, 56 valeurs | `test_art_12_11_validation_manuel_cwc.py` |
 | `vis-a-bois-laterale-bois-vol1-p408.json`, `-osb-vol1-p411.json`, `-acier-mince-vol1-p412.json` | Tableaux de sélection de vis, cisaillement simple (vol. 1, p. 408, 411 et 412) : N'_r n_s, 248 valeurs | `test_art_12_11_validation_manuel_cwc.py` |
 | `tire-fond-lateral-bois-vol1-p502.json`, `-acier-vol1-p503.json` | Tableaux de sélection de tire-fond, cisaillement simple (vol. 1, p. 502 et 503) : P'_r et Q'_r, 400 valeurs | `test_art_12_6_validation_manuel_cwc.py` |
+| `tire-fond-arrachement-vol1-p494-499.json` | Tire-fond à l'arrachement (vol. 1, p. 494 à 499) : pénétration maximale (20 valeurs), longueur de la pointe et exemple 1 | `test_verifier_arrachement_des_tire_fond.py` |
 | `action-de-groupe-vol1-p543-544.json` | Tableaux 7.21 et 7.22 (vol. 1, p. 543 et 544) : nombre effectif d'attaches par file, n_Fe = n x J_G, 396 valeurs | `test_art_12_2_2_3_4_action_de_groupe.py` |
 | `poteaux-au-feu-gros-bois-vol1-p852-860.json` | Tableaux de sélection de poteau pour la résistance au feu, gros bois d'œuvre, Douglas-mélèze n° 1 et n° 2 (vol. 1, p. 852 et 860) : P_r, 420 cases | `test_art_B_6_3_validation_manuel_cwc.py` |
 | `poutres-au-feu-gros-bois-vol1-p820.json` | Tableau de sélection de poutre pour la résistance au feu, gros bois d'œuvre, 60 min (vol. 1, p. 820) : V_r, 34 valeurs | `test_art_B_6_3_validation_manuel_cwc.py` |

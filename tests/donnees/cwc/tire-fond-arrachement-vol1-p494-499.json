@@ -1,0 +1,14 @@
+{
+  "source": "Manuel de calcul des charpentes en bois 2021 (CWC), vol. 1 : exemple 1 (p. 494 et 495), tableau 7.14 (p. 498) et tableau 7.16 (p. 499)",
+  "format": "penetration_maximale_mm : par essence, pour les diamètres de diametres_po, arrondie au mm. pointe_mm : longueur de la pointe effilée, par diamètre. filet_standard : longueur filetée, pointe comprise = la moindre de L/2 + 12.7 mm et de 152 mm. exemple_1 : plaque d'acier de 6.4 mm, Douglas-mélèze, K_D = 1.15, quatre tire-fond de 3/8 x 4 po, soulèvement pondéré de 16 kN ; P'_rw = 64.0 N/mm et L_t requise = 54.3 mm.",
+  "utilise_par": "test_verifier_arrachement_des_tire_fond.py",
+  "diametres_po": ["1/4", "3/8", "1/2", "5/8", "3/4"],
+  "penetration_maximale_mm": {
+    "Sapin de Douglas-mélèze": [57, 86, 114, 143, 171],
+    "Pruche-sapin": [64, 95, 127, 159, 191],
+    "Épinette-pin-sapin": [70, 105, 140, 175, 210],
+    "Essences nordiques": [70, 105, 140, 175, 210]
+  },
+  "pointe_mm": [4.8, 6.4, 7.9, 9.5, 11.1],
+  "exemple_1": {"P_rw_par_mm_N": 64.0, "L_t_requise_mm": 54.3, "charge_kN": 16}
+}

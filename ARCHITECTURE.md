@@ -673,8 +673,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
 - 12.6 Tire-fond ;
   fonctions simples terminées : 12.6.2 à 12.6.6, J_G (12.2.2.3.4, tableaux 12.2 et 12.3) et déformation
   (A.12.6.5.4) ; vérifications latérales avec trace d'une plaque d'acier sur un élément en bois et de
-  deux éléments en bois de même direction de fil (12.6.5) ; à venir : éléments en bois à un angle, arrachement avec
-  trace, figure et onglet ;
+  deux éléments en bois de même direction de fil (12.6.5) ; arrachement avec trace (12.6.6), appui de la
+  rondelle compris (12.2.2.4.3) ; à venir : éléments en bois à un angle, figure et onglet ;
 - puis le reste du chapitre 12.
 
 **Plus tard** : sélecteur d'édition, autres chapitres et nouvelles normes, 3D interactive, projets
