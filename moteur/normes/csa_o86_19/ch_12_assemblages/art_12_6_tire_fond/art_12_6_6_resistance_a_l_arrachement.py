@@ -30,9 +30,13 @@ from moteur.normes.csa_o86_19 import NORME
 from moteur.normes.csa_o86_19.ch_5_conception_generale.art_5_1_calculs_aux_etats_limites import (
     verifier_etat_limite_ultime,
 )
+from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_3_resistances_prevues_et_modules_d_elasticite import (
+    resistances_prevues,
+)
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_4_coefficients_de_correction import (
     COMPRESSION_PERPENDICULAIRE,
     K_S,
+    K_T,
 )
 from moteur.normes.csa_o86_19.ch_6_bois_de_sciage.art_6_5_calcul_des_resistances.art_6_5_6_resistance_a_la_compression_perpendiculaire_au_fil import (  # noqa: E501
     F_cp,
@@ -231,6 +235,51 @@ def surface_d_appui_de_la_rondelle(rondelle: Rondelle, d_F: float) -> float:
     return aire_brute - math.pi / 4 * d_F**2
 
 
+# Tableau 12.4 (p. 181 et 182), plaquettes en acier : d_F (mm) -> (dimension extérieure d_o, épaisseur t), mm
+_PLAQUETTES_DU_TABLEAU_12_4 = {12.7: (65, 5), 15.875: (70, 6), 19.05: (75, 6)}
+
+
+def rondelle_courante(d_F: float) -> Rondelle:
+    """
+    Rondelle proposée par Datum : plaquette en acier du tableau 12.4 (p. 181 et 182), assez épaisse pour 12.2.2.4.3.
+
+    Les plaquettes du tableau sont plus minces que le dixième de leur dimension (ex. 65 x 5 mm) : 12.2.2.4.3 les refuse
+    sous une charge axiale (Gabriel, 2 janv. 2027, issue #61). L'épaisseur proposée est donc la plus grande des deux. Le
+    tableau commence à 12,7 mm : rien n'est proposé pour un tire-fond plus petit, car la rondelle de 65 mm donnerait une
+    surface d'appui, donc une résistance, bien plus grande que celle de sa vraie rondelle (non conservateur).
+
+    Args:
+        d_F (float): Diamètre nominal du tire-fond, mm.
+
+    Returns:
+        Rondelle: Rondelle ronde.
+
+    Raises:
+        ValueError: Si d_F est plus petit que 1/2 po (12,7 mm) ou plus grand que 3/4 po (19,05 mm).
+    """
+    if d_F < min(_PLAQUETTES_DU_TABLEAU_12_4) - 1e-9:
+        raise ValueError(f"12.2.2.4.1 : aucune rondelle proposée pour un tire-fond de {d_F:g} mm (tableau 12.4 : 12.7 mm "
+                         "et plus).")
+    for diametre, (dimension, epaisseur) in _PLAQUETTES_DU_TABLEAU_12_4.items():
+        if d_F <= diametre + 1e-9:
+            return Rondelle(dimension, max(epaisseur, epaisseur_minimale_de_la_rondelle(dimension)))
+    raise ValueError(f"12.2.2.4.1 : aucune rondelle proposée pour un tire-fond de {d_F:g} mm.")
+
+
+# Groupe d'essences (tableau 6.4) -> essence de 12.6.3.2
+ESSENCES_DE_12_6_3_2 = {
+    "df": art_12_6_3.SAPIN_DE_DOUGLAS_MELEZE,
+    "hf": art_12_6_3.PRUCHE_SAPIN,
+    "spf": art_12_6_3.EPINETTE_PIN_SAPIN,
+    "ns": art_12_6_3.ESSENCES_NORDIQUES,
+}
+
+NOTE_SANS_INTERACTION = (
+    "Charge latérale et arrachement en même temps : 12.6 ne donne pas d'équation d'interaction pour les tire-fond. "
+    "Chaque charge est vérifiée séparément."
+)
+
+
 # --- Vérification avec trace
 
 @dataclass(frozen=True)
@@ -268,6 +317,27 @@ class ElementLateralEnBois:
     fil_perpendiculaire_aux_files: bool = False
     K_T: float = 1.0
     source_f_cp: str = "Tableaux 6.4 à 6.9"
+
+
+def element_lateral_en_bois_de_sciage(epaisseur: float, hauteur: float, essence: str, milieu_humide: bool = False,
+                                      traite: bool = False, incise: bool = False) -> ElementLateralEnBois:
+    """
+    Élément latéral à partir de sa pièce : f_cp du tableau 6.4 (p. 51), qui dépend seulement de l'essence, et K_T du
+    tableau 6.11 (autres propriétés). Fil parallèle aux files.
+
+    Args:
+        epaisseur, hauteur (float): Dimensions, mm.
+        essence (str): Groupe d'essences ("df", "hf", "spf" ou "ns").
+        milieu_humide, traite, incise (bool, optional): Conditions du tableau 6.11. Default to False.
+
+    Returns:
+        ElementLateralEnBois: L'élément latéral.
+    """
+    return ElementLateralEnBois(
+        epaisseur, hauteur, resistances_prevues("Lumber", essence, "ss").f_cp,
+        K_T=K_T(COMPRESSION_PERPENDICULAIRE, traite, incise, min(epaisseur, hauteur), milieu_humide),
+        source_f_cp="Tableau 6.4",
+    )
 
 
 def _verifier_positif(**valeurs: float) -> None:

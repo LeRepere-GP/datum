@@ -37,8 +37,8 @@ PAGES = [
     st.Page("pages/1_Bois de sciage.py", title="Bois de sciage", icon=":material/park:"),
 ]
 # Assemblages (chapitre 12, datum-retours #30) : seulement si le compte a accès à au moins une attache (les
-# clous, les vis à bois ou les boulons)
-if any(acces.permis(attache) for attache in ("clous", "vis", "boulons")):
+# clous, les vis à bois, les boulons ou les tire-fond)
+if any(acces.permis(attache) for attache in ("clous", "vis", "boulons", "tirefond")):
     PAGES.append(st.Page("pages/3_Assemblages.py", title="Assemblages", icon=":material/construction:"))
 # Tenue en service (5.4) : page à part, hors du chapitre 6 du bois de sciage (demande de Gabriel, 1er janv. 2027)
 if acces.permis("fleche"):

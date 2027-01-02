@@ -12,6 +12,7 @@ d'un appui (6.5.6.3, figure 6.2 : réaction de l'appui et charge d'un autre él�
 oblique (6.5.7 : embrèvement, pièce secondaire appuyée dans l'entaille, charge dans son axe ; issue #122), traction,
 flexion et charge axiale, clous (12.9.3 : deux éléments cloués qui glissent, traits noirs, règle de Gabriel du 17 déc. 2026),
 vis (12.11.3 et 12.11.4) et boulons (12.4.4), même modèle que les clous (approuvées par Gabriel le 1er janv. 2027),
+tire-fond (12.6.5 et 12.6.6), même modèle,
 flèche (5.4.2 et 5.4.3 : poutre fléchie, flèche et portée ; approuvée par Gabriel le 1er janv. 2027).
 
 Petites icônes : appuis en triangles ; l'élément appuyé sur le dessus (compression près d'un appui)

@@ -56,9 +56,9 @@ OUTILS = (
         page="pages/3_Assemblages.py",
         titre="Assemblages",
         icone=":material/construction:",
-        phrase="CSA O86:19, chapitre 12 : clous et pointes, vis à bois et boulons, "
+        phrase="CSA O86:19, chapitre 12 : clous et pointes, vis à bois, boulons et tire-fond, "
         "avec la note de calcul PDF.",
-        fonctions=("clous", "vis", "boulons"),
+        fonctions=("clous", "vis", "boulons", "tirefond"),
     ),
     Outil(
         page="pages/4_Tenue en service.py",
