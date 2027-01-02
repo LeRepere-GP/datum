@@ -320,6 +320,10 @@ Cette trace est la **source unique** pour :
    avec les valeurs**, puis **le résultat** ;
 5. la vérification finale (ratio en %, respecté ou dépassé).
 
+Un calcul de plus d'une page a son résultat (et les commentaires de l'ingénieur, à côté) **seulement sur sa
+dernière page** (demande de Gabriel, 2 janv. 2027) ; les pages d'avant servent au calcul au complet. Le
+gabarit mesure les étapes pour trouver celles qui vont sur chaque page.
+
 **Page résumé** (issue #85, simplifiée par datum-retours #22), au début de la note s'il y a 2
 vérifications faites ou plus : une ligne par vérification **offerte au compte**, faite ou non, dans
 l'ordre des onglets. Colonnes : article, charge pondérée, résistance pondérée (métrique seulement, pour
