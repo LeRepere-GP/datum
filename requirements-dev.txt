@@ -1,5 +1,6 @@
 # Outils de développement (l'application en ligne n'en a pas besoin)
 -r requirements.txt
+-r requirements-web.txt
 pytest==9.2.0
 # Roule les tests en parallèle sur plusieurs processeurs (pytest -n auto)
 pytest-xdist==3.9.0

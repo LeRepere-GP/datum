@@ -1,10 +1,10 @@
 """
-Application web de Datum (première page : assemblages). Lancer en local : uvicorn api.application:application
+Application web de Datum (première page : assemblages).
 
 Starlette et uvicorn sont déjà installés avec Streamlit : aucune dépendance de plus. La page est envoyée **avec** le
 résultat de l'assemblage par défaut : il s'affiche à l'ouverture, sans attendre une deuxième requête (rapidité).
 
-**Pas encore de connexion** : ne pas mettre en ligne avant que les comptes de acces.py soient exigés ici aussi.
+Un mot de passe est exigé (api/connexion.py). En local : DATUM_SANS_CONNEXION=1 uvicorn api.application:application
 """
 
 import functools
@@ -16,10 +16,11 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from api import connexion
 from api.assemblages import calculer, choix_offerts
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -35,12 +36,28 @@ def page_des_assemblages() -> str:
         "__DONNEES__", donnees.replace("<", "\\u003c"))
 
 
-async def page(_: Request) -> HTMLResponse:
-    return HTMLResponse(page_des_assemblages())
+@functools.cache
+def ecran_de_connexion() -> str:
+    """Modèle de l'écran de connexion (__MESSAGE__ : message d'erreur)."""
+    return (WEB / "connexion" / "index.html").read_text(encoding="utf-8")
+
+
+async def page(requete: Request) -> Response:
+    """GET / : la page si le visiteur est connecté, sinon l'écran de connexion."""
+    if not connexion.connecte(requete):
+        return connexion.ecran(ecran_de_connexion())
+    # no-store : après la déconnexion, le bouton « précédent » du navigateur ne montre plus la page
+    return HTMLResponse(page_des_assemblages(), headers={"Cache-Control": "no-store"})
+
+
+async def se_connecter(requete: Request) -> Response:
+    return await connexion.se_connecter(requete, ecran_de_connexion())
 
 
 async def assemblages(requete: Request) -> JSONResponse:
     """POST /api/assemblages : champs de la page en JSON -> résultats de toutes les attaches."""
+    if not connexion.connecte(requete):
+        return connexion.refus()
     corps = b""
     async for morceau in requete.stream():
         corps += morceau
@@ -58,6 +75,8 @@ async def assemblages(requete: Request) -> JSONResponse:
 application = Starlette(
     routes=[
         Route("/", page),
+        Route("/connexion", se_connecter, methods=["POST"]),
+        Route("/deconnexion", connexion.se_deconnecter, methods=["POST"]),
         Route("/api/assemblages", assemblages, methods=["POST"]),
         Mount("/web", StaticFiles(directory=WEB)),
     ],

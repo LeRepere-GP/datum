@@ -20,6 +20,11 @@
   },
   // Installe l'application et les outils de développement (pytest)
   "updateContentCommand": "pip3 install --user -r requirements-dev.txt && echo '✅ Dépendances installées'",
+  // Page web (python3 -m uvicorn api.application:application --port 8000) ouverte sans mot de passe dans Codespaces, où le
+  // port est privé. Ignoré en ligne (api/connexion.py).
+  "containerEnv": {
+    "DATUM_SANS_CONNEXION": "1"
+  },
   // CORS et XSRF désactivés : nécessaire pour l'aperçu de l'app dans GitHub Codespaces
   // (configuration du gabarit officiel de Streamlit). Environnement de développement seulement.
   "postAttachCommand": {

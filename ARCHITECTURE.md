@@ -510,7 +510,8 @@ la charge P_f, la longueur L et la section b × d.
 **Technologie** : API en Python (`api/`, avec **Starlette**, déjà installé avec Streamlit : aucune dépendance de plus) et
 pages en **HTML, CSS et JavaScript simples** (`web/`), sans React ni étape de construction (décision de Gabriel, 24 déc.
 2026 : « notre méthode plus rapide et plus adaptable »). Première page : assemblages (`web/assemblages/`,
-`api/assemblages.py`). En local : `uvicorn api.application:application`. Pas de mise en ligne avant que la connexion soit exigée.
+`api/assemblages.py`). En local : `DATUM_SANS_CONNEXION=1 uvicorn api.application:application`. Mot de passe exigé en ligne
+(`api/connexion.py`).
 
 **Disposition des pages de calcul** (Gabriel, 2 janv. 2027) : une seule attache à la fois (vis, puis clous, puis boulons) et trois
 colonnes : à gauche, les intrants qui changent peu pendant la séance (charge, pièces, conditions) ; au centre, ce qu'on fait
@@ -546,6 +547,10 @@ la pièce 2 sont alors une seule cote, qui respecte le plus grand des deux minim
 - interface web : hébergement statique gratuit (ex. Cloudflare Pages ou Vercel) ;
 - API : offre gratuite qui se met en veille (ex. Google Cloud Run ou Render). Le premier calcul après
   une pause peut prendre quelques secondes.
+
+**Page web des assemblages** (décision de Gabriel, 2 janv. 2027) : **Google Cloud Run à Montréal** (électricité presque sans
+carbone, s'éteint sans visite), dans un conteneur standard (`Dockerfile`) qui pourra aller ailleurs, ex. une machine
+personnelle. Étapes : `MISE_EN_LIGNE.md`. Comptes et jetons partagés avec Streamlit : `comptes.py`.
 
 **Comptes d'essai (Streamlit, issue #56)** : deux comptes protégés par mot de passe, en attendant les
 vrais comptes :

@@ -109,11 +109,14 @@ function changer(nouveau, delai = 0) {
   clearTimeout(attente);
   attente = setTimeout(calculer, delai);
 }
+// Un ordinateur partagé ne garde rien après la déconnexion (comme l'application Streamlit)
+$('deconnexion').onsubmit = () => { try { localStorage.removeItem(CLE); } catch { /* stockage refusé */ } };
 async function calculer() {
   const numero = ++envoi;
   let reponse;
   try {
     const r = await fetch('/api/assemblages', {method: 'POST', body: JSON.stringify(etat)});
+    if (r.status === 401) { location.reload(); return; } // connexion expirée : écran de connexion, entrées gardées
     if (!r.ok) throw new Error(r.status);
     reponse = await r.json();
   } catch {

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<title>Connexion - Datum</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<script>
+// Même affichage que la page des assemblages : choix gardé, sinon réglage de l'appareil
+document.documentElement.dataset.affichage = (() => {
+  try { const garde = localStorage.getItem('datum_affichage'); if (garde) return garde; } catch { /* stockage refusé */ }
+  return matchMedia('(prefers-color-scheme: light)').matches ? 'clair' : 'sombre';
+})();
+</script>
+<link rel="stylesheet" href="/web/assemblages/style.css">
+</head>
+<body class="connexion">
+<form class="up carte" method="post" action="/connexion">
+  <h1>Datum</h1>
+  <p class="sous">Calculatrice Structurale</p>
+  <!-- Nom de compte caché : permet au gestionnaire de mots de passe du téléphone d'enregistrer et de remplir -->
+  <input type="text" name="compte" value="admin" autocomplete="username" hidden>
+  <label for="mot_de_passe">Mot de passe</label>
+  <input class="in" type="password" id="mot_de_passe" name="mot_de_passe" autocomplete="current-password" required autofocus>
+  <p class="sous refus" role="alert">__MESSAGE__</p>
+  <button class="up entrer">Se connecter</button>
+</form>
+</body>
+</html>
