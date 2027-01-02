@@ -106,6 +106,9 @@ Gabriel révise chaque ligne : le code doit être facile à comprendre et à vé
       et interprétations (article, texte exact, page imprimée), où regarder, tests, revue de code.
 - [ ] Section **« Reboot de l'app Streamlit après le merge »** présente, avec « Oui » ou « Non » et la
       raison. « Oui » si `requirements.txt`, `rechargement.py` ou `.streamlit/config.toml` changent.
+- [ ] Section **« Qui merge »** juste : « Gabriel » dans tous les cas « Gabriel seulement » de `CLAUDE.md` (Git et
+      GitHub, point 4) : résultat ou norme, cases d'`ACCES_GROUPE_LANTIER.md`, Dependabot, reboot, règle de merge.
+      Écrire « Claude » pour une telle PR est **Bloquant**.
 - [ ] Nouvelle fonction intégrée au nouveau moteur : ajoutée **non cochée** dans les deux listes
       d'`ACCES_GROUPE_LANTIER.md` (seul Gabriel coche les cases).
 - [ ] Dépendances : versions exactes (`==`) dans `requirements.txt` et `requirements-dev.txt`.
