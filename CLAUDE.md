@@ -355,7 +355,7 @@ Dépôt : **`LeRepere-GP/datum`** (organisation Le Repère).
 
 - Travailler de façon autonome dans des **branches à part**, en suivant la feuille de route
   (`ARCHITECTURE.md`, section 14) et **proposer les avancées de temps en temps** à l'utilisateur.
-- **Séances planifiées** : en semaine, à midi et à 17 h, chacune dans une nouvelle conversation : lire les
+- **Séance planifiée** : en semaine, une fois par jour à 17 h 10, dans une nouvelle conversation : lire les
   nouveaux commentaires des issues et des PR, vérifier les PR ouvertes, puis faire avancer la feuille de route.
 - **Économiser l'utilisation** : pas de rappels planifiés (l'abonnement automatique aux PR est permis,
   voir Git et GitHub, point 3) ; captures d'écran seulement pour les changements d'interface.
