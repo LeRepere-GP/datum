@@ -619,6 +619,13 @@ vrais comptes :
 
 ## 14. Feuille de route
 
+**Ordre décidé par Gabriel (2 janv. 2027)** :
+1. finir l'onglet Tire-fond (issue #61) ;
+2. essayer Datum sur trois vrais dossiers avec un collègue ;
+3. commencer l'interface web par une page de **calcul d'assemblages**, avec la partie de l'API (phase 2) dont elle a
+   besoin : c'est le calcul que les autres outils informatiques de son bureau ne font pas. Les phases 2 et 3
+   ci-dessous avancent donc ensemble et le bois de sciage vient après les assemblages.
+
 Chaque étape est une ou plusieurs petites PR. **Aucun résultat ne doit changer** pendant un déplacement :
 les tests le prouvent. L'application en ligne doit fonctionner après chaque PR.
 
@@ -646,8 +653,8 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
 8. FastAPI : catalogue des calculs par édition et un appel par vérification. Tests.
 
 **Phase 3 : nouvelle interface web**
-9. Interface web pour le bois de sciage, avec au moins les fonctions de Streamlit, sur ordinateur et
-   mobile, avec figures 2D. Mise en ligne gratuite, chez un hébergeur qui accepte le domaine
+9. Interface web : les assemblages d'abord, puis le bois de sciage, avec au moins les fonctions de
+   Streamlit, sur ordinateur et mobile, avec figures 2D. Mise en ligne gratuite, chez un hébergeur qui accepte le domaine
    personnalisé `datum-calc.com` avec HTTPS (issue #86 ; d'ici là, le domaine redirige vers l'app
    Streamlit).
 10. Note de calcul PDF.

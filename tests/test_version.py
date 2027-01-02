@@ -9,14 +9,14 @@ from tests.test_acces import _connecte
 
 
 def test_format_de_la_version():
-    assert VERSION == "0.49.0"
+    # Le numéro lui-même n'est pas recopié ici : une PR de version change une seule ligne (CLAUDE.md, point 7).
     assert re.fullmatch(r"\d+\.\d+\.\d+", VERSION)  # MAJEUR.MINEUR.CORRECTIF
 
 
 def test_version_dans_la_note():
-    assert donnees_de_la_note([("Solive S-1", flexion())], ENTETE)["version"] == "0.49.0"
+    assert donnees_de_la_note([("Solive S-1", flexion())], ENTETE)["version"] == VERSION
 
 
 def test_version_dans_la_barre_laterale():
     at = _connecte("admin", "mot-admin")
-    assert "Datum 0.49.0" in [c.value for c in at.sidebar.caption]
+    assert f"Datum {VERSION}" in [c.value for c in at.sidebar.caption]
