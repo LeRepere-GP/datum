@@ -85,12 +85,14 @@ PREFIXE_DES_FORMULAIRES = "FormSubmitter:"
 
 # Clés de st.session_state qui ne sont jamais gardées : la connexion (acces.py ; le compte et le jeton
 # ne doivent jamais être remis par le navigateur, seul le cookie signé connecte), le composant
-# lui-même et l'état de ce module.
+# lui-même et l'état de ce module. Le formulaire « Commentaire » (retours.py) non plus : ce n'est pas une
+# donnée du calcul.
 CLES_JAMAIS_GARDEES = frozenset(
     {"compte", "jeton", "deconnecte", "cookie_de_connexion", CLE_DU_COMPOSANT, CLE_DEJA_RESTAUREES,
      CLE_EN_ATTENTE, CLE_DE_LA_PAGE, CLE_DES_ENTREES_CONNUES,
      CLE_REINITIALISATION_DEMANDEE,
-     CLE_DU_COMPOSANT_DE_REINITIALISATION}
+     CLE_DU_COMPOSANT_DE_REINITIALISATION,
+     "retour_fonction", "retour_commentaire", "retour_nom", "retour_message"}
 )
 
 # JavaScript du composant (st.components.v2), sans affichage. Il est appelé à chaque passage avec

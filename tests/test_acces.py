@@ -8,6 +8,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import acces
+import memoire_des_entrees as memoire
 import retours
 
 MOTS_DE_PASSE = {"admin": "mot-admin", "lantier": "mot-lantier"}
@@ -101,6 +102,17 @@ def test_formulaire_de_commentaire():
     assert "Groupe Lantier" in corps
     assert (jeton, depot) == ("faux-jeton", "LeRepere-GP/datum-retours")
     assert any("Merci" in s.value for s in at.success)
+    assert _champs_du_formulaire(at) == ("Général", "", "")  # vidé après un envoi réussi
+    at.run()
+    assert not any("Merci" in s.value for s in at.success)  # le message est affiché une seule fois
+
+
+def _champs_du_formulaire(at):
+    """Valeurs affichées dans le formulaire : fonction, commentaire et nom."""
+    return (
+        at.selectbox(key=retours.CLE_FONCTION).value, at.text_area(key=retours.CLE_COMMENTAIRE).value,
+        at.text_input(key=retours.CLE_NOM).value,
+    )
 
 
 def _envoyer_un_commentaire(commentaire, **envoi_simule):
@@ -127,6 +139,25 @@ def test_envoi_du_commentaire_en_echec():
     at, _ = _envoyer_un_commentaire("Bravo", side_effect=OSError("panne"))
     assert any("L'envoi a échoué" in e.value for e in at.error)
     assert not any("Merci" in s.value for s in at.success)
+
+
+def test_commentaire_garde_apres_un_echec_puis_renvoye():
+    # Décision de Gabriel (1er janv. 2027, issue #180) : le texte n'est pas perdu si l'envoi échoue
+    at, _ = _envoyer_un_commentaire("Ligne 1\nLigne 2", side_effect=OSError("panne"))
+    at.text_input(key=retours.CLE_NOM).input("Gabriel")
+    assert _champs_du_formulaire(at)[1] == "Ligne 1\nLigne 2"
+    with mock.patch.object(retours, "creer_issue", return_value="https://exemple") as envoi:
+        [b for b in at.button if b.label == "Envoyer"][0].click().run()  # sans rien retaper
+    titre, corps, *_ = envoi.call_args.args
+    assert titre == "[Général] Ligne 1" and "Ligne 1\nLigne 2" in corps and "**Nom** : Gabriel" in corps
+    assert any("Merci" in s.value for s in at.success) and not at.error
+    assert _champs_du_formulaire(at) == ("Général", "", "")
+
+
+def test_commentaire_jamais_garde_dans_le_navigateur():
+    # Le commentaire n'est pas une donnée du calcul : ni gardé dans le navigateur ni touché par « Réinitialiser »
+    for cle in (retours.CLE_FONCTION, retours.CLE_COMMENTAIRE, retours.CLE_NOM, retours.CLE_MESSAGE):
+        assert not memoire.est_une_cle_gardee(cle)
 
 
 def test_requete_de_creer_issue():
