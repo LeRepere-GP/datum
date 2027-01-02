@@ -253,3 +253,11 @@ def test_bois_vert_et_incise_des_tire_fond_repris():
     _cliquer(at, "bouton_ouvrir_boulons")
     for fin in ("vert", "bois_traite", "bois_incise"):
         assert _champ(at, f"boulons_{fin}").value is True, fin
+
+
+def test_arrachement_des_tire_fond_perdu_en_passant_par_les_boulons():
+    """Tire-fond, boulons, puis vis : P_fw n'a pas suivi, l'onglet des vis le dit."""
+    at = _terminer("tirefond", tirefond_arrachement=True, tirefond_nf="2 kN", tirefond_pfw="5 kN")
+    _cliquer(at, "bouton_ouvrir_boulons")
+    _cliquer(at, "bouton_ouvrir_vis")
+    assert any("n'est pas vérifiée ici" in w.value for w in at.warning)

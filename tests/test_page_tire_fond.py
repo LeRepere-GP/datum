@@ -39,6 +39,10 @@ def _nombre(at):
                  for cle in ("tirefond_par_file", "tirefond_files"))
 
 
+def _champ(at, cle):
+    return next(c for c in [*at.text_input, *at.selectbox] if c.key == cle)
+
+
 def _erreurs(at):
     return " ".join(e.value for e in _onglet(at).error)
 
@@ -150,3 +154,46 @@ def test_plus_de_deux_par_file_largeur_de_la_plaque():
     assert any("Largeur de la plaque d'acier" in c.value for c in at.caption)
     at = _page(at, tirefond_largeur_plaque="10 mm")
     assert "assez large" in _erreurs(at)
+
+
+def test_pointe_plus_longue_que_les_tire_fond():
+    at = _page(tirefond_pointe="400 mm")
+    assert "12.6.3.1" in _erreurs(at)
+
+
+def test_rondelles_qui_ne_se_chevauchent_pas_en_lateral():
+    """Rondelle proposée de 65 mm : S_P et S_Q proposés d'au moins 65 mm, même sans arrachement (12.2.2.4.1)."""
+    def chevauchement(at):
+        return any("rondelles se chevauchent" in w.value for w in _onglet(at).warning)
+
+    at = _page(tirefond_assemblage="Bois sur bois")
+    assert all("65" in _champ(at, f"tirefond_{s}").placeholder for s in ("S_P", "S_Q"))
+    assert not chevauchement(at)
+    assert chevauchement(_page(at, tirefond_S_Q="40 mm"))
+
+
+def test_rondelle_a_entrer_sous_un_demi_pouce():
+    """Le tableau 12.4 commence à 1/2 po : aucune rondelle par défaut, qui gonflerait Q_r."""
+    quart = next(nom for nom in _champ(_page(), "tirefond_diametre").options if nom.startswith("1/4"))
+    at = _page(tirefond_assemblage="Bois sur bois", tirefond_diametre=quart, tirefond_arrachement=True)
+    assert any("Entrez le diamètre de la rondelle" in i.value for i in at.info)
+    at = _page(at, tirefond_rondelle="19 mm", tirefond_par_file=1, tirefond_files=1)
+    # 0.8 x 5.3 x pi / 4 x (19² - 6.35²) = 1068 N
+    assert _kN(at, "Q_r") == pytest.approx(1.07, abs=0.01)
+
+
+def test_plaque_par_defaut_assez_large_pour_trois_files():
+    """5/8 po à 90° : S_Q = 3 d_F = 47.6 mm ; 3 files : 2 x 47.6 + 3 x 15.9 = 143 mm, donc 150 mm et non 100 mm."""
+    cinq_huitiemes = next(nom for nom in _champ(_page(), "tirefond_diametre").options if nom.startswith("5/8"))
+    at = _page(tirefond_diametre=cinq_huitiemes, tirefond_angle=90, tirefond_principal_piece="8x10",
+               tirefond_par_file=3, tirefond_files=3, tirefond_t_plaque_acier_doux="18 mm")
+    assert "assez large" not in _erreurs(at)
+    assert any("Largeur de la plaque d'acier : 150 mm" in c.value for c in at.caption)
+
+
+def test_note_du_nombre_propose_sans_la_charge_refusee():
+    at = _page(tirefond_assemblage="Bois sur bois", tirefond_nf="2 kN", tirefond_arrachement=True, tirefond_pfw="5 kN",
+               tirefond_epaisseur_rondelle="5 mm")
+    assert "calcul refusé" in _erreurs(at)
+    textes = " ".join(e.value for k in ("markdown", "caption", "warning") for e in getattr(at, k))
+    assert "pas d'équation d'interaction" not in textes and "P_fw, avec ces espacements" not in textes

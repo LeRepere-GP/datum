@@ -244,6 +244,11 @@ def longueur_proposee(d_F: float, longueur_de_la_pointe: float, epaisseur_latera
         float: Longueur du tire-fond, mm.
     """
     longueurs = [po * MM_PAR_PO for po in LONGUEURS_COURANTES_PO]
+    # Une pointe aussi longue que le tire-fond ne laisse aucune pénétration (12.6.3.1) : ces longueurs sont écartées. Si
+    # aucune ne reste, la plus longue est donnée et c'est à la page de refuser la pointe entrée.
+    longueurs = [l for l in longueurs if l > longueur_de_la_pointe] or longueurs[-1:]
+    if longueurs[-1] <= longueur_de_la_pointe:
+        return longueurs[-1]
 
     def penetration(longueur: float) -> float:
         return t_2(longueur, longueur_de_la_pointe, epaisseur_laterale, epaisseur_principale)

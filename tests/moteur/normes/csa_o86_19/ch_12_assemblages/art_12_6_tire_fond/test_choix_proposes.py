@@ -34,6 +34,12 @@ def test_longueur_proposee_sans_J_PL_complet_et_penetration_impossible():
     assert art_12_6_3.longueur_proposee(D, 7.9, 6, 38) == pytest.approx(12 * 25.4)
 
 
+def test_longueur_proposee_plus_longue_que_la_pointe():
+    # Pointe de 80 mm : 3 po (76.2 mm) est écarté. Aucune ne dépasse 400 mm : la plus longue, que la page refuse
+    assert art_12_6_3.longueur_proposee(D, 80, 6, 140) > 80
+    assert art_12_6_3.longueur_proposee(D, 400, 6, 140) == pytest.approx(12 * 25.4)
+
+
 def test_espacements_proposes():
     minimums = art_12_6_2.espacements_minimaux_de_l_assemblage
     # 0° : 4 d_F, 2 d_F, 7 d_F en traction et 4 d_F en compression (50.8 > 50 mm)
@@ -51,15 +57,16 @@ def test_espacements_proposes():
         minimums(D, 91, 100)
 
 
-@pytest.mark.parametrize("d_F, dimension, epaisseur", [(6.35, 65, 6.5), (12.7, 65, 6.5), (15.875, 70, 7), (19.05, 75, 7.5)])
+@pytest.mark.parametrize("d_F, dimension, epaisseur", [(12.7, 65, 6.5), (15.875, 70, 7), (19.05, 75, 7.5)])
 def test_rondelle_courante_acceptee_par_12_2_2_4_3(d_F, dimension, epaisseur):
     rondelle = art_12_6_6.rondelle_courante(d_F)
     assert (rondelle.dimension_exterieure, rondelle.epaisseur) == (dimension, epaisseur)
 
 
-def test_rondelle_courante_au_dela_de_trois_quarts():
+@pytest.mark.parametrize("d_F", [6.35, 9.525, 22.2])
+def test_rondelle_courante_hors_du_tableau_12_4(d_F):
     with pytest.raises(ValueError, match="aucune rondelle"):
-        art_12_6_6.rondelle_courante(22.2)
+        art_12_6_6.rondelle_courante(d_F)
 
 
 @pytest.mark.parametrize("essence, f_cp", [("df", 7.0), ("hf", 4.6), ("spf", 5.3), ("ns", 3.5)])

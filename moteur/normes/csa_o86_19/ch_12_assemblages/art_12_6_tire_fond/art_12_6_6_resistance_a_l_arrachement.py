@@ -245,7 +245,8 @@ def rondelle_courante(d_F: float) -> Rondelle:
 
     Les plaquettes du tableau sont plus minces que le dixième de leur dimension (ex. 65 x 5 mm) : 12.2.2.4.3 les refuse
     sous une charge axiale (Gabriel, 2 janv. 2027, issue #61). L'épaisseur proposée est donc la plus grande des deux. Le
-    tableau commence à 12,7 mm : un tire-fond plus petit reçoit la rondelle de 12,7 mm.
+    tableau commence à 12,7 mm : rien n'est proposé pour un tire-fond plus petit, car la rondelle de 65 mm donnerait une
+    surface d'appui, donc une résistance, bien plus grande que celle de sa vraie rondelle (non conservateur).
 
     Args:
         d_F (float): Diamètre nominal du tire-fond, mm.
@@ -254,8 +255,11 @@ def rondelle_courante(d_F: float) -> Rondelle:
         Rondelle: Rondelle ronde.
 
     Raises:
-        ValueError: Si d_F est plus grand que 3/4 po (19,05 mm).
+        ValueError: Si d_F est plus petit que 1/2 po (12,7 mm) ou plus grand que 3/4 po (19,05 mm).
     """
+    if d_F < min(_PLAQUETTES_DU_TABLEAU_12_4) - 1e-9:
+        raise ValueError(f"12.2.2.4.1 : aucune rondelle proposée pour un tire-fond de {d_F:g} mm (tableau 12.4 : 12.7 mm "
+                         "et plus).")
     for diametre, (dimension, epaisseur) in _PLAQUETTES_DU_TABLEAU_12_4.items():
         if d_F <= diametre + 1e-9:
             return Rondelle(dimension, max(epaisseur, epaisseur_minimale_de_la_rondelle(dimension)))
