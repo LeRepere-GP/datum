@@ -126,6 +126,8 @@ class Resultat:
         valeurs_par_defaut (list[str]): Notes des valeurs par défaut utilisées, que l'utilisateur n'a pas
             entrées (issue #209) ; elles sont aussi dans « notes ». Liste non vide : la ligne du résumé est
             marquée « † » (page et note PDF).
+        duree_de_resistance_au_feu (int | None): Annexe B, B.7 : plus longue durée d'exposition permise, min. La trace est
+            alors celle de cette durée et le résumé affiche la durée au lieu du ratio. None : autre vérification.
     """
 
     norme: str
@@ -137,6 +139,7 @@ class Resultat:
     verification: Verification | None = None
     notes: list[str] = field(default_factory=list)
     valeurs_par_defaut: list[str] = field(default_factory=list)
+    duree_de_resistance_au_feu: int | None = None
 
     def ajouter_donnee(self, donnee: Donnee) -> float | str:
         """Ajoute une donnée et retourne sa valeur."""
