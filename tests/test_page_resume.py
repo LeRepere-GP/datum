@@ -14,8 +14,6 @@ from tests.test_acces import _connecte_2x6
 
 ORDRE_DES_ONGLETS = [
     "6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9",
-    # Onglet Résistance au feu : poutre par défaut (même article, donc précisé entre parenthèses)
-    "B.6.3 (flexion)", "B.6.3 (cisaillement)",
 ]
 
 
@@ -175,7 +173,7 @@ def test_page_resume_de_la_note_comme_le_tableau():
         assert not at.exception
         offertes = produire.call_args.kwargs["verifications_offertes"]
         assert [prevue.article for _, prevue, _ in offertes] == [
-            "6.5.3", "6.5.4.4", "6.5.5", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9", "B.6.3", "B.6.3",
+            "6.5.3", "6.5.4.4", "6.5.5", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9",
         ]
 
 
@@ -195,7 +193,7 @@ def test_element_compose_une_seule_ligne_6_5_5_4():
     at = _connecte_2x6("admin", "mot-admin")
     [t for t in at.text_input if t.key == "piece"][0].set_value("3 2x6").run()
     assert not at.exception
-    assert [l[0] for l in _lignes(at)] == ["6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5.4", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9", "B.6.3 (flexion)", "B.6.3 (cisaillement)"]
+    assert [l[0] for l in _lignes(at)] == ["6.5.3", "6.5.4.3", "6.5.4.4", "6.5.5.4", "6.5.6.2", "6.5.6.3", "6.5.7", "6.5.8", "6.5.9"]
     assert _ligne(at, "6.5.5.4")[1:] == ["—", "$P_r$ = 67.5 kN", "—", ":gray[Charge manquante] †"]
 
     _element_compose(at, 3)

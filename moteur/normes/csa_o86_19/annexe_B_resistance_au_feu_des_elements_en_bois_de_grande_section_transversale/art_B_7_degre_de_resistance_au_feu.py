@@ -15,9 +15,16 @@ Deux différences avec 5.1.2 (états limites ultimes) :
   résistance au feu n'est pas attribué. 5.1.2 accepte l'égalité (« ne dépasse pas »).
 """
 
-from moteur.commun.resultat import Verification
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from moteur.commun.resultat import Resultat, Verification
+from moteur.commun.resume import texte_de_la_duree
 
 ARTICLE = "B.7"
+# Durée où la recherche s'arrête, min. Ce n'est pas une limite de la norme : aucune pièce courante n'en approche et une
+# durée coupée ici est plus courte que la vraie (prudent).
+DUREE_MAXIMALE_CHERCHEE = 240
 
 
 def verifier_degre_de_resistance_au_feu(
@@ -70,3 +77,71 @@ def verifier_degre_de_resistance_au_feu(
         grandeur=grandeur,
         nom_charge="Charge spécifiée",
     )
+
+
+@dataclass(frozen=True)
+class DegreDeResistanceAuFeu:
+    """
+    Degré de résistance au feu trouvé par degre_de_resistance_au_feu().
+
+    Args:
+        duree (int): Plus longue durée d'exposition permise, min (arrondie à la minute inférieure). 0 : aucune.
+        trace (Resultat | None): Trace du calcul à cette durée. duree = 0 : trace du calcul à 1 min, qui montre l'échec, ou
+            None si le moteur refuse le calcul dès 1 min.
+        limite (str): Ce qui arrête le calcul à la minute suivante (phrase complète).
+    """
+
+    duree: int
+    trace: Resultat | None
+    limite: str
+
+
+def degre_de_resistance_au_feu(verifier_a_la_duree: Callable[[int], Resultat]) -> DegreDeResistanceAuFeu:
+    """
+    B.1.3 et B.7 Degré de résistance au feu : la plus longue durée d'exposition pour laquelle la résistance de la
+    section effective est supérieure à la charge.
+
+    B.1.3 (p. 344) : « Un élément structural offre un degré de résistance au feu pour une durée d'exposition au feu si la
+    résistance structurale réduite de l'élément, après le temps d'exposition spécifié, est supérieure aux effets des
+    charges spécifiées. »
+
+    La norme vérifie une durée donnée ; ici, on cherche la durée. Le calcul est refait minute par minute à partir de 1 min
+    et s'arrête à la **première** minute qui ne passe pas : jamais de durée trouvée au-delà d'un échec. Une minute où le
+    moteur refuse le calcul (section effective de moins de 70 mm, tableau B.2 ; d/b trop grand, 6.5.3.2 ; C_C > 50,
+    6.5.5.2.2) ne passe pas non plus.
+
+    Args:
+        verifier_a_la_duree (Callable[[int], Resultat]): Vérification au feu (B.6.3) à une durée en min, avec la
+            charge spécifiée D + L (ex. verifier_flexion_au_feu()). Sert pour tout produit de l'annexe B (bois de sciage, puis bois
+            lamellé-collé et lamellé-croisé).
+
+    Returns:
+        DegreDeResistanceAuFeu: Durée, trace à cette durée et ce qui la limite.
+
+    Raises:
+        ValueError: Si la vérification est faite sans charge : sans elle, aucune durée n'a de sens.
+    """
+    duree, trace, limite = 0, None, f"la recherche s'arrête à {texte_de_la_duree(DUREE_MAXIMALE_CHERCHEE)}."
+    for t in range(1, DUREE_MAXIMALE_CHERCHEE + 1):
+        try:
+            suivante = verifier_a_la_duree(t)
+        except ValueError as refus:
+            limite = str(refus)
+            break
+        if suivante.verification is None:
+            raise ValueError("Une charge est requise pour trouver le degré de résistance au feu (B.7).")
+        if not suivante.verification.respecte:
+            limite = "la résistance de la section effective n'est plus supérieure à la charge (B.7)."
+            if trace is None:
+                trace = suivante  # échec dès la première minute : gardé, pour paraître dans le résumé et dans la note
+            break
+        duree, trace = t, suivante
+    if trace is not None:
+        trace.duree_de_resistance_au_feu = duree
+        trace.titre += f" ({texte_de_la_duree(duree)})"
+        trace.ajouter_note(
+            "Aucun degré de résistance au feu : après 1 min, la résistance n'est pas supérieure à la charge (B.7)."
+            if not duree else f"Degré de résistance au feu : {texte_de_la_duree(duree)} (B.1.3 et B.7), plus longue durée permise, à la minute "
+            f"inférieure. À la minute suivante : {limite}"
+        )
+    return DegreDeResistanceAuFeu(duree, trace, limite)
