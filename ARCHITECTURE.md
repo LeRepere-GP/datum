@@ -54,7 +54,7 @@ moteur/                     ← moteur de calcul Python (aucune dépendance à l
     csa_s16_19/             ← acier (plus tard)
     csa_a23_3_19/           ← béton (plus tard)
     cnb_2020/               ← CNB : charges et combinaisons (plus tard)
-api/                        ← API web (FastAPI) qui expose le moteur
+api/                        ← API web (Starlette) qui expose le moteur
 web/                        ← interface web (section 10)
 tests/                      ← pytest, même arborescence que moteur/ et api/
   donnees/cwc/              ← tableaux du manuel CWC transcrits à la main (valeurs attendues des tests)
@@ -507,16 +507,18 @@ la charge P_f, la longueur L et la section b × d.
 
 ## 10. Interface web
 
-**Technologie (proposée)** : API **FastAPI** (Python) qui expose le moteur et interface web en
-**TypeScript** avec **React**.
+**Technologie** : API en Python (`api/`, avec **Starlette**, déjà installé avec Streamlit : aucune dépendance de plus) et
+pages en **HTML, CSS et JavaScript simples** (`web/`), sans React ni étape de construction (décision de Gabriel, 24 déc.
+2026 : « notre méthode plus rapide et plus adaptable »). Première page : assemblages (`web/assemblages/`,
+`api/assemblages.py`). En local : `uvicorn api.application:application`. Pas de mise en ligne avant que la connexion soit exigée.
 
 | Besoin | Outil |
 |---|---|
-| Pages et formulaires, ordinateur et mobile (responsive) | React + Tailwind CSS |
+| Pages et formulaires, ordinateur et mobile (responsive) | HTML et CSS simples, allure de la maquette « Clous, allure Neu » |
 | Installation sur l'écran d'accueil de l'iPhone | application web progressive (PWA) |
 | Formules | KaTeX |
 | Figures 2D en temps réel | SVG |
-| Modèles 3D interactifs en temps réel | three.js (React Three Fiber), sur ordinateur d'abord |
+| Modèles 3D interactifs en temps réel | three.js, sur ordinateur d'abord |
 
 - La géométrie (2D ou 3D) est dessinée **instantanément dans le navigateur** à chaque changement. Les
   calculs sont faits par l'API.
@@ -650,7 +652,7 @@ toutes les fonctions à jour avec la nouvelle architecture, avant la phase 2 et 
   etc.) pour continuer sur ces bonnes bases.
 
 **Phase 2 : API**
-8. FastAPI : catalogue des calculs par édition et un appel par vérification. Tests.
+8. API (`api/`) : catalogue des calculs par édition et un appel par vérification. Tests.
 
 **Phase 3 : nouvelle interface web**
 9. Interface web : les assemblages d'abord, puis le bois de sciage, avec au moins les fonctions de
