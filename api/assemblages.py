@@ -8,11 +8,15 @@ les textes affichés. **Aucune formule de la norme ici** : toutes les résistanc
 Portée de cette première version : bois sur bois, à deux ou trois éléments, un seul pli par élément. Les mêmes règles que la
 page Streamlit (pages/3_Assemblages.py) s'appliquent ; tests/api/test_assemblages.py compare les deux chemins.
 
+Pièces numérotées comme t_1 et t_2 de la norme (Gabriel, 2 janv. 2027) : pièce 1 = côté tête (champs « laterale »), pièce 2 =
+celle que l'attache atteint ensuite (champs « principale ») ; à trois éléments, pièce 3 = côté pointe, identique à la pièce 1.
+
 Orientation des pièces : t = épaisseur, dans le sens de l'attache ; d = largeur de la face assemblée.
 """
 
 import functools
 import math
+import re
 from dataclasses import dataclass
 
 from moteur.commun.figures import figure
@@ -142,6 +146,23 @@ def nom_du_clou(clou) -> str:
     return f"{clou.longueur_po} po{designation}, {clou.type[0].lower()}{clou.type[1:]}"
 
 
+def avec_les_numeros_des_pieces(phrase: str, trois: bool) -> str:
+    """
+    Texte du moteur, avec « pièce 1 », « pièce 2 » et « pièce 3 » au lieu de « élément côté tête, latéral, principal... ».
+
+    Le moteur garde les mots de la norme (note PDF, page Streamlit) ; la page numérote les pièces comme t_1 et t_2. À trois
+    éléments, « latéral » et « incliné » désignent les pièces 1 et 3.
+    """
+    phrase = phrase.replace("ou pénétration côté pointe", "ou pénétration dans la pièce 3")
+    phrase = phrase.replace("l'axe des éléments", "l'axe des pièces").replace("le long de son fil", "le long du fil")
+    for mots, pieces in (("côté tête", "1"), ("latéral|incliné", "1 et 3" if trois else "1"),
+                         ("principal|central|continu", "2"), ("côté pointe", "3" if trois else "2")):
+        la, de_la = ("les pièces", "des pièces") if " et " in pieces else ("la pièce", "de la pièce")
+        phrase = re.sub(rf"de l'élément (?:{mots})\b", f"{de_la} {pieces}", phrase)
+        phrase = re.sub(rf"l'élément (?:{mots})\b", f"{la} {pieces}", phrase)
+    return phrase
+
+
 # --- Lecture des entrées ---
 
 def _choix(entrees: dict, champ: str, permis, par_defaut):
@@ -189,13 +210,13 @@ def lire_l_angle(entrees: dict) -> float:
     return angle
 
 
-def lire_le_chevauchement(entrees: dict) -> float | None:
+def lire_le_chevauchement(entrees: dict, imperial: bool) -> float | None:
     """Longueur de chevauchement disponible le long du fil, mm, ou None (vide : seul le minimum est proposé)."""
     saisie = str(entrees.get("chevauchement") or "").strip()
     if not saisie:
         return None
     try:
-        longueur = lire_grandeur(saisie, "dimension")
+        longueur = lire_grandeur(saisie, "dimension", imperial)
     except ValueError as erreur:
         raise EntreeRefusee("chevauchement", str(erreur)) from None
     if longueur <= 0:
@@ -203,12 +224,17 @@ def lire_le_chevauchement(entrees: dict) -> float | None:
     return longueur
 
 
-COTES = ("S_P", "S_Q", "a", "e")  # cotes modifiables dans la figure (tableau 12.25)
+# Cotes modifiables dans la figure (tableau 12.25). Pièces à un angle : e dans la pièce 1 et e_continu, e dans la pièce 2
+COTES = ("S_P", "S_Q", "a", "e", "e_continu")
+BOUTS = ("depasse", "bord")  # bout de la pièce 1, à un angle : elle dépasse la pièce 2 ou s'arrête à sa rive
 COTE_MAXIMALE = 5000.0  # mm, garde-fou de la saisie (pas une limite de la norme)
 
 
-def lire_les_cotes(entrees: dict, angle: float) -> dict[str, float]:
-    """Espacements choisis dans la figure, mm (champs « cote_S_P », « cote_S_Q », « cote_a » et « cote_e » ; vide : proposé)."""
+def lire_les_cotes(entrees: dict, angle: float, au_bord: bool, imperial: bool) -> dict[str, float]:
+    """
+    Espacements choisis dans la figure, mm (champs « cote_S_P », « cote_S_Q », « cote_a », « cote_e » et
+    « cote_e_continu » ; vide : proposé). Un nombre sans unité est dans l'unité affichée : mm, ou po en impérial.
+    """
     cotes = {}
     for symbole in COTES:
         champ = f"cote_{symbole}"
@@ -216,7 +242,7 @@ def lire_les_cotes(entrees: dict, angle: float) -> dict[str, float]:
         if not saisie:
             continue
         try:
-            valeur = lire_grandeur(saisie, "dimension")
+            valeur = lire_grandeur(saisie, "dimension", imperial)
         except ValueError as erreur:
             raise EntreeRefusee(champ, str(erreur)) from None
         if not 0 < valeur <= COTE_MAXIMALE:
@@ -224,11 +250,13 @@ def lire_les_cotes(entrees: dict, angle: float) -> dict[str, float]:
         cotes[symbole] = valeur
     if 0 < angle <= art_12_9_2.ANGLE_LIMITE:
         cotes.pop("S_P", None)  # figure 12.16 : à 30° ou moins, seul S_Q est coté
+    if angle == 0 or au_bord:
+        cotes.pop("e_continu", None)  # pièces parallèles : une seule distance e ; pièce 1 arrêtée au bord : elle suit a
     return cotes
 
 
 def lire_l_element(entrees: dict, nom: str) -> Element:
-    """Élément « laterale » ou « principale » : pièce en texte libre (ex. « 2x6 »), essence et classe."""
+    """Élément « laterale » (pièce 1) ou « principale » (pièce 2) : pièce en texte libre (ex. « 2x6 »), essence et classe."""
     champ = f"piece_{nom}"
     try:
         piece = tableau_A_3.dimensions_de_la_piece(lire_piece(str(entrees.get(champ, "2x6"))))
@@ -275,7 +303,16 @@ def _n_F(resultat: Resultat) -> int:
     return int(next(d.valeur for d in resultat.donnees if d.symbole == "n_F"))
 
 
-def _disposition(resultat: Resultat, attache: art_12_9_3.SorteDAttache) -> str:
+def _trois(e: dict) -> bool:
+    return e["nombre_d_elements"] == 3
+
+
+def _piece_1(e: dict) -> str:
+    """Pièce chargée dans son fil : la pièce 1 ou, à trois éléments, les pièces 1 et 3 (identiques)."""
+    return "les pièces 1 et 3" if _trois(e) else "la pièce 1"
+
+
+def _disposition(resultat: Resultat, attache: art_12_9_3.SorteDAttache, e: dict) -> str:
     """Phrase de la disposition proposée (12.9.2.1, tableau 12.25), tirée de la trace."""
     rangees, par_rangee = _donnee(resultat, attache.rangees_proposees), _donnee(resultat, attache.par_rangee_proposes)
     if rangees is None:
@@ -290,16 +327,18 @@ def _disposition(resultat: Resultat, attache: art_12_9_3.SorteDAttache) -> str:
     depassement = _etape(resultat, "Dépassement minimal")
     if longueur:
         phrase += f", chevauchement d'au moins {texte_du_minimum(longueur)}"
+    elif e["au_bord"]:
+        phrase += f", {_piece_1(e)} s'arrête{'nt' if _trois(e) else ''} au bord de la pièce 2"
     elif depassement:
-        phrase += f", la pièce latérale dépasse l'autre d'au moins {texte_du_minimum(depassement)}"
+        phrase += f", {_piece_1(e)} dépasse{'nt' if _trois(e) else ''} la pièce 2 d'au moins {texte_du_minimum(depassement)}"
     return phrase
 
 
-def _resume_des_clous_ou_vis(resultat: Resultat, attache, nom: str, imperial: bool) -> dict:
+def _resume_des_clous_ou_vis(resultat: Resultat, attache, nom: str, e: dict) -> dict:
     """Réponse commune aux clous et aux vis : même trace, mêmes modes de rupture."""
     entrent = art_12_9_3.les_clous_entrent(resultat)
     n_u = resultat.etape("n_u").valeur
-    mode = next(e for e in resultat.etapes if e.description.startswith("Mode de rupture") and e.valeur == n_u)
+    mode = next(etape for etape in resultat.etapes if etape.description.startswith("Mode de rupture") and etape.valeur == n_u)
     n_F = _n_F(resultat)
     N_r = resultat.etape("N_r")
     empechement = "" if entrent else next(
@@ -312,9 +351,9 @@ def _resume_des_clous_ou_vis(resultat: Resultat, attache, nom: str, imperial: bo
         "attache": nom,
         "symbole": "N_r",
         # La trace donne N_r en N (12.9.3.1)
-        "resistance": texte(N_r.valeur / (1000 if N_r.unite == "N" else 1), "force", imperial),
+        "resistance": texte(N_r.valeur / (1000 if N_r.unite == "N" else 1), "force", e["imperial"]),
         "gouverne": f"Mode {mode.article.split()[-1]} ({attache.article_resistance})",
-        "disposition": _disposition(resultat, attache),
+        "disposition": _disposition(resultat, attache, e),
         "espacements": [{"symbole": s, "valeur": texte_du_minimum(resultat.etape(s).valeur)} for s in ("S_P", "S_Q", "a", "e")],
         "empechement": empechement,
         "resultat": resultat,
@@ -324,7 +363,7 @@ def _resume_des_clous_ou_vis(resultat: Resultat, attache, nom: str, imperial: bo
 def _entrees_communes(e: dict) -> dict:
     """Arguments communs à verifier_resistance_laterale() des clous (12.9.3) et des vis (12.11.3)."""
     lateral, principal, angle = e["lateral"], e["principal"], e["angle"]
-    trois = e["nombre_d_elements"] == 3
+    trois = _trois(e)
     # Tableau 12.25 : la 1re colonne (espacements plus grands) dès qu'une des deux pièces la demande ; le thuya géant
     # aussi, même s'il est vendu avec les essences nordiques
     categories = {art_12_9_2.categorie_d_essences_par_defaut(x.essence) for x in (lateral, principal)}
@@ -363,7 +402,7 @@ def calculer_les_clous(e: dict) -> dict:
     if propose is None:
         raise ValueError("Aucun clou de la liste ne respecte les épaisseurs et la pénétration minimales de 12.9.2.2.")
     clou, resultat = propose
-    return _resume_des_clous_ou_vis(resultat, art_12_9_3.CLOU, nom_du_clou(clou), e["imperial"]) | {
+    return _resume_des_clous_ou_vis(resultat, art_12_9_3.CLOU, nom_du_clou(clou), e) | {
         "choisi": clou.identifiant}
 
 
@@ -374,7 +413,8 @@ def calculer_les_vis(e: dict) -> dict:
     Les espacements choisis dans la figure changent la disposition, jamais N_r. S'ils empêchent l'assemblage, la réponse
     donne des solutions qui fonctionnent (_solutions()).
     """
-    entrees, N_f, n_F, cotes = _entrees_communes(e), e["N_f"], e["nombre_vis"], e["cotes"]
+    entrees = _entrees_communes(e) | {"sans_depassement": e["au_bord"]}
+    N_f, n_F, cotes = e["N_f"], e["nombre_vis"], e["cotes"]
     calibres = [e["calibre"]] if e["calibre"] is not None else CALIBRES_A_PROPOSER
     longueurs = [LONGUEURS_DES_VIS[e["longueur"]]] if e["longueur"] is not None else LONGUEURS_A_PROPOSER
     vis = [(calibre, longueur) for calibre in calibres for longueur in longueurs]
@@ -392,9 +432,9 @@ def calculer_les_vis(e: dict) -> dict:
     communes = dict(entrees)
     entrees |= dict(calibre=choix[0], longueur_de_la_vis=choix[1])
 
-    def verifier(espacements: dict) -> Resultat:
-        """Vis retenue, avec des espacements choisis (vide : ceux proposés par Datum)."""
-        donnees = entrees | {"espacements_choisis": espacements or None}
+    def verifier(espacements: dict, **autres) -> Resultat:
+        """Vis retenue, avec des espacements choisis (vide : ceux proposés par Datum) ; autres : entrées à remplacer."""
+        donnees = entrees | {"espacements_choisis": espacements or None} | autres
         if N_f and n_F is None:
             return art_12_11_3.verifier_avec_le_nombre_propose(
                 n_F=art_12_11_3.nombre_requis(N_f, **donnees), source_n_F=art_12_11_1.SOURCE_N_F_PROPOSE, N_f=N_f, **donnees)
@@ -404,19 +444,22 @@ def calculer_les_vis(e: dict) -> dict:
     if raison:
         resultat.ajouter_note(raison)
     reponse = _resume_des_clous_ou_vis(
-        resultat, art_12_11_3.VIS_A_BOIS, f"Vis à bois calibre {choix[0]}, {ecrire_pouces(choix[1])} po", e["imperial"])
+        resultat, art_12_11_3.VIS_A_BOIS, f"Vis à bois calibre {choix[0]}, {ecrire_pouces(choix[1])} po", e)
     d_F, categorie = art_12_11_1.d_F(choix[0]), entrees["categorie_d_essences"]
-    minimums = art_12_9_2.espacements_minimaux_sur_la_face(d_F, categorie)
+    minimums = art_12_9_2.espacements_retenus(d_F, categorie)  # aucun choix : les minimums, avec e_continu
     trop_petites = art_12_9_2.espacements_trop_petits(d_F, categorie, cotes)
     a_angle = e["angle"] > 0
     disposition = (
         art_12_9_2.disposition_des_clous_a_angle(
-            reponse["nombre"], e["lateral"].d, e["principal"].d, e["angle"], d_F, categorie, cotes)
+            reponse["nombre"], e["lateral"].d, e["principal"].d, e["angle"], d_F, categorie, cotes, e["au_bord"])
         if a_angle else art_12_9_2.disposition_des_clous(
             reponse["nombre"], entrees["largeur_de_la_face"], d_F, categorie, e["chevauchement"], cotes))
+    descriptions = _descriptions_des_cotes(e)
     solutions = []
+    if reponse["empechement"] and e["au_bord"] and art_12_11_3.les_vis_entrent(verifier(cotes, sans_depassement=False)):
+        solutions.append({"champs": {"bout_piece_1": "depasse"}, "texte": f"Laisser dépasser {_piece_1(e)}"})
     if reponse["empechement"] and cotes:
-        solutions = _solutions(verifier, cotes, minimums)
+        solutions += _solutions(verifier, cotes, minimums, {s: nom for s, (nom, _) in descriptions.items()})
         if len(vis) > 1 and N_f and n_F is None:
             # Garder les cotes et changer de vis (ex. une plus petite, qui demande de plus petits espacements)
             autre, _ = art_12_11_3.proposer_une_vis(vis, N_f, espacements_choisis=cotes, **communes) or (None, "")
@@ -429,20 +472,51 @@ def calculer_les_vis(e: dict) -> dict:
                         "texte": f"{pluriel(_n_F(essai), 'vis')} de calibre {autre[0]}, {ecrire_pouces(autre[1])} po"})
     for espacement in reponse["espacements"]:
         symbole = espacement["symbole"]
-        espacement["choisi"] = texte(cotes[symbole], "dimension", False) if symbole in cotes else None
-        espacement["trop_petit"] = symbole in trop_petites
+        # e : une distance par pièce quand elles sont à un angle
+        choisies = [s for s in ((symbole, "e_continu") if symbole == "e" else (symbole,)) if s in cotes]
+        espacement["choisi"] = " ; ".join(
+            (f"{descriptions[s][0]} = " if a_angle and symbole == "e" else "") + texte(cotes[s], "dimension", False)
+            for s in choisies) or None
+        espacement["trop_petit"] = any(s in trop_petites for s in choisies)
     return reponse | {
         "choisi": [choix[0], round(choix[1] / 25.4, 4)],
         "raison": raison,
         "solutions": solutions,
+        "cotes": {symbole: {"nom": nom, "description": description, "minimum": texte_du_minimum(minimums[symbole]),
+                            "trop_petit": symbole in trop_petites}
+                  for symbole, (nom, description) in descriptions.items()},
         "dessin": lambda: figure_a_l_echelle(
-            Assemblage(e["lateral"].t, e["lateral"].d, e["principal"].t, e["principal"].d, e["nombre_d_elements"] == 3,
-                       e["angle"], d_F, choix[1], reponse["nombre"], disposition, minimums, e["traction"]),
+            Assemblage(e["lateral"].t, e["lateral"].d, e["principal"].t, e["principal"].d, _trois(e),
+                       e["angle"], d_F, choix[1], reponse["nombre"], disposition, minimums, e["traction"], e["au_bord"],
+                       {symbole: nom for symbole, (nom, _) in descriptions.items()}, e["imperial"]),
             ACCENT_DES_FIGURES, frozenset(trop_petites)),
     }
 
 
-def _solutions(verifier, cotes: dict[str, float], minimums: dict[str, float]) -> list[dict]:
+def _descriptions_des_cotes(e: dict) -> dict[str, tuple[str, str]]:
+    """
+    Nom affiché et description de chaque cote modifiable. Pièces à un angle : le numéro de la pièce est entre parenthèses dans
+    l'indice, ex. e_(2). Pièce 1 arrêtée au bord, à 90° : a de la pièce 1 et e de la pièce 2 sont la même longueur, donc
+    une seule cote, qui respecte le plus grand des deux minimums (a, 12 d_F ou plus, contre 4 d_F pour e).
+    """
+    parallele, perpendiculaire = "espacement parallèle au fil", "espacement perpendiculaire au fil"
+    if not e["angle"]:
+        return {"S_P": ("S_P", parallele), "S_Q": ("S_Q", perpendiculaire), "a": ("a", "distance d'extrémité"),
+                "e": ("e", "distance de rive")}
+    petit_angle = e["angle"] <= art_12_9_2.ANGLE_LIMITE  # figure 12.16 : S_Q entre les lignes de la pièce 2 aussi
+    noms = {
+        "S_P": ("S_{P(2)}", f"{parallele}, pièce 2"),
+        "S_Q": ("S_Q", f"{perpendiculaire}, pièces 1 et 2") if petit_angle else ("S_{Q(1)}", f"{perpendiculaire}, pièce 1"),
+        "a": ("a_{(1)}", "distance d'extrémité, pièce 1"),
+        "e": ("e_{(1)}", "distance de rive, pièce 1"),
+        "e_continu": ("e_{(2)}", "distance de rive, pièce 2"),
+    }
+    if e["au_bord"] and e["angle"] == 90:
+        noms["a"] = ("a_{(1)} = e_{(2)}", "distance d'extrémité de la pièce 1 et distance de rive de la pièce 2")
+    return noms
+
+
+def _solutions(verifier, cotes: dict[str, float], minimums: dict[str, float], noms: dict[str, str]) -> list[dict]:
     """
     Cotes qui règlent une disposition impossible, chacune essayée avec la même vis : rien n'est offert sans avoir été vérifié.
 
@@ -454,6 +528,7 @@ def _solutions(verifier, cotes: dict[str, float], minimums: dict[str, float]) ->
         verifier (Callable[[dict], Resultat]): Calcul avec d'autres espacements.
         cotes (dict[str, float]): Espacements choisis, mm.
         minimums (dict[str, float]): Minimums du tableau 12.25, mm.
+        noms (dict[str, str]): Nom affiché de chaque cote.
 
     Returns:
         list[dict]: {"champs": {champ de la page: valeur, "" = proposée}, "texte"}.
@@ -474,8 +549,9 @@ def _solutions(verifier, cotes: dict[str, float], minimums: dict[str, float]) ->
                 bas = milieu
             else:
                 haut = milieu
-        solutions.append({"champs": {f"cote_{symbole}": f"{bas} mm"},
-                          "texte": f"{symbole} = {texte(bas, 'dimension', False)}"})
+        # Minimum : pouces arrondis vers le haut aussi, pour que la valeur écrite fonctionne si elle est recopiée
+        ecrite = texte_du_minimum(minimums[symbole]) if bas - minimums[symbole] < 1 else texte(bas, "dimension", False)
+        solutions.append({"champs": {f"cote_{symbole}": f"{bas} mm"}, "texte": f"{noms[symbole]} = {ecrite}"})
     if not solutions and entrent({}):
         solutions.append({"champs": {f"cote_{symbole}": "" for symbole in cotes}, "texte": "Espacements proposés"})
     return solutions
@@ -484,13 +560,13 @@ def _solutions(verifier, cotes: dict[str, float], minimums: dict[str, float]) ->
 def calculer_les_boulons(e: dict) -> dict:
     """12.4 Boulons : disposition proposée selon N_f, avec les espacements minimaux de 12.4.3."""
     d_F, angle, traction = DIAMETRES_DES_BOULONS[e["diametre"]], e["angle"], e["traction"]
-    for nom, element in (("latérale", e["lateral"]), ("principale", e["principal"])):
+    for nom, element in ((1, e["lateral"]), (2, e["principal"])):
         if element.classe is None:
             raise ValueError(f"Pièce {nom} hors des classes de bois de sciage (6.3) : f_v et f_t sont exigées pour les boulons.")
     minimums = (art_12_4_3.espacements_minimaux_charge_parallele(d_F)
                 | art_12_4_3.espacements_minimaux_a_un_angle(d_F, angle))
-    # Mêmes règles que la page Streamlit : la charge suit la pièce latérale ; sous une charge oblique, la pièce
-    # principale est considérée en traction (choix prudent) ; à 90°, elle n'a pas d'extrémité chargée
+    # Mêmes règles que la page Streamlit : la charge suit la pièce 1 ; sous une charge oblique, la pièce 2
+    # est considérée en traction (choix prudent) ; à 90°, elle n'a pas d'extrémité chargée
     principal_en_traction = traction or 0 < angle < 90
     a_lateral = minimums["a_L" if traction else "a"]
     a_principal = minimums["a_L" if principal_en_traction and angle < 90 else "a"]
@@ -526,8 +602,8 @@ def calculer_les_boulons(e: dict) -> dict:
         "espacements": [
             {"symbole": "S_P", "valeur": texte_du_minimum(minimums["S_P"])},
             {"symbole": "S_Q", "valeur": texte_du_minimum(minimums["S_Q"])},
-            {"symbole": "extrémité, pièce latérale", "valeur": texte_du_minimum(a_lateral)},
-            {"symbole": "extrémité, pièce principale", "valeur": texte_du_minimum(a_principal)},
+            {"symbole": "extrémité, pièce 1", "valeur": texte_du_minimum(a_lateral)},
+            {"symbole": "extrémité, pièce 2", "valeur": texte_du_minimum(a_principal)},
         ],
         "empechement": "",
         "insuffisant": bool(resultat.verification) and not resultat.verification.respecte
@@ -548,30 +624,31 @@ def _avertissements(attache: str, e: dict) -> list[str]:
     if e["traite"]:
         liste.append(AVERTISSEMENT_BOIS_TRAITE)
     if attache == "boulons":
-        for nom, element in (("latérale", e["lateral"]), ("principale", e["principal"])):
+        for nom, element in ((1, e["lateral"]), (2, e["principal"])):
             if element.classe_remplacee:
                 liste.append(f"Pièce {nom} : la classe « {element.classe_remplacee} » n'est pas offerte pour cette pièce. "
                              f"Calcul fait avec « {nom_de_la_classe(element.classe)} » : choisissez la classe.")
         if e["angle"]:
-            liste.append("Cisaillement de la pièce principale non vérifié près de l'assemblage : à calculer avec d_e "
+            liste.append("Cisaillement de la pièce 2 non vérifié près de l'assemblage : à calculer avec d_e "
                          "de la figure 12.1 (12.2.1.6).")
         if e["chevauchement"] and not e["angle"]:
             liste.append("Le chevauchement entré est vérifié pour les clous et les vis seulement, pas pour les boulons.")
         if 0 < e["angle"] < 90 and not e["traction"]:
-            liste.append("Pièce principale considérée en traction (choix prudent sous une charge oblique).")
+            liste.append("Pièce 2 considérée en traction (choix prudent sous une charge oblique).")
     return liste
 
 
-def _etape_en_texte(etape, imperial: bool) -> dict:
+def _etape_en_texte(etape, e: dict) -> dict:
     """Une ligne de « Voir le calcul » : article, description et valeur."""
-    valeur = etape.valeur
+    valeur, imperial = etape.valeur, e["imperial"]
     if etape.unite == "N":
         ecrite = texte(valeur / 1000, "force", imperial)
     elif etape.grandeur:
         ecrite = texte(valeur, etape.grandeur, imperial)
     else:
         ecrite = f"{valeur:.4g}" + (f" {etape.unite}" if etape.unite else "")
-    return {"article": etape.article, "symbole": etape.symbole, "description": etape.description, "valeur": ecrite}
+    return {"article": etape.article, "symbole": etape.symbole, "valeur": ecrite,
+            "description": avec_les_numeros_des_pieces(etape.description, _trois(e))}
 
 
 def lire_les_entrees(entrees: dict) -> dict:
@@ -580,15 +657,17 @@ def lire_les_entrees(entrees: dict) -> dict:
     lateral, principal = lire_l_element(entrees, "laterale"), lire_l_element(entrees, "principale")
     incise = entrees.get("incise") is True
     angle = lire_l_angle(entrees)
+    au_bord = _choix(entrees, "bout_piece_1", BOUTS, "depasse") == "bord" and angle > 0  # sans objet en parallèle
     return {
         "imperial": imperial,
         "nombre_d_elements": _choix(entrees, "nombre_d_elements", (2, 3), 2),
         "lateral": lateral,
         "principal": principal,
         "angle": angle,
-        "cotes": lire_les_cotes(entrees, angle),
+        "cotes": lire_les_cotes(entrees, angle, au_bord, imperial),
+        "au_bord": au_bord,
         "N_f": lire_la_charge(entrees, imperial),
-        "chevauchement": lire_le_chevauchement(entrees),
+        "chevauchement": lire_le_chevauchement(entrees, imperial),
         "K_D": art_5_3.K_D_selon_les_charges(_choix(entrees, "duree", DUREES, "normale")),
         "traction": _choix(entrees, "sens", ("traction", "compression"), "traction") == "traction",
         "humide": entrees.get("humide") is True,
@@ -629,7 +708,7 @@ def calculer(entrees: dict) -> dict:
     try:
         reponse = ATTACHES[nom](e)
     except ValueError as refus:  # refus du moteur (ex. vis trop courte) : jamais de valeur devinée
-        reponse = {"refus": str(refus)}
+        reponse = {"refus": avec_les_numeros_des_pieces(str(refus), _trois(e))}
     else:
         resultat, dessin = reponse.pop("resultat"), reponse.pop("dessin", None)
         verification = resultat.verification
@@ -640,9 +719,12 @@ def calculer(entrees: dict) -> dict:
             "avertissements": ([AVERTISSEMENT_INSUFFISANT] if reponse.pop("insuffisant", False) else [])
             + _avertissements(nom, e),
             "figure": dessin() if dessin else figure(resultat, accent=ACCENT_DES_FIGURES, avec_section=False),
-            "notes": [note for note in resultat.notes if note not in (reponse["empechement"], reponse.get("raison"))],
-            "etapes": [_etape_en_texte(etape, e["imperial"]) for etape in resultat.etapes],
+            "notes": [avec_les_numeros_des_pieces(note, _trois(e)) for note in resultat.notes
+                      if note not in (reponse["empechement"], reponse.get("raison"))],
+            "etapes": [_etape_en_texte(etape, e) for etape in resultat.etapes],
         }
+        # Après le filtre des notes, qui compare les textes du moteur
+        reponse["empechement"] = avec_les_numeros_des_pieces(reponse["empechement"], _trois(e))
     return {
         "pieces": {
             nom: {"compris": f"t = {texte(element.t, 'dimension', False)}, d = {texte(element.d, 'dimension', False)}",

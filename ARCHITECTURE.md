@@ -517,6 +517,10 @@ colonnes : à gauche, les intrants qui changent peu pendant la séance (charge, 
 varier pour concevoir (calibre, longueur, nombre) et la figure **à l'échelle** (`moteur/commun/figure_a_l_echelle.py`), dont
 les cotes se modifient directement ; à droite, les résultats et le calcul. Un espacement choisi change la disposition, jamais la
 résistance des vis. Affichage clair ou sombre, au choix.
+Dans la figure, les cotes sont des nombres sans unité (une seule note donne l'unité) et les pièces s'appellent **pièce 1**,
+**pièce 2** (et **pièce 3**), partout dans la page, comme t_1 et t_2 ; à un angle, le numéro de la pièce est entre parenthèses
+dans l'indice, ex. e_(2). Bout de la pièce 1 : elle dépasse la pièce 2 ou s'arrête à son bord (à 90°, a de la pièce 1 et e de
+la pièce 2 sont alors une seule cote, qui respecte le plus grand des deux minimums).
 
 | Besoin | Outil |
 |---|---|

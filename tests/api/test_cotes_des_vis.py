@@ -18,7 +18,7 @@ def test_la_resistance_ne_change_pas():
     propose, choisi = vis(), vis(cote_S_P="90")
     assert choisi["resistance"] == propose["resistance"] and choisi["nombre"] == propose["nombre"]
     assert choisi["conforme"] is True
-    assert re.search(r"data-cote='S_P'.*? = 90 mm", choisi["figure"])
+    assert re.search(r"data-cote='S_P'.*? = 90<", choisi["figure"])
 
 
 def test_cote_sous_le_minimum_jamais_conforme():
@@ -57,3 +57,44 @@ def test_s_p_sans_effet_a_30_degres_ou_moins():
 def test_cote_refusee(valeur):
     reponse = calculer(BASE | {"cote_a": valeur})
     assert reponse["erreur"]["champ"] == "cote_a" and "attache" not in reponse
+
+
+def test_cote_sans_unite_suit_l_unite_affichee():
+    """La figure est en pouces avec l'affichage impérial : « 4 » y veut dire 4 po = 101.6 mm, jamais 4 mm."""
+    assert vis(cote_S_P="4", unite="imperial", N_f="7 kN")["figure"] == vis(cote_S_P="101.6 mm", unite="imperial", N_f="7 kN")["figure"]
+    assert vis(cote_S_P="4")["empechement"]  # en métrique : 4 mm, trop petit
+
+
+def test_piece_1_au_bord():
+    """Pièce 2 de 235 mm : a = 58 mm de chaque côté, S_P = 78 mm : 2 lignes. Une seule cote, avec le minimum de a."""
+    reponse = vis(bout_piece_1="bord", N_f="5")
+    assert reponse["conforme"] is True and "s'arrête au bord de la pièce 2" in reponse["disposition"]
+    assert reponse["cotes"]["a"]["nom"] == "a_{(1)} = e_{(2)}" and reponse["cotes"]["a"]["minimum"].startswith("58 mm")
+    assert reponse["resistance"] == vis(N_f="5")["resistance"]
+    assert vis(bout_piece_1="bord", N_f="5", cote_a="30")["conforme"] is False
+
+
+def test_piece_1_au_bord_solution_laisser_depasser():
+    """Deux 2x6, 5 vis imposées de calibre 10 : une seule ligne de 3 vis au plus si la pièce 1 s'arrête au bord."""
+    entrees = dict(piece_principale="2x6", bout_piece_1="bord", calibre=10, longueur=3, nombre_vis=5)
+    reponse = vis(**entrees)
+    assert reponse["empechement"]
+    solution = next(s for s in reponse["solutions"] if "dépasser" in s["texte"])
+    assert not vis(**entrees | solution["champs"])["empechement"]
+
+
+def test_bout_sans_effet_en_parallele():
+    assert vis(angle="0", bout_piece_1="bord") == vis(angle="0")
+
+
+@pytest.mark.parametrize("nombre", [2, 3])
+@pytest.mark.parametrize("angle", ["0", "20", "90"])
+@pytest.mark.parametrize("autres", [{}, {"cote_S_P": "50"}, {"cote_e_continu": "10"}, {"longueur": 1.5}, {"nombre_vis": 200},
+                                    {"piece_principale": "1x4"}, {"bout_piece_1": "bord", "piece_principale": "2x4"}])
+def test_pieces_toujours_numerotees(nombre, angle, autres):
+    """Aucun texte de la page ne parle d'élément latéral, principal, central, incliné, côté tête ou côté pointe."""
+    reponse = vis(nombre_d_elements=nombre, angle=angle, **autres)
+    textes = [reponse.get("refus"), reponse.get("empechement"), reponse.get("raison"), reponse.get("disposition"),
+              *reponse.get("notes", []), *(etape["description"] for etape in reponse.get("etapes", []))]
+    interdits = r"(élément|pièce)s? (latéral|principal|central|incliné|continu|côté)|côté (tête|pointe)"
+    assert not [t for t in textes if t and re.search(interdits, t)]

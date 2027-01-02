@@ -7,6 +7,11 @@ Le dessin est fait en **mm réels** (1 unité du SVG = 1 mm) : pièces, attaches
 Seuls les textes, les traits et les décalages des cotes sont mesurés en pixels, convertis en mm par « u » (mm par pixel), pour
 rester lisibles quelle que soit la taille des pièces.
 
+Textes (demandes de Gabriel, 2 janv. 2027) : les cotes sont des **nombres sans unité** (la page écrit une seule fois
+« Dimensions en mm » ou « en po ») et les pièces s'appellent **Pièce 1, 2 et 3**, dans l'ordre où l'attache les traverse,
+donc avec les numéros de t_1 et de t_2 (12.9.3.2). Pièces à un angle : chaque cote porte le numéro de sa pièce entre
+parenthèses, ex. e_(2) = distance de rive dans la pièce 2.
+
 Aucun calcul de la norme ici : la disposition vient de disposition_des_clous() ou de disposition_des_clous_a_angle()
 (12.9.2). Chaque cote modifiable est un groupe <g data-cote="S_P"> que la page rend cliquable.
 
@@ -15,9 +20,11 @@ feuille de style de la page les remplace selon l'affichage, clair ou sombre.
 """
 
 import math
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 
 from moteur.commun.groupe_centre import places_centrees
+from moteur.commun.unites import ecrire_pouces
 
 NOIR, ROUGE = "#000000", "#C00000"
 LARGEUR, HAUTEUR = 560, 500  # pixels visés pour toute la figure : donnent l'échelle
@@ -30,15 +37,18 @@ class Assemblage:
     Ce qu'il faut dessiner. Dimensions en mm.
 
     Args:
-        t_lateral, d_lateral (float): Épaisseur et largeur de la face de la pièce latérale (chargée dans son fil).
-        t_principal, d_principal (float): Les mêmes, pour la pièce principale.
-        trois (bool): Trois éléments (une pièce latérale de chaque côté).
+        t_lateral, d_lateral (float): Épaisseur et largeur de la face de la pièce 1, côté tête (chargée dans son fil).
+        t_principal, d_principal (float): Les mêmes, pour la pièce 2.
+        trois (bool): Trois éléments : la pièce 3, côté pointe, est identique à la pièce 1.
         angle (float): Angle entre les fils, degrés (0 : pièces parallèles).
         d_F, longueur (float): Diamètre et longueur de l'attache.
         n_F (int): Nombre d'attaches.
         disposition (Disposition | DispositionAAngle): Disposition calculée par 12.9.2.
         minimums (dict): Minimums du tableau 12.25, pour l'arrondi des cotes (valeur_affichee()).
         traction (bool): Sens de N_f.
+        sans_depassement (bool): La pièce 1 s'arrête à la rive de la pièce 2 (pièces à un angle).
+        noms (dict): Nom affiché de chaque cote (ex. "e_continu" -> "e_{(2)}") ; symbole lui-même par défaut.
+        imperial (bool): Cotes en pouces (fractions au 1/16 po) au lieu de mm.
     """
 
     t_lateral: float
@@ -53,11 +63,22 @@ class Assemblage:
     disposition: object
     minimums: dict
     traction: bool = True
+    sans_depassement: bool = False
+    noms: dict = field(default_factory=dict)
+    imperial: bool = False
 
 
-def valeur_affichee(valeur: float, minimum: float) -> int:
-    """Cote au mm près ; un espacement permis n'est jamais écrit sous son minimum (ex. 77.3 mm exigés : 78 mm)."""
-    return max(round(valeur), math.ceil(round(minimum, 6))) if valeur >= minimum - 1e-6 else math.floor(valeur)
+def valeur_affichee(valeur: float, minimum: float, imperial: bool = False) -> str:
+    """
+    Cote sans unité, au mm ou au 1/16 po près (valeur et minimum en mm). Un espacement permis n'est jamais écrit sous
+    son minimum (ex. 77.3 mm exigés : 78), ni un espacement trop petit au-dessus de sa valeur.
+    """
+    pas = 25.4 / 16 if imperial else 1
+    if valeur >= minimum - 1e-6:
+        nombre = max(round(valeur / pas), math.ceil(round(minimum / pas, 6)))
+    else:
+        nombre = math.floor(round(valeur / pas, 6))
+    return ecrire_pouces(nombre * pas) if imperial else str(nombre)
 
 
 def _n(valeur: float) -> str:
@@ -68,9 +89,10 @@ def _n(valeur: float) -> str:
 class _Dessin:
     """Accumule les éléments du SVG et le cadre (min et max) qui les contient tous. u : mm par pixel."""
 
-    def __init__(self, u: float, accent: str, trop_petites: frozenset, minimums: dict):
-        self.u, self.accent, self.trop_petites, self.minimums = u, accent, trop_petites, minimums
+    def __init__(self, u: float, accent: str, trop_petites: frozenset, a: Assemblage):
+        self.u, self.accent, self.trop_petites, self.a = u, accent, trop_petites, a
         self.parties: list[str] = []
+        self.noms: list[str] = []  # noms des pièces, dessinés en dernier
         self.xs: list[float] = []
         self.ys: list[float] = []
 
@@ -95,22 +117,43 @@ class _Dessin:
             f"<circle cx='{_n(x)}' cy='{_n(y)}' r='{_n(rayon)}' "
             + (f"stroke='{NOIR}' stroke-width='{_n(1.3 * self.u)}'/>" if decalee else f"fill='{NOIR}'/>"))
 
-    def texte(self, x: float, y: float, symbole: str, suite: str, ancre: str, couleur=NOIR) -> str:
-        """Symbole de la norme (indice abaissé) suivi de sa valeur ; retourne le SVG, sans l'ajouter."""
+    def texte(self, x: float, y: float, ecrit: str, ancre: str, couleur=NOIR, gras=False) -> str:
+        """Texte avec ses symboles (« S_P » ou « e_{(2)} » : indice abaissé) ; retourne le SVG, sans l'ajouter."""
         taille = 14 * self.u
-        base, _, indice = symbole.partition("_")
-        largeur = (len(base + suite) * 7.6 + len(indice) * 6) * self.u
+        # Morceaux pairs : texte ordinaire ; impairs : indices
+        morceaux = re.split(r"_(?:\{([^}]*)\}|(\w+))", ecrit)
+        morceaux = [m for i, m in enumerate(morceaux) if m is not None or i % 3 == 0]
+        largeur = self.largeur_du_texte(ecrit)
         gauche = x - {"start": 0, "middle": largeur / 2, "end": largeur}[ancre]
         self._cadrer((gauche, y - taille), (gauche + largeur, y + 0.4 * taille))
-        sous = (f"<tspan dy='{_n(0.25 * taille)}' font-size='{_n(0.75 * taille)}'>{indice}</tspan>"
-                f"<tspan dy='{_n(-0.25 * taille)}'>{suite}</tspan>") if indice else suite
+        contenu = morceaux[0]
+        for indice, suite in zip(morceaux[1::2], morceaux[2::2]):
+            contenu += (f"<tspan dy='{_n(0.25 * taille)}' font-size='{_n(0.75 * taille)}'>{indice}</tspan>"
+                        f"<tspan dy='{_n(-0.25 * taille)}'>{suite or '&#8203;'}</tspan>")
         return (f"<text x='{_n(x)}' y='{_n(y)}' font-size='{_n(taille)}' text-anchor='{ancre}' fill='{couleur}' "
-                f"{POLICE}>{base}{sous}</text>")
+                + ("font-weight='700' " if gras else "") + f"{POLICE}>{contenu}</text>")
 
-    def cote(self, symbole: str, p1, p2, valeur: float, etiquette, ancre: str, rappels=(), modifiable=True):
+    def largeur_du_texte(self, ecrit: str) -> float:
+        """Largeur approximative d'un texte de 14 pixels, en mm."""
+        return len(re.sub(r"[_{}]", "", ecrit)) * 7.6 * self.u
+
+    def nom_de_piece(self, x: float, y: float, numero: int, ancre: str = "middle", rotation: float = 0):
         """
-        Cote entre deux points, avec ses lignes de rappel (paires de points) et son étiquette « S_P = 78 mm ».
+        « Pièce 1 », « Pièce 2 » ou « Pièce 3 », centré en hauteur sur y. rotation (degrés) : dans le sens du fil d'une pièce
+        inclinée. Un fond de la couleur de la page cache les lignes de rappel qui passent derrière.
+        """
+        u, large = self.u, 62 * self.u
+        gauche = x - {"middle": large / 2, "end": large - 4 * u}[ancre]
+        tourne = f" transform='rotate({_n(-rotation)} {_n(x)} {_n(y)})'" if rotation else ""
+        self.noms.append(f"<g{tourne}><rect x='{_n(gauche)}' y='{_n(y - 9 * u)}' width='{_n(large)}' height='{_n(18 * u)}' "
+                         f"fill='#FFFFFF'/>{self.texte(x, y + 5 * u, f'Pièce {numero}', ancre, gras=True)}</g>")
 
+    def cote(self, symbole: str, p1, p2, valeur: float, etiquette, ancre: str, rappels=(), modifiable=True,
+             piece=0):
+        """
+        Cote entre deux points, avec ses lignes de rappel (paires de points) et son étiquette « S_P = 78 », sans unité.
+
+        piece : numéro de la pièce où S_P ou S_Q est mesurée, écrit dans l'indice (à 30° ou moins, S_Q est dans les deux).
         Modifiable : groupe cliquable, avec une zone invisible plus grande que le texte pour le doigt.
         """
         u = self.u
@@ -126,12 +169,14 @@ class _Dessin:
                    + (f"<path d='{fines.strip()}' stroke='{couleur}' stroke-width='{_n(0.8 * u)}' "
                       f"stroke-dasharray='{_n(3 * u)} {_n(3 * u)}'/>" if fines else ""))
         x, y = etiquette
-        ecrite = valeur_affichee(valeur, self.minimums.get(symbole, 0))
-        contenu += self.texte(x, y, symbole, f" = {ecrite} mm" if modifiable else "", ancre,
-                              ROUGE if symbole in self.trop_petites else NOIR)
+        ecrite = valeur_affichee(valeur, self.a.minimums.get(symbole, 0) if modifiable else 0, self.a.imperial)
+        nom = f"{symbole[0]}_{{{symbole[2:]}({piece})}}" if piece else self.a.noms.get(symbole, symbole)
+        etiquette = f"{nom} = {ecrite}"
+        contenu += self.texte(x, y, etiquette, ancre, ROUGE if symbole in self.trop_petites else NOIR)
         if modifiable:
-            gauche = x - {"start": 6, "end": 92}[ancre] * u
-            contenu = (f"<g data-cote='{symbole}'><rect x='{_n(gauche)}' y='{_n(y - 19 * u)}' width='{_n(98 * u)}' "
+            large = self.largeur_du_texte(etiquette) + 12 * u
+            gauche = x - 6 * u if ancre == "start" else x - large + 6 * u
+            contenu = (f"<g data-cote='{symbole}'><rect x='{_n(gauche)}' y='{_n(y - 19 * u)}' width='{_n(large)}' "
                        f"height='{_n(27 * u)}' rx='{_n(6 * u)}' fill='transparent'/><path d='{trace}' stroke='transparent' "
                        f"stroke-width='{_n(18 * u)}'/>{contenu}</g>")
         self.parties.append(contenu)
@@ -145,13 +190,13 @@ class _Dessin:
         self._cadrer((x, y), (x2, y2))
         self.parties.append(
             f"<path d='M{_n(x)} {_n(y)} L{_n(x2)} {_n(y2)}{pointes}' stroke='{self.accent}' stroke-width='{_n(2.2 * u)}' "
-            f"stroke-linecap='round'/>" + self.texte(*etiquette, symbole, "", ancre))
+            f"stroke-linecap='round'/>" + self.texte(*etiquette, symbole, ancre))
 
     def svg(self) -> str:
         marge = 8 * self.u
         x, y = min(self.xs) - marge, min(self.ys) - marge
         cadre = f"{_n(x)} {_n(y)} {_n(max(self.xs) + marge - x)} {_n(max(self.ys) + marge - y)}"
-        return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{cadre}' fill='none'>{''.join(self.parties)}</svg>"
+        return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{cadre}' fill='none'>{''.join(self.parties + self.noms)}</svg>"
 
 
 def _lignes_centrees(nombre: int, espacement: float) -> list[float]:
@@ -178,6 +223,15 @@ def _poser(dessin: _Dessin, a: Assemblage, point):
         dessin.attache(*point(i + 0.5, j + 0.5), a.d_F, True)
 
 
+def _ecarter(hauteurs: list[float], ecart: float) -> list[float]:
+    """Hauteurs de textes (croissantes), éloignées d'au moins « ecart » autour de leur centre : lisibles sur une pièce mince."""
+    ecartees = hauteurs[:1]
+    for y in hauteurs[1:]:
+        ecartees.append(max(y, ecartees[-1] + ecart))
+    decalage = (sum(ecartees) - sum(hauteurs)) / len(hauteurs)
+    return [y - decalage for y in ecartees]
+
+
 def _coupe(dessin: _Dessin, a: Assemblage, bas: float):
     """Coupe dans l'assemblage, au-dessus de la vue en plan (bas : y du dessous) : épaisseurs et une attache réelles."""
     u = dessin.u
@@ -185,6 +239,11 @@ def _coupe(dessin: _Dessin, a: Assemblage, bas: float):
     if a.angle:  # pièces croisées : même largeur de coupe, leurs largeurs ne sont pas dans le même plan
         couches = [(t, a.d_lateral) for t, _ in couches]
     haut = y = bas - sum(t for t, _ in couches)
+    demie = max(largeur for _, largeur in couches) / 2
+    # Nom à gauche de chaque pièce ; t_1 et t_2 sont à droite
+    milieux = [haut + sum(t for t, _ in couches[:i]) + couches[i][0] / 2 for i in range(len(couches))]
+    for numero, milieu in enumerate(_ecarter(milieux, 18 * u), 1):
+        dessin.nom_de_piece(-demie - 12 * u, milieu, numero, "end")
     for t, largeur in couches:
         dessin.ligne((-largeur / 2, y), (largeur / 2, y), (largeur / 2, y + t), (-largeur / 2, y + t), ferme=True)
         y += t
@@ -192,12 +251,17 @@ def _coupe(dessin: _Dessin, a: Assemblage, bas: float):
     r, pointe = a.d_F / 2, haut + a.longueur
     dessin.ligne((-2 * r, haut), (2 * r, haut), (r, haut + 2 * r), (r, pointe - 3 * r), (0, pointe), (-r, pointe - 3 * r),
                  (-r, haut + 2 * r), ferme=True, epaisseur=1.2)
-    x = max(largeur for _, largeur in couches) / 2 + 12 * u
+    x = demie + 12 * u
     joint = haut + a.t_lateral
-    dessin.cote("t_1", (-x, haut), (-x, joint), 0, (-x - 8 * u, (haut + joint) / 2 + 5 * u), "end", modifiable=False)
     fin = joint + a.t_principal if a.trois else min(pointe, bas)
-    dessin.cote("t_2", (x, joint), (x, fin), 0, (x + 8 * u, (joint + fin) / 2 + 5 * u), "start",
-                () if a.trois else (((r, fin), (x, fin)),), modifiable=False)
+    # t_1 et t_2 de 12.9.3.2 : à trois éléments, t_1 est l'épaisseur côté tête ou la pénétration côté pointe, la moindre
+    cotes_t = [("t_1", haut, joint), ("t_2", joint, fin)]
+    if a.trois and min(pointe, bas) - fin < a.t_lateral - 1e-9:
+        cotes_t[0] = ("t_1", fin, min(pointe, bas))
+    cotes_t.sort(key=lambda cote: cote[1])
+    for (symbole, y1, y2), milieu in zip(cotes_t, _ecarter([(y1 + y2) / 2 for _, y1, y2 in cotes_t], 18 * u)):
+        dessin.cote(symbole, (x, y1), (x, y2), y2 - y1, (x + 8 * u, milieu + 5 * u), "start",
+                    (((r, y2), (x, y2)),) if y2 == pointe else (), modifiable=False)
 
 
 def _plan_aligne(dessin: _Dessin, a: Assemblage) -> float:
@@ -206,11 +270,11 @@ def _plan_aligne(dessin: _Dessin, a: Assemblage) -> float:
     etroite = min(a.d_lateral, a.d_principal)
     e = d.espacements
     demi_L = max(d.longueur_de_chevauchement or 0, d.longueur_minimale, 40 * u) / 2
-    suite = max(0.35 * etroite, 40 * u)  # pièces dessinées un peu plus loin que le chevauchement
+    suite = max(0.35 * etroite, 70 * u)  # place du nom de chaque pièce ; pièces dessinées un peu plus loin que le chevauchement
     l, p = a.d_lateral / 2, a.d_principal / 2
-    # Pièce latérale, par-dessus : son extrémité est à gauche
+    # Pièce 1, par-dessus : son extrémité est à gauche
     dessin.ligne((demi_L + suite, -l), (-demi_L, -l), (-demi_L, l), (demi_L + suite, l), (demi_L + suite, -l))
-    # Pièce principale : extrémité à droite, arêtes cachées sous la pièce latérale
+    # Pièce 2 : extrémité à droite, arêtes cachées sous la pièce 1
     for y in (-p, p):
         dessin.ligne((-demi_L - suite, y), (-demi_L, y))
         dessin.ligne((-demi_L, y), (demi_L, y), cache=p <= l)
@@ -235,7 +299,9 @@ def _plan_aligne(dessin: _Dessin, a: Assemblage) -> float:
         if len(ys) > 1:
             dessin.cote("S_Q", (x, ys[0]), (x, ys[1]), e["S_Q"], (x + 8 * u, texte_S), "start",
                         (((xs[-1], ys[1]), (x, ys[1])),))
-    # Charge dans l'axe, au-delà de la pièce latérale et des cotes
+    dessin.nom_de_piece(demi_L + suite / 2, 0, 1)
+    dessin.nom_de_piece(-demi_L - suite / 2, 0, 2)
+    # Charge dans l'axe, au-delà de la pièce 1 et des cotes
     x = demi_L + suite + 116 * u
     dessin.fleche(x + (0 if a.traction else 32 * u), 0, 1 if a.traction else -1, 0, "N_f", (x + 16 * u, 24 * u), "middle")
     return -max(l, p)
@@ -243,8 +309,8 @@ def _plan_aligne(dessin: _Dessin, a: Assemblage) -> float:
 
 def _plan_a_angle(dessin: _Dessin, a: Assemblage) -> float:
     """
-    Vue en plan de pièces croisées : pièce principale horizontale, pièce latérale par-dessus, chargée dans son fil vers
-    le haut. Un point de la pièce latérale est donné par s (le long de son fil) et t (en travers). Retourne le y du dessus.
+    Vue en plan de pièces croisées : pièce 2 horizontale, pièce 1 par-dessus, chargée dans son fil vers
+    le haut. Un point de la pièce 1 est donné par s (le long de son fil) et t (en travers). Retourne le y du dessus.
     """
     u, d, e = dessin.u, a.disposition, a.disposition.espacements
     angle = math.radians(a.angle)
@@ -255,11 +321,13 @@ def _plan_a_angle(dessin: _Dessin, a: Assemblage) -> float:
         return s * cos + t * sin, -s * sin + t * cos
 
     def s_a(y, t):
-        """Position s, sur la ligne t de la pièce latérale, du point qui est à la hauteur y."""
+        """Position s, sur la ligne t de la pièce 1, du point qui est à la hauteur y."""
         return (t * cos - y) / sin
 
-    suite = max(0.35 * a.d_lateral, 34 * u)
-    y_bout = p + d.depassement * sin  # bout de la pièce latérale, coupé parallèle à la pièce principale
+    couche = a.angle <= 60  # pièce 1 inclinée : son nom est écrit dans le sens de son fil
+    suite = max(0.35 * a.d_lateral, (70 if couche else 34) * u)  # au-delà du croisement : place du nom de la pièce 1
+    cote_sur_la_rive = a.sans_depassement and a.angle == 90  # a de la pièce 1 et e de la pièce 2 : une seule cote
+    y_bout = p + d.depassement * sin  # bout de la pièce 1, coupé parallèle à la pièce 2
     s_haut = max(s_a(-p, -l), s_a(-p, l)) + suite
     coins = [point(s_a(y_bout, -l), -l), point(s_haut, -l), point(s_haut, l), point(s_a(y_bout, l), l)]
     dessin.ligne(*coins, ferme=True)
@@ -268,7 +336,7 @@ def _plan_a_angle(dessin: _Dessin, a: Assemblage) -> float:
         return point(s_a(y, t), t)[0]
 
     x_gauche = min(x_rive(p, -l), x_rive(-p, -l)) - suite
-    x_droite = max(x_rive(-p, l), x_rive(p, l)) + suite
+    x_droite = max(x_rive(-p, l), x_rive(p, l)) + max(suite, 74 * u)
     for y in (-p, p):
         x1, x2 = x_rive(y, -l), x_rive(y, l)
         dessin.ligne((x_gauche, y), (x1, y))
@@ -276,6 +344,9 @@ def _plan_a_angle(dessin: _Dessin, a: Assemblage) -> float:
         dessin.ligne((x1, y), (x2, y), cache=True)
     dessin.ligne((x_gauche, -p), (x_gauche, p))
     dessin.ligne((x_droite, -p), (x_droite, p))
+    dessin.nom_de_piece(*point((max(s_a(-p, -l), s_a(-p, l)) + s_haut) / 2, 0), 1,
+                        rotation=a.angle if couche else 0)
+    dessin.nom_de_piece(x_droite - 35 * u, -p + 14 * u, 2)  # coin du haut : aucune cote n'y passe
 
     if d.rangees and e:
         ts, ys = _lignes_centrees(d.rangees, e["S_Q"]), _lignes_centrees(d.clous_par_rangee, e["lignes"])
@@ -292,17 +363,20 @@ def _plan_a_angle(dessin: _Dessin, a: Assemblage) -> float:
             return next((place(i, j) for i, j in occupees if rangee in (None, i) and ligne in (None, j)),
                         place(rangee or 0, ligne or 0))
 
-        # Pièce principale, à gauche : e, puis S_P (plus de 30°) ou S_Q entre les deux premières lignes
+        # Pièce 2, à gauche : e, puis S_P (plus de 30°) ou S_Q entre les deux premières lignes
         x, symbole = x_gauche - 14 * u, d.symbole_dans_l_element_continu
         texte_S = (ys[0] + ys[1]) / 2 + 5 * u if len(ys) > 1 else math.inf
         texte_e = min((-p + ys[0]) / 2 + 5 * u, texte_S - 27 * u)
-        dessin.cote("e", (x, -p), (x, ys[0]), e["e_continu"], (x - 8 * u, texte_e), "end", (((x, ys[0]), occupee(ligne=0)),))
+        if not cote_sur_la_rive:
+            # Pièce 1 arrêtée au bord : cette distance suit a, elle se change avec elle
+            dessin.cote("e_continu", (x, -p), (x, ys[0]), e["e_continu"], (x - 8 * u, texte_e), "end",
+                        (((x, ys[0]), occupee(ligne=0)),), modifiable=not a.sans_depassement)
         if len(ys) > 1:
             dessin.cote(symbole, (x, ys[0]), (x, ys[1]), e["lignes"], (x - 8 * u, texte_S), "end",
-                        (((x, ys[1]), occupee(ligne=1)),))
-        # Pièce latérale, à son bout du haut : e, puis S_Q entre les deux premières rangées
+                        (((x, ys[0]), occupee(ligne=0)), ((x, ys[1]), occupee(ligne=1))), piece=2)
+        # Pièce 1, à son bout du haut : e, puis S_Q entre les deux premières rangées
         s = s_haut + 14 * u
-        debout = a.angle >= 45  # pièce latérale plutôt verticale : étiquettes de part et d'autre de la cote
+        debout = a.angle >= 45  # pièce 1 plutôt verticale : étiquettes de part et d'autre de la cote
         p0, p1 = point(s, -l), point(s, ts[0])
         p2 = point(s, ts[1]) if len(ts) > 1 else p1
         if debout:
@@ -314,14 +388,14 @@ def _plan_a_angle(dessin: _Dessin, a: Assemblage) -> float:
             etiquette_e, ancre_e = (p1[0] + 10 * u, min((p0[1] + p1[1]) / 2 + 5 * u, y_S - 27 * u)), "start"
         dessin.cote("e", p0, p1, e["e"], etiquette_e, ancre_e, ((occupee(rangee=0), p1),))
         if len(ts) > 1:
-            dessin.cote("S_Q", p1, p2, e["S_Q"], etiquette_S, "start", ((occupee(rangee=1), p2),))
-        # Distance d'extrémité a : de la dernière attache au bout de la pièce latérale, à côté d'elle
+            dessin.cote("S_Q", p1, p2, e["S_Q"], etiquette_S, "start", ((occupee(rangee=1), p2),), piece=1)
+        # Distance d'extrémité a : de la dernière attache au bout de la pièce 1, à côté d'elle
         t, tc = ts[-1], l + 14 * u
         s_clou, s_bout = s_a(ys[-1], t), s_a(y_bout, t)
         x, y = point(s_bout, tc)
         dessin.cote("a", point(s_clou, tc), (x, y), e["a"], (x + 8 * u, max(y, p) + 18 * u), "start",
                     ((point(s_clou, t), point(s_clou, tc)), (point(s_bout, t), (x, y))))
-    # Charge dans le fil de la pièce latérale, au-delà de ses cotes
+    # Charge dans le fil de la pièce 1, au-delà de ses cotes
     sens = 1 if a.traction else -1
     # Pièce peu inclinée : ses étiquettes sont dans le prolongement de son fil, la charge est dessinée après elles
     loin = s_haut + (36 if a.angle >= 45 else 36 + 95 * cos) * u
@@ -344,7 +418,7 @@ def figure_a_l_echelle(a: Assemblage, accent: str, trop_petites: frozenset = fro
         str: SVG, 1 unité = 1 mm.
     """
     def dessiner(u: float) -> _Dessin:
-        dessin = _Dessin(u, accent, trop_petites, a.minimums)
+        dessin = _Dessin(u, accent, trop_petites, a)
         haut = (_plan_a_angle if a.angle else _plan_aligne)(dessin, a)
         _coupe(dessin, a, haut - 26 * u)
         return dessin

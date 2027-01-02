@@ -9,14 +9,15 @@ const DEFAUT = {
   essence_principale: 'spf', classe_laterale: '', classe_principale: '', angle: '0', chevauchement: '', duree: 'normale',
   humide: false, vert: false, traite: false, incise: false, thuya: false, N_f: '', sens: 'traction', attache: 'vis',
   calibre: null, longueur: null, nombre_vis: null, cote_S_P: '', cote_S_Q: '', cote_a: '', cote_e: '',
+  cote_e_continu: '', bout_piece_1: 'depasse',
 };
-const COTES = ['S_P', 'S_Q', 'a', 'e'];
-const NOMS_DES_COTES = {S_P: 'espacement parallèle au fil', S_Q: 'espacement perpendiculaire au fil', a: 'distance d’extrémité', e: 'distance de rive'};
 let etat = {...DEFAUT}, derniere = DONNEES.resultat, attente = null, envoi = 0;
 try { // seulement les champs connus : un travail gardé par une version précédente de la page reste lisible
   const garde = JSON.parse(localStorage.getItem(CLE) || '{}');
   for (const champ in DEFAUT) if (champ in garde) etat[champ] = garde[champ];
 } catch { /* stockage refusé : valeurs par défaut */ }
+
+const AIDES = {}; // textes sous les champs, sans erreur
 
 // --- Textes ---
 const propre = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -58,9 +59,10 @@ function remplir(select, options, valeur) {
 // Les clous suivront, puis les boulons (ordre de Gabriel, 2 janv. 2027)
 segments('attache', 'attache', [['clous', 'Clous'], ['vis', 'Vis'], ['boulons', 'Boulons']]);
 for (const b of $('attache').children) if (b.dataset.valeur !== 'vis') { b.disabled = true; b.title = 'À venir'; }
-segments('unite', 'unite', [['metrique', 'kN'], ['imperial', 'lb']]);
+segments('unite', 'unite', [['metrique', 'kN, mm'], ['imperial', 'lb, po']]);
 segments('nombre_d_elements', 'nombre_d_elements', [[2, '2 éléments'], [3, '3 éléments']]);
 segments('angles', 'angle', [['0', '0°'], ['45', '45°'], ['90', '90°']]);
+segments('bout', 'bout_piece_1', [['depasse', 'Dépasse'], ['bord', 'Au bord']]);
 segments('duree', 'duree', [['courte', 'Courte'], ['normale', 'Normale'], ['continue', 'Continue']]);
 segments('sens', 'sens', [['traction', 'Traction'], ['compression', 'Compr.']]);
 const PUCES = [['humide', 'Milieu humide'], ['vert', 'Bois vert'], ['traite', 'Traité'], ['incise', 'Incisé'], ['thuya', 'Thuya géant']];
@@ -89,6 +91,12 @@ function changer(nouveau, delai = 0) {
     // Un nombre sans unité garde son sens : « 10 » entré en kN devient « 10 kN », jamais 10 lb
     nouveau.N_f = $('N_f').value = `${etat.N_f.trim()} ${etat.unite === 'imperial' ? 'lb' : 'kN'}`;
   }
+  if ('unite' in nouveau && nouveau.unite !== etat.unite) {
+    // De même pour les dimensions : « 90 » entré en mm reste 90 mm, jamais 90 po (x : multiplication, pas une unité)
+    for (const champ of ['chevauchement', 'cote_S_P', 'cote_S_Q', 'cote_a', 'cote_e', 'cote_e_continu'])
+      if (etat[champ].trim() && !/[a-wyz"'”’″′]/i.test(etat[champ])) nouveau[champ] = `${etat[champ].trim()} ${etat.unite === 'imperial' ? 'po' : 'mm'}`;
+    if ('chevauchement' in nouveau) $('chevauchement').value = nouveau.chevauchement;
+  }
   if ('angle' in nouveau && $('angle').value !== nouveau.angle) $('angle').value = nouveau.angle;
   Object.assign(etat, nouveau);
   try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch { /* stockage refusé */ }
@@ -114,17 +122,22 @@ async function calculer() {
 
 // --- Affichage ---
 function afficherLesEntrees() {
-  for (const [id, champ] of [['attache', 'attache'], ['unite', 'unite'], ['nombre_d_elements', 'nombre_d_elements'], ['angles', 'angle'], ['duree', 'duree'], ['sens', 'sens']])
+  for (const [id, champ] of [['attache', 'attache'], ['unite', 'unite'], ['nombre_d_elements', 'nombre_d_elements'], ['angles', 'angle'], ['duree', 'duree'], ['bout', 'bout_piece_1'], ['sens', 'sens']])
     for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.valeur === String(etat[champ]));
   for (const b of $('puces').children) b.setAttribute('aria-pressed', etat[b.dataset.champ]);
   for (const nom of ['laterale', 'principale']) remplir(document.querySelector(`[name=essence_${nom}]`), CHOIX.essences, etat[`essence_${nom}`]);
   $('unite_N_f').hidden = /[a-z]/i.test(etat.N_f); // « 7 kN » écrit au complet : pas une deuxième unité à côté
   $('unite_N_f').textContent = etat.unite === 'imperial' ? 'lb' : 'kN';
-  $('nom_laterale').textContent = etat.nombre_d_elements === 3 ? 'Pièces latérales' : 'Pièce latérale';
-  $('nom_principale').textContent = etat.nombre_d_elements === 3 ? 'Pièce centrale' : 'Pièce principale';
-  $('bloc_chevauchement').hidden = !(Number(String(etat.angle).replace(',', '.')) === 0);
+  const trois = etat.nombre_d_elements === 3, parallele = Number(String(etat.angle).replace(',', '.')) === 0;
+  $('nom_laterale').textContent = trois ? 'Pièces 1 et 3 (identiques)' : 'Pièce 1';
+  $('nom_bout').textContent = trois ? 'Bout des pièces 1 et 3' : 'Bout de la pièce 1';
+  $('bout').firstChild.textContent = trois ? 'Dépassent' : 'Dépasse';
+  AIDES.N_f = `Charge totale, dans l'axe ${trois ? 'des pièces 1 et 3' : 'de la pièce 1'}.`;
+  $('bloc_chevauchement').hidden = !parallele;
+  $('bloc_bout').hidden = parallele;
+  $('aide_figure').textContent = `Dimensions en ${etat.unite === 'imperial' ? 'po' : 'mm'}, à l'échelle. Touchez une cote pour la changer.`
+    + (parallele ? '' : ' (1) et (2) : pièce où la cote est mesurée.');
 }
-const AIDES = {N_f: document.querySelector('[data-sous=N_f]').textContent};
 function afficher() {
   $('droite').removeAttribute('aria-busy');
   const erreur = derniere.erreur;
@@ -164,7 +177,7 @@ $('reglages').innerHTML = `<div><label for="calibre">Calibre</label><select clas
 for (const champ of ['calibre', 'longueur']) $(champ).onchange = () => changer({[champ]: $(champ).value === '' ? null : Number($(champ).value)});
 $('moins').onclick = () => changer({nombre_vis: Number($('nombre').value) - 1});
 $('plus').onclick = () => changer({nombre_vis: Number($('nombre').value) + 1});
-const CHOISIS = {calibre: null, longueur: null, nombre_vis: null, cote_S_P: '', cote_S_Q: '', cote_a: '', cote_e: ''};
+const CHOISIS = {calibre: null, longueur: null, nombre_vis: null, cote_S_P: '', cote_S_Q: '', cote_a: '', cote_e: '', cote_e_continu: ''};
 $('proposer').onclick = () => { fermerLaBulle(); changer(CHOISIS); };
 function regler(a) {
   const [calibre, po] = a.choisi || [], longueur = CHOIX.longueurs.find(l => l[0] === po);
@@ -186,7 +199,7 @@ function dessiner(a) {
     const symbole = g.dataset.cote;
     g.setAttribute('tabindex', '0');
     g.setAttribute('role', 'button');
-    g.setAttribute('aria-label', `Changer ${symbole.replace('_', ' ')}, ${NOMS_DES_COTES[symbole]}`);
+    g.setAttribute('aria-label', `Changer : ${a.cotes[symbole].description}`);
     g.classList.toggle('ouverte', symbole === coteOuverte);
     g.onclick = () => ouvrirLaBulle(symbole, g);
     g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrirLaBulle(symbole, g); } };
@@ -196,7 +209,6 @@ function dessiner(a) {
 function ouvrirLaBulle(symbole, g) {
   coteOuverte = symbole;
   $('bulle').hidden = false;
-  $('nom_bulle').innerHTML = `${avecSymboles(symbole)}, ${NOMS_DES_COTES[symbole]}`;
   $('valeur_bulle').value = etat[`cote_${symbole}`];
   // Sous la cote touchée, sans sortir du cadre ; la bulle ne bouge plus quand la figure se redessine
   const cadre = $('cadre').getBoundingClientRect(), b = $('bulle'), r = g?.querySelector('rect').getBoundingClientRect();
@@ -220,17 +232,20 @@ function fermerLaBulle() {
 function decrireLaBulle() {
   if ($('bulle').hidden) return;
   const refus = derniere.erreur?.champ === `cote_${coteOuverte}` ? derniere.erreur.message : '';
-  const cote = derniere.attache?.espacements?.find(c => c.symbole === coteOuverte);
-  $('aide_bulle').textContent = refus || (cote ? `Minimum : ${cote.valeur}` : '');
+  const cote = derniere.attache?.cotes?.[coteOuverte];
+  if (cote) $('nom_bulle').innerHTML = `${avecSymboles(cote.nom)}, ${avecSymboles(cote.description)}`;
+  $('aide_bulle').textContent = refus || (cote ? `Minimum : ${cote.minimum}` : '');
   $('aide_bulle').classList.toggle('refus', !!refus || !!cote?.trop_petit);
-  $('valeur_bulle').placeholder = cote ? cote.valeur.split(' (')[0] : '';
+  $('valeur_bulle').placeholder = etat.unite === 'imperial' ? 'po' : 'mm';
 }
 /** Une cote et celle dont elle dépend : la dernière entrée l'emporte (ex. e fixe S_Q, la largeur de la pièce étant donnée). */
 function changerLaCote(symbole, valeur, delai) {
   const aAngle = Number(String(etat.angle).replace(',', '.')) > 0, nouveau = {[`cote_${symbole}`]: valeur};
   if (valeur.trim()) {
-    const liees = {e: aAngle ? ['S_P', 'S_Q'] : ['S_Q'], S_Q: ['e'], S_P: aAngle ? ['e'] : etat.chevauchement ? ['a'] : [],
-      a: !aAngle && etat.chevauchement ? ['S_P'] : []}[symbole];
+    const auBord = aAngle && etat.bout_piece_1 === 'bord'; // a fixe alors la rive de la pièce 2
+    const liees = {e: ['S_Q'], e_continu: ['S_P', 'S_Q'], S_Q: ['e', 'e_continu'],
+      S_P: [...(aAngle ? ['e_continu'] : []), ...(auBord || (!aAngle && etat.chevauchement) ? ['a'] : [])],
+      a: auBord || (!aAngle && etat.chevauchement) ? ['S_P'] : []}[symbole];
     for (const liee of liees) nouveau[`cote_${liee}`] = '';
   }
   changer(nouveau, delai);

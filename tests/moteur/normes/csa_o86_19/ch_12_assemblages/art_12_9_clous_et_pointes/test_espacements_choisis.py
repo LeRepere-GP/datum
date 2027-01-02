@@ -53,14 +53,64 @@ def test_s_p_choisi_a_90_degres():
     assert d.espacements == {"S_Q": 32, "e": 54, "lignes": 100, "e_continu": 67.5, "a": 67.5}
 
 
-def test_e_choisi_a_90_degres():
-    """e = 30 mm des deux pièces : S_Q = 140 - 60 = 80 mm, S_P = 235 - 60 = 175 mm ; dépassement = 48 - 30 = 18 mm."""
-    d = art.disposition_des_clous_a_angle(4, 140, 235, 90, 4, EPS, {"e": 30})
+def test_e_choisi_dans_chaque_piece_a_90_degres():
+    """e = 30 mm dans les deux pièces : S_Q = 140 - 60 = 80 mm, S_P = 235 - 60 = 175 mm ; dépassement = 48 - 30 = 18 mm."""
+    d = art.disposition_des_clous_a_angle(4, 140, 235, 90, 4, EPS, {"e": 30, "e_continu": 30})
     assert d.espacements == pytest.approx({"S_Q": 80, "e": 30, "lignes": 175, "e_continu": 30, "a": 48})
     assert d.depassement == pytest.approx(18)
 
 
+def test_e_choisi_dans_une_seule_piece():
+    """e = 30 mm dans l'élément incliné seulement : S_Q = 80 mm ; l'élément continu garde S_P = 64 mm, rive de 85.5 mm."""
+    d = art.disposition_des_clous_a_angle(4, 140, 235, 90, 4, EPS, {"e": 30})
+    assert d.espacements == {"S_Q": 80, "e": 30, "lignes": 64, "e_continu": 85.5, "a": 85.5}
+
+
+def test_sans_depassement_la_rive_respecte_a():
+    """
+    140 x 140 mm à 90° : a = 48 mm > e = 16 mm, donc la rive de l'élément continu a au moins 48 mm et
+    1 + plancher((140 - 96) / 64) = 1 ligne. Avec dépassement : 1 + plancher((140 - 32) / 64) = 2 lignes.
+    Dans la largeur de l'élément incliné : 1 + plancher((140 - 32) / 32) = 4 rangées, donc 4 clous au plus.
+    """
+    avec = art.disposition_des_clous_a_angle(4, 140, 140, 90, 4, EPS)
+    sans = art.disposition_des_clous_a_angle(4, 140, 140, 90, 4, EPS, sans_depassement=True)
+    assert (avec.clous_par_rangee_maximal, avec.depassement) == (2, 48 - (140 - 64) / 2)
+    assert (sans.clous_par_rangee_maximal, sans.nombre_maximal, sans.depassement) == (1, 4, 0)
+    assert sans.possible and not art.disposition_des_clous_a_angle(5, 140, 140, 90, 4, EPS, sans_depassement=True).possible
+    # Cas limite : 2 x 48 + 64 = 160 mm, juste assez pour 2 lignes
+    assert [art.disposition_des_clous_a_angle(4, 140, largeur, 90, 4, EPS, sans_depassement=True).clous_par_rangee_maximal
+            for largeur in (159.9, 160)] == [1, 2]
+
+
+def test_sans_depassement_a_45_degres():
+    """a le long du fil : a sin 45° = 33.9 mm > e = 16 mm ; 1 + plancher((140 - 67.9) / 64) = 2 lignes."""
+    d = art.disposition_des_clous_a_angle(4, 140, 140, 45, 4, EPS, sans_depassement=True)
+    assert d.clous_par_rangee_maximal == 2 and d.depassement == 0
+    assert d.espacements["a"] == pytest.approx(38 * 2 ** 0.5)  # rive de (140 - 64) / 2 = 38 mm, le long du fil : 53.7 mm >= a
+
+
+def test_sans_depassement_petit_angle():
+    """a sin(angle) < e : e gouverne. 10° : 48 x sin 10° = 8.3 mm < 16 mm, même nombre de lignes qu'avec dépassement."""
+    avec, sans = (art.disposition_des_clous_a_angle(4, 140, 140, 10, 4, EPS, sans_depassement=s) for s in (False, True))
+    assert sans.clous_par_rangee_maximal == avec.clous_par_rangee_maximal == 4
+
+
+@pytest.mark.parametrize("angle", [5, 30, 31, 60, 90])
+@pytest.mark.parametrize("n_F", range(1, 9))
+def test_sans_depassement_respecte_toujours_le_tableau(angle, n_F):
+    d = art.disposition_des_clous_a_angle(n_F, 140, 235, angle, 4, EPS, sans_depassement=True)
+    if d.possible:
+        assert d.depassement == 0 and d.espacements["a"] >= 48 - 1e-9 and d.espacements["e_continu"] >= 16 - 1e-9
+
+
+def test_a_choisie_sans_depassement():
+    """a = e de l'autre pièce = 60 mm : S_P = 235 - 120 = 115 mm."""
+    d = art.disposition_des_clous_a_angle(4, 140, 235, 90, 4, EPS, {"a": 60}, sans_depassement=True)
+    assert d.espacements == pytest.approx({"S_Q": 32, "e": 54, "lignes": 115, "e_continu": 60, "a": 60})
+
+
 def test_espacements_trop_petits():
+    assert art.espacements_trop_petits(4, EPS, {"e": 16, "e_continu": 15}) == {"e_continu": 16}
     assert art.espacements_trop_petits(4, EPS, {"S_P": 64, "S_Q": 31.9, "a": 50}) == {"S_Q": 32}
     assert art.espacements_trop_petits(4, EPS, None) == {}
 
@@ -86,6 +136,19 @@ def test_vis_resistance_inchangee(angle):
     if not angle:  # 2 rangées de 2 : 2 x 70 + 90 = 230 mm
         longueur = next(e for e in avec.etapes if e.description.startswith("Longueur de chevauchement minimale"))
         assert longueur.valeur == 230
+
+
+def test_vis_sans_depassement():
+    """Même N_r ; la trace n'a plus de dépassement et la rive de la formule est max(e ; a sin(angle))."""
+    entrees = VIS | dict(largeur_de_la_face=140, angle_entre_les_pieces=90)
+    avec = art_12_11_3.verifier_resistance_laterale(**entrees)
+    sans = art_12_11_3.verifier_resistance_laterale(**entrees, sans_depassement=True)
+    assert sans.etape("N_r").valeur == avec.etape("N_r").valeur
+    assert any(e.description.startswith("Dépassement") for e in avec.etapes)
+    assert not any(e.description.startswith("Dépassement") for e in sans.etapes)
+    assert any(r"\max(e ; a" in e.formule for e in sans.etapes)
+    # d_F = 4.83 mm : a = 58 mm ; une ligne de 4 rangées au plus (140 - 2 x 19.3 = 101 mm ; 101 / 38.6 = 2.6 : 3 rangées)
+    assert art_12_11_3.les_vis_entrent(avec) and not art_12_11_3.les_vis_entrent(sans)
 
 
 def test_vis_sans_disposition_refusee():
