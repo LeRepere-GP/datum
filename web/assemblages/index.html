@@ -5,12 +5,20 @@
 <title>Assemblages - Datum</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#252220">
+<script>
+// Avant le premier affichage, pour ne jamais voir passer l'autre couleur : choix gardé, sinon réglage de l'appareil
+document.documentElement.dataset.affichage = (() => {
+  try { const garde = localStorage.getItem('datum_affichage'); if (garde) return garde; } catch { /* stockage refusé */ }
+  return matchMedia('(prefers-color-scheme: light)').matches ? 'clair' : 'sombre';
+})();
+</script>
 <link rel="stylesheet" href="/web/assemblages/style.css">
 </head>
 <body>
 <header>
   <h1>Assemblages</h1>
   <p>Bois sur bois, CSA O86:19, chapitre 12</p>
+  <div class="seg in" id="affichage" role="radiogroup" aria-label="Affichage"></div>
   <div class="seg in" id="unite" role="radiogroup" aria-label="Unité des charges"></div>
   <button class="up petit" id="effacer">Réinitialiser</button>
 </header>

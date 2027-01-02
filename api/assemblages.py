@@ -13,7 +13,6 @@ Orientation des pièces : t = épaisseur, dans le sens de l'attache ; d = largeu
 
 import functools
 import math
-import re
 from dataclasses import dataclass
 
 from moteur.commun.figures import figure
@@ -56,8 +55,9 @@ LONGUEURS_DES_VIS = {po: po * 25.4 for po in art_12_11_1.LONGUEURS_COURANTES_PO}
 LONGUEURS_A_PROPOSER = sorted(LONGUEURS_DES_VIS.values(), key=lambda longueur: (longueur != 3 * 25.4, longueur))
 DIAMETRES_DES_BOULONS = {po: po * 25.4 for po in art_12_4_3.DIAMETRES_COURANTS_PO}  # po -> mm
 
-# Figures sur fond sombre : le moteur dessine en noir sur blanc (règle de Gabriel pour l'application et la note PDF)
-TRAIT_SOMBRE, FOND_SOMBRE, ACCENT_SOMBRE = "#E9E2DA", "#252220", "#E39A3B"
+# Couleur des cotes dans les figures. Le moteur dessine en noir sur blanc ; la feuille de style de la page (style.css)
+# remplace ces couleurs selon l'affichage, clair ou sombre, sans refaire le calcul.
+ACCENT_DES_FIGURES = "#9E5A00"
 
 AVERTISSEMENT_BOIS_TRAITE = (
     "Bois traité : 12.2.1.7.3 ne donne pas de K_T pour les assemblages. Si le traitement est ignifuge ou réduit la "
@@ -450,15 +450,6 @@ def _avertissements(attache: str, e: dict) -> list[str]:
     return liste
 
 
-def _figure_sombre(resultat: Resultat) -> str | None:
-    """Figure du moteur, avec des traits clairs pour le fond sombre de la page. Le dessin lui-même ne change pas."""
-    svg = figure(resultat, accent=ACCENT_SOMBRE, avec_section=False)
-    if svg is None:
-        return None
-    couleurs = {"#FFFFFF": FOND_SOMBRE, "#000000": TRAIT_SOMBRE, "#333333": TRAIT_SOMBRE}
-    return re.sub("|".join(couleurs), lambda trouve: couleurs[trouve.group()], svg)
-
-
 def _etape_en_texte(etape, imperial: bool) -> dict:
     """Une ligne de « Voir le calcul » : article, description et valeur."""
     valeur = etape.valeur
@@ -537,7 +528,7 @@ def calculer(entrees: dict) -> dict:
         }
         if nom == ouverte:
             reponse |= {
-                "figure": _figure_sombre(resultat),
+                "figure": figure(resultat, accent=ACCENT_DES_FIGURES, avec_section=False),
                 "notes": [note for note in resultat.notes if note != reponse["empechement"]],
                 "etapes": [_etape_en_texte(etape, e["imperial"]) for etape in resultat.etapes],
             }

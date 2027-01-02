@@ -1,4 +1,5 @@
-/* Apparence de la maquette « Clous, allure Neu » (approuvée par Gabriel, 24 déc. 2026), affichage sombre seulement.
+/* Apparence de la maquette « Clous, allure Neu » (approuvée par Gabriel, 24 déc. 2026), affichage sombre ou clair, au choix
+   (demande de Gabriel, 2 janv. 2027) : seules les couleurs changent, jamais la disposition.
    Toutes les couleurs découlent de --bg. Ordinateur d'abord : entrées à gauche, résultat toujours visible à droite. */
 :root{color-scheme:dark;--bg:oklch(.255 .006 62);
  --ink:oklch(from var(--bg) .91 c h);--sub:oklch(from var(--bg) .76 c h);
@@ -7,12 +8,18 @@
  --f1:oklch(from var(--bg) calc(l + .03) c h);--f2:oklch(from var(--bg) calc(l - .03) c h);--edge:oklch(from var(--bg) .38 c h);
  --cap:oklch(from var(--bg) .84 .003 h);--capt:oklch(from var(--bg) .36 .12 h);
  --t:.2s;--c:cubic-bezier(.2,.8,.3,1)}
+:root[data-affichage=clair]{color-scheme:light;--bg:oklch(.925 .008 80);
+ --ink:oklch(from var(--bg) .25 c h);--sub:oklch(from var(--bg) .44 c h);
+ --acc:oklch(from var(--bg) .62 .16 58);--act:oklch(from var(--bg) .5 .125 55);--bad:oklch(from var(--bg) .48 .19 25);
+ --lo:oklch(from var(--bg) .5 .02 h/.3);--hi:oklch(1 0 0/.75);--hi2:oklch(1 0 0/.8);
+ --f1:oklch(from var(--bg) calc(l + .025) c h);--f2:oklch(from var(--bg) calc(l - .025) c h);--edge:oklch(from var(--bg) .72 c h);
+ --cap:oklch(.36 .012 62);--capt:oklch(.97 .01 80)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 header,main,footer{max-width:1280px;margin:auto;padding:0 24px}
 header{display:flex;align-items:center;gap:16px;padding-top:16px;padding-bottom:16px}
-header p{margin:0 auto 0 0;color:var(--sub)}
+header p{margin:0 auto 0 0;color:var(--sub)}header .seg{flex:none}
 h1{font-size:25px;margin:0}h2{font-size:16px;margin:0}
 main{display:grid;grid-template-columns:400px minmax(0,1fr);gap:20px;align-items:start}
 #entrees,#resultat{display:grid;gap:16px}
@@ -29,7 +36,7 @@ button:disabled{opacity:.4;cursor:default}
 input{height:42px;padding:0 12px;width:100%;font-weight:600}
 input::placeholder{color:var(--sub);font-weight:400;opacity:1}
 select{height:38px;padding:0 8px;width:100%}
-option{background:#252220;color:#e9e2da}
+option{background:var(--bg);color:var(--ink)}
 .petit{padding:8px 14px;color:var(--sub)}
 .deux{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .piece{display:grid;gap:7px;align-content:start}
@@ -68,6 +75,10 @@ label{font-weight:600}
 .tete small{color:var(--sub);font-size:14px;margin-left:auto}
 .figure{display:grid;place-items:center;padding:6px}
 .figure svg{width:100%;height:auto;max-height:330px}
+/* Le moteur dessine en noir sur blanc avec des cotes en couleur : ces couleurs suivent l'affichage (ACCENT_DES_FIGURES) */
+.figure :is([fill="#000000" i],[fill="#333333" i]){fill:var(--ink)}.figure :is([stroke="#000000" i],[stroke="#333333" i]){stroke:var(--ink)}
+.figure [fill="#FFFFFF" i]{fill:var(--bg)}.figure [stroke="#FFFFFF" i]{stroke:var(--bg)}
+.figure [fill="#9E5A00" i]{fill:var(--act)}.figure [stroke="#9E5A00" i]{stroke:var(--act)}
 .reglages{display:grid;gap:12px;align-content:start}
 .reglages>div{display:grid;gap:6px}
 .pas{display:grid;grid-template-columns:42px 1fr 42px;gap:10px;align-items:center;text-align:center}

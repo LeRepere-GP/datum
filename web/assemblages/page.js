@@ -21,6 +21,21 @@ const avecSymboles = t => propre(t).replace(/\\theta/g, 'θ').replace(/\\phi/g, 
   .replace(/\\(?:text|mathrm)\{([^}]*)\}/g, '$1')
   .replace(/([A-Za-zθϕα])_(?:\{([^}]*)\}|([A-Za-z0-9]+))/g, (_, base, long, court) => `${base}<sub>${long || court}</sub>`);
 
+// --- Affichage clair ou sombre (gardé à part : ce n'est pas une donnée de l'assemblage) ---
+function afficherEn(affichage) {
+  document.documentElement.dataset.affichage = affichage;
+  document.querySelector('meta[name=theme-color]').content = affichage === 'clair' ? '#eae6e0' : '#252220';
+  for (const b of $('affichage').children) b.setAttribute('aria-checked', b.dataset.valeur === affichage);
+}
+$('affichage').replaceChildren(...[['clair', 'Clair'], ['sombre', 'Sombre']].map(([valeur, nom]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = nom; b.dataset.valeur = valeur;
+  b.setAttribute('role', 'radio');
+  b.onclick = () => { afficherEn(valeur); try { localStorage.setItem('datum_affichage', valeur); } catch { /* stockage refusé */ } };
+  return b;
+}));
+afficherEn(document.documentElement.dataset.affichage);
+
 // --- Champs ---
 function segments(id, champ, options) {
   $(id).replaceChildren(...options.map(([valeur, nom]) => {
