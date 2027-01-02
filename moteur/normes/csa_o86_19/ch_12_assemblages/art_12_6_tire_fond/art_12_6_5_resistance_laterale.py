@@ -84,7 +84,7 @@ F_Y_SAE_J429_NUANCE_1 = 310.0  # MPa, 12.6.5.1.2 (p. 215)
 
 __all__ = [
     "ACIER_DOUX_CSA_S16", "ACIER_FORME_A_FROID_CSA_S136", "ElementEnBois", "F_Y_SAE_J429_NUANCE_1", "J_PL", "J_x",
-    "K_sp", "N_r", "PHI", "PHI_BOIS", "P_r", "P_u", "Q_r", "Q_u", "f_1_acier", "f_i_parallele",
+    "K_sp", "N_r", "PHI", "PHI_BOIS", "P_r", "P_u", "Q_r", "Q_u", "detail_d_assemblage", "f_1_acier", "f_i_parallele",
     "f_i_perpendiculaire",
     "modes_de_rupture", "phi_acier", "resistance_laterale_maximale_en_bout_ou_en_rive",
     "resistance_laterale_unitaire", "verifier_bois_sur_bois", "verifier_plaque_d_acier_sur_bois",
@@ -365,6 +365,29 @@ def resistance_laterale_maximale_en_bout_ou_en_rive(Q_r: float, plaques_de_jonct
 
 # --- Étapes communes aux vérifications avec trace
 
+def detail_d_assemblage(nombre_de_files: int, S_Q: float | None, plaque_d_acier: bool) -> str:
+    """
+    Tableau 12.1, légende (p. 175) : détail A, B ou C d'un assemblage à tire-fond, pour K_SF.
+
+    Plaque d'acier : une seule file parallèle au fil = A ; plusieurs files dans une plaque commune = C (« tout autre
+    agencement »). Élément latéral en bois : une file ou deux files espacées de 127 mm au maximum = B, sinon C. La
+    légende est la même que pour les boulons (Gabriel, 27 déc. 2026). Sert à la charge latérale (12.6.5) et à
+    l'arrachement (12.6.6 ; Gabriel, 1er janv. 2027).
+
+    Args:
+        nombre_de_files (int): Files parallèles au fil.
+        S_Q (float | None): Espacement perpendiculaire au fil entre les files, mm. None pour une seule file.
+        plaque_d_acier (bool): True si l'élément latéral est une plaque d'acier, False s'il est en bois.
+
+    Returns:
+        str: DETAIL_A, DETAIL_B ou DETAIL_C.
+    """
+    if plaque_d_acier:
+        return DETAIL_A if nombre_de_files == 1 else DETAIL_C
+    deux_files_rapprochees = nombre_de_files == 2 and S_Q <= ESPACEMENT_MAXIMAL_DE_DEUX_FILES_DETAIL_B + 1e-9
+    return DETAIL_B if nombre_de_files == 1 or deux_files_rapprochees else DETAIL_C
+
+
 # Lettre de 12.6.5.1.2 (p. 214) -> lettre de la même formule en 12.4.4.3.2 (p. 202), dont le mode c) ne vaut qu'à trois
 # éléments. Les formules de la trace (LaTeX) viennent de là, sans être recopiées.
 _LETTRE_EN_12_4_4_3_2 = {"a": "a", "b": "b", "c": "d", "d": "e", "e": "f", "f": "g"}
@@ -591,6 +614,27 @@ def _etapes_de_la_penetration(
     return t_2, valeur_J_PL
 
 
+def _etape_de_l_epaisseur_laterale(r: Resultat, d_F: float, t_1: float) -> None:
+    """12.6.4.1 (p. 213) Épaisseur t_1 (mm) d'un élément latéral en bois : au moins 2 d_F, sauf 38 mm pour 3/4 po."""
+    epaisseur_minimale = art_12_6_3.epaisseur_minimale_element_lateral_en_bois(d_F)
+    if art_12_6_3.trois_quarts_de_po_dans_38_mm(d_F, t_1):
+        # Exception de Gabriel : la trace montre la limite de la norme et dit qu'elle n'est pas tout à fait atteinte
+        r.ajouter_etape(Etape(
+            "12.6.4.1", "Minimum pour l'épaisseur de l'élément latéral (t_1) ; 38 mm accepté pour 3/4 po, voir la note",
+            "", r"2 \, d_F", rf"2 \times {cs(d_F)}", epaisseur_minimale, "mm", "dimension",
+        ))
+        r.ajouter_note(
+            "12.6.4.1 : l'élément latéral doit avoir une épaisseur d'au moins 2 d_F = 38.1 mm (1.50 po) pour un tire-fond "
+            "de 3/4 po. Une épaisseur de 38 mm est acceptée, comme dans les tableaux de sélection du Manuel de calcul des "
+            "charpentes en bois 2021 (CWC)."
+        )
+    else:
+        _verifier_un_minimum(
+            r, "12.6.4.1", "l'épaisseur de l'élément latéral (t_1)", t_1, epaisseur_minimale, r"2 \, d_F",
+            rf"2 \times {cs(d_F)}",
+        )
+
+
 def _etapes_de_la_section_nette(
     r: Resultat, d_F: float, files: int, symbole: str, element: str, epaisseur: float, hauteur: float,
     profondeur_du_trou: float, precision: str = "",
@@ -640,8 +684,12 @@ def _resistance_a_l_angle(r: Resultat, valeur_P_r: float | None, valeur_Q_r: flo
     return symbole, resistance
 
 
-def _notes_communes(r: Resultat) -> None:
-    """Exigences de la norme sans valeur calculée, pareilles pour une plaque d'acier et pour un élément latéral en bois."""
+def _notes_communes(r: Resultat, position_dans_la_face: bool = True) -> None:
+    """
+    Exigences de la norme sans valeur calculée, pareilles pour une plaque d'acier et pour un élément latéral en bois.
+
+    position_dans_la_face : False à l'arrachement, où la position (face ou bout) est une donnée du calcul.
+    """
     r.ajouter_note(
         "12.6.2.5 : trou de dégagement de diamètre d_F pour la partie non filetée ; avant-trou de la partie filetée de "
         "0.65 à 0.85 d_F (feuillus denses), 0.60 à 0.75 d_F (sapin de Douglas-mélèze) ou 0.40 à 0.70 d_F (essences "
@@ -649,7 +697,8 @@ def _notes_communes(r: Resultat) -> None:
     )
     r.ajouter_note(
         "12.6.1.1 : tire-fond conformes à ASME B18.2.1, en acier conforme ou supérieur à ASTM A307 nuance A ou à "
-        "SAE J429 nuance 1. Posés dans la face de l'élément en bois, pas en bout (12.6.5.2)."
+        "SAE J429 nuance 1."
+        + (" Posés dans la face de l'élément en bois, pas en bout (12.6.5.2)." if position_dans_la_face else "")
     )
     r.ajouter_note(
         "12.2.1.7.3 : K_T = 1.00. Les assemblages d'éléments traités par ignifugation ou avec d'autres produits "
@@ -766,9 +815,7 @@ def verifier_plaque_d_acier_sur_bois(
         raise ValueError("12.2.2.3.4 : entrer la largeur de la plaque d'acier (A_s, plus de 2 tire-fond par file).")
     n_F = par_file * files
 
-    # K_SF (tableau 12.1, légende, p. 175) : une seule file avec plaque d'acier = détail A ; plusieurs files dans une
-    # plaque commune = détail C (« tout autre agencement »)
-    detail = DETAIL_A if files == 1 else DETAIL_C
+    detail = detail_d_assemblage(files, S_Q, plaque_d_acier=True)
     K_SF_parallele, K_SF_perpendiculaire = (
         K_SF_boulons_goujons_et_tire_fond(detail, ligne, bois_vert_a_la_fabrication, milieu_humide)
         for ligne in (0, 90)
@@ -1023,9 +1070,7 @@ def verifier_bois_sur_bois(
     parallele, perpendiculaire = theta < 90, theta > 0
     n_F = par_file * files
 
-    # K_SF (tableau 12.1, légende, p. 175) : une ou deux files dans une plaque commune en bois = détail B, sinon C
-    detail = DETAIL_B if files == 1 or (
-        files == 2 and S_Q <= ESPACEMENT_MAXIMAL_DE_DEUX_FILES_DETAIL_B + 1e-9) else DETAIL_C
+    detail = detail_d_assemblage(files, S_Q, plaque_d_acier=False)
     K_SF_parallele, K_SF_perpendiculaire = (
         K_SF_boulons_goujons_et_tire_fond(detail, ligne, bois_vert_a_la_fabrication, milieu_humide)
         for ligne in (0, 90)
@@ -1081,23 +1126,7 @@ def verifier_bois_sur_bois(
         "12.6.5.1.2", "Épaisseur de l'élément latéral", "t_1", r"t_1 = \text{épaisseur}",
         cs(element_lateral.epaisseur), element_lateral.epaisseur, "mm", "dimension",
     ))
-    epaisseur_minimale = art_12_6_3.epaisseur_minimale_element_lateral_en_bois(d_F)
-    if art_12_6_3.trois_quarts_de_po_dans_38_mm(d_F, t_1):
-        # Exception de Gabriel : la trace montre la limite de la norme et dit qu'elle n'est pas tout à fait atteinte
-        r.ajouter_etape(Etape(
-            "12.6.4.1", "Minimum pour l'épaisseur de l'élément latéral (t_1) ; 38 mm accepté pour 3/4 po, voir la note",
-            "", r"2 \, d_F", rf"2 \times {cs(d_F)}", epaisseur_minimale, "mm", "dimension",
-        ))
-        r.ajouter_note(
-            "12.6.4.1 : l'élément latéral doit avoir une épaisseur d'au moins 2 d_F = 38.1 mm (1.50 po) pour un tire-fond "
-            "de 3/4 po. Une épaisseur de 38 mm est acceptée, comme dans les tableaux de sélection du Manuel de calcul des "
-            "charpentes en bois 2021 (CWC)."
-        )
-    else:
-        _verifier_un_minimum(
-            r, "12.6.4.1", "l'épaisseur de l'élément latéral (t_1)", t_1, epaisseur_minimale, r"2 \, d_F",
-            rf"2 \times {cs(d_F)}",
-        )
+    _etape_de_l_epaisseur_laterale(r, d_F, t_1)
 
     # --- 2. 12.6.2 : disposition dans chaque élément. Tableau 12.19 : le S_P minimum de l'élément latéral sert au S_Q de
     # l'élément principal et vice versa (« S_P de l'élément attaché »). Les deux fils sont parallèles, donc la charge a

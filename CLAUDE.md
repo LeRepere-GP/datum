@@ -289,6 +289,9 @@ L'utilisateur révise chaque ligne : le code doit être facile à comprendre et 
     chargé parallèlement au fil, sinon S_P du tableau 12.19, jusqu'à 5 d_F).
   - 3/4 po dans un élément latéral de 38 mm (2 d_F = 38,1 mm) : **accepté** avec une note, comme le manuel CWC 2021 ; le
     reste de la limite de 2 d_F ne change pas.
+- **Rondelle d'un tire-fond à l'arrachement (12.2.2.4.3, p. 177)** (issue #61, décision de Gabriel, 2 janv. 2027) : une
+  rondelle en acier plus mince que le dixième de son diamètre ou de son côté = **calcul refusé**, même si elle est dans
+  le tableau 12.4 (ex. 65 x 5 mm).
 - **Ke** : une fonction simple reçoit Le (ou Ke) en chiffre. Une fonction séparée déduira Ke des
   conditions d'appui (annexe A, informative).
 
